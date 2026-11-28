@@ -45,6 +45,7 @@ import { T3LinksModal } from "@/components/modals/t3-links-modal";
 import { ToastViewport, type ToastKind, type ToastMessage } from "@/components/toast";
 import { useLaunchObserver } from "@/hooks/use-launch-observer";
 import { extractApiError } from "@/lib/format";
+import { IssueEditor } from "@/lib/issue-editor";
 
 export interface BuilderDraftState {
   prompt: string;
@@ -131,6 +132,7 @@ interface DashboardContextValue {
 
   scratchpadCatalog: ScratchpadCatalogResponse;
   scratchpadLoaded: boolean;
+  issueEditor: IssueEditor;
   scratchpadLoading: boolean;
   selectedNotes: Record<ScratchpadSection, ScratchpadNoteDetailView | null>;
   setSelectedNotes: React.Dispatch<
@@ -213,6 +215,12 @@ export function DashboardProvider({ children }: { children: ReactNode }) {
     repos: [],
   });
   const [repoRefreshing, setRepoRefreshing] = useState(false);
+  const [issueEditor] = useState(() => new IssueEditor());
+  useEffect(() => {
+    const beforeUnload = (event: BeforeUnloadEvent) => { if (issueEditor.dirty) event.preventDefault(); };
+    window.addEventListener("beforeunload", beforeUnload);
+    return () => { issueEditor.dispose(); window.removeEventListener("beforeunload", beforeUnload); };
+  }, [issueEditor]);
   const [sandboxes, setSandboxes] = useState<SandboxSummary[]>([]);
   const [sandboxesRefreshing, setSandboxesRefreshing] = useState(false);
   const [sandboxCosts, setSandboxCosts] = useState<Record<string, SandboxCost>>({});
@@ -1055,6 +1063,7 @@ export function DashboardProvider({ children }: { children: ReactNode }) {
       dismissActiveLaunch,
       scratchpadCatalog,
       scratchpadLoaded,
+      issueEditor,
       scratchpadLoading,
       selectedNotes,
       setSelectedNotes,
@@ -1117,6 +1126,7 @@ export function DashboardProvider({ children }: { children: ReactNode }) {
       dismissActiveLaunch,
       scratchpadCatalog,
       scratchpadLoaded,
+      issueEditor,
       scratchpadLoading,
       selectedNotes,
       ideasDraft,
