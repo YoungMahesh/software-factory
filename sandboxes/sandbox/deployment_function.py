@@ -94,7 +94,10 @@ def prepare_upgrade():
     """Drain backend activity and stop the deployed Deployment Backend before its CLI update."""
     state = DeploymentClient(modal.Function.from_name(APP_NAME, "deployment_state_operation").remote)
     for name in ("run_dashboard_deploy", "run_docs_deploy", "run_resources_deploy"):
-        stats = modal.Function.from_name(APP_NAME, name).get_current_stats()
+        try:
+            stats = modal.Function.from_name(APP_NAME, name).get_current_stats()
+        except modal.exception.NotFoundError:
+            continue
         if stats.num_running_inputs or stats.backlog:
             raise RuntimeError("Wait for deployment workers to finish before upgrading.")
     state.begin_upgrade()
