@@ -194,6 +194,7 @@ nav:
     - '0106: Read-Only Bypass for Maintenance Admission and Progressive Dashboard Refresh': adr/0106-read-only-bypass-for-maintenance-admission-and-dashboard-refresh.md
     - '0107: Resources Dashboard Deployment, Container Renames, and Naming Consolidation': adr/0107-resources-dashboard-deployment-and-naming.md
     - '0108: Factory Dashboard Codex Profile Login': adr/0108-dashboard-codex-profile-login.md
+    - '0109: Resources Dashboard Host Ingress Proxy Management': adr/0109-resources-dashboard-host-ingress-management.md
 - Agent Guidelines:
   - Domain Documentation: agents/domain.md
   - Issue Tracker: agents/issue-tracker.md

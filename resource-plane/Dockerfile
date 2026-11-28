@@ -45,7 +45,7 @@ RUN pnpm --filter @repo/web build
 
 # Production runner stage
 FROM node:20-alpine AS runner
-RUN apk add --no-cache libc6-compat openssl docker-cli curl
+RUN apk add --no-cache libc6-compat openssl docker-cli curl util-linux
 
 WORKDIR /app
 
