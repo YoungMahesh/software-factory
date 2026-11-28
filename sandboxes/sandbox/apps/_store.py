@@ -18,6 +18,7 @@ from ._models import FactoryAppRecord, LaunchRequestRecord, PrimeSandboxRecord, 
 from sandbox.dashboard_self_deploy import DashboardDeployStateMixin
 from sandbox.docs_deploy import DocsDeployStateMixin
 from sandbox.quotas import QuotaStateMixin
+from sandbox.codex_login import CodexStateMixin
 from sandbox.resources_deploy import ResourcesDeployStateMixin
 from ._scratchpad_cache import (
     CachedScratchpadNote,
@@ -64,6 +65,7 @@ class FactoryStateStore(
     DocsDeployStateMixin,
     ResourcesDeployStateMixin,
     QuotaStateMixin,
+    CodexStateMixin,
 ):
     """Thread-safe per-record JSON persistence for Factory Apps and Launch Requests."""
 
