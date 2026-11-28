@@ -9,9 +9,9 @@ Next.js 16 + React 19 web dashboard and same-origin Basic-Auth BFF proxy for the
 - **`/snapshots` (Snapshots)**: Persistent snapshot registry listing, snapshot launch modal, and record deletion.
 - **`/scratchpad` (Scratchpad)**: **Ideas** (`config/scratchpad/`) with AI-assisted refinement (`POST /api/scratchpad/suggest`) and **Raw** (`config/raw/`) verbatim notes indexed by the Scratchpad Catalog.
 - **`/quotas` (Quotas)**: Separate five-hour/weekly provider observations, reset countdowns, errors, last 20 run records, enable/pause, read-only **Check Quotas**, and **Run Refresher Now**. Codex B is refresher-only; A/C serve sandboxes. Antigravity uses Gemini 4 Hydrogen Low.
-- **Header Service Links**: When `APPS_BASE_DOMAIN` is configured, the authenticated shell header links directly to **Resources Dashboard** (`https://resources.<APPS_BASE_DOMAIN>`), **Dashboard Deployer** (`https://deploy.<APPS_BASE_DOMAIN>`), and **Factory Docs** (`https://docs.<APPS_BASE_DOMAIN>`).
+- **Header Service Links**: When `APPS_BASE_DOMAIN` is configured, the authenticated shell header links directly to **Resources Dashboard** (`https://resources.<APPS_BASE_DOMAIN>`), **Deployment Dashboard** (`https://deploy.<APPS_BASE_DOMAIN>`), and **Factory Docs** (`https://docs.<APPS_BASE_DOMAIN>`).
 - **API Proxy & Health**: `/api/health` provides an unauthenticated container health check (including `apps_base_domain` and `dashboard_commit` metadata for the UI); `/api/[...path]` forwards `GET`, `POST`, and `DELETE` requests to `SANDBOX_CONTROL_PLANE_URL` with Basic Auth and unbuffered SSE pass-through. Next.js middleware enforces Basic Auth against `WEB_UI_USERNAME` and `WEB_UI_PASSWORD` (returning `500` in production if unset).
-- **Standalone Deployment Console**: Production deploys from GitHub `main` to `https://<APPS_BASE_DOMAIN>` can be triggered from the standalone **Dashboard Deployer** app ([dashboard-deployer/README.md](../dashboard-deployer/README.md), hosted at `https://deploy.<APPS_BASE_DOMAIN>`).
+- **Standalone Deployment Console**: Production deploys from GitHub `main` to `https://<APPS_BASE_DOMAIN>` can be triggered from the standalone **Deployment Dashboard** app ([dashboard-deployer/README.md](../dashboard-deployer/README.md), hosted at `https://deploy.<APPS_BASE_DOMAIN>`).
 
 ## Local Development
 
@@ -37,13 +37,13 @@ pnpm --dir dashboard build
 
 ## Production Deployment
 
-Deploy the production **Factory Dashboard** and standalone **Dashboard Deployer** from `.env` configuration (`RESOURCE_PLANE_SSH_*`, `APPS_BASE_DOMAIN`, Cloudflare DNS-01 token):
+Deploy the production **Factory Dashboard** and standalone **Deployment Dashboard** from `.env` configuration (`RESOURCE_PLANE_SSH_*`, `APPS_BASE_DOMAIN`, Cloudflare DNS-01 token):
 
 ```bash
 # Build and deploy production dashboard to /opt/sandbox-dashboard (https://<APPS_BASE_DOMAIN>)
 modal-sandbox infra dashboard
 
-# Build and deploy standalone Dashboard Deployer to /opt/dashboard-deployer (https://deploy.<APPS_BASE_DOMAIN>)
+# Build and deploy standalone Deployment Dashboard to /opt/dashboard-deployer (https://deploy.<APPS_BASE_DOMAIN>)
 modal-sandbox infra deployer
 ```
 
