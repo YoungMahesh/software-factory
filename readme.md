@@ -105,6 +105,8 @@ modal-sandbox infra deployment-backend bootstrap
 
 Deployment Backend runs in its own Compose project at `/opt/deployment-backend`, with separate HTTP and job-worker containers, its own SQLite database, and immutable configuration snapshots. Set `DEPLOYMENT_BACKEND_URL=http://deployment-backend-api:8000` for host-container callers. For local development, tunnel host loopback port `18001` and use `DEPLOYMENT_BACKEND_URL=http://127.0.0.1:18001`. Modal credentials remain necessary for Development Sandbox operations; deployment control itself uses the Factory Host.
 
+Private GHCR pulls require a classic `GHCR_TOKEN` with `read:packages`; `GH_TOKEN` supplies GitHub repository and Actions access. Keep registry credentials in the worker configuration snapshot, outside the HTTP and dashboard containers.
+
 **Factory Backend** runs alongside **Factory Dashboard** and `quota-cron` on the **Factory Host** (`/opt/sandbox-dashboard`) backed by a host-local WAL SQLite database (`/opt/sandbox-dashboard/.data/factory.db`). Prebuilt `:sha-<commit>` images are published on demand by the manual GitHub Actions workflow (`.github/workflows/images.yml`); `modal-sandbox infra <deploy|dashboard|deployer>` pulls those GHCR images by default and skips Docker builds on the VPS (pass `--local-build` to upload sources and build directly on the VPS for dirty local edits).
 
 If upgrading from the retired Modal state volume (`factory-state-v1`), migrate records into SQLite before starting the host stack:

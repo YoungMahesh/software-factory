@@ -11,7 +11,7 @@ import shutil
 import sys
 import tempfile
 
-from sandbox.config import parse_env_file
+from dotenv import dotenv_values
 from sandbox.deployment_host import DeploymentStore, SnapshotStore, create_backup, import_archive, restore_backup
 
 
@@ -44,7 +44,7 @@ def main(argv: list[str] | None = None) -> int:
         store.set_enabled(True)
         store.set_submissions(True)
     elif args.command == "refresh-config":
-        values = parse_env_file(args.path)
+        values = {key: value for key, value in dotenv_values(args.path, interpolate=False).items() if value is not None}
         encoded_key = values.pop("RESOURCE_PLANE_SSH_PRIVATE_KEY_B64", None)
         if encoded_key:
             values["RESOURCE_PLANE_SSH_PRIVATE_KEY"] = base64.b64decode(encoded_key, validate=True).decode("utf-8")
