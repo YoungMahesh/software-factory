@@ -40,7 +40,8 @@ def create_parser() -> argparse.ArgumentParser:
         formatter_class=argparse.RawDescriptionHelpFormatter,
         epilog=(
             "Subcommands:\n"
-            "  modal-sandbox infra <deploy|dashboard|caddy>   Manage VPS Resource Plane, Dashboard, and Caddy\n"
+            "  modal-sandbox infra <deploy|dashboard|deployer|deployment-backend|caddy>   Manage Factory Host stacks\n"
+            "  modal-sandbox deployment <status|pause|resume|refresh-config|backup|restore|import|recover>   Operate Deployment Backend\n"
             "  modal-sandbox state <migrate|backup|restore>   Migrate JSON state and backup/restore SQLite\n"
             "  modal-sandbox projects <connect|retry>         Register projects and retry inventory updates\n"
             "  modal-sandbox create-app [OPTIONS]             Scaffold a new Next.js / Expo application\n"

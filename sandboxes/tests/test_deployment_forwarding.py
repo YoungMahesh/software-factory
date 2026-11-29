@@ -1,0 +1,49 @@
+"""Factory Backend forwards deployment requests over authenticated HTTP without Modal RPCs."""
+
+from unittest.mock import Mock, patch
+
+from fastapi import HTTPException
+import httpx
+import pytest
+
+from sandbox._deployment_forwarding import forward_deployment
+
+
+@pytest.fixture(autouse=True)
+def credentials(monkeypatch):
+    monkeypatch.setenv("WEB_UI_USERNAME", "operator")
+    monkeypatch.setenv("WEB_UI_PASSWORD", "password")
+    monkeypatch.setenv("DEPLOYMENT_BACKEND_URL", "http://deployment-backend-api:8000")
+
+
+def test_forwarding_uses_private_origin_and_shared_authentication():
+    response = Mock(is_success=True, json=lambda: {"deploy": None})
+    with patch("sandbox._deployment_forwarding.httpx.request", return_value=response) as request:
+        assert forward_deployment("/api/dashboard/deploy") == {"deploy": None}
+    assert request.call_args.args == ("GET", "http://deployment-backend-api:8000/api/dashboard/deploy")
+    assert request.call_args.kwargs["auth"] == ("operator", "password")
+
+
+def test_conflict_is_preserved_for_public_callers():
+    response = Mock(is_success=False, status_code=409, json=lambda: {"detail": "Recovery required"})
+    with patch("sandbox._deployment_forwarding.httpx.request", return_value=response):
+        with pytest.raises(HTTPException) as error:
+            forward_deployment("/api/docs/deploy", method="POST")
+    assert (error.value.status_code, error.value.detail) == (409, "Recovery required")
+
+
+def test_transport_error_does_not_expose_upstream_credentials():
+    with patch("sandbox._deployment_forwarding.httpx.request", side_effect=httpx.ConnectError("private-token")):
+        with pytest.raises(HTTPException) as error:
+            forward_deployment("/api/docs/deploy")
+    assert error.value.status_code == 502
+    assert "private-token" not in str(error.value.detail)
+
+
+@pytest.mark.parametrize("path", ["/api/docs/deploy/../secret", "/api/internal/state", "/api/docs/deploy?token=value"])
+def test_forwarding_rejects_invalid_paths_before_transport(path):
+    with patch("sandbox._deployment_forwarding.httpx.request") as request:
+        with pytest.raises(HTTPException) as error:
+            forward_deployment(path)
+    assert error.value.status_code == 400
+    request.assert_not_called()

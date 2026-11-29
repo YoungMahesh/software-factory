@@ -1,0 +1,53 @@
+# Deployment Backend on the Factory Host
+
+This Compose project runs at `/opt/deployment-backend`, independently of the
+Factory Backend, dashboard, and Resource Plane. The API listens on the private
+Docker network at `deployment-backend-api:8000` and on host loopback at
+`127.0.0.1:18001`. Do not publish that port on a public interface.
+
+## Bootstrap and upgrade
+
+Use the existing `RESOURCE_PLANE_SSH_HOST`, `RESOURCE_PLANE_SSH_USER`,
+`RESOURCE_PLANE_SSH_PORT`, and `RESOURCE_PLANE_SSH_KEY` settings in the root
+Factory Environment Configuration. Then run `modal-sandbox infra
+deployment-backend bootstrap`. Bootstrap installs Compose files and writes a
+mode 0600 `.env` using the root shared Basic Auth credentials and verified,
+pinned images. Keep job execution disabled until configuration snapshots and
+state have been imported and validated. Use `modal-sandbox infra
+deployment-backend upgrade` for later pinned image upgrades. Upgrade checks
+refuse active jobs.
+
+The API receives only shared HTTP authentication and the SQLite state volume.
+Only workers receive the configuration snapshot volume, which contains the
+resolved existing SSH identity needed for deployment tasks. The API has no
+Docker socket, snapshot volume, or host-management credentials.
+
+## Operations
+
+`modal-sandbox deployment status|pause|resume|refresh-config|backup|restore|import|recover`
+operates the installed host stack over SSH. Use `--local-dir` for an isolated
+local installation. Configuration changes take effect only after explicit
+`refresh-config`; each job remains bound to its immutable snapshot. Back up
+with `deployment backup /secure/path/backup.age --recipient age1...`; restore
+with `deployment restore /secure/path/backup.age --identity /secure/path/key.txt`.
+Keep the age identity separately available. `import` takes a validated archive
+and activates a fresh host configuration from `--env-file`. Restore and import
+keep job execution disabled pending deliberate validation and enablement.
+Recovery requires `deployment recover KIND JOB_ID --outcome VERIFIED_OUTCOME`;
+for Factory Docs, inspect Cloudflare Pages before selecting `published` or
+`not_published`.
+
+If the Factory Host is unavailable, use SSH or the VPS provider console to
+inspect `/opt/deployment-backend`, `.data/state`, and `.data/snapshots`. Start
+only this Compose project with `docker compose --env-file .env -p
+deployment-backend -f compose.yml up -d`; do not delete state or snapshots to
+clear an interrupted job. Use the recovery command reported by status to
+inspect the target and reconcile its recorded checkpoints before resuming work.
+
+## Images
+
+The image workflow publishes separate API and worker images tagged with the
+40-character source commit. The worker image includes Python, Node.js 24,
+Wrangler, Git, SSH, age, and Zensical for Factory Docs jobs. It uses the
+project's locked tool versions where available; update this image only through
+the repository image workflow.

@@ -1,0 +1,177 @@
+"""Dispatch commands for installing and operating the host deployment stack."""
+
+from __future__ import annotations
+
+import argparse
+import base64
+import os
+from pathlib import Path
+import shlex
+import subprocess
+import sys
+
+from sandbox.infra_deploy import build_ssh_cmd, resolve_vps_ssh_config
+from sandbox.config import parse_env_file, resolve_factory_root
+from sandbox.app_deploy._config import serialize_dotenv
+
+REMOTE_DIR = "/opt/deployment-backend"
+
+
+def _parser() -> argparse.ArgumentParser:
+    parser = argparse.ArgumentParser(prog="modal-sandbox deployment")
+    parser.add_argument("--host", help="Factory Host SSH name (defaults to RESOURCE_PLANE_SSH_HOST)")
+    parser.add_argument("--user", help="SSH user (defaults to RESOURCE_PLANE_SSH_USER)")
+    parser.add_argument("--port", type=int, help="SSH port")
+    parser.add_argument("--key", help="SSH private key path")
+    parser.add_argument("--local-dir", type=Path, help="Operate against an already installed local stack directory")
+    commands = parser.add_subparsers(dest="command", required=True)
+    for name in ("status", "pause", "resume", "refresh-config", "backup", "restore", "import", "recover", "export-modal"):
+        command = commands.add_parser(name)
+        if name in {"backup", "restore", "import"}:
+            command.add_argument("archive", type=Path)
+        if name == "import":
+            command.add_argument("--env-file", type=Path, default=Path(".env"), help="New host configuration to activate after import")
+        if name == "backup":
+            command.add_argument("--recipient", required=True, help="age recipient for off-host encryption")
+        if name == "restore":
+            command.add_argument("--identity", required=True, help="age identity file on the Factory Host")
+        if name == "refresh-config":
+            command.add_argument("--env-file", type=Path, default=Path(".env"))
+        if name == "recover":
+            command.add_argument("kind", choices=("dashboard", "resources", "docs"), nargs="?")
+            command.add_argument("job_id", nargs="?")
+            command.add_argument("--outcome", choices=("finalized", "restored", "failed", "published", "not_published"))
+        if name == "export-modal":
+            command.add_argument("--output", type=Path, required=True)
+            command.add_argument("--recipient", required=True)
+            command.add_argument("--identity", required=True)
+    return parser
+
+
+def _run(args: argparse.Namespace, remote_dir: str) -> int:
+    def execute(command: str, *, input_bytes: bytes | None = None, capture: bool = False):
+        if args.local_dir:
+            return subprocess.run(command, shell=True, cwd=args.local_dir, input=input_bytes,
+                                  capture_output=capture, check=False)
+        return subprocess.run(["ssh", *args.ssh_opts, args.ssh_target, command], input=input_bytes,
+                              capture_output=capture, check=False)
+
+    compose = (f"docker compose --env-file {shlex.quote(remote_dir + '/.env')} "
+               f"--project-name deployment-backend --file {shlex.quote(remote_dir + '/compose.yml')}")
+    worker_run = (f"docker compose --env-file {shlex.quote(remote_dir + '/.env')} -p deployment-backend "
+                  f"-f {shlex.quote(remote_dir + '/compose.yml')} run --rm --no-deps "
+                  f"--volume {shlex.quote(remote_dir + '/.data/snapshots:/snapshots')} "
+                  "--entrypoint python dashboard-worker -m sandbox.deployment_cli._operator")
+
+    def operator(command: str, *extra: str, input_bytes: bytes | None = None, capture: bool = False):
+        return execute(worker_run + " " + " ".join(shlex.quote(value) for value in (command, *extra)),
+                       input_bytes=input_bytes, capture=capture)
+
+    def refresh_configuration(source: Path) -> int:
+        source = source.expanduser().resolve()
+        if not source.is_file():
+            raise ValueError(f"Configuration file not found: {source}")
+        values = parse_env_file(source)
+        key_path = values.get("RESOURCE_PLANE_SSH_KEY") or values.get("DEPLOYMENT_HOST_SSH_KEY")
+        key_file = Path(key_path).expanduser() if key_path else None
+        if key_file and not key_file.is_absolute():
+            key_file = source.parent / key_file
+        if key_file and key_file.is_file():
+            private_key = key_file.read_text(encoding="utf-8")
+            values["RESOURCE_PLANE_SSH_PRIVATE_KEY_B64"] = base64.b64encode(private_key.encode()).decode("ascii")
+            values.pop("RESOURCE_PLANE_SSH_PRIVATE_KEY", None)
+            values.pop("RESOURCE_PLANE_SSH_KEY", None)
+            values.pop("DEPLOYMENT_HOST_SSH_KEY", None)
+        values["DEPLOYMENT_BACKEND_URL"] = "http://deployment-backend-api:8000"
+        content = serialize_dotenv(values).encode()
+        target = remote_dir + "/.data/snapshots/.refresh-env"
+        cleanup = shlex.quote("rm -f " + shlex.quote(target))
+        command = (f"umask 077; trap {cleanup} EXIT; cat > {shlex.quote(target)} && " + worker_run +
+                   " refresh-config /snapshots/.refresh-env")
+        result = execute(command, input_bytes=content)
+        if result.returncode:
+            raise subprocess.CalledProcessError(result.returncode, "refresh-config")
+        return 0
+
+    if args.command == "status":
+        command = f"{compose} ps && " + worker_run + " status"
+    elif args.command in {"pause", "resume"}:
+        return operator(args.command).returncode
+    elif args.command == "refresh-config":
+        return refresh_configuration(args.env_file)
+    elif args.command in {"backup", "restore", "import"}:
+        archive = args.archive.expanduser().resolve()
+        if args.command == "backup":
+            command = worker_run + f" backup --recipient {shlex.quote(args.recipient)}"
+            result = execute(command, capture=True)
+            if result.returncode:
+                raise subprocess.CalledProcessError(result.returncode, args.command)
+            archive.parent.mkdir(parents=True, exist_ok=True)
+            archive.write_bytes(result.stdout)
+            archive.chmod(0o600)
+        else:
+            if not archive.is_file():
+                raise ValueError(f"Archive not found: {archive}")
+            if args.command == "restore":
+                identity = Path(args.identity)
+                if not args.local_dir and not identity.is_absolute():
+                    raise ValueError("Restore age identity path must be absolute on the Factory Host.")
+                identity_mount = f"{identity.expanduser().resolve()}:/run/secrets/age_identity:ro"
+                operator_run = worker_run.replace("--entrypoint python", "--volume " + shlex.quote(identity_mount) + " --entrypoint python")
+                input_arg = ("--identity", "/run/secrets/age_identity")
+            else:
+                operator_run = worker_run
+                input_arg = ()
+            result = execute(operator_run + " " + " ".join(shlex.quote(value) for value in (args.command, *input_arg)),
+                             input_bytes=archive.read_bytes())
+            if result.returncode:
+                raise subprocess.CalledProcessError(result.returncode, args.command)
+            if args.command == "import":
+                refresh_configuration(args.env_file)
+        return 0
+    elif args.command == "recover":
+        if not args.kind or not args.job_id or not args.outcome:
+            raise ValueError("recover requires KIND JOB_ID --outcome VERIFIED_OUTCOME")
+        command = (f"{compose} run --rm --no-deps --volume {shlex.quote(remote_dir + '/.data/snapshots:/snapshots')} "
+                   f"--entrypoint python dashboard-worker -m sandbox.deployment_host._recovery recover "
+                   f"{shlex.quote(args.kind)} {shlex.quote(args.job_id)} --outcome {shlex.quote(args.outcome)}")
+    else:
+        raise ValueError(f"Unsupported operation {args.command}")
+    return execute(command).returncode
+
+
+def main(argv: list[str] | None = None) -> int:
+    args = _parser().parse_args(argv)
+    try:
+        if args.command == "export-modal":
+            from sandbox.deployment_migration import export_modal_deployments
+            result = export_modal_deployments(args.output.expanduser().resolve(), recipient=args.recipient,
+                                              identity=args.identity)
+            print(f"Exported {result['jobs']} deployment records and {result['snapshots']} configuration snapshots.")
+            return 0
+        if args.local_dir:
+            args.ssh_opts = []
+            return _run(args, str(args.local_dir.resolve()))
+        root = resolve_factory_root()
+        env = {**parse_env_file(root / ".env"), **os.environ}
+        env["RESOURCE_PLANE_SSH_HOST"] = args.host or env.get("DEPLOYMENT_HOST_SSH_HOST") or env.get("RESOURCE_PLANE_SSH_HOST", "")
+        env["RESOURCE_PLANE_SSH_USER"] = args.user or env.get("DEPLOYMENT_HOST_SSH_USER") or env.get("RESOURCE_PLANE_SSH_USER", "")
+        env["RESOURCE_PLANE_SSH_PORT"] = str(args.port or env.get("DEPLOYMENT_HOST_SSH_PORT") or env.get("RESOURCE_PLANE_SSH_PORT", "22"))
+        if args.key:
+            env["RESOURCE_PLANE_SSH_KEY"] = args.key
+        if not env["RESOURCE_PLANE_SSH_HOST"]:
+            raise ValueError("Set RESOURCE_PLANE_SSH_HOST or pass --host.")
+        ssh_key = env.get("RESOURCE_PLANE_SSH_KEY")
+        if ssh_key and not Path(ssh_key).expanduser().is_absolute():
+            ssh_key = str(root / Path(ssh_key).expanduser())
+        config = resolve_vps_ssh_config(remote_dir=REMOTE_DIR, host=env["RESOURCE_PLANE_SSH_HOST"],
+                                       user=env["RESOURCE_PLANE_SSH_USER"] or None,
+                                       port=int(env["RESOURCE_PLANE_SSH_PORT"]),
+                                       key_path=ssh_key,
+                                       private_key=env.get("RESOURCE_PLANE_SSH_PRIVATE_KEY"), dotenv=env)
+        args.ssh_opts = ["-p", str(config.port), "-i", str(config.key_path)]
+        args.ssh_target = f"{config.user}@{config.host}"
+        return _run(args, REMOTE_DIR)
+    except (OSError, ValueError, subprocess.CalledProcessError) as exc:
+        print(f"Deployment Backend command failed: {exc}", file=sys.stderr)
+        return 1

@@ -52,6 +52,8 @@ class DashboardDeployRecord(BaseModel):
     control_plane_url: str | None = None
     logs: list[str] = Field(default_factory=list)
     error: str | None = None
+    recovery_required: bool = False
+    recovery_command: str | None = None
     created_at: str = Field(default_factory=utc_now_iso)
     updated_at: str = Field(default_factory=utc_now_iso)
 

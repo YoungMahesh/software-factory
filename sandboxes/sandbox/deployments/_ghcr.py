@@ -12,7 +12,7 @@ from urllib.parse import urlsplit
 
 import httpx
 
-StackKind = Literal["dashboard", "deployer", "resource-plane", "all"]
+StackKind = Literal["dashboard", "deployer", "resource-plane", "deployment-backend", "all"]
 
 DEFAULT_GHCR_OWNER = "YoungMahesh"
 DEFAULT_GHCR_REPO = "software-factory"
@@ -29,6 +29,10 @@ _STACK_IMAGE_VARS: dict[str, tuple[tuple[str, str], ...]] = {
     ),
     "resource-plane": (
         ("RESOURCES_WEB_IMAGE", "resources-web"),
+    ),
+    "deployment-backend": (
+        ("DEPLOYMENT_BACKEND_API_IMAGE", "deployment-backend-api"),
+        ("DEPLOYMENT_BACKEND_WORKER_IMAGE", "deployment-backend-worker"),
     ),
 }
 
@@ -61,7 +65,7 @@ def resolve_ghcr_coordinates(
 
 
 def build_stack_images(
-    stack: Literal["dashboard", "deployer", "resource-plane"],
+    stack: Literal["dashboard", "deployer", "resource-plane", "deployment-backend"],
     commit: str,
     *,
     env: Mapping[str, str] | None = None,
@@ -234,7 +238,7 @@ def _dispatch_and_wait_workflow(
 
 
 def ensure_stack_images(
-    stack: Literal["dashboard", "deployer", "resource-plane"],
+    stack: Literal["dashboard", "deployer", "resource-plane", "deployment-backend"],
     commit: str,
     *,
     gh_token: str | None = None,
@@ -332,7 +336,7 @@ def ghcr_registry_env(
 
 
 def resolve_or_build_stack_images(
-    stack: Literal["dashboard", "deployer", "resource-plane"],
+    stack: Literal["dashboard", "deployer", "resource-plane", "deployment-backend"],
     target_sha: str | None,
     *,
     env: Mapping[str, str] | None = None,

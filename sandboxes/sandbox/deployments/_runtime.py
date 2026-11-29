@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import io
+import os
 from pathlib import Path
 import shlex
 import subprocess
@@ -32,7 +33,7 @@ from sandbox.dashboard_deploy import (
 )
 from sandbox.dashboard_self_deploy import ensure_headless_ssh_config
 from sandbox.infra_deploy import VpsSshConfig, build_ssh_cmd, resolve_vps_ssh_config
-from ._configuration import APP_NAME, configuration, deployment_identity, encode_configuration, snapshot_secret
+from ._configuration import configuration, encode_configuration, snapshot_id, snapshot_secret, write_snapshot
 from ._ghcr import build_stack_images, ensure_stack_images, ghcr_registry_env
 from ._source import checkout, validate_commit
 
@@ -57,22 +58,24 @@ class DeploymentRuntime:
             raise ValueError("Missing required deployment settings: " + ", ".join(missing))
         self.domain = resolve_apps_base_domain(None, dotenv=self.values)
         resolve_cloudflare_dns_token(None, dotenv=self.values)
-        self.identity = deployment_identity(self.values)
-        self.client = modal.Client.from_credentials(
-            self.identity["MODAL_TOKEN_ID"], self.identity["MODAL_TOKEN_SECRET"]
-        )
-        self.environment = self.identity["MODAL_ENVIRONMENT"]
-        local_state = modal.Function.from_name(APP_NAME, "deployment_state_operation")
-        target_state = modal.Function.from_name(
-            APP_NAME,
-            "deployment_state_operation",
-            client=self.client,
-            environment_name=self.environment,
-        )
-        local_state.hydrate()
-        target_state.hydrate()
-        if local_state.object_id != target_state.object_id:
-            raise ValueError("Deployment Backend and its deployment identity must use the same Modal workspace/environment.")
+        self.host_runtime = os.environ.get("FACTORY_DEPLOYMENT_HOST") == "1"
+        self.client = self.environment = None
+        if not self.host_runtime:
+            from ._configuration import deployment_identity
+            self.identity = deployment_identity(self.values)
+            self.client = modal.Client.from_credentials(
+                self.identity["MODAL_TOKEN_ID"], self.identity["MODAL_TOKEN_SECRET"]
+            )
+            self.environment = self.identity["MODAL_ENVIRONMENT"]
+            local_state = modal.Function.from_name("sandbox-deployment-backend", "deployment_state_operation")
+            target_state = modal.Function.from_name(
+                "sandbox-deployment-backend", "deployment_state_operation",
+                client=self.client, environment_name=self.environment,
+            )
+            local_state.hydrate()
+            target_state.hydrate()
+            if local_state.object_id != target_state.object_id:
+                raise ValueError("Deployment Backend and its deployment identity must use the same Modal workspace/environment.")
         self.log = log
         self.origin = (origin or f"https://{self.domain}").rstrip("/")
         self.auth = (self.values["WEB_UI_USERNAME"], self.values["WEB_UI_PASSWORD"])
@@ -108,6 +111,8 @@ class DeploymentRuntime:
         return data
 
     def snapshot(self, values: dict[str, str]) -> str:
+        if self.host_runtime:
+            return write_snapshot(values)
         return snapshot_secret(values, self.client, self.environment)
 
     def previous_configuration(self) -> dict[str, str]:
@@ -125,8 +130,7 @@ class DeploymentRuntime:
 
     def use_verified_configuration(self, secret: str) -> None:
         values = self.previous_configuration()
-        identity = encode_configuration(values)["FACTORY_CONFIG_ID"]
-        if secret != f"factory-config-{identity[:40]}":
+        if secret != snapshot_id(values):
             raise RuntimeError("Backend configuration changed since this partial deployment; start a new deployment.")
         self.values = values
         self.domain = resolve_apps_base_domain(None, dotenv=values)
@@ -218,13 +222,16 @@ class DeploymentRuntime:
 
     @staticmethod
     def _secret_tag(values: dict[str, str]) -> str:
-        return f"factory-config-{encode_configuration(values)['FACTORY_CONFIG_ID'][:40]}"
+        return snapshot_id(values)
 
     def _resolve_backend_values(self, cfg: VpsSshConfig, config_secret: str) -> tuple[dict[str, str], bool]:
         if self._previous_values and config_secret == self._secret_tag(self._previous_values):
             return self._previous_values, True
         if config_secret == self._secret_tag(self.values):
             return self.values, False
+        if getattr(self, "host_runtime", False):
+            from ._configuration import load_snapshot
+            return load_snapshot(config_secret), True
         for candidate in (f"{cfg.remote_dir}/.env.previous", f"{cfg.remote_dir}/.env"):
             res = self._run_ssh(
                 cfg,

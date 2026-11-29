@@ -247,7 +247,7 @@ modal-sandbox infra dashboard --local-build
 
 ### `modal-sandbox infra deployer`
 
-Requires `DEPLOYMENT_BACKEND_URL` pointing to the independently bootstrapped Modal Deployment Backend. See [deployment setup and recovery](deployment-backend.md). The web button deploys Factory Backend before Factory Dashboard; the CLI subcommand here updates only the deployment console itself.
+Requires `DEPLOYMENT_BACKEND_URL` pointing to the independently bootstrapped Factory Host Deployment Backend (`http://deployment-backend-api:8000` inside the shared Docker network). See [deployment setup and recovery](deployment-backend.md). The web button deploys Factory Backend before Factory Dashboard; the CLI subcommand here updates only the deployment console itself.
 Deploys the standalone Next.js **Deployment Dashboard** (`dashboard-deployer/`) to `/opt/dashboard-deployer` (`dashboard-deployer-web:3000`) on the VPS, pulling its GHCR image (or building on the VPS with `--local-build`), wiring `https://deploy.<APPS_BASE_DOMAIN>` through `/opt/caddy/conf/apps/dashboard-deployer.caddy`, and cleaning up any legacy `/opt/sandbox-dashboard-staging` stack or Caddy route.
 
 ```bash
@@ -266,6 +266,34 @@ modal-sandbox infra deployer --local-build
 | `--commit` | string | local `HEAD` | Deploy images for a specific Git commit SHA. |
 
 ---
+
+### `modal-sandbox infra deployment-backend`
+
+Installs or upgrades the independent private Deployment Backend stack at `/opt/deployment-backend`. Uses the existing `RESOURCE_PLANE_SSH_*` connection settings and shared `WEB_UI_*` authentication from root `.env`. API and worker images are pinned to one full source revision; application image builds continue in GitHub Actions. Bootstrap leaves execution disabled until configuration and any imported state have been verified.
+
+```bash
+modal-sandbox infra deployment-backend bootstrap --commit <40-character-commit>
+modal-sandbox infra deployment-backend upgrade --commit <40-character-commit>
+```
+
+Options: `--host`, `--user`, `--port`, and `--key` override SSH settings; `--commit` selects the image/source revision. Actions are `bootstrap`, `deploy`, and `upgrade`. Upgrade refuses active deployment execution or maintenance.
+
+### `modal-sandbox deployment`
+
+Operates the independent Deployment Backend over SSH. Global `--host`, `--user`, `--port`, and `--key` override Factory Host connection settings; `--local-dir` selects an already installed local stack. Place global options before the operation.
+
+| Operation | Purpose |
+| :--- | :--- |
+| `status` | Show controller settings and durable job outcomes. |
+| `pause` / `resume` | Explicitly pause or enable job submissions and execution. |
+| `refresh-config --env-file <file>` | Create and activate a protected immutable snapshot for newly queued jobs. |
+| `backup <archive> --recipient <age-recipient>` | Save encrypted state and configuration outside the Factory Host. |
+| `restore <archive> --identity <identity-file>` | Validate and restore a backup, leaving execution disabled. |
+| `import <archive> --env-file <file>` | Import verified migration state and activate the new host configuration; execution remains disabled. |
+| `recover <kind> <deploy-id> --outcome <verified-outcome>` | Explicitly reconcile an interrupted dashboard, resources, or docs job after inspecting target state. |
+| `export-modal --output <archive> --recipient <recipient> --identity <file>` | Export drained legacy Modal deployment history and actual configuration snapshot contents, encrypted for migration. |
+
+See [deployment operations](deployment-backend.md) for fencing the old controller, backup/restore rehearsal, supported recovery outcomes, and verified cutover. This runtime has no public hostname; local development uses an SSH tunnel to `127.0.0.1:18001`.
 
 ## Database & Storage Provisioning CLI Utilities
 

@@ -1,0 +1,56 @@
+# Factory Host Deployment Backend
+
+**Status**: Accepted. Shared understanding confirmed, including implementation, required checks, backup/restore rehearsal, and verified live cutover. Amends the Deployment Backend hosting decisions in [ADR 0105](0105-combined-factory-backend-and-dashboard-deployment.md) and [ADR 0111](0111-factory-host-backend-and-sqlite-state.md).
+
+Move the complete Deployment Backend from Modal to the Factory Host. The user selected this migration after investigation reproduced first-request timeouts between Deployment Dashboard and the Modal Deployment Backend. The observed timeouts motivate reconsidering deployment hosting; their precise cause has not been conclusively established.
+
+ADR 0111 deliberately retains Deployment Backend outside the Factory Host so deployment state and orchestration remain available during host infrastructure failures. This proposal reopens that trade-off. Deployment Backend and Factory Backend remain distinct domain concepts under the existing glossary.
+
+## Confirmed decisions
+
+- Migrate Deployment Backend HTTP endpoints, all three deployment job types (Factory Backend/Dashboard, Resources Dashboard, and Factory Docs), deployment history, and configuration snapshots together. Deployment control and its retained state must no longer depend on Modal. Development Sandboxes continue to run on Modal.
+- Accept that a Factory Host outage also takes deployment control offline. Recovery may require SSH or the VPS provider's console. Document and verify that recovery procedure as part of the migration; an always-running external deployment controller is not required.
+- Run Deployment Backend in its own Docker Compose project, separate from Factory Backend, Factory Dashboard, and Deployment Dashboard. Give it automatic restart and independent CLI upgrades. Sharing the Factory Host does not combine their upgrade lifecycles.
+- Give Deployment Backend its own SQLite database and persistent data directory, independent of Factory Backend's database and Resource Plane PostgreSQL. Deployment history, checkpoints, and execution ownership must remain available during changes to those stacks.
+- An interrupted running job requires explicit recovery before another deployment may touch the same target. Preserve its checkpoints, report that recovery is required, and verify the actual target state before continuing or restoring. A worker restart must not blindly repeat operations whose outcome is uncertain.
+- Separate Deployment Backend HTTP handling and job execution into different containers within its Compose project. Status handling must remain responsive while workers run deployment tools or restart.
+- Keep explicit recovery as a CLI operation initially. Deployment Dashboard must identify jobs requiring recovery and display the required command.
+- Provide manual backup and restore covering the deployment database and configuration snapshots together. Before cutover, save an encrypted backup outside the Factory Host and verify recovery from it. Automatic recurring external backups are outside this migration.
+- Pause new deployment submissions during cutover, wait for running deployment jobs to finish, transfer final state, and switch the dashboard to the new backend. Running applications and Development Sandboxes remain available. The old and new controllers must never both be able to execute deployment jobs during the handover.
+- Reuse SSH from deployment workers to the Factory Host for container replacements and host configuration changes. Only deployment workers and the recovery CLI receive host-management credentials. Their SSH access carries host administration privileges; the HTTP and dashboard containers receive no such credentials or direct Docker socket access.
+- Expose Deployment Backend over the private Docker network and a host-loopback access point. Deployment Dashboard uses the private interface through its existing authenticated forwarding routes; local development uses an SSH tunnel. Preserve existing authenticated forwarding entrypoints used by callers. A new public Deployment Backend hostname is not required.
+- Verify the migrated controller with controlled live deployments of all three job types, using explicitly selected pinned revisions and the normal maintenance procedure where required. Automated checks and a backup/restore rehearsal precede these live checks.
+
+## Preserved deployment behavior
+
+Pin one commit for combined Factory Backend/Dashboard deployment. Build or ensure GHCR images through the existing GitHub Actions workflow before entering maintenance; moving execution to the Factory Host does not move application image builds onto it. Verify Factory Backend before replacing Factory Dashboard, preserve the 15-minute drain bound, and abort before replacement when active work does not drain. Preserve backend rollback and verified-backend dashboard-only retry behavior. Retain existing exclusion between Factory Dashboard and Resources Dashboard deployments, while Factory Docs remains an independent target. Resources Dashboard keeps its existing failure policy; interrupted-job recovery does not introduce an automatic rollback of database migrations.
+
+Deployment Backend and Deployment Dashboard retain independent CLI upgrades. Ordinary deployment jobs do not replace the infrastructure executing those jobs. Deployment history remains readable during maintenance, and shared authentication continues to apply to the HTTP interface.
+
+## Implementation details
+
+Give the deployment stack its own directory, proposed as `/opt/deployment-backend`, outside the stacks it replaces. Keep SQLite queue, history, checkpoint, and ownership metadata in its persistent data directory. Enqueue jobs and claim execution transactionally, and use short transactions so worker activity does not block status reads. Preserve queued jobs across restarts. An active job whose execution was interrupted requires explicit recovery; a stale timeout alone is not sufficient evidence for taking over a deployment.
+
+Retain immutable, content-identified configuration snapshots in protected files mounted only into workers and recovery/backup tooling. SQLite records refer to snapshot identities without embedding host-management credentials. Preserve explicit CLI configuration refresh; changing unrelated host environment files does not silently change a job's bound configuration. Retain snapshots referenced by deployment or recovery records. Backup and restore capture the SQLite database and referenced snapshots as a consistent set, validate their contents before activation, and encrypt copies stored outside the host. Keep decryption material separately available for recovery.
+
+Worker and recovery tooling must coordinate exclusive execution per deployment target, including host operations that might outlive an SSH connection. A worker process exit or missing heartbeat alone must not be treated as proof that all host commands have stopped. Recovery verifies that previous execution is quiescent, inspects the target against durable checkpoints, then deliberately restores or finalizes the recorded outcome before allowing another job on that target. An interrupted Factory Docs publication also requires inspecting publication state before repeating an operation with an uncertain outcome.
+
+Add Deployment Backend API and worker packaging to the existing image workflow, including the Factory Docs toolchain. Replace Modal-dependent dispatch, state calls, configuration snapshots, and recovery/upgrade checks throughout deployment callers. Keep Modal credentials required by Development Sandbox provisioning separate from the identity needed to run Deployment Backend itself. Update CLI help, environment examples, the root README, architecture and operations guides, and relevant domain documentation alongside the implementation.
+
+## Migration integrity
+
+Preserving configuration snapshots requires their contents as well as the names referenced by deployment records. Before switching controllers, export and verify the retained deployment state and its referenced snapshots together. Validate record identities, snapshot references and contents, completed-job history, maintenance ownership, and jobs requiring recovery. Missing snapshot contents must be reported and resolved before cutover; substituting current credentials would change the retained configuration.
+
+Execution ownership belongs to the running controller. Do not treat an imported claim from a retired Modal worker as evidence that a host worker owns the job. The handover must prove the old controller and its workers cannot execute jobs before enabling host execution. After host execution begins, rollback of the controller requires reconciling its newer durable state; the pre-cutover export is no longer a current execution ledger.
+
+## Cutover and verification
+
+1. Implement and check the host runtime, persistent state, dispatch, snapshot migration, recovery, backup/restore, client routing, and image packaging. Exercise failure and interruption scenarios before production use. Run required Python, dashboard, documentation, and file-budget checks.
+2. Preflight historical deployment records and resolve their referenced configuration contents. Existing code stores Modal Secret names and does not provide a historical-snapshot exporter; implementing and verifying that export is part of the migration.
+3. Deploy the new stack with job execution disabled. Verify private authenticated HTTP, persistent storage, worker-to-host SSH, and independent lifecycles. Rehearse backup/restore against an isolated destination that cannot execute production jobs.
+4. Pause new submissions on the old controller and wait for running jobs to finish. If a job is interrupted or maintenance remains owned, explicitly recover it before the handover. Fence old execution, export final state and snapshots, save the encrypted backup outside the Factory Host, and validate the import with new execution still disabled.
+5. Update the relevant authenticated forwarding clients to use the private host interface. Confirm only the new controller can execute jobs, then enable its worker and reopen submissions. Preserve all imported job identities and final outcomes; reconcile old claims rather than assigning them to new workers.
+6. Run controlled live Factory Backend/Dashboard, Resources Dashboard, and Factory Docs deployments at explicitly selected pinned revisions. Use normal maintenance for the combined deployment and verify reported commits, status, logs, and target health. The submission pause itself leaves applications and Development Sandboxes available; these live deployments have their usual maintenance or container replacement effects.
+7. Verify the documented SSH/provider-console recovery path and retire the old Modal Deployment Backend after successful handover and checks. Keep the verified backup and a recovery procedure that accounts for jobs executed since cutover.
+
+The user confirmed the completed design and authorized implementation and verified production cutover.

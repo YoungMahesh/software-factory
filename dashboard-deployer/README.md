@@ -15,7 +15,7 @@ Standalone Next.js 16 + React 19 deployment console for independently triggering
 - **`/api/resources/deploy`** (`POST`) and **`/api/resources/deploy/[deployId]`** (`GET`): Authenticated BFF proxies to `POST /api/resources/deploy` and `GET /api/resources/deploy/{deploy_id}` on `DEPLOYMENT_BACKEND_URL`.
 - **`/api/docs/deploy`** (`POST`) and **`/api/docs/deploy/[deployId]`** (`GET`): Authenticated BFF proxies to `POST /api/docs/deploy` and `GET /api/docs/deploy/{deploy_id}` on `DEPLOYMENT_BACKEND_URL`.
 
-The dashboard action ensures/builds prebuilt `:sha-<commit>` GHCR images via `.github/workflows/images.yml` before entering maintenance, closes Factory Backend's HTTPS maintenance gate on `https://<APPS_BASE_DOMAIN>`, drains active in-process operations for up to 15 minutes without terminating Development Sandboxes, swaps `/opt/sandbox-dashboard` containers over SSH (`factory-backend` verified before `web` + `quota-cron`), and reopens admission. A failed backend replacement attempts restoration of the previous image tag; a later dashboard failure offers **Retry Dashboard** at the same commit. Deployment status remains available on Modal independently of Factory Backend.
+The dashboard action ensures/builds prebuilt `:sha-<commit>` GHCR images via `.github/workflows/images.yml` before entering maintenance, closes Factory Backend's HTTPS maintenance gate on `https://<APPS_BASE_DOMAIN>`, drains active in-process operations for up to 15 minutes without terminating Development Sandboxes, swaps `/opt/sandbox-dashboard` containers over SSH (`factory-backend` verified before `web` + `quota-cron`), and reopens admission. A failed backend replacement attempts restoration of the previous image tag; a later dashboard failure offers **Retry Dashboard** at the same commit. Deployment status lives in Deployment Backend's separate Factory Host SQLite database and remains available during Factory Backend replacement. Interrupted jobs show **Recovery required**, display the CLI command, and block conflicting deployment buttons.
 
 - **`/api/deploy/[deployId]/retry`** (`POST`): Proxy to dashboard-only retry for a partial deployment.
 
@@ -28,6 +28,8 @@ pnpm install
 ```
 
 Configure `SANDBOX_CONTROL_PLANE_URL`, `DEPLOYMENT_BACKEND_URL`, `APPS_BASE_DOMAIN`, `WEB_UI_USERNAME`, and `WEB_UI_PASSWORD` in `dashboard-deployer/.env` (see [dashboard-deployer/.env.example](.env.example)) or the root `.env`:
+
+Use `DEPLOYMENT_BACKEND_URL=http://deployment-backend-api:8000` in production containers. For local development, create an SSH tunnel to Factory Host loopback port `18001` and use `http://127.0.0.1:18001`. Backend HTTP is private; its worker credentials and snapshot files are not available to this dashboard.
 
 ```bash
 pnpm --dir dashboard-deployer dev

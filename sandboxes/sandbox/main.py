@@ -226,6 +226,7 @@ def _build_infra_help_parser() -> argparse.ArgumentParser:
     subparsers.add_parser("dashboard", help="Deploy the Next.js Factory Dashboard and configure Caddy apex routing.")
     subparsers.add_parser("deployer", help="Deploy the standalone Next.js Deployment Dashboard to deploy.<APPS_BASE_DOMAIN>.")
     subparsers.add_parser("caddy", help="Configure Host Ingress Proxy (/opt/caddy) and backup/restore config.")
+    subparsers.add_parser("deployment-backend", help="Bootstrap or upgrade the independent host Deployment Backend.")
     return parser
 
 
@@ -243,6 +244,9 @@ def run_infra_cli(argv: list[str]) -> int:
     if argv and argv[0] == "caddy":
         from sandbox.caddy_deploy import main as caddy_main
         return caddy_main(argv[1:])
+    if argv and argv[0] == "deployment-backend":
+        from sandbox.deployment_cli._infra import main as deployment_main
+        return deployment_main(argv[1:])
 
     parser = _build_infra_help_parser()
     if not argv:
@@ -251,7 +255,7 @@ def run_infra_cli(argv: list[str]) -> int:
     if argv[0] in ("-h", "--help"):
         parser.print_help()
         return 0
-    parser.error(f"Unknown infra subcommand '{argv[0]}'. Choose from: deploy, dashboard, deployer, caddy.")
+    parser.error(f"Unknown infra subcommand '{argv[0]}'. Choose from: deploy, dashboard, deployer, caddy, deployment-backend.")
     return 2
 
 
@@ -274,6 +278,10 @@ def main():
     if len(sys.argv) > 1 and sys.argv[1] == "state":
         from sandbox.state_cli import main as state_main
         sys.exit(state_main(sys.argv[2:]))
+
+    if len(sys.argv) > 1 and sys.argv[1] == "deployment":
+        from sandbox.deployment_cli import main as deployment_main
+        sys.exit(deployment_main(sys.argv[2:]))
 
     parser = create_parser()
     args = parser.parse_args()

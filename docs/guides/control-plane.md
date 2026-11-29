@@ -27,7 +27,7 @@ modal-sandbox state restore --input ./factory-backup.db --yes
 
 To verify SQLite `FactoryStateStore` concurrency and RPC serialization against ephemeral Modal workers without provisioning a sandbox or touching production state, run `python sandboxes/scripts/test_live_factory_state.py`.
 
-After [bootstrapping Deployment Backend](deployment-backend.md#bootstrap) on Modal and publishing (or locally building) container images, run Factory Backend locally for development with:
+After [bootstrapping Deployment Backend](deployment-backend.md#bootstrap) on the Factory Host and publishing (or locally building) container images, run Factory Backend locally for development with:
 
 ```bash
 FACTORY_BACKEND_LOCAL=1 uvicorn sandbox.server:app --host 127.0.0.1 --port 8000 --workers 1
@@ -35,11 +35,11 @@ FACTORY_BACKEND_LOCAL=1 uvicorn sandbox.server:app --host 127.0.0.1 --port 8000 
 
 Or deploy the production VPS stack (`/opt/sandbox-dashboard`: `factory-backend`, `web`, and `quota-cron`) using prebuilt `:sha-<commit>` GHCR images from `.github/workflows/images.yml` (default) or local source builds (`--local-build`):
 
-Deployment Backend must be bootstrapped before automated **Deployment Dashboard** upgrades run. Its API and durable `factory-deployment-state-v1` Modal Volume state are independent of Factory Backend's SQLite database. See [Deployment Backend setup](deployment-backend.md). Deployment Dashboard connects directly to Deployment Backend, so polling, Resources Dashboard deployments, and Factory Docs deployments remain available during Factory Backend maintenance.
+Deployment Backend must be bootstrapped before automated **Deployment Dashboard** upgrades run. Its private HTTP interface, worker containers, and dedicated SQLite database are independent of Factory Backend's database and upgrade lifecycle. See [Deployment Backend setup](deployment-backend.md). Deployment Dashboard connects directly to Deployment Backend over the private Docker network, so polling, Resources Dashboard deployments, and Factory Docs deployments remain available during Factory Backend maintenance.
 
 ## Next.js Dashboard & Custom Base Domain via Caddy
 
-After bootstrapping `sandboxes/sandbox/deployment_function.py` on Modal and configuring `RESOURCE_PLANE_SSH_*`, `APPS_BASE_DOMAIN`, and `CLOUDFLARE_DNS_API_TOKEN` (or `CLOUDFLARE_API_TOKEN`) in root `.env`, deploy the combined **Factory Backend & Dashboard** stack (`dashboard/` + `factory-backend`) and standalone **Deployment Dashboard** (`dashboard-deployer/`) to the VPS:
+After bootstrapping the independent `deployment-backend/` host stack and configuring `RESOURCE_PLANE_SSH_*`, `APPS_BASE_DOMAIN`, and `CLOUDFLARE_DNS_API_TOKEN` (or `CLOUDFLARE_API_TOKEN`) in root `.env`, deploy the combined **Factory Backend & Dashboard** stack (`dashboard/` + `factory-backend`) and standalone **Deployment Dashboard** (`dashboard-deployer/`) to the VPS:
 
 ```bash
 # Deploy Factory Backend, Factory Dashboard, and quota-cron to /opt/sandbox-dashboard (https://<APPS_BASE_DOMAIN>)

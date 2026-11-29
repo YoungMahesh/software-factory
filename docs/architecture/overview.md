@@ -13,11 +13,12 @@ Software Factory partitions cloud execution environments, the Factory Dashboard,
 
 ```mermaid
 flowchart TD
-    subgraph ControlSurfaces["Control Surfaces (Factory Host & Modal)"]
+    subgraph ControlSurfaces["Control Surfaces (Factory Host)"]
         CLI["modal-sandbox CLI<br/>(sandboxes/sandbox/main.py)"]
         DashboardWeb["Factory Dashboard & BFF<br/>(dashboard/ -> /opt/sandbox-dashboard)"]
         Dashboard["Factory Backend API & Workers<br/>(sandboxes/sandbox/server.py + SQLite)"]
         RPConsole["Resources Dashboard &<br/>Resources API<br/>(resource-plane/apps/web)"]
+        Deployment["Deployment Backend<br/>(private HTTP + workers + separate SQLite)"]
     end
 
     subgraph ExecutionPlane["Execution Plane (Modal Cloud Infrastructure)"]
@@ -49,6 +50,7 @@ flowchart TD
     CLI -- "SSH Automation (deploy)" --> RPDeploy
     RPDeploy --> RPConsole
     DashboardWeb --> Dashboard
+    Deployment -- "SSH replacement and verification" --> Dashboard
     Dashboard --> Launcher
     Launcher --> ImageBuilder
     Launcher --> ProfileManager
@@ -79,7 +81,7 @@ flowchart TD
 ### 2. Factory Dashboard (`dashboard/`) & Deployment Dashboard (`dashboard-deployer/`)
 
 - **`dashboard/apps/web`**: Next.js 16 + React 19 UI providing the Builder (`/`), Sandboxes (`/sandboxes`), Snapshots (`/snapshots`), and Scratchpad (`/scratchpad` Ideas, Raw, and Issues) views, plus header links to Resources Dashboard, Deployment Dashboard, and Factory Docs when `APPS_BASE_DOMAIN` is configured. Issue Drafts and publication receipts are persisted in Factory Backend's SQLite database; GitHub remains the published issue browser.
-- **`sandboxes/sandbox/deployment_function.py`**: Independent Modal Deployment Backend (`sandbox-deployment-backend`) with durable jobs and maintenance admission on `factory-deployment-state-v1` (via `JsonVolumeStore`); ensures/triggers manual GHCR image builds before maintenance starts, drains and swaps `/opt/sandbox-dashboard` containers over SSH while verifying Factory Backend before Factory Dashboard at one pinned commit, deploys single-unit Resources Dashboard (`resource-plane/`) without Factory Backend maintenance, and runs independent Factory Docs publishing. See [deployment operations](../guides/deployment-backend.md).
+- **`deployment-backend/` and `sandboxes/sandbox/deployment_host/`**: Independent Factory Host Deployment Backend at `/opt/deployment-backend`, with private authenticated HTTP, separate job workers, a dedicated WAL SQLite database, and protected immutable configuration snapshots. Ensures GitHub Actions/GHCR images before maintenance, drains and replaces Factory Backend before Factory Dashboard over SSH at one pinned commit, deploys Resources Dashboard without Factory Backend maintenance, and publishes Factory Docs independently. Interrupted running jobs require explicit CLI recovery. Manual encrypted backup/restore includes deployment records and referenced snapshots. See [deployment operations](../guides/deployment-backend.md) and [ADR 0112](../adr/0112-factory-host-deployment-backend.md).
 - **`dashboard-deployer/`**: Standalone Next.js 16 + React 19 deployment console (`/opt/dashboard-deployer`, `https://deploy.<APPS_BASE_DOMAIN>`, deployed via `modal-sandbox infra deployer`) that independently triggers async GitHub `main` combined Factory Backend and Factory Dashboard deploys to `https://<APPS_BASE_DOMAIN>` (`POST /api/dashboard/deploy`), single-unit **Resources Dashboard** deploys to `https://resources.<APPS_BASE_DOMAIN>` (`POST /api/resources/deploy`), and **Factory Docs** to Cloudflare Pages at `https://docs.<APPS_BASE_DOMAIN>` (`POST /api/docs/deploy`).
 - **Same-Origin BFF Proxy**: Next.js middleware enforces HTTP Basic Authentication (`WEB_UI_USERNAME` / `WEB_UI_PASSWORD`) and forwards `/api/[...path]` (with SSE streaming support in `dashboard/`) to `SANDBOX_CONTROL_PLANE_URL` (`http://factory-backend:8000` in Compose). Deployment Dashboard sends deployment/status requests to `DEPLOYMENT_BACKEND_URL` independently of Factory Backend availability.
 - **VPS Stack**: **Factory Backend** (`factory-backend:8000`), **Factory Dashboard** (`sandbox-dashboard-web:3000`), and `quota-cron` are deployed together to `/opt/sandbox-dashboard` (`https://<APPS_BASE_DOMAIN>`) via `modal-sandbox infra dashboard` (pulling GHCR images by default or `--local-build` on the VPS), routing CLI/internal backend paths (`/launch`, `/snapshot`, `/health`, `/api/version`, `/api/codex/profiles`, `/api/codex-admin/sandbox/reserve`, `/api/internal/maintenance/*`) directly to `factory-backend:8000` via Caddy.

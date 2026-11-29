@@ -27,6 +27,7 @@ from sandbox._deploy_state import (
 from sandbox._deploy_state import utc_now_iso
 from sandbox.caddy_wildcard import resolve_apps_base_domain
 from sandbox.env_store import resolve_gh_token
+from sandbox._deployment_forwarding import forward_deployment, uses_host_deployment_backend
 
 DocsDeployStatus = Literal["queued", "cloning", "building", "deploying", "ready", "failed"]
 
@@ -68,6 +69,9 @@ class DocsDeployRecord(BaseModel):
     commit_short: str | None = None
     logs: list[str] = Field(default_factory=list)
     error: str | None = None
+    config_secret: str | None = None
+    recovery_required: bool = False
+    recovery_command: str | None = None
     created_at: str = Field(default_factory=utc_now_iso)
     updated_at: str = Field(default_factory=utc_now_iso)
 
@@ -421,6 +425,8 @@ def api_trigger_docs_deploy() -> DocsDeployRecord:
     """Queues an async Zensical build and Cloudflare Pages deployment from GitHub main."""
     from sandbox.apps._store import get_default_store
 
+    if uses_host_deployment_backend():
+        return DocsDeployRecord.model_validate(forward_deployment("/api/docs/deploy", method="POST"))
     store = _docs_store()
     try:
         record = store.create_docs_deploy()
@@ -438,6 +444,8 @@ def api_get_latest_docs_deploy() -> DocsDeployStatusResponse:
     """Returns the latest documentation deployment record, if one exists."""
     from sandbox.apps._store import get_default_store
 
+    if uses_host_deployment_backend():
+        return DocsDeployStatusResponse.model_validate(forward_deployment("/api/docs/deploy"))
     return DocsDeployStatusResponse(deploy=_docs_store().get_latest_docs_deploy())
 
 
@@ -449,6 +457,8 @@ def api_get_docs_deploy(deploy_id: str) -> DocsDeployRecord:
     """Returns current durable status and logs for one documentation deployment."""
     from sandbox.apps._store import get_default_store
 
+    if uses_host_deployment_backend():
+        return DocsDeployRecord.model_validate(forward_deployment(f"/api/docs/deploy/{deploy_id}"))
     record = _docs_store().get_docs_deploy(deploy_id)
     if record is None:
         raise HTTPException(

@@ -9,6 +9,7 @@ from ._state import DeploymentClient
 from sandbox.dashboard_self_deploy import DashboardDeployRecord, DashboardDeployPayload, DashboardDeployConflictError
 from ._configuration import APP_NAME, configuration, deployment_client_kwargs
 from ._source import resolve_main
+from sandbox._deployment_forwarding import forward_deployment, uses_host_deployment_backend
 
 router = APIRouter(tags=["dashboard-deploy"])
 
@@ -42,6 +43,8 @@ def enqueue(payload=None):
 
 @router.post("/api/dashboard/deploy", response_model=DashboardDeployRecord, status_code=202)
 def trigger(payload: DashboardDeployPayload | None = None):
+    if uses_host_deployment_backend():
+        return forward_deployment("/api/dashboard/deploy", method="POST", payload=payload.model_dump() if payload else {})
     # The public Factory Backend retains these paths as a forwarding interface.
     if os.environ.get("DEPLOYMENT_BACKEND_MODE") != "1":
         return modal.Function.from_name(APP_NAME, "queue_dashboard_deploy", **deployment_client_kwargs()).remote()
@@ -50,11 +53,15 @@ def trigger(payload: DashboardDeployPayload | None = None):
 
 @router.get("/api/dashboard/deploy")
 def latest():
+    if uses_host_deployment_backend():
+        return forward_deployment("/api/dashboard/deploy")
     return {"deploy": store().get_latest_dashboard_deploy()}
 
 
 @router.get("/api/dashboard/deploy/{deploy_id}", response_model=DashboardDeployRecord)
 def get(deploy_id: str):
+    if uses_host_deployment_backend():
+        return forward_deployment(f"/api/dashboard/deploy/{deploy_id}")
     record = store().get_dashboard_deploy(deploy_id)
     if record is None:
         raise HTTPException(404, "Deployment not found")
@@ -63,6 +70,8 @@ def get(deploy_id: str):
 
 @router.post("/api/dashboard/deploy/{deploy_id}/retry", response_model=DashboardDeployRecord, status_code=202)
 def retry(deploy_id: str):
+    if uses_host_deployment_backend():
+        return forward_deployment(f"/api/dashboard/deploy/{deploy_id}/retry", method="POST")
     try:
         record = store().retry_dashboard(deploy_id)
     except (ValueError, DashboardDeployConflictError) as exc:

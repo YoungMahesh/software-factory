@@ -47,6 +47,8 @@ export const DashboardDeployRecordSchema = z.object({
   dashboard_only: z.boolean().optional().default(false),
   logs: z.array(z.string()).optional().default([]),
   error: z.string().nullable().optional().default(null),
+  recovery_required: z.boolean().optional().default(false),
+  recovery_command: z.string().nullable().optional().default(null),
   created_at: z.string(),
   updated_at: z.string(),
 });
@@ -63,6 +65,8 @@ export const DocsDeployRecordSchema = z.object({
   commit_short: z.string().nullable().optional().default(null),
   logs: z.array(z.string()).optional().default([]),
   error: z.string().nullable().optional().default(null),
+  recovery_required: z.boolean().optional().default(false),
+  recovery_command: z.string().nullable().optional().default(null),
   created_at: z.string(),
   updated_at: z.string(),
 });
@@ -77,6 +81,8 @@ export const ResourcesDeployRecordSchema = z.object({
   commit_short: z.string().nullable().optional().default(null),
   logs: z.array(z.string()).optional().default([]),
   error: z.string().nullable().optional().default(null),
+  recovery_required: z.boolean().optional().default(false),
+  recovery_command: z.string().nullable().optional().default(null),
   created_at: z.string(),
   updated_at: z.string(),
 });

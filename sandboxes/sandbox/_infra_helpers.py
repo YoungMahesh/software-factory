@@ -41,7 +41,7 @@ def materialize_ssh_private_key(private_key: str) -> Path:
 
 
 def build_ssh_cmd(config: VpsSshConfig, remote_cmd: str | None = None) -> list[str]:
-    """Constructs the base SSH command list honoring port, key, and user options."""
+    """Builds SSH commands, wrapping host deployment operations in remote flock."""
     cmd = [
         "ssh",
         "-p",
@@ -51,6 +51,17 @@ def build_ssh_cmd(config: VpsSshConfig, remote_cmd: str | None = None) -> list[s
         f"{config.user}@{config.host}",
     ]
     if remote_cmd:
+        lock_mode = os.environ.get("FACTORY_DEPLOYMENT_REMOTE_LOCK", "")
+        if lock_mode:
+            import shlex
+            lock_path = os.environ.get(
+                "FACTORY_DEPLOYMENT_REMOTE_LOCK_PATH", "/tmp/software-factory-deployment-vps.lock"
+            )
+            nonblocking = " -n" if lock_mode == "try" else ""
+            remote_cmd = (
+                f"flock -x{nonblocking} {shlex.quote(lock_path)} "
+                f"sh -c {shlex.quote(remote_cmd)}"
+            )
         cmd.append(remote_cmd)
     return cmd
 
