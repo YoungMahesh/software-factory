@@ -5,3 +5,4 @@ export * from "./scratchpad";
 export * from "./issues";
 export * from "./quotas";
 export * from "./codex-profiles";
+export * from "./t3-connect";

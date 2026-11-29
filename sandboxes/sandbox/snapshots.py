@@ -343,6 +343,8 @@ def capture_sandbox_snapshot(
         if echo:
             print(f"🧹 Terminating sandbox {sandbox_id}...")
         sandbox.terminate()
+        from sandbox.t3_connect import cleanup_managed_sandbox
+        cleanup_managed_sandbox(sandbox_id)
         if echo:
             print(f"✅ Sandbox {sandbox_id} terminated.")
     elif echo:

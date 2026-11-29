@@ -2,6 +2,7 @@ import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
 import { T3LinksModal } from "@/components/modals/t3-links-modal";
+import { EMPTY_T3_CONNECT } from "@/lib/t3-connect";
 import { proxyToControlPlane } from "@/lib/control-plane";
 import {
   appendGeneratedT3Link,
@@ -62,6 +63,14 @@ describe("T3 pairing links modal helpers, rendering, and BFF proxy", () => {
         },
         onClose: () => {},
         onToast: () => {},
+        t3Connect: EMPTY_T3_CONNECT,
+        t3ConnectFetchError: null,
+        t3ConnectBusy: false,
+        t3ConnectBusyLinks: [],
+        onLogin: () => {},
+        onCancelLogin: () => {},
+        onDisconnect: () => {},
+        onSetConnected: () => {},
       }),
     );
 

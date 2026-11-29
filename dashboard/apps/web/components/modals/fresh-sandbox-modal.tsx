@@ -4,6 +4,7 @@ import { useEffect, useRef, useState } from "react";
 import type { LaunchResponse, ProfileInfo } from "@dashboard/types";
 import { Box, Code2, Loader2, Plus, X } from "lucide-react";
 import { consumeSseStream, copyToClipboard, extractApiError } from "@/lib/format";
+import { resolveT3ConnectLaunchRequest, t3ConnectDefaultEnabled, type T3ConnectView } from "@/lib/t3-connect";
 
 export interface FreshSandboxModalProps {
   open: boolean;
@@ -12,6 +13,7 @@ export interface FreshSandboxModalProps {
   onClose: () => void;
   onToast: (message: string, type?: "info" | "error" | "success") => void;
   onLaunched: (result: LaunchResponse, logs: string[]) => void;
+  t3Connect: T3ConnectView;
 }
 
 export function FreshSandboxModal(props: FreshSandboxModalProps) {
@@ -25,6 +27,7 @@ function FreshSandboxModalContent({
   onClose,
   onToast,
   onLaunched,
+  t3Connect,
 }: FreshSandboxModalProps) {
   const activeProf = profiles.find((p) => p.active)?.name || profiles[0]?.name || "";
   const defaultProfile = selectedProfile !== "all" ? selectedProfile : activeProf;
@@ -39,12 +42,18 @@ function FreshSandboxModalContent({
   const [vm, setVm] = useState(true);
   const [memory, setMemory] = useState<number | null>(1);
   const [t3, setT3] = useState(true);
+  const [t3ConnectRequested, setT3ConnectRequested] = useState(t3ConnectDefaultEnabled(t3Connect, true));
+  const [launchOptionTouched, setLaunchOptionTouched] = useState(false);
   const [modalSdk, setModalSdk] = useState(true);
   const [sops, setSops] = useState(true);
   const [submitting, setSubmitting] = useState(false);
   const [logs, setLogs] = useState<string[]>([]);
 
   const logBoxRef = useRef<HTMLDivElement | null>(null);
+
+  useEffect(() => {
+    if (!launchOptionTouched) setT3ConnectRequested(t3 && t3Connect.status === "signed_in");
+  }, [t3, t3Connect.status, launchOptionTouched]);
 
   useEffect(() => {
     if (logBoxRef.current) {
@@ -82,6 +91,7 @@ function FreshSandboxModalContent({
           memory: vm ? memory : null,
           no_cloudflare: false,
           t3,
+          t3_connect: resolveT3ConnectLaunchRequest(t3Connect, t3, t3ConnectRequested),
           modal: modalSdk,
           sops,
         }),
@@ -310,6 +320,13 @@ function FreshSandboxModalContent({
               </div>
             )}
           </div>
+
+          {t3 && t3Connect.status === "signed_in" && (
+            <label className="flex items-start gap-2 rounded-lg border border-hairline bg-surface-soft px-3 py-2.5 text-xs text-body">
+              <input type="checkbox" checked={t3ConnectRequested} onChange={(event) => { setLaunchOptionTouched(true); setT3ConnectRequested(event.currentTarget.checked); }} />
+              <span><span className="font-medium text-ink">Link to T3 Connect</span><span className="block text-muted">Request an account link when this sandbox starts.</span></span>
+            </label>
+          )}
 
           <div className="space-y-2">
             <span className="block text-xs font-medium text-muted">Integrated Tooling</span>

@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 from pathlib import Path
-from typing import Callable
+from typing import Any, Callable
 
 import modal
 from pydantic import BaseModel
@@ -61,6 +61,7 @@ class LaunchResponse(BaseModel):
     codex_profile: str | None = None
     t3_persist: bool = False
     t3_usage_volume: str | None = None
+    t3_connect: dict[str, Any] | None = None
     xfce_url: str | None = None
     xfce_port: int | None = None
     xfce_password: str | None = None

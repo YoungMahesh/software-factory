@@ -81,6 +81,40 @@ Set `MODAL_SANDBOX_ENDPOINT_URL` to omit `--endpoint-url`. The remote CLI authen
 
 Cloudflare application ingress requires a configured tunnel token. The enabled flag or displayed hostname alone does not mean that a tunnel was initialized. T3 has its own Modal HTTPS endpoint; see [ingress](../architecture/ingress.md).
 
+## T3 Connect
+
+The Sandboxes page manages one shared **T3 Connect Account** per Factory Host. Factory Dashboard access still uses its existing Basic Auth. Choose **Sign in**, open the verification page, and confirm the displayed code. The backend retains the login attempt across navigation and restarts; **Cancel sign-in** stops it without replacing an existing account. Re-login replaces credentials only after successful authentication to the same account. Disconnect the old account before switching accounts.
+
+Use the **T3 Connect** toggle on a sandbox row or in its T3Code modal to link or unlink the entire sandbox. This also applies to Prime Sandboxes: their workspaces have no separate Connect state. Sign in to the same account in the T3 Code Android app to discover linked sandboxes. Signing in to Factory does not link already-running sandboxes automatically.
+
+New T3 sandboxes launched from Sandboxes request linking by default when the account is signed in; clear the launch option to opt out. Builder, Snapshots, and CLI launch paths do not automatically link. A snapshot-restored sandbox can be linked later through its normal toggle. Before the snapshot's startup script runs, Factory removes copied T3 Connect credentials and identity so it cannot reuse the source sandbox's registration; conversation and provider data remain intact.
+
+### Capacity and failed linking
+
+The [upstream remote-access guide](https://github.com/pingdotgg/t3code/blob/main/docs/user/remote-access.md) documents three host machines for a free account, with higher limits after linking a paid T3 Chat account. Phones and browsers do not consume host slots. The account-wide limit includes hosts outside Factory; filtered Factory sandbox counts are not account usage.
+
+At capacity, the sandbox remains running and its normal Pairing URL remains available. Explicitly unlink an unused Factory sandbox, or deregister another host through T3 Connect, then choose **Retry**. Factory does not evict another host or automatically queue capacity failures. Temporary network failures receive bounded retries and then an explicit Retry action. Neither failure rolls back successful sandbox creation.
+
+### Cleanup and account recovery
+
+Factory deregisters its own managed links when sandboxes terminate or are confirmed stopped. Network errors are not treated as proof of termination. Failed cleanup remains in `factory.db` and reconciliation resumes after backend restart. Factory does not remove unrelated T3 Connect hosts.
+
+**Disconnect account** disables new linking and revokes all Factory-managed registrations across Modal Profiles and testing sandboxes before removing the saved sign-in. If cleanup fails, **Disconnect pending** retains the credentials needed to finish it and blocks account switching. If authentication expires, **Re-login** to the same account allows cleanup to continue. Re-login to the same account otherwise preserves existing links.
+
+Factory Backend uses the pinned T3 runtime's device-code OAuth and challenge-bound link proof, sending only a scoped environment credential and managed tunnel configuration into a sandbox. Account OAuth credentials stay in the host-local SQLite database, including its backups. No additional environment variables are needed. The existing backend network must reach Clerk and the T3 relay; the sandbox's managed connector must reach Cloudflare. See [credential custody](../architecture/secrets.md) and [ADR 0113](../adr/0113-factory-dashboard-t3-connect.md).
+
+These Basic-Auth management endpoints use the existing dashboard proxy:
+
+| Method | Path | Purpose |
+| --- | --- | --- |
+| GET | `/api/t3-connect` | Read account, login-attempt, and managed-link status without exposing credentials |
+| POST | `/api/t3-connect/login` | Begin or resume device-code sign-in |
+| DELETE | `/api/t3-connect/login` | Cancel the pending sign-in |
+| POST | `/api/t3-connect/disconnect` | Disconnect all Factory-managed links and then remove the account |
+| POST | `/api/sandboxes/{sandbox_id}/t3-connect` | Request linking/unlinking with `enabled` and the sandbox's owning `profile` |
+
+The fresh Sandboxes launch payload accepts `t3_connect` (default `true`), effective only with T3 enabled and an account signed in. Launch responses may include a separate `t3_connect` status; provisioning success and Connect success are independent. Snapshot and CLI launch payloads do not add this option.
+
 ## Builder Workspace identity and lifecycle
 
 Each Builder launch creates a Builder Workspace with its own coding conversation. Selecting the same Target Repository twice creates separate Git worktrees and conversations that can share a base checkout, T3 Project, and Prime Sandbox. A Resource Plane Project is a separate grouping of databases and object storage; it is not a T3 Project or a Builder Workspace.
@@ -139,6 +173,11 @@ The API retains its existing `/api/apps` routes and `app_id` fields for Builder 
 | `POST` | `/api/sandboxes/{sandbox_id}/snapshot` | Basic | Capture snapshot with name, TTL, timeout, and optional termination |
 | `GET` | `/api/sandboxes/{sandbox_id}/t3-links` | Basic | List recorded T3 Code Server **Pairing URLs** and active/used/expired statuses |
 | `POST` | `/api/sandboxes/{sandbox_id}/t3-links` | Basic | Generate and persist a new 24h one-time T3 Code Server **Pairing URL** |
+| `GET` | `/api/t3-connect` | Basic | Read shared T3 Connect account, login attempt, and managed link status |
+| `POST` | `/api/t3-connect/login` | Basic | Start or resume T3 Connect device-code sign-in |
+| `DELETE` | `/api/t3-connect/login` | Basic | Cancel pending T3 Connect sign-in |
+| `POST` | `/api/t3-connect/disconnect` | Basic | Revoke Factory-managed links and remove the saved account |
+| `POST` | `/api/sandboxes/{sandbox_id}/t3-connect` | Basic | Set sandbox Connect link intent with `enabled` and owning `profile` |
 | `GET` | `/api/snapshots` | Basic | List snapshot registry records |
 | `DELETE` | `/api/snapshots/{image_id}` | Basic | Delete registry record; leaves the underlying image intact |
 | `POST` | `/api/snapshots/{image_id}/launch` | Basic | Start a new sandbox from a Filesystem Snapshot with launch options |

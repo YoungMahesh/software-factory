@@ -51,6 +51,7 @@ from sandbox.issues import issue_router
 from sandbox.quotas import quota_router
 from sandbox.codex_login import login_router
 from sandbox.t3_pairing import t3_pairing_router
+from sandbox.t3_connect import create_router as create_t3_connect_router, auto_link_launch
 from sandbox.snapshots import (
     delete_snapshot,
     get_snapshot,
@@ -116,6 +117,7 @@ class FreshSandboxLaunchPayload(BaseModel):
     memory: int | None = 1
     no_cloudflare: bool = False
     t3: bool = True
+    t3_connect: bool = True
     t3_usage_volume: str = DEFAULT_T3_USAGE_VOLUME
     no_t3_persist: bool = False
     modal: bool = True
@@ -225,7 +227,8 @@ def api_launch_fresh_sandbox(payload: FreshSandboxLaunchPayload) -> LaunchRespon
 
     try:
         _, response = launch_sandbox(req, client=client)
-        return response
+        return auto_link_launch(response, enabled=payload.t3_connect, t3=payload.t3,
+                                profile=payload.profile)
     except ValueError as exc:
         raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=str(exc)) from exc
     except FileNotFoundError as exc:
@@ -270,6 +273,8 @@ def api_launch_fresh_sandbox_stream(payload: FreshSandboxLaunchPayload) -> Strea
                         return
 
                 _, response = launch_sandbox(req, client=client, log_cb=log_cb)
+                response = auto_link_launch(response, enabled=payload.t3_connect, t3=payload.t3,
+                                            profile=payload.profile, log_cb=log_cb)
                 q.put({"type": "done", "response": response.model_dump()})
             except HTTPException as exc:
                 q.put({"type": "error", "detail": exc.detail})
@@ -405,6 +410,7 @@ router.include_router(login_router)
 router.include_router(scratchpad_router)
 router.include_router(issue_router)
 router.include_router(t3_pairing_router)
+router.include_router(create_t3_connect_router())
 router.include_router(dashboard_deploy_router)
 router.include_router(docs_deploy_router)
 
