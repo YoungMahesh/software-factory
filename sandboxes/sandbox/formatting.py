@@ -104,6 +104,7 @@ def print_access_info(
     is_vm: bool = False,
     sandbox_id: str | None = None,
     codex_profile: str | None = None,
+    claude_profile: str | None = None,
 ):
     print("\n" + "=" * 60)
     print("🏝️  Sandbox Ready!")
@@ -138,6 +139,8 @@ def print_access_info(
         print(f"  • Web UI:   {t3_url}")
     if codex_profile or t3_port is not None:
         print(f"  • Codex profile: {codex_profile or 'none (manual sign-in)'}")
+    if claude_profile or t3_port is not None:
+        print(f"  • Claude profile: {claude_profile or 'none (manual sign-in)'}")
     if t3_persist and (t3_pair_url or t3_url):
         print(f"  • T3 Storage: Persistent volume ({t3_usage_volume or 't3code-usage-v1'})")
     instance_name = t3_ssh_host or sandbox_name or app_name
@@ -236,6 +239,7 @@ def display_launch_summary(
         t3_persist=bool(data.get("t3_persist", False)),
         t3_usage_volume=data.get("t3_usage_volume"),
         codex_profile=data.get("codex_profile"),
+        claude_profile=data.get("claude_profile"),
         xfce_url=data.get("xfce_url"),
         xfce_port=data.get("xfce_port"),
         xfce_password=data.get("xfce_password"),

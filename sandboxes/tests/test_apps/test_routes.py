@@ -100,6 +100,19 @@ class TestAppRoutes(unittest.TestCase):
 
         self.assertEqual(self.client.get("/api/launches/req_missing").status_code, 404)
 
+    def test_configured_claude_is_selectable_without_changing_builder_default(self):
+        self.coordinator.env = {"CLAUDE_PROFILE_VOLUME_PREFIX": "claude-profiles"}
+        models = self.client.get("/api/models").json()
+        claude = next(model for model in models if model["provider"] == "claudeAgent")
+        self.assertEqual(claude["label"], "Claude Code · Default")
+        self.assertFalse(claude["is_default"])
+        response = self.client.post("/api/apps", json={"prompt": "Build a notes app",
+            "provider": claude["provider"], "model": claude["model"]})
+        self.assertEqual(response.status_code, 202)
+        app = self.store.get_app(response.json()["app_id"])
+        self.assertEqual(app.provider, "claudeAgent")
+        self.assertEqual(app.model, claude["model"])
+
     def test_open_stopped_relaunch_and_delete_routes(self):
         app_rec = FactoryAppRecord(
             app_id="app_xyz",

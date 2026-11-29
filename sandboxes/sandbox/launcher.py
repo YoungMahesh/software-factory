@@ -30,6 +30,7 @@ from sandbox.config import (
     IDLE_TIMEOUT_SECS, TEST_BASELINE_REPO, TIMEOUT_SECS, resolve_factory_credentials, resolve_factory_root, resolve_timezone,
 )
 from sandbox.codex_profiles import prepare_profile
+from sandbox.claude_profiles import prepare_profile as prepare_claude_profile
 from sandbox.core import LaunchRequest, LaunchResponse, validate_launch_request
 from sandbox.formatting import append_ssh_config, generate_ssh_config_snippet
 from sandbox.t3 import setup_t3 as _setup_t3
@@ -354,10 +355,13 @@ class SandboxLauncher:
         if target_client is not None:
             sandbox_kwargs["client"] = target_client
 
-        codex = None
+        codex, claude = None, None
         if req.t3 and not req.from_snapshot:
-            codex = prepare_profile({**os.environ, **creds.extra_env}, req, target_client, env, volumes, tags)
-            self._emit_log(f"Codex profile: {codex.label if codex else 'none (manual sign-in)'}")
+            combined_env = {**os.environ, **creds.extra_env}
+            codex = prepare_profile(combined_env, req, target_client, env, volumes, tags)
+            claude = prepare_claude_profile(combined_env, req, target_client, env, volumes, tags)
+            for label, selected in (("Codex", codex), ("Claude", claude)):
+                self._emit_log(f"{label} profile: {selected.label if selected else 'none (manual sign-in)'}")
 
         self._emit_log("🚀 Instantiating Modal Sandbox container...")
         with modal.enable_output():
@@ -367,11 +371,14 @@ class SandboxLauncher:
             )
 
         self._emit_log(f"📦 Modal Sandbox container created: {sandbox.object_id}")
-        if codex:
-            try:
-                codex.record(sandbox_name, app_name, sandbox.object_id)
-            except (modal.exception.Error, OSError):
-                self._emit_log("Could not save Codex owner ID. The pending reservation can be reconciled by name.")
+        for label, selected in (("Codex", codex), ("Claude", claude)):
+            if selected:
+                try:
+                    selected.record(sandbox_name, app_name, sandbox.object_id)
+                except (modal.exception.Error, OSError):
+                    self._emit_log(
+                        f"Could not save {label} owner ID. The pending reservation can be reconciled by name."
+                    )
         poll_val = sandbox.poll()
         if isinstance(poll_val, int) and poll_val != 0:
             err = ""
@@ -448,6 +455,7 @@ class SandboxLauncher:
             t3_url=t3_url, t3_port=req.t3_port if req.t3 else None,
             t3_pair_url=t3_pair_url, t3_qr_code=t3_qr_code, t3_ssh_host=t3_ssh_alias,
             codex_profile=codex.label if codex else None,
+            claude_profile=claude.label if claude else None,
             t3_persist=t3_persist_enabled,
             t3_usage_volume=req.t3_usage_volume if t3_persist_enabled else None,
             xfce_url=xfce_url, xfce_port=req.xfce_port if req.xfce else None,

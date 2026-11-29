@@ -88,6 +88,18 @@ modal-sandbox --from-snapshot im-9876543210 --name resumed-dev
 
 ---
 
+## In-Sandbox Claude Profile Utility
+
+New `--t3` images include `claudeprofile`:
+
+```bash
+claudeprofile current
+claudeprofile login
+claudeprofile status
+```
+
+`current` prints the attached A/C profile, or `none`. `login` runs Claude Code sign-in and saves it on the attached profile volume; without a profile, sign-in stays local to the sandbox. `status` reports local authentication and, when `CLAUDE_STATUS_SECRET` and the HTTPS `MODAL_SANDBOX_ENDPOINT_URL` are configured, read-only pool status. Profile B is reserved for quota refresh. See [Claude Profiles](ai-tooling.md#claude-profiles) for dashboard login and coordinated allocation.
+
 ## Central Config Store CLI Utilities (`config/env/`)
 
 ### `modal-sandbox projects`

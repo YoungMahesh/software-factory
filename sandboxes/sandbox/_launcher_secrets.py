@@ -10,6 +10,7 @@ import modal
 _HOST_ONLY_EXCLUDED_KEYS: frozenset[str] = frozenset(
     {
         "CODEX_STATUS_SECRET",
+        "CLAUDE_STATUS_SECRET",
         "FACTORY_BACKEND_LOCAL",
         "FACTORY_STATE_DB_PATH",
         "FACTORY_STATE_DIR",
@@ -42,6 +43,7 @@ _SANDBOX_ENV_PASSTHROUGH_KEYS: tuple[str, ...] = (
     "DEFAULT_TIMEZONE",
     "MODAL_SANDBOX_ENDPOINT_URL",
     "CODEX_PROFILE_VOLUME_PREFIX",
+    "CLAUDE_PROFILE_VOLUME_PREFIX",
 )
 
 

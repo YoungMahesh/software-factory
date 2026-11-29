@@ -159,12 +159,20 @@ export function LaunchResultModal({
           )}
 
           {result.t3_port && (
-            <p className="text-xs text-muted">
-              Codex profile{" "}
-              <span className="text-ink font-medium">
-                {result.codex_profile || "none (manual sign-in)"}
-              </span>
-            </p>
+            <div className="space-y-1 text-xs text-muted">
+              <p>
+                Codex profile{" "}
+                <span className="text-ink font-medium">
+                  {result.codex_profile || "none (manual sign-in)"}
+                </span>
+              </p>
+              <p>
+                Claude profile{" "}
+                <span className="text-ink font-medium">
+                  {result.claude_profile || "none (manual sign-in)"}
+                </span>
+              </p>
+            </div>
           )}
 
           {logs.length > 0 && (

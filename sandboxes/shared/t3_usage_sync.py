@@ -56,11 +56,16 @@ class T3UsageSync:
         userdata_dir: Path | str = DEFAULT_USERDATA_DIR,
         sync_interval: int = DEFAULT_INTERVAL_SECS,
         home_dir: Path | str | None = None,
+        claude_config_dir: Path | str | None = None,
     ) -> None:
         self.storage_dir = Path(storage_dir)
         self.userdata_dir = Path(userdata_dir)
         self.interval = sync_interval
         self.home_dir = Path(home_dir) if home_dir else Path.home()
+        self.claude_projects = (
+            Path(claude_config_dir or os.environ.get("CLAUDE_CONFIG_DIR") or (self.home_dir / ".claude"))
+            / "projects"
+        )
         self._running = True
 
         self.storage_conversations = self.storage_dir / "conversations"
@@ -132,7 +137,7 @@ class T3UsageSync:
 
         # 3. Restore Claude transcripts
         if self.storage_claude.is_dir():
-            claude_projects = self.home_dir / ".claude" / "projects"
+            claude_projects = self.claude_projects
             claude_projects.mkdir(parents=True, exist_ok=True)
             for f in self.storage_claude.glob("**/*"):
                 if f.is_file():
@@ -191,7 +196,7 @@ class T3UsageSync:
                     counts["conversations"] += 1
 
         # 3. Sync Claude transcripts
-        claude_projects = self.home_dir / ".claude" / "projects"
+        claude_projects = self.claude_projects
         if claude_projects.is_dir():
             for f in claude_projects.glob("**/*"):
                 if f.is_file():

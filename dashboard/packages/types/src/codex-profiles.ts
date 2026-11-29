@@ -1,31 +1,16 @@
-export type CodexLoginStatus = "starting" | "pending" | "saving" | "succeeded" | "cancelled" | "expired" | "failed" | "unknown";
+import type {
+  ProviderLoginAttemptBase,
+  ProviderLoginStatus,
+  ProviderProfilePool,
+  ProviderProfileView,
+} from "./provider-profiles";
 
-export interface CodexLoginAttempt {
-  id: string;
-  status: CodexLoginStatus;
-  started_at: string;
-  expires_at: string;
-  finished_at: string | null;
+export type CodexLoginStatus = ProviderLoginStatus;
+
+export interface CodexLoginAttempt extends ProviderLoginAttemptBase {
   verification_url: string | null;
   user_code: string | null;
-  error: string | null;
 }
 
-export interface CodexProfileView {
-  profile: "A" | "B" | "C";
-  role: string;
-  saved_login: boolean;
-  state: string;
-  owner: string | null;
-  account: string | null;
-  last_login_at: string | null;
-  attempt: CodexLoginAttempt | null;
-}
-
-export interface CodexProfilePool {
-  modal_profile: string | null;
-  environment: string;
-  testing: boolean;
-  volume_prefix: string;
-  profiles: CodexProfileView[];
-}
+export type CodexProfileView = ProviderProfileView<CodexLoginAttempt>;
+export type CodexProfilePool = ProviderProfilePool<CodexLoginAttempt>;

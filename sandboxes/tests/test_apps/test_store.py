@@ -77,7 +77,17 @@ class TestFactoryStateStore(unittest.TestCase):
                 }
             self.assertEqual(mode.lower(), "wal")
             self.assertTrue(
-                {"apps", "launches", "primes", "issue_drafts", "codex_records", "codex_attempts", "singletons"}
+                {
+                    "apps",
+                    "launches",
+                    "primes",
+                    "issue_drafts",
+                    "codex_records",
+                    "codex_attempts",
+                    "claude_records",
+                    "claude_attempts",
+                    "singletons",
+                }
                 <= tables
             )
 
@@ -131,7 +141,7 @@ class TestFactoryStateStore(unittest.TestCase):
         with tempfile.TemporaryDirectory() as tmpdir:
             root = Path(tmpdir)
             legacy = root / "legacy-json"
-            for sub in ("apps", "launches", "primes", "issue-drafts", "codex", "codex-attempts"):
+            for sub in ("apps", "launches", "primes", "issue-drafts", "codex", "codex-attempts", "claude", "claude-attempts"):
                 (legacy / sub).mkdir(parents=True)
             app = FactoryAppRecord(app_id="app_mig", slug="mig", title="Mig", prompt="Mig", testing=True)
             launch = LaunchRequestRecord(request_id="req_mig", app_id="app_mig", status="ready")

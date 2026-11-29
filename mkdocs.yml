@@ -198,6 +198,7 @@ nav:
     - '0110: Scratchpad Issue Drafts and GitHub Publication': adr/0110-scratchpad-issue-drafts-and-github-publication.md
     - '0111: Factory Host Backend, SQLite State Store, and On-Demand GHCR Builds': adr/0111-factory-host-backend-and-sqlite-state.md
     - '0112: Factory Host Deployment Backend': adr/0112-factory-host-deployment-backend.md
+    - '0113: Factory Dashboard Claude Profile Login': adr/0113-dashboard-claude-profile-login.md
 - Agent Guidelines:
   - Domain Documentation: agents/domain.md
   - Issue Tracker: agents/issue-tracker.md
