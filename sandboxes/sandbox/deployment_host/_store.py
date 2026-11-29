@@ -64,7 +64,7 @@ class DeploymentStore:
                 raise RuntimeError("Deployment submissions are paused.")
             config_id = config_id or controls.get("active_config") or None
             owner = db.execute("SELECT owner FROM admission WHERE singleton=1").fetchone()[0]
-            if owner:
+            if owner and (kind != "docs" or owner == "deployment-backend-upgrade"):
                 db.rollback()
                 raise RuntimeError(f"Maintenance is owned by deployment {owner}.")
             conflicts = ("dashboard", "resources") if kind in ("dashboard", "resources") else ("docs",)
