@@ -33,7 +33,8 @@ def test_export_preserves_actual_old_and_new_snapshots_and_original_job(tmp_path
         manifest = json.loads(archive.read("manifest.json"))
         assert manifest["jobs"] == [{"kind": "dashboard", "record": record}]
         assert manifest["admission"] == {"owner": None}
-        assert manifest["legacy_admission"]["owner"] == "deployment-backend-upgrade"
+        assert manifest["legacy_admission"]["owner"] is None
+        assert manifest["legacy_controller_fence"] == "deployment-backend-upgrade"
         assert manifest["control"]["enabled"] is False
         assert json.loads(archive.read(f"snapshots/{snapshot(old)}.json")) == old
     assert counts == {"jobs": 1, "snapshots": 2}
@@ -71,3 +72,24 @@ def test_snapshot_digest_matches_existing_configuration_identity():
 
     values = {"CUSTOM_KEY": "value", "SOFTWARE_FACTORY_COMMIT": "a" * 40, "FACTORY_CONFIG_SECRET": "ignored"}
     assert snapshot(values) == "factory-config-" + encode_configuration(values)["FACTORY_CONFIG_ID"][:40]
+
+
+def test_fenced_export_imports_into_disabled_host_controller(tmp_path):
+    from sandbox.deployment_host import DeploymentStore, SnapshotStore, import_archive
+
+    values = {"CUSTOM_KEY": "historical-value"}
+    legacy = tmp_path / "legacy"
+    legacy.mkdir()
+    write_job(legacy, config_secret=snapshot(values), current_label="Legacy failure", logs=[])
+    (legacy / "admission.json").write_text(json.dumps({"owner": "deployment-backend-upgrade", "active": {},
+                                                     "claims": {"dash-example": "retired-worker"}}))
+    payload, _ = build_export(legacy, lambda identity: values)
+    archive = tmp_path / "fenced.zip"
+    archive.write_bytes(payload)
+    store = DeploymentStore(tmp_path / "host-state")
+    snapshots = SnapshotStore(tmp_path / "host-snapshots")
+    assert import_archive(store, snapshots, archive) == 1
+    assert store.get_dashboard_deploy("dash-example").status == "failed"
+    assert snapshots.get(snapshot(values)) == values
+    assert store.control_status() == {"enabled": False, "submissions": False,
+                                      "active_config": None, "maintenance_owner": None}
