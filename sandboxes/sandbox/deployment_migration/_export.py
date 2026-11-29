@@ -92,7 +92,8 @@ def build_export(root: Path, snapshot_reader: Callable[[str], dict[str, str]]) -
     jobs, admission, refs = collect_records(root)
     output = io.BytesIO()
     manifest = {"schema_version": 1, "jobs": jobs, "admission": {"owner": None},
-                "legacy_admission": admission,
+                "legacy_admission": {**admission, "owner": None},
+                "legacy_controller_fence": admission.get("owner"),
                 "control": {"enabled": False, "submissions_enabled": False}}
     with zipfile.ZipFile(output, "w", compression=zipfile.ZIP_DEFLATED) as archive:
         archive.writestr("manifest.json", json.dumps(manifest, sort_keys=True))
