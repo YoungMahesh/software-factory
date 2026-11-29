@@ -174,6 +174,7 @@ BASE_IMAGE_ENV: dict[str, str] = {
     "DEBIAN_FRONTEND": "noninteractive",
     "UV_TOOL_DIR": UV_TOOL_DIR,
     "UV_TOOL_BIN_DIR": UV_TOOL_BIN_DIR,
+    "IS_SANDBOX": "1",
 }
 
 BASE_IMAGE_APT_PACKAGES: tuple[str, ...] = (
