@@ -1,0 +1,37 @@
+"""Factory Backend's authenticated forwarding interface to Deployment Backend."""
+
+import os
+import re
+from urllib.parse import urlparse
+
+from fastapi import HTTPException
+import httpx
+
+
+def uses_host_deployment_backend() -> bool:
+    return os.environ.get("FACTORY_BACKEND_LOCAL") == "1" and os.environ.get("DEPLOYMENT_BACKEND_MODE") != "1"
+
+
+def forward_deployment(path: str, *, method: str = "GET", payload=None):
+    """Preserves public deployment routes without exposing a remote state RPC."""
+    if not re.fullmatch(r"/api/(dashboard|resources|docs)/deploy(?:/[A-Za-z0-9_-]+(?:/retry)?)?", path):
+        raise HTTPException(400, "Invalid deployment path")
+    origin = os.environ.get("DEPLOYMENT_BACKEND_URL", "http://deployment-backend-api:8000").rstrip("/")
+    parsed = urlparse(origin)
+    if parsed.scheme not in ("http", "https") or not parsed.netloc or parsed.path or parsed.query or parsed.fragment:
+        raise HTTPException(503, "DEPLOYMENT_BACKEND_URL must be an HTTP origin")
+    auth = (os.environ.get("WEB_UI_USERNAME", ""), os.environ.get("WEB_UI_PASSWORD", ""))
+    if not all(auth):
+        raise HTTPException(503, "Deployment authentication is not configured")
+    try:
+        response = httpx.request(method, origin + path, auth=auth, json=payload, timeout=30)
+    except httpx.HTTPError as exc:
+        raise HTTPException(502, "Could not connect to Deployment Backend") from exc
+    try:
+        data = response.json()
+    except ValueError as exc:
+        raise HTTPException(502, "Deployment Backend returned an invalid response") from exc
+    if not response.is_success:
+        detail = data.get("detail", "Deployment Backend request failed") if isinstance(data, dict) else "Deployment Backend request failed"
+        raise HTTPException(response.status_code, detail)
+    return data

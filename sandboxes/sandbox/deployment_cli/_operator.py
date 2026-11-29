@@ -1,0 +1,88 @@
+"""Privileged one-shot operator commands inside a worker image with state mounts."""
+
+from __future__ import annotations
+
+import argparse
+import base64
+import json
+import os
+from pathlib import Path
+import shutil
+import sys
+import tempfile
+
+from sandbox.config import parse_env_file
+from sandbox.deployment_host import DeploymentStore, SnapshotStore, create_backup, import_archive, restore_backup
+
+
+def main(argv: list[str] | None = None) -> int:
+    parser = argparse.ArgumentParser(prog="deployment-backend-operator")
+    commands = parser.add_subparsers(dest="command", required=True)
+    commands.add_parser("status")
+    commands.add_parser("pause")
+    commands.add_parser("resume")
+    refresh = commands.add_parser("refresh-config")
+    refresh.add_argument("path")
+    backup = commands.add_parser("backup")
+    backup.add_argument("--recipient", required=True)
+    restore = commands.add_parser("restore")
+    restore.add_argument("--identity")
+    commands.add_parser("import")
+    commands.add_parser("upgrade-check")
+    args = parser.parse_args(argv)
+    store, snapshots = DeploymentStore(), SnapshotStore()
+    if args.command == "status":
+        jobs = [j.model_dump() for j in store.list_jobs()]
+        print(json.dumps({"control": store.control_status(), "jobs": jobs,
+                          "recovery_required": [job for job in jobs if job.get("recovery_required")]}, sort_keys=True))
+    elif args.command == "pause":
+        store.set_enabled(False)
+        store.set_submissions(False)
+    elif args.command == "resume":
+        if not store.control_status().get("active_config"):
+            raise RuntimeError("Refresh or import configuration before enabling deployment jobs.")
+        store.set_enabled(True)
+        store.set_submissions(True)
+    elif args.command == "refresh-config":
+        values = parse_env_file(args.path)
+        encoded_key = values.pop("RESOURCE_PLANE_SSH_PRIVATE_KEY_B64", None)
+        if encoded_key:
+            values["RESOURCE_PLANE_SSH_PRIVATE_KEY"] = base64.b64decode(encoded_key, validate=True).decode("utf-8")
+        values["DEPLOYMENT_BACKEND_URL"] = "http://deployment-backend-api:8000"
+        identity = snapshots.put(values)
+        store.activate_config(identity)
+        print(identity)
+    elif args.command == "backup":
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory) / "deployment-backup.age"
+            create_backup(store, snapshots, path, age_recipient=args.recipient)
+            sys.stdout.buffer.write(path.read_bytes())
+    elif args.command in {"restore", "import"}:
+        store.set_enabled(False)
+        store.set_submissions(False)
+        with tempfile.NamedTemporaryFile(dir="/tmp", prefix="operator-archive-", delete=False) as stream:
+            shutil.copyfileobj(sys.stdin.buffer, stream)
+            archive_path = Path(stream.name)
+        try:
+            if args.command == "restore":
+                restore_backup(store, snapshots, archive_path, age_identity=args.identity)
+            else:
+                import_archive(store, snapshots, archive_path)
+            store.set_enabled(False)
+            store.set_submissions(False)
+        finally:
+            archive_path.unlink(missing_ok=True)
+    elif args.command == "upgrade-check":
+        status = store.control_status()
+        active = [j.deploy_id for j in store.list_jobs() if j.status not in {"ready", "failed", "partial"}]
+        if active or status.get("maintenance_owner"):
+            raise RuntimeError("Cannot upgrade while deployment jobs or maintenance are active.")
+    return 0
+
+
+if __name__ == "__main__":
+    try:
+        raise SystemExit(main())
+    except Exception as exc:
+        print(f"Deployment operator failed: {exc}", file=sys.stderr)
+        raise SystemExit(1)

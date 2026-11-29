@@ -30,6 +30,7 @@ from sandbox.caddy_wildcard import (
     resolve_cloudflare_dns_token,
 )
 from sandbox.dashboard_self_deploy import ensure_headless_ssh_config
+from sandbox._deployment_forwarding import forward_deployment, uses_host_deployment_backend
 from sandbox.deployments._configuration import APP_NAME, configuration, deployment_client_kwargs
 from sandbox.deployments._ghcr import ensure_stack_images, ghcr_registry_env
 from sandbox.deployments._source import checkout, resolve_main, validate_commit
@@ -68,6 +69,9 @@ class ResourcesDeployRecord(BaseModel):
     commit_short: str | None = None
     logs: list[str] = Field(default_factory=list)
     error: str | None = None
+    config_secret: str | None = None
+    recovery_required: bool = False
+    recovery_command: str | None = None
     created_at: str = Field(default_factory=utc_now_iso)
     updated_at: str = Field(default_factory=utc_now_iso)
 
@@ -135,7 +139,7 @@ class ResourcesDeployStateMixin:
 
 def redact_deploy_log_line(line: str, secret_values: Sequence[str] = ()) -> str:
     """Redacts known secrets and deploy.sh credential banner lines from persisted logs."""
-    cleaned = line.rstrip()
+    cleaned = re.sub(r"\x1b\[[0-?]*[ -/]*[@-~]", "", line).rstrip()
     for value in secret_values:
         if value and len(value) >= 8:
             cleaned = cleaned.replace(value, "[redacted]")
@@ -448,6 +452,8 @@ def enqueue_resources() -> ResourcesDeployRecord:
 )
 def trigger_resources_deploy() -> ResourcesDeployRecord:
     """Queues an async Resources Dashboard build and deploy from GitHub main."""
+    if uses_host_deployment_backend():
+        return ResourcesDeployRecord.model_validate(forward_deployment("/api/resources/deploy", method="POST"))
     return enqueue_resources()
 
 
@@ -457,6 +463,8 @@ def trigger_resources_deploy() -> ResourcesDeployRecord:
 )
 def get_latest_resources_deploy() -> ResourcesDeployStatusResponse:
     """Returns the latest Resources Dashboard deployment record, if one exists."""
+    if uses_host_deployment_backend():
+        return ResourcesDeployStatusResponse.model_validate(forward_deployment("/api/resources/deploy"))
     return ResourcesDeployStatusResponse(deploy=_store().get_latest_resources_deploy())
 
 
@@ -466,6 +474,8 @@ def get_latest_resources_deploy() -> ResourcesDeployStatusResponse:
 )
 def get_resources_deploy(deploy_id: str) -> ResourcesDeployRecord:
     """Returns current durable status and logs for one Resources Dashboard deployment."""
+    if uses_host_deployment_backend():
+        return ResourcesDeployRecord.model_validate(forward_deployment(f"/api/resources/deploy/{deploy_id}"))
     record = _store().get_resources_deploy(deploy_id)
     if record is None:
         raise HTTPException(404, f"Resources Dashboard deploy '{deploy_id}' not found")

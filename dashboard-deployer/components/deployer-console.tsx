@@ -235,8 +235,17 @@ function DeployStackSection({
                 : emptyText}
             </p>
           </div>
-          {activeDeploy && <StatusBadge status={activeDeploy.status} />}
+          {activeDeploy && (activeDeploy.recovery_required
+            ? <span className="text-sm font-medium text-error">Recovery required</span>
+            : <StatusBadge status={activeDeploy.status} />)}
         </div>
+
+        {activeDeploy?.recovery_required && (
+          <div className="rounded-lg border border-error/40 bg-error/10 p-3 space-y-2 text-sm" role="alert">
+            <p>This deployment was interrupted. Inspect the target and select its verified outcome in the recovery command before deploying this target again.</p>
+            {activeDeploy.recovery_command && <code className="block break-all font-mono text-xs">{activeDeploy.recovery_command}</code>}
+          </div>
+        )}
 
         {activeDeploy && (
           <>
@@ -371,15 +380,15 @@ export function DeployerConsole() {
     void loadStatus(false);
   }, [loadStatus]);
 
-  const runningDeployId = isActiveDashboardDeploy(activeDeploy)
+  const runningDeployId = !activeDeploy?.recovery_required && isActiveDashboardDeploy(activeDeploy)
     ? (activeDeploy?.deploy_id ?? null)
     : null;
 
-  const runningResourcesDeployId = isActiveResourcesDeploy(activeResourcesDeploy)
+  const runningResourcesDeployId = !activeResourcesDeploy?.recovery_required && isActiveResourcesDeploy(activeResourcesDeploy)
     ? (activeResourcesDeploy?.deploy_id ?? null)
     : null;
 
-  const runningDocsDeployId = isActiveDocsDeploy(activeDocsDeploy)
+  const runningDocsDeployId = !activeDocsDeploy?.recovery_required && isActiveDocsDeploy(activeDocsDeploy)
     ? (activeDocsDeploy?.deploy_id ?? null)
     : null;
 
@@ -528,7 +537,7 @@ export function DeployerConsole() {
             </>
           }
           buttonLabel="Deploy Factory Dashboard"
-          buttonDisabled={dashboardDeployRunning || resourcesDeployRunning || cpDisabled}
+          buttonDisabled={dashboardDeployRunning || resourcesDeployRunning || Boolean(activeDeploy?.recovery_required || activeResourcesDeploy?.recovery_required) || cpDisabled}
           deployRunning={dashboardDeployRunning}
           activeDeploy={activeDeploy}
           onDeployClick={() => setConfirmTarget("dashboard")}
@@ -561,7 +570,7 @@ export function DeployerConsole() {
             </>
           }
           buttonLabel="Deploy Resources Dashboard"
-          buttonDisabled={resourcesDeployRunning || dashboardDeployRunning || cpDisabled}
+          buttonDisabled={resourcesDeployRunning || dashboardDeployRunning || Boolean(activeDeploy?.recovery_required || activeResourcesDeploy?.recovery_required) || cpDisabled}
           deployRunning={resourcesDeployRunning}
           activeDeploy={activeResourcesDeploy}
           onDeployClick={() => setConfirmTarget("resources")}
@@ -590,7 +599,7 @@ export function DeployerConsole() {
             </>
           }
           buttonLabel="Deploy Factory Docs"
-          buttonDisabled={docsDeployRunning || cpDisabled}
+          buttonDisabled={docsDeployRunning || Boolean(activeDocsDeploy?.recovery_required) || cpDisabled}
           deployRunning={docsDeployRunning}
           activeDeploy={activeDocsDeploy}
           onDeployClick={() => setConfirmTarget("docs")}

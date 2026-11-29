@@ -6,6 +6,7 @@ Provision Modal development sandboxes, manage persistent PostgreSQL and S3 resou
 | :--- | :--- |
 | `sandboxes/` | Python CLI, Factory Backend, independent Deployment Backend, images, snapshots, and deployment tools |
 | [`dashboard/`](dashboard/README.md) | Next.js 16 / React 19 Factory Dashboard and same-origin BFF proxy fronting the Factory Backend |
+| [`deployment-backend/`](deployment-backend/README.md) | Independent Factory Host deployment HTTP interface and workers with durable SQLite jobs and protected configuration snapshots |
 | [`resource-plane/`](resource-plane/README.md) | Resources Dashboard and Resources API, PostgreSQL 16, and SeaweedFS S3 |
 | [`app-template/`](app-template/README.md) | Next.js 16 starter with optional Expo mobile client, database, authentication, and agent skills |
 
@@ -15,7 +16,7 @@ Provision Modal development sandboxes, manage persistent PostgreSQL and S3 resou
 flowchart LR
     CLI["CLI"] --> Launcher["Sandbox launcher"]
     Dashboard["Factory Dashboard<br/>(dashboard/ BFF)"] --> ControlPlane["Factory Backend API<br/>(factory-backend + SQLite on Factory Host)"]
-    Deployer["Deployment Dashboard"] --> DeploymentBackend["Deployment Backend<br/>(sandboxes/sandbox/deployment_function.py)"]
+    Deployer["Deployment Dashboard"] --> DeploymentBackend["Deployment Backend<br/>(independent Factory Host stack + SQLite)"]
     DeploymentBackend --> ControlPlane
     DeploymentBackend --> Dashboard
     DeploymentBackend --> Resources
@@ -96,13 +97,13 @@ Snapshots preserve files, including any credentials written to the filesystem. T
 
 ## Factory Backend
 
-Set `WEB_UI_USERNAME` and `WEB_UI_PASSWORD` in root `.env` and bootstrap **Deployment Backend** on Modal from a clean, committed checkout:
+Set shared `WEB_UI_USERNAME` and `WEB_UI_PASSWORD`, complete factory configuration, and `RESOURCE_PLANE_SSH_*` in root `.env`. Bootstrap **Deployment Backend** on the Factory Host from a clean, committed checkout with published GHCR images:
 
 ```bash
-modal deploy sandboxes/sandbox/deployment_function.py
+modal-sandbox infra deployment-backend bootstrap
 ```
 
-Configure `MODAL_TOKEN_ID` / `MODAL_TOKEN_SECRET`, or select an active profile in `MODAL_TOKENS`, for Deployment Backend's deployment identity. Set `DEPLOYMENT_BACKEND_URL` in root `.env` to its printed `fastapi_app` origin.
+Deployment Backend runs in its own Compose project at `/opt/deployment-backend`, with separate HTTP and job-worker containers, its own SQLite database, and immutable configuration snapshots. Set `DEPLOYMENT_BACKEND_URL=http://deployment-backend-api:8000` for host-container callers. For local development, tunnel host loopback port `18001` and use `DEPLOYMENT_BACKEND_URL=http://127.0.0.1:18001`. Modal credentials remain necessary for Development Sandbox operations; deployment control itself uses the Factory Host.
 
 **Factory Backend** runs alongside **Factory Dashboard** and `quota-cron` on the **Factory Host** (`/opt/sandbox-dashboard`) backed by a host-local WAL SQLite database (`/opt/sandbox-dashboard/.data/factory.db`). Prebuilt `:sha-<commit>` images are published on demand by the manual GitHub Actions workflow (`.github/workflows/images.yml`); `modal-sandbox infra <deploy|dashboard|deployer>` pulls those GHCR images by default and skips Docker builds on the VPS (pass `--local-build` to upload sources and build directly on the VPS for dirty local edits).
 
@@ -117,7 +118,7 @@ modal-sandbox state backup --output ./factory-backup.db
 modal-sandbox state restore --input ./factory-backup.db --yes
 ```
 
-The [deployment guide](docs/guides/deployment-backend.md) gives bootstrap, independent service upgrades, and interrupted-job recovery steps.
+The [deployment guide](docs/guides/deployment-backend.md) gives bootstrap, independent upgrades, encrypted backup/restore, migration from the legacy Modal controller, and explicit recovery for interrupted jobs. Deployment history and snapshots move together; execution stays disabled during import and restore. Recovery from a Factory Host outage uses SSH or the VPS provider's console.
 
 You can run the Factory Backend (`FACTORY_BACKEND_LOCAL=1 uvicorn sandbox.server:app --host 127.0.0.1 --port 8000` from `sandboxes/`), Next.js **Factory Dashboard** (`dashboard/`), and standalone **Deployment Dashboard** (`dashboard-deployer/`) locally (set `SANDBOX_CONTROL_PLANE_URL`, `DEPLOYMENT_BACKEND_URL`, `APPS_BASE_DOMAIN`, `WEB_UI_USERNAME`, and `WEB_UI_PASSWORD` in `.env` or the app's `.env`) or deploy both stacks to the VPS once `RESOURCE_PLANE_SSH_HOST`, `RESOURCE_PLANE_SSH_KEY`, `APPS_BASE_DOMAIN`, and a Cloudflare DNS-01 token (`CLOUDFLARE_DNS_API_TOKEN` or `CLOUDFLARE_API_TOKEN`) are configured:
 
@@ -131,6 +132,10 @@ modal-sandbox infra dashboard
 
 # Deploy standalone Deployment Dashboard to /opt/dashboard-deployer (https://deploy.<APPS_BASE_DOMAIN>)
 modal-sandbox infra deployer
+
+# Inspect the independent deployment controller and explicitly refresh its configuration
+modal-sandbox deployment status
+modal-sandbox deployment refresh-config --env-file .env
 
 # Build and deploy uncommitted local changes on the VPS instead of pulling GHCR images
 modal-sandbox infra dashboard --local-build

@@ -1,0 +1,57 @@
+name: deployment-backend
+services:
+  api:
+    image: ${DEPLOYMENT_BACKEND_API_IMAGE:?set DEPLOYMENT_BACKEND_API_IMAGE}
+    restart: unless-stopped
+    environment:
+      FACTORY_DEPLOYMENT_DIR: /state
+      WEB_UI_USERNAME: ${WEB_UI_USERNAME:?set shared dashboard username}
+      WEB_UI_PASSWORD: ${WEB_UI_PASSWORD:?set shared dashboard password}
+      HOST: 0.0.0.0
+      PORT: 8000
+    volumes:
+      - ./.data/state:/state
+    ports:
+      - "127.0.0.1:18001:8000"
+    networks:
+      deployment-private:
+        aliases: [deployment-backend-api]
+      dbhost-network:
+        aliases: [deployment-backend-api]
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/health', timeout=3)"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+      start_period: 15s
+  dashboard-worker:
+    image: ${DEPLOYMENT_BACKEND_WORKER_IMAGE:?set DEPLOYMENT_BACKEND_WORKER_IMAGE}
+    restart: unless-stopped
+    command: ["--kind", "dashboard"]
+    environment: &worker-env
+      FACTORY_DEPLOYMENT_DIR: /state
+      FACTORY_DEPLOYMENT_SNAPSHOT_DIR: /snapshots
+    volumes: &worker-volumes
+      - ./.data/state:/state
+      - ./.data/snapshots:/snapshots
+    networks: [deployment-private]
+  resources-worker:
+    image: ${DEPLOYMENT_BACKEND_WORKER_IMAGE:?set DEPLOYMENT_BACKEND_WORKER_IMAGE}
+    restart: unless-stopped
+    command: ["--kind", "resources"]
+    environment: *worker-env
+    volumes: *worker-volumes
+    networks: [deployment-private]
+  docs-worker:
+    image: ${DEPLOYMENT_BACKEND_WORKER_IMAGE:?set DEPLOYMENT_BACKEND_WORKER_IMAGE}
+    restart: unless-stopped
+    command: ["--kind", "docs"]
+    environment: *worker-env
+    volumes: *worker-volumes
+    networks: [deployment-private]
+networks:
+  deployment-private:
+    name: deployment-backend-private
+  dbhost-network:
+    name: dbhost-network
+    external: true
