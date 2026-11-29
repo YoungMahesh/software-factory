@@ -28,7 +28,9 @@ OLD_COMMIT = "d" * 40
 
 
 @pytest.fixture
-def store(tmp_path):
+def store(tmp_path, monkeypatch):
+    monkeypatch.delenv("GHCR_TOKEN", raising=False)
+    monkeypatch.delenv("GHCR_USERNAME", raising=False)
     return DeploymentState(root_dir=tmp_path)
 
 
