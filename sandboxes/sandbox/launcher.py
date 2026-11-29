@@ -364,9 +364,13 @@ class SandboxLauncher:
                 self._emit_log(f"{label} profile: {selected.label if selected else 'none (manual sign-in)'}")
 
         self._emit_log("🚀 Instantiating Modal Sandbox container...")
+        startup_args = ("bash", REMOTE_STARTUP_SCRIPT, req.github_branch)
+        if req.from_snapshot:
+            from sandbox._t3_snapshot import snapshot_startup_args
+            startup_args = snapshot_startup_args(req.github_branch, REMOTE_STARTUP_SCRIPT)
         with modal.enable_output():
             sandbox = modal.Sandbox.create(
-                "bash", REMOTE_STARTUP_SCRIPT, req.github_branch,
+                *startup_args,
                 secrets=sandbox_secrets, **sandbox_kwargs,
             )
 

@@ -155,6 +155,12 @@ Persistent storage for T3 Code conversation history and usage records, retained 
 **T3 Code Server**:
 The sandbox service for coding-agent conversations, source workspaces, and browser or desktop access to those conversations.
 
+**T3 Connect Account**:
+The shared T3 sign-in associated with a Factory Host for making Development Sandboxes available to clients signed into the same account.
+
+**T3 Connect Link**:
+A Development Sandbox's registration with a T3 Connect Account, allowing clients of that account to discover and access its T3 Code Server.
+
 **Codex Provider**:
 The OpenAI coding agent available through T3 Code in a Development Sandbox.
 

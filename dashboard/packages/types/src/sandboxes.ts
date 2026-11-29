@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { T3ConnectLinkSchema } from "./t3-connect";
 
 export const SandboxSummarySchema = z.object({
   id: z.string(),
@@ -86,6 +87,7 @@ export const FreshSandboxLaunchPayloadSchema = z.object({
   memory: z.number().int().nullable().optional(),
   no_cloudflare: z.boolean().default(false),
   t3: z.boolean().default(true),
+  t3_connect: z.boolean().default(true),
   modal: z.boolean().default(true),
   sops: z.boolean().default(true),
   browser: z.boolean().optional(),
@@ -132,6 +134,7 @@ export const LaunchResponseSchema = z.object({
   claude_profile: z.string().nullable().optional(),
   t3_persist: z.boolean().optional().default(false),
   t3_usage_volume: z.string().nullable().optional(),
+  t3_connect: T3ConnectLinkSchema.nullable().optional(),
   xfce_url: z.string().nullable().optional(),
   xfce_port: z.number().int().nullable().optional(),
   xfce_password: z.string().nullable().optional(),

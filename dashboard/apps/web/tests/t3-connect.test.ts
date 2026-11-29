@@ -1,0 +1,88 @@
+import { describe, expect, it } from "vitest";
+import { consumeSseStream } from "@/lib/format";
+import { createElement } from "react";
+import { renderToStaticMarkup } from "react-dom/server";
+import { T3ConnectAccountControls } from "@/components/t3-connect-controls";
+import {
+  EMPTY_T3_CONNECT,
+  requestT3Connect,
+  resolveT3ConnectLaunchRequest,
+  safeT3ConnectMessage,
+  t3ConnectDefaultEnabled,
+  t3ConnectNeedsPolling,
+  t3ConnectSandboxPath,
+  type T3ConnectView,
+} from "@/lib/t3-connect";
+
+const signedIn: T3ConnectView = {
+  ...EMPTY_T3_CONNECT,
+  status: "signed_in",
+  account: { user_id: "user-1", email: "operator@example.test" },
+};
+
+describe("T3 Connect UI contract helpers", () => {
+  it("defaults fresh T3 launches to linked only for a signed-in account", () => {
+    expect(t3ConnectDefaultEnabled(signedIn, true)).toBe(true);
+    expect(t3ConnectDefaultEnabled(signedIn, false)).toBe(false);
+    expect(t3ConnectDefaultEnabled(EMPTY_T3_CONNECT, true)).toBe(false);
+    expect(resolveT3ConnectLaunchRequest(signedIn, true, false)).toBe(false);
+    expect(resolveT3ConnectLaunchRequest(EMPTY_T3_CONNECT, true, true)).toBe(false);
+  });
+
+  it("polls pending sign-in and link lifecycle states, not stable state", () => {
+    expect(t3ConnectNeedsPolling({ ...signedIn, attempt: { id: "a", status: "pending", verification_url: null, user_code: null, expires_at: null, error: null } })).toBe(true);
+    expect(t3ConnectNeedsPolling({ ...signedIn, links: [{ sandbox_id: "sb", profile: null, name: null, status: "linking", desired: true, error_code: null, error: null, updated_at: "now" }] })).toBe(true);
+    expect(t3ConnectNeedsPolling(signedIn)).toBe(false);
+    expect(t3ConnectSandboxPath("id / one")).toBe("/api/sandboxes/id%20%2F%20one/t3-connect");
+  });
+
+  it("returns readable API errors without exposing credential text", async () => {
+    const originalFetch = globalThis.fetch;
+    globalThis.fetch = async () => Response.json({ detail: "refresh token: t3c_secret_abcdefghijklmnop" }, { status: 400 });
+    try {
+      await expect(requestT3Connect("/api/t3-connect")).rejects.toThrow("credential");
+      await expect(requestT3Connect("/api/t3-connect")).rejects.not.toThrow("t3c_secret");
+    } finally {
+      globalThis.fetch = originalFetch;
+    }
+    expect(safeT3ConnectMessage("bad bearer token ABCDEF")).toBe("bad credential");
+    expect(safeT3ConnectMessage("upstream rejected eyJabcdefgh.abcdefgh.abcdefgh")).toContain("[redacted credential]");
+  });
+
+  it("shows signed-in re-login and exposes account fetch failures accessibly", () => {
+    const html = renderToStaticMarkup(createElement(T3ConnectAccountControls, {
+      view: signedIn,
+      busy: false,
+      loadError: "Network unavailable",
+      onLogin: () => {},
+      onCancel: () => {},
+      onDisconnect: () => {},
+    }));
+    expect(html).toContain("Re-login");
+    expect(html).toContain("Unable to load account status");
+    expect(html).toContain('role="alert"');
+  });
+
+  it("preserves the optional Connect result while validating launch stream events", async () => {
+    const events: unknown[] = [];
+    const link = { sandbox_id: "sb-1", profile: null, name: "box", status: "capacity",
+      desired: true, error_code: "capacity", error: "machine limit", updated_at: "now" };
+    const response = new Response(`data: ${JSON.stringify({ type: "done", response: {
+      sandbox_id: "sb-1", app_name: "app", sandbox_name: "box", t3_connect: link,
+    } })}\n\n`, {
+      headers: { "Content-Type": "text/event-stream" },
+    });
+    await consumeSseStream(response, (event) => events.push(event));
+    expect(events).toEqual([expect.objectContaining({ type: "done", response: expect.objectContaining({ t3_connect: link }) })]);
+  });
+
+  it("rejects malformed account status instead of rendering unvalidated data", async () => {
+    const originalFetch = globalThis.fetch;
+    globalThis.fetch = async () => Response.json({ status: "signed_in", access_token: "secret" });
+    try {
+      await expect(requestT3Connect("/api/t3-connect")).rejects.toThrow("invalid status");
+    } finally {
+      globalThis.fetch = originalFetch;
+    }
+  });
+});

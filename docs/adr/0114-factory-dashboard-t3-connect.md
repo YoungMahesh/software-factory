@@ -1,0 +1,27 @@
+# Factory Dashboard T3 Connect Account and Sandbox Links
+
+**Status**: Accepted and implemented.
+
+Factory Dashboard will manage one shared **T3 Connect Account** per **Factory Host**, across Modal Profiles and testing/production sandboxes. Dashboard access retains HTTP Basic Auth. T3 Connect sign-in uses the OAuth device-code flow, with account status and sign-in/sign-out controls on `/sandboxes` and in the T3Code modal when signed out, keeping the existing six top-level navigation tabs.
+
+**Factory Backend** brokers sandbox linking and retains the account's OAuth credentials on the Factory Host. A sandbox receives only its scoped environment credential and relay configuration. This supports linking an already-running T3 Code Server and avoids distributing a shared refresh token across ephemeral sandboxes, where concurrent refreshes and snapshot copies could conflict. Seeding the account's CLI credential files into every sandbox was rejected for those reasons. The HTTP contracts are verified against the pinned v0.1.11 runtime.
+
+Runtime discovery supports foreground T3 servers that do not publish `server-runtime.json`, using the sandbox's configured T3 port instead. Management calls issue and revoke short-lived sessions with only `relay:configure` for proof/configuration or `relay:write` for unlinking.
+
+The `/sandboxes` interface exposes one T3 Connect toggle per sandbox: on requests linking that sandbox to the saved account, and off requests unlinking it. A Prime Sandbox has the same connected/disconnected state as any other sandbox. Its Builder Workspaces have no separate link state or exceptions. Builder-specific interface and launch changes are deferred; operators can manage a Prime Sandbox through the normal sandbox controls.
+
+Signing in does not automatically link already-running sandboxes; operators link those explicitly. New T3 sandboxes launched from the Sandboxes section default to requesting a Connect Link when the account is signed in, with a per-launch opt-out. Builder and Snapshots launch integration is deferred, and automatic linking for CLI launches remains outside scope. A sandbox restored from a Filesystem Snapshot can still be linked explicitly through its normal sandbox toggle.
+
+## Capacity and lifecycle
+
+The [upstream remote-access documentation](https://github.com/pingdotgg/t3code/blob/main/docs/user/remote-access.md) states that free T3 Connect accounts support three host machines; phones and browsers do not count. Linking a paid T3 Chat account raises this to ten hosts for Pro or one hundred for Premier. This is an account-wide limit, including hosts outside Factory. The [troubleshooting documentation](https://github.com/pingdotgg/t3code/blob/main/docs/user/t3-connect-troubleshooting.md) identifies a machine-limit failure and recommends deregistering an unused host or linking a paid T3 Chat account. The pinned v0.1.11 runtime defines that failure as HTTP 403 with code `environment_link_limit_exceeded` and a `maxTunnels` field. Factory classifies that upstream code without assuming a fixed account limit. The response contract is verified from the runtime and mocked transport tests, rather than a live account filled to capacity.
+
+If Connect capacity is exhausted, sandbox creation still succeeds and the dashboard shows a visible running-but-unlinked warning alongside its normal Pairing URL. Operators may explicitly unlink another Factory-managed sandbox and retry; Factory does not automatically evict existing hosts. Existing direct Pairing URLs remain a separate access mechanism; they do not provide automatic T3 Connect account discovery.
+
+Factory automatically deregisters its managed links when sandboxes terminate or expire, retaining failed cleanup for retry. Cleanup covers only Factory-managed registrations, and offline tunnel cleanup must not be assumed to release a host registration. Filesystem Snapshot launches receive fresh Connect identities rather than reusing the source sandbox's registration or credentials.
+
+Disconnect account unlinks all Factory-managed sandboxes before removing the saved account sign-in, across Modal Profiles and testing/production sandboxes. Re-login to the same account preserves existing links; switching accounts requires disconnecting the previous account first.
+
+Temporary Connect failures do not make a running sandbox unusable. Factory retries linking a bounded number of times, then offers an explicit Retry action. Capacity failures require explicit retry after freeing a slot; they do not enter a background waiting queue.
+
+If account disconnection cannot revoke every managed link, the account remains visibly Disconnect pending. Factory retains credentials for cleanup and retries across backend restarts, blocking new linking and account switching until cleanup completes. Expired credentials require re-login to finish cleanup. The dashboard reports disconnection complete only after the managed registrations have been revoked.

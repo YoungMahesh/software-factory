@@ -9,6 +9,8 @@ import {
 } from "@dashboard/types";
 import { AlertCircle, Check, Copy, Link2, Loader2, Plus, X } from "lucide-react";
 import { copyToClipboard, extractApiError } from "@/lib/format";
+import type { T3ConnectView } from "@/lib/t3-connect";
+import { T3ConnectAccountControls, T3ConnectSandboxControl } from "@/components/t3-connect-controls";
 import {
   appendGeneratedT3Link,
   buildSandboxT3LinksPath,
@@ -20,6 +22,14 @@ export interface T3LinksModalProps {
   onClose: () => void;
   onToast: (message: string, type?: "info" | "error" | "success") => void;
   onLinkGenerated?: (sandboxId: string, url: string) => void;
+  t3Connect: T3ConnectView;
+  t3ConnectFetchError: string | null;
+  t3ConnectBusy: boolean;
+  t3ConnectBusyLinks: string[];
+  onLogin: () => void;
+  onCancelLogin: () => void;
+  onDisconnect: () => void;
+  onSetConnected: (sandboxId: string, enabled: boolean, profile?: string | null) => void;
 }
 
 export function T3LinksModal({
@@ -27,6 +37,14 @@ export function T3LinksModal({
   onClose,
   onToast,
   onLinkGenerated,
+  t3Connect,
+  t3ConnectFetchError,
+  t3ConnectBusy,
+  t3ConnectBusyLinks,
+  onLogin,
+  onCancelLogin,
+  onDisconnect,
+  onSetConnected,
 }: T3LinksModalProps) {
   if (!target) return null;
   return (
@@ -36,6 +54,14 @@ export function T3LinksModal({
       onClose={onClose}
       onToast={onToast}
       onLinkGenerated={onLinkGenerated}
+      t3Connect={t3Connect}
+      t3ConnectFetchError={t3ConnectFetchError}
+      t3ConnectBusy={t3ConnectBusy}
+      t3ConnectBusyLinks={t3ConnectBusyLinks}
+      onLogin={onLogin}
+      onCancelLogin={onCancelLogin}
+      onDisconnect={onDisconnect}
+      onSetConnected={onSetConnected}
     />
   );
 }
@@ -45,6 +71,14 @@ function T3LinksModalContent({
   onClose,
   onToast,
   onLinkGenerated,
+  t3Connect,
+  t3ConnectFetchError,
+  t3ConnectBusy,
+  t3ConnectBusyLinks,
+  onLogin,
+  onCancelLogin,
+  onDisconnect,
+  onSetConnected,
 }: T3LinksModalProps & { target: SandboxSummary }) {
   const [links, setLinks] = useState<T3PairingLinkEntry[]>(() =>
     seedInitialT3Links(target.t3_pair_url),
@@ -195,6 +229,22 @@ function T3LinksModalContent({
         </div>
 
         <div ref={listRef} className="flex-1 min-h-0 overflow-y-auto py-4 space-y-2.5">
+          <T3ConnectAccountControls view={t3Connect} busy={t3ConnectBusy || t3ConnectBusyLinks.length > 0} loadError={t3ConnectFetchError} onLogin={onLogin} onCancel={onCancelLogin} onDisconnect={onDisconnect} />
+          {(() => {
+            const accountLink = t3Connect.links.find((link) => link.sandbox_id === target.id);
+            const busy = t3ConnectBusy || t3ConnectBusyLinks.includes(target.id);
+            return <div className="space-y-1">
+              <T3ConnectSandboxControl sandboxId={target.id}
+                status={accountLink?.status ?? "unlinked"} desired={accountLink?.desired ?? false}
+                message={accountLink?.error}
+                disabled={!target.running || busy || (!(accountLink?.desired ?? false) && t3Connect.status !== "signed_in")}
+                onChange={(enabled) => onSetConnected(target.id, enabled, target.profile)} />
+              {(accountLink?.status === "capacity" || accountLink?.status === "error") &&
+                <button type="button" disabled={!target.running || busy || t3Connect.status !== "signed_in"}
+                  onClick={() => onSetConnected(target.id, true, target.profile)}
+                  className="text-xs text-warning underline disabled:opacity-50">Retry linking</button>}
+            </div>;
+          })()}
           {loadError && (
             <div className="flex items-start gap-2 rounded-lg border border-error/30 bg-error/10 px-3 py-2.5 text-xs text-error">
               <AlertCircle className="w-4 h-4 flex-shrink-0 mt-0.5" />

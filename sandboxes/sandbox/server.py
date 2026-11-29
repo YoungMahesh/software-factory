@@ -27,6 +27,7 @@ from sandbox.deployments._admission import start_background
 from sandbox.profiles import get_active_profile_name, load_profiles_config
 from sandbox.quotas import execute_refresh, set_refresh_dispatcher
 from sandbox.web import create_app
+from sandbox.t3_connect import start_worker as start_t3_connect_worker
 
 
 def seed_modal_environment_from_tokens() -> None:
@@ -84,8 +85,13 @@ def create_server_app(*, db_path: Path | str | None = None) -> FastAPI:
 
     @asynccontextmanager
     async def _lifespan(_app: FastAPI):
-        configure_host_backend(db_path=db_path)
-        yield
+        store = configure_host_backend(db_path=db_path)
+        stop_connect = start_t3_connect_worker(store)
+        try:
+            yield
+        finally:
+            import asyncio
+            await asyncio.to_thread(stop_connect)
 
     return create_app(lifespan=_lifespan)
 

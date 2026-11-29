@@ -4,6 +4,8 @@ import { useMemo } from "react";
 import type { SandboxCost } from "@dashboard/types";
 import { Camera, Copy, Link2, Power, RefreshCw } from "lucide-react";
 import { useDashboard } from "@/components/dashboard-provider";
+import { T3ConnectAccountControls, T3ConnectSandboxControl } from "@/components/t3-connect-controls";
+import { safeT3ConnectMessage } from "@/lib/t3-connect";
 import { SandboxLifespan } from "@/components/sandbox-lifespan";
 import {
   copyToClipboard,
@@ -92,6 +94,14 @@ export default function SandboxesPage() {
     refreshSandboxes,
     refreshSandboxCosts,
     showToast,
+    t3Connect,
+    t3ConnectFetchError,
+    t3ConnectBusy,
+    t3ConnectBusyLinks,
+    startT3ConnectLogin,
+    cancelT3ConnectLogin,
+    disconnectT3Connect,
+    setSandboxT3Connect,
   } = useDashboard();
 
   const filteredSandboxes = useMemo(() => {
@@ -120,6 +130,8 @@ export default function SandboxesPage() {
 
   return (
     <div className="space-y-4">
+      <T3ConnectAccountControls view={t3Connect} busy={t3ConnectBusy || t3ConnectBusyLinks.length > 0} loadError={t3ConnectFetchError} onLogin={() => void startT3ConnectLogin()} onCancel={() => void cancelT3ConnectLogin()} onDisconnect={() => void disconnectT3Connect()} />
+      <p className="-mt-2 px-1 text-[11px] text-muted">T3 Connect has an account-wide machine limit shared across all Modal Profiles, including testing.</p>
       <div className="bg-surface-soft border border-hairline rounded-xl px-4 py-3 flex flex-col sm:flex-row sm:items-center justify-between gap-2.5 text-xs shadow-2xs">
         <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
           <span className="text-muted">
@@ -252,6 +264,12 @@ export default function SandboxesPage() {
             </div>
 
             <div className="grid grid-cols-2 gap-2 pt-1">
+              {(() => {
+                const link = t3Connect.links.find((item) => item.sandbox_id === sb.id);
+                const desired = link?.desired ?? false;
+                const connectBlocked = t3ConnectBusy || t3ConnectBusyLinks.includes(sb.id) || (!desired && t3Connect.status !== "signed_in");
+                return <div className="col-span-2"><T3ConnectSandboxControl sandboxId={sb.id} status={link?.status ?? "unlinked"} desired={desired} disabled={!sb.running || connectBlocked} onChange={(enabled) => void setSandboxT3Connect(sb.id, enabled, sb.profile)} />{(link?.status === "capacity" || link?.status === "error") && <div className="mt-1 flex items-start justify-between gap-2 text-[11px] text-warning"><span>{safeT3ConnectMessage(link.error || (link.status === "capacity" ? "Account machine limit reached. Remove an unused host or check account eligibility." : "Connect link failed."))}</span><button type="button" disabled={connectBlocked || t3Connect.status !== "signed_in"} onClick={() => void setSandboxT3Connect(sb.id, true, sb.profile)} className="shrink-0 underline disabled:opacity-50">Retry</button></div>}</div>;
+              })()}
               <button
                 type="button"
                 disabled={!sb.running}
@@ -395,6 +413,11 @@ export default function SandboxesPage() {
                   </td>
 
                   <td className="px-6 py-4 whitespace-nowrap text-right font-sans space-x-2">
+                    {(() => {
+                      const link = t3Connect.links.find((item) => item.sandbox_id === sb.id);
+                      const disabled = !sb.running || t3ConnectBusy || t3ConnectBusyLinks.includes(sb.id) || (!(link?.desired ?? false) && t3Connect.status !== "signed_in");
+                      return <div className="inline-flex items-center gap-1.5"><T3ConnectSandboxControl sandboxId={sb.id} status={link?.status ?? "unlinked"} desired={link?.desired ?? false} disabled={disabled} message={link?.status === "capacity" || link?.status === "error" ? link.error || (link.status === "capacity" ? "Account machine limit reached. Remove an unused host or check account eligibility." : "Connect link failed.") : null} onChange={(enabled) => void setSandboxT3Connect(sb.id, enabled, sb.profile)} />{(link?.status === "capacity" || link?.status === "error") && <button type="button" disabled={disabled || t3Connect.status !== "signed_in"} onClick={() => void setSandboxT3Connect(sb.id, true, sb.profile)} className="text-xs text-warning underline disabled:opacity-50">Retry</button>}</div>;
+                    })()}
                     <button
                       type="button"
                       disabled={!sb.running}

@@ -7,3 +7,4 @@ export * from "./quotas";
 export * from "./provider-profiles";
 export * from "./codex-profiles";
 export * from "./claude-profiles";
+export * from "./t3-connect";

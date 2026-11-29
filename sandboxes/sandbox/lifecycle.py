@@ -437,6 +437,8 @@ def terminate_sandbox(sandbox_id: str, profile: str | None = None) -> dict[str, 
     try:
         sb.terminate(wait=True)
         clear_sandbox_metadata_cache(sandbox_id)
+        from sandbox.t3_connect import cleanup_managed_sandbox
+        cleanup_managed_sandbox(sandbox_id)
         return {
             "id": sandbox_id,
             "status": "terminated",

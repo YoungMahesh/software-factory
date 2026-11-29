@@ -28,6 +28,8 @@ Modal documents [Secrets as environment injection](https://modal.com/docs/guide/
 | Codex saved login | With an assigned Codex Profile, a dedicated Modal Volume mounted at `/root/.codex-profile`; otherwise local sandbox state |
 | Claude saved login | With an assigned Claude Profile, a dedicated Modal Volume mounted at `/root/.claude-profile` (`CLAUDE_CONFIG_DIR`); otherwise local sandbox state |
 | T3 history and transcripts | Copied between local state and the `t3code-usage-v1` volume mounted at `/root/.t3-storage` when persistence is enabled |
+| T3 Connect account OAuth credentials | Factory Host's `factory.db` and its backups; not copied into sandboxes or returned to the browser |
+| T3 Connect sandbox credential | Only that sandbox's scoped environment credential and managed connector configuration, stored by its T3 Code Server |
 
 Removing an environment variable from a shell does not erase copies already written to files, child processes, logs, snapshots, or volumes. `0600` restricts file access; it does not exclude a file from a filesystem snapshot.
 
@@ -38,6 +40,8 @@ Removing an environment variable from a shell does not erase copies already writ
 **A filesystem snapshot is not automatically safe to share.** The factory does not sanitize credential files before capture. Limit access as you would for the original sandbox, and use an independently prepared, inspected image when a credential-free environment is required. Mounted volumes have a separate lifecycle; terminating a sandbox does not remove saved Codex logins or T3 history from those volumes.
 
 Resumption injects launch configuration again and reuses existing files. Fresh injection does not remove credentials already present in the image. See [snapshot behavior](snapshots.md) for restore and persistence details.
+
+T3 Connect is a specific exception during resumption: before any snapshot startup script runs, Factory removes the copied T3 Connect identity and `cloud-*` secret records. A resumed sandbox must be linked separately with a fresh identity. This does not sanitize other credentials from the snapshot or revoke the original sandbox's registration. Account OAuth credentials are held only on the Factory Host; protect host-local `factory.db` backups as account credentials.
 
 ## Repository environments in the Central Config Store (`config/env/`)
 

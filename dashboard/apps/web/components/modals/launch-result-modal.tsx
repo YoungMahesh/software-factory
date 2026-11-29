@@ -4,6 +4,7 @@ import { useState } from "react";
 import type { LaunchResponse } from "@dashboard/types";
 import { CheckCircle2, ChevronDown, ChevronRight, Copy, X } from "lucide-react";
 import { copyToClipboard, getLaunchSshCommand, getLaunchSshConfig } from "@/lib/format";
+import { safeT3ConnectMessage } from "@/lib/t3-connect";
 
 export interface LaunchResultModalProps {
   result: LaunchResponse | null;
@@ -29,6 +30,7 @@ export function LaunchResultModal({
   const sshCommandText = getLaunchSshCommand(result);
   const hostAlias =
     result.t3_ssh_host || result.sandbox_name || result.app_name || "sandbox";
+  const connectResult = result.t3_connect;
 
   return (
     <div
@@ -155,6 +157,14 @@ export function LaunchResultModal({
                   {result.t3_pair_url}
                 </a>
               </div>
+            </div>
+          )}
+
+          {connectResult && (
+            <div role="status" className={`rounded-lg border px-3 py-2 text-xs ${connectResult.status === "linked" ? "border-success/40 bg-success/10 text-ink" : connectResult.status === "capacity" || connectResult.status === "error" ? "border-warning/40 bg-warning/10 text-ink" : "border-hairline bg-surface-soft text-ink"}`}>
+              <span className="font-semibold">T3 Connect: {connectResult.status || "link requested"}</span>
+              {connectResult.error && <span className="block mt-1">{safeT3ConnectMessage(connectResult.error)}</span>}
+              {(connectResult.status === "capacity" || connectResult.status === "error") && <span className="block mt-1 text-muted">The sandbox is running. Its Pairing URL above remains available.</span>}
             </div>
           )}
 
