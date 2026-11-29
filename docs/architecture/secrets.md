@@ -7,7 +7,7 @@ Software Factory passes configuration through Modal Secrets and then configures 
 The implementation is in `sandboxes/sandbox/config.py`, `sandboxes/sandbox/launcher.py`, and `sandboxes/shared/startup.sh`.
 
 - Factory Backend CLI bootstrap collects root `.env`, dashboard credentials, provenance, and selected host fallbacks. Combined browser deployments bind an immutable configuration snapshot captured by Deployment Backend. Deployment Backend stores protected snapshots separately from its host SQLite metadata; only workers and recovery/backup tooling mount those files. Configuration refresh is an explicit CLI action; see [deployment operations](../guides/deployment-backend.md).
-- A child launch with a factory `.env` passes filtered entries through `modal.Secret.from_dict()`, excluding host-only backend keys (`CODEX_STATUS_SECRET`, `FACTORY_BACKEND_LOCAL`, `FACTORY_STATE_DB_PATH`, `FACTORY_STATE_DIR`, `FACTORY_MAINTENANCE_TRACKING`, `SANDBOX_CONTROL_PLANE_URL`, `DASHBOARD_CONTAINER_NAME`, `DASHBOARD_COMPOSE_PROJECT`) via `sandboxes/sandbox/_launcher_secrets.py`.
+- A child launch with a factory `.env` passes filtered entries through `modal.Secret.from_dict()`, excluding host-only backend keys (`CODEX_STATUS_SECRET`, `CLAUDE_STATUS_SECRET`, `FACTORY_BACKEND_LOCAL`, `FACTORY_STATE_DB_PATH`, `FACTORY_STATE_DIR`, `FACTORY_MAINTENANCE_TRACKING`, `SANDBOX_CONTROL_PLANE_URL`, `DASHBOARD_CONTAINER_NAME`, `DASHBOARD_COMPOSE_PROJECT`) via `sandboxes/sandbox/_launcher_secrets.py`.
 - Without a factory `.env`, the launcher forwards a selected set of host environment keys. This includes GitHub, Age, Modal, ingress, provider, dashboard, and Resource Plane credentials; see [environment resolution](../reference/environment.md#resolution-and-propagation).
 - Repository secrets are fetched and decrypted from `config/env/` on the launch host, then sent to the sandbox as environment values and encoded file bundles.
 
@@ -26,6 +26,7 @@ Modal documents [Secrets as environment injection](https://modal.com/docs/guide/
 | Modal Profiles with `--modal` | `/root/.modal.toml`, populated from `MODAL_TOKENS` |
 | Age key | Can enter the sandbox through factory injection. Normal startup removes temporary SOPS state and unsets `AGE_PRIVATE_KEY`; `--sops` deliberately retains it in configuration and shell files |
 | Codex saved login | With an assigned Codex Profile, a dedicated Modal Volume mounted at `/root/.codex-profile`; otherwise local sandbox state |
+| Claude saved login | With an assigned Claude Profile, a dedicated Modal Volume mounted at `/root/.claude-profile` (`CLAUDE_CONFIG_DIR`); otherwise local sandbox state |
 | T3 history and transcripts | Copied between local state and the `t3code-usage-v1` volume mounted at `/root/.t3-storage` when persistence is enabled |
 | T3 Connect account OAuth credentials | Factory Host's `factory.db` and its backups; not copied into sandboxes or returned to the browser |
 | T3 Connect sandbox credential | Only that sandbox's scoped environment credential and managed connector configuration, stored by its T3 Code Server |

@@ -47,7 +47,7 @@ export default function QuotasPage() {
       <div className="flex flex-wrap justify-between gap-4">
         <div className="min-w-0"><h2 className="text-lg font-semibold">Quota Refresher</h2>
           <p className="text-sm text-muted mt-1">Every 30 minutes · Quiet hours 00:00–06:00 IST · Weekly guard 3%</p>
-          <p className="text-sm text-muted mt-1">Antigravity: Gemini 4 Hydrogen Low · Codex: profile B</p>
+          <p className="text-sm text-muted mt-1">Antigravity: Gemini 4 Hydrogen Low · Codex: profile B · Claude: profile B</p>
         </div>
         <label className="flex items-center gap-2 text-sm min-h-[44px] sm:min-h-0 cursor-pointer"><input type="checkbox" checked={state?.enabled ?? false}
           disabled={busy || !state} onChange={(e) => void setEnabled(e.target.checked)} />Automatic refresher enabled</label>
@@ -64,14 +64,15 @@ export default function QuotasPage() {
       </div>
       <p className="text-xs text-muted">Manual runs bypass quiet hours and automatic pause. They still require an unused five-hour window and at least 3% weekly quota.</p>
       <Link href="/codex-profiles" className="inline-block text-sm text-primary-active underline">Manage Codex sign-ins</Link>
-      <p className="text-xs text-muted">Codex A/C serve sandboxes. B is reserved for the refresher; profiles on the same account share quota.</p>
+      <Link href="/claude-profiles" className="inline-block ml-3 text-sm text-primary-active underline">Manage Claude sign-ins</Link>
+      <p className="text-xs text-muted">Codex A/C serve sandboxes and Claude A/C serve sandboxes. Each B profile is reserved for the refresher; profiles on the same account share quota.</p>
     </section>
     {error && <p role="alert" className="text-error rounded-lg border border-error p-3 break-words">{error} Displayed observations may be out of date.</p>}
     {!state && !error && <p role="status" className="text-muted">Loading quota status…</p>}
     {state?.last_run?.error && <p role="alert" className="text-error break-words">{state.last_run.error}</p>}
     <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
       {profiles.map((profile) => <section key={`${profile.provider}:${profile.profile}`} className="border border-hairline rounded-xl bg-surface-soft p-4 space-y-4 min-w-0">
-        <div><h3 className="font-semibold">{profile.provider === "codex" ? "Codex" : "Antigravity"} · {profile.profile}</h3>
+        <div><h3 className="font-semibold">{profile.provider === "codex" ? "Codex" : profile.provider === "claude" ? "Claude" : "Antigravity"} · {profile.profile}</h3>
           <p className="text-xs text-muted mt-1">{profile.action.replaceAll("_", " ")}</p></div>
         {profile.error && <p role="alert" className="text-sm text-error break-words">{profile.error}</p>}
         {profile.quota ? <><WindowStatus label="Five-hour window" quota={profile.quota.five_hour} now={now} />

@@ -131,6 +131,7 @@ export const LaunchResponseSchema = z.object({
   t3_qr_code: z.string().nullable().optional(),
   t3_ssh_host: z.string().nullable().optional(),
   codex_profile: z.string().nullable().optional(),
+  claude_profile: z.string().nullable().optional(),
   t3_persist: z.boolean().optional().default(false),
   t3_usage_volume: z.string().nullable().optional(),
   t3_connect: T3ConnectLinkSchema.nullable().optional(),

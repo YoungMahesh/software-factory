@@ -34,10 +34,16 @@ describe("quota observations and errors", () => {
         last_ping_at: null, action: "check_only", error: null },
       { provider: "codex", profile: "B", checked_at: null, quota: null,
         last_ping_at: null, action: "error", error: "Weekly quota unavailable" },
+      { provider: "claude", profile: "B", checked_at: "2026-11-27T15:00:00Z",
+        quota: { five_hour: { remaining_pct: 95, reset_at: null }, weekly: { remaining_pct: 42, reset_at: null } },
+        last_ping_at: null, action: "check_only", error: null },
     ] };
     const page = renderToStaticMarkup(createElement(QuotasPage));
     expect(page).toContain("80.0% remaining");
     expect(page).toContain("7.0% remaining");
+    expect(page).toContain("95.0% remaining");
+    expect(page).toContain("Claude · B");
+    expect(page).toContain("Manage Claude sign-ins");
     expect(page).toContain('role="progressbar"');
     expect(page).toContain("Weekly quota unavailable");
     expect(page).toContain("Codex A/C serve sandboxes");

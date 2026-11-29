@@ -4,17 +4,10 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 from concurrent.futures import ThreadPoolExecutor
-import base64
-import hashlib
-import hmac
-import io
-import json
-from pathlib import PurePosixPath
-import time
 from typing import TYPE_CHECKING
-from urllib.parse import urlsplit
 
 import modal
+from sandbox._provider_profiles import owner_state as _shared_owner_state, inspect_volume, status_token, decode_status_token, pool_prefix as _shared_pool_prefix, record_owner, attach_profile
 
 from sandbox.config import TIMEOUT_SECS
 
@@ -46,45 +39,15 @@ class Profile:
         }
 
     def attach(self, env: dict, volumes: dict, tags: dict, *, reserved: bool = False) -> None:
-        if self.label not in SANDBOX_LABELS:
-            raise ValueError(f"Codex profile {self.label} is reserved for the Quota Refresher")
-        if not reserved:
-            self.record(tags["instance_name"], tags["app_name"], None)
-        env.update(CODEX_PROFILE=self.label, CODEX_HOME=CODEX_HOME)
-        volumes[CODEX_HOME] = self.volume.with_mount_options(sub_path="/codex-home")
-        tags["codex_profile"] = self.label
-        tags["codex_attempt"] = tags["instance_name"]
+        attach_profile(self, "codex", CODEX_HOME, env, volumes, tags, mount_subpath="/codex-home", reserved=reserved, sandbox_labels=SANDBOX_LABELS)
 
     def record(self, name: str, app: str, sandbox_id: str | None) -> None:
-        record = {"name": name, "app": app, "id": sandbox_id}
-        with self.volume.batch_upload(force=True) as upload:
-            upload.put_file(io.BytesIO(json.dumps(record).encode()), OWNER, mode=0o600)
+        record_owner(self.volume, OWNER, name, app, sandbox_id)
 
 
 def _owner_state(volume: modal.Volume, client: modal.Client | None, *,
                  environment: str | None = None) -> tuple[str, str | None]:
-    try:
-        raw = b"".join(volume.read_file(OWNER))
-    except FileNotFoundError:
-        return "available", None
-    name = None
-    try:
-        owner = json.loads(raw)
-        name = owner["name"]
-        if not isinstance(name, str) or not name:
-            return "unknown", None
-        if owner["id"]:
-            sandbox = modal.Sandbox.from_id(owner["id"], client=client)
-        else:
-            sandbox = modal.Sandbox.from_name(
-                owner["app"], name, include_terminated=True, client=client,
-                **({"environment_name": environment} if environment else {}),
-            )
-            if sandbox.get_tags().get("codex_attempt") != name:
-                return "unknown", name
-        return ("in use", name) if sandbox.poll() is None else ("available", None)
-    except (KeyError, ValueError, TypeError, modal.exception.Error):
-        return "unknown", name if isinstance(name, str) else None
+    return _shared_owner_state(volume, client, OWNER, environment=environment, provider="codex")
 
 
 def _inspect_profile(
@@ -95,23 +58,8 @@ def _inspect_profile(
     create: bool,
     environment: str | None,
 ) -> Profile:
-    options = {"environment_name": environment} if environment else {}
-    volume = modal.Volume.from_name(
-        f"{prefix}-{label.lower()}", version=2, create_if_missing=create, client=client,
-        **options,
-    )
-    try:
-        volume.hydrate()
-        try:
-            saved = any(PurePosixPath(entry.path).name == "auth.json"
-                        for entry in volume.listdir(AUTH_FILE))
-        except (FileNotFoundError, modal.exception.NotFoundError):
-            saved = False
-        state, name = _owner_state(volume, client, environment=environment)
-    except modal.exception.NotFoundError:
-        state, name, saved = "not created", None, False
-    except (modal.exception.Error, OSError):
-        state, name, saved = "unknown", None, False
+    volume, saved, state, name = inspect_volume(prefix, label, client, AUTH_FILE, OWNER,
+        environment=environment, create=create, provider="codex", owner_inspector=_owner_state)
     return Profile(label, volume, saved, state, name)
 
 
@@ -140,29 +88,15 @@ def select_profile(prefix: str, client: modal.Client | None) -> Profile | None:
 def status_access(
     endpoint: str, secret: str, profile: str | None, testing: bool, ttl: int,
 ) -> dict[str, str]:
-    if not secret or urlsplit(endpoint).scheme != "https" or not urlsplit(endpoint).netloc:
-        return {}
-    payload = base64.urlsafe_b64encode(json.dumps([profile, testing, int(time.time()) + ttl]).encode())
-    signature = hmac.new(secret.encode(), payload, hashlib.sha256).hexdigest()
-    return {
-        "CODEX_STATUS_URL": endpoint.rstrip("/") + STATUS_PATH,
-        "CODEX_STATUS_TOKEN": f"{payload.decode()}.{signature}",
-    }
+    return status_token(endpoint, STATUS_PATH, secret, profile, testing, ttl, "codex")
 
 
 def decode_status_access(token: str, secret: str) -> tuple[str | None, bool]:
-    payload, signature = token.split(".", 1)
-    expected = hmac.new(secret.encode(), payload.encode(), hashlib.sha256).hexdigest()
-    if not secret or not hmac.compare_digest(signature.encode(), expected.encode()):
-        raise ValueError("Invalid Codex status token")
-    profile, testing, expires = json.loads(base64.urlsafe_b64decode(payload))
-    if expires < time.time():
-        raise ValueError("Expired Codex status token")
-    return profile, testing
+    return decode_status_token(token, secret, "Codex")
 
 
 def pool_prefix(prefix: str, testing: bool) -> str:
-    return f"test-{prefix}" if prefix and testing else prefix
+    return _shared_pool_prefix(prefix, testing)
 
 
 def prepare_profile(config: dict[str, str], req: LaunchRequest, client: modal.Client | None,

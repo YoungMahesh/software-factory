@@ -116,6 +116,8 @@ class LaunchCoordinator:
             models.append(ModelChoice(provider="opencode", model="default", label="OpenCode · Default"))
         if env.get("CODEX_PROFILE_VOLUME_PREFIX"):
             models.append(ModelChoice(provider="codex", model="gpt-5.4", label="Codex · Default"))
+        if env.get("CLAUDE_PROFILE_VOLUME_PREFIX"):
+            models.append(ModelChoice(provider="claudeAgent", model="claude-opus-5-5", label="Claude Code · Default"))
         return models
 
     def get_repo_catalog(self) -> RepositoryCatalogCache:

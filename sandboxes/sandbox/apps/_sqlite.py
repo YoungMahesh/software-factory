@@ -96,6 +96,15 @@ CREATE TABLE IF NOT EXISTS codex_attempts (
 );
 CREATE INDEX IF NOT EXISTS idx_codex_attempts_record_key ON codex_attempts(record_key);
 
+CREATE TABLE IF NOT EXISTS claude_records (
+    record_key TEXT PRIMARY KEY, lease TEXT, lease_until TEXT,
+    publication_digest TEXT, data_json TEXT NOT NULL
+);
+CREATE TABLE IF NOT EXISTS claude_attempts (
+    attempt_id TEXT PRIMARY KEY, record_key TEXT NOT NULL, label TEXT NOT NULL, data_json TEXT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS idx_claude_attempts_record_key ON claude_attempts(record_key);
+
 CREATE TABLE IF NOT EXISTS singletons (
     name TEXT PRIMARY KEY,
     updated_at TEXT NOT NULL,
@@ -381,15 +390,25 @@ class SqlStateMixin:
         )
 
     def _db_get_codex_record(self, conn: sqlite3.Connection, key: str) -> Any | None:
-        from sandbox.codex_login._models import Record
+        return self._db_get_profile_record(conn, key, "codex")
 
-        row = conn.execute("SELECT data_json FROM codex_records WHERE record_key = ?", (key,)).fetchone()
-        return self._parse_model(row[0], Record, f"codex {key}") if row else None
+    def _db_get_profile_record(self, conn, key: str, provider: str) -> Any | None:
+        if provider not in {"codex", "claude"}:
+            raise ValueError(f"Unsupported profile provider: {provider}")
+        from importlib import import_module
+        model = import_module(f"sandbox.{provider}_login._models").Record
+        row = conn.execute(f"SELECT data_json FROM {provider}_records WHERE record_key = ?", (key,)).fetchone()
+        return self._parse_model(row[0], model, f"{provider} {key}") if row else None
 
     def _db_put_codex_record(self, conn: sqlite3.Connection, key: str, record: Any) -> None:
+        self._db_put_profile_record(conn, key, record, "codex")
+
+    def _db_put_profile_record(self, conn, key: str, record: Any, provider: str) -> None:
+        if provider not in {"codex", "claude"}:
+            raise ValueError(f"Unsupported profile provider: {provider}")
         conn.execute(
-            """
-            INSERT INTO codex_records (record_key, lease, lease_until, publication_digest, data_json)
+            f"""
+            INSERT INTO {provider}_records (record_key, lease, lease_until, publication_digest, data_json)
             VALUES (?, ?, ?, ?, ?)
             ON CONFLICT(record_key) DO UPDATE SET
                 lease = excluded.lease,
@@ -407,15 +426,25 @@ class SqlStateMixin:
         )
 
     def _db_get_codex_attempt(self, conn: sqlite3.Connection, attempt_id: str) -> Any | None:
-        from sandbox.codex_login._models import AttemptIndex
+        return self._db_get_profile_attempt(conn, attempt_id, "codex")
 
-        row = conn.execute("SELECT data_json FROM codex_attempts WHERE attempt_id = ?", (attempt_id,)).fetchone()
-        return self._parse_model(row[0], AttemptIndex, f"codex-attempt {attempt_id}") if row else None
+    def _db_get_profile_attempt(self, conn, attempt_id: str, provider: str) -> Any | None:
+        if provider not in {"codex", "claude"}:
+            raise ValueError(f"Unsupported profile provider: {provider}")
+        from importlib import import_module
+        model = import_module(f"sandbox.{provider}_login._models").AttemptIndex
+        row = conn.execute(f"SELECT data_json FROM {provider}_attempts WHERE attempt_id = ?", (attempt_id,)).fetchone()
+        return self._parse_model(row[0], model, f"{provider}-attempt {attempt_id}") if row else None
 
     def _db_put_codex_attempt(self, conn: sqlite3.Connection, attempt_id: str, index: Any) -> None:
+        self._db_put_profile_attempt(conn, attempt_id, index, "codex")
+
+    def _db_put_profile_attempt(self, conn, attempt_id: str, index: Any, provider: str) -> None:
+        if provider not in {"codex", "claude"}:
+            raise ValueError(f"Unsupported profile provider: {provider}")
         conn.execute(
-            """
-            INSERT INTO codex_attempts (attempt_id, record_key, label, data_json)
+            f"""
+            INSERT INTO {provider}_attempts (attempt_id, record_key, label, data_json)
             VALUES (?, ?, ?, ?)
             ON CONFLICT(attempt_id) DO UPDATE SET
                 record_key = excluded.record_key,

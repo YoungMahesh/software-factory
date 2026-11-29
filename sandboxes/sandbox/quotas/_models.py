@@ -39,7 +39,7 @@ class QuotaNumbers(BaseModel):
 
 
 class ProfileResult(BaseModel):
-    provider: Literal["antigravity", "codex"]
+    provider: Literal["antigravity", "codex", "claude"]
     profile: str
     checked_at: datetime | None = None
     quota: QuotaNumbers | None = None

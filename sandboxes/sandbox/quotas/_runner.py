@@ -3,7 +3,9 @@
 from contextlib import nullcontext
 from zoneinfo import ZoneInfo
 
-from . import _antigravity, _codex
+import os
+
+from . import _antigravity, _claude, _codex
 from ._models import ProfileResult, QuotaError, Run, ping_skip_reason, utc_now
 
 
@@ -57,6 +59,8 @@ def execute_refresh(store, run: Run):
                 run.profiles.append(_check_profile(store, run, "antigravity", name,
                     lambda token=token: nullcontext(_antigravity.AntigravityProfile(token))))
             run.profiles.append(_check_profile(store, run, "codex", "B", lambda: _codex.open_profile(store)))
+            if os.environ.get("CLAUDE_PROFILE_VOLUME_PREFIX", "").strip():
+                run.profiles.append(_check_profile(store, run, "claude", "B", lambda: _claude.open_profile(store)))
             errors = sum(row.error is not None for row in run.profiles)
             run.status = "error" if errors == len(run.profiles) else "partial" if errors else "ok"
     except Exception as exc:

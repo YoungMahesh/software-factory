@@ -43,6 +43,7 @@ Select service flags needed by the restored workspace and review the resulting c
 | :--- | :--- |
 | T3 history, provider transcripts, and usage caches | `t3code-usage-v1` mounted at `/root/.t3-storage`; startup hydrates supported local files and runs a synchronization daemon |
 | Codex saved authentication | Assigned Codex Profile volume mounted at `/root/.codex-profile`, configured independently from T3 history |
+| Claude saved authentication | Assigned Claude Profile volume mounted at `/root/.claude-profile` (`CLAUDE_CONFIG_DIR`), configured independently from T3 history |
 | Gradle cache and wrapper | `gradle-caches` at `/root/.gradle/caches` and `gradle-wrapper` at `/root/.gradle/wrapper` with `--react-native` |
 
 T3 persistence is enabled with `--t3` by default. Set `--t3-usage-volume <name>` to choose the history volume, or `--no-t3-persist` to disable history synchronization. This volume is not a backup of arbitrary repository files or worktrees. Preserve source changes in Git or a filesystem snapshot. Codex Profile assignment has its own configuration; see [AI tooling](../guides/ai-tooling.md).

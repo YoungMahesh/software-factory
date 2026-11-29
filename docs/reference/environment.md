@@ -18,7 +18,7 @@ Factory configuration starts with the repository root `.env`; copy the tracked [
 | `AGE_PRIVATE_KEY` | Age private key for repository vault decryption; `SOPS_AGE_KEY` is a host resolver fallback, as is `~/.config/sops/age/keys.txt` in vault helpers |
 | `DEFAULT_GIT_NAME`, `DEFAULT_GIT_EMAIL` | Fallback sandbox Git authorship; repository-specific authorship comes from `config/env/<repo>/git.env` |
 | `DEFAULT_TIMEZONE`, `TZ` | Timezone; factory resolution prefers file values, then host values, then `Asia/Kolkata`; repository vault `TZ` can override the sandbox's selected timezone |
-| `MODAL_SANDBOX_ENDPOINT_URL` | Public dashboard endpoint or direct Factory Backend origin URL for CLI `--remote` and pool-wide Codex status (e.g. `https://apps.example.com`); `--endpoint-url` overrides it |
+| `MODAL_SANDBOX_ENDPOINT_URL` | Public dashboard endpoint or direct Factory Backend origin URL for CLI `--remote` and pool-wide Codex/Claude status (e.g. `https://apps.example.com`); `--endpoint-url` overrides it |
 | `SANDBOX_DASHBOARD_UPSTREAM` | Optional Caddy upstream `host:port` for Factory Backend HTTP/CLI routes (`factory-backend:8000` default on `dbhost-network`) |
 | `SANDBOX_CONTROL_PLANE_URL` | Factory Backend origin URL (`http://factory-backend:8000` inside `/opt/sandbox-dashboard`, or `https://<APPS_BASE_DOMAIN>` for remote/local callers) |
 | `DEPLOYMENT_BACKEND_URL` | Private Deployment Backend origin (`http://deployment-backend-api:8000` on the Factory Host, or a loopback SSH tunnel for development); used by Deployment Dashboard and Factory Backend forwarding routes |
@@ -29,12 +29,14 @@ Factory configuration starts with the repository root `.env`; copy the tracked [
 | `NEXT_PUBLIC_RESOURCES_COMMIT` | Commit SHA baked into `resource-plane` image builds and `/api/health` (`resources_commit`) |
 | `CODEX_PROFILE_VOLUME_PREFIX` | Pool of Codex Profile volumes: `-a` and `-c` serve sandboxes; `-b` is reserved for the Quota Refresher and requires a saved sign-in. Testing sandbox launches use a separate prefix |
 | `CODEX_STATUS_SECRET` | Signing secret for pool-wide Codex Profile status; configure the same secret on launch host and Factory Backend |
-| `FACTORY_BACKEND_LOCAL` | Set to `1` inside the `factory-backend` host container to dispatch Launch, Quota Refresher, and Codex Profile login workers in-process |
+| `CLAUDE_PROFILE_VOLUME_PREFIX` | Pool of Claude Profile volumes: `-a` and `-c` serve sandboxes; `-b` is reserved for the Quota Refresher and requires a saved sign-in. Testing sandbox launches use a separate prefix |
+| `CLAUDE_STATUS_SECRET` | Signing secret for pool-wide Claude Profile status; configure the same secret on launch host and Factory Backend |
+| `FACTORY_BACKEND_LOCAL` | Set to `1` inside the `factory-backend` host container to dispatch Launch, Quota Refresher, and profile operations in-process |
 | `FACTORY_STATE_DIR`, `FACTORY_STATE_DB_PATH` | Override directory and SQLite `factory.db` path for `FactoryStateStore` (Docker default `/opt/sandbox-dashboard/.data/factory.db`, local fallback `~/.modal/factory-state/factory.db`) |
 | `GHCR_TOKEN`, `GHCR_USERNAME`, `GHCR_OWNER`, `GHCR_REPO` | Optional GitHub Container Registry credentials/coordinates (`GH_TOKEN` fallback) for pulling prebuilt `:sha-<commit>` images on the VPS (and triggering `.github/workflows/images.yml` when `GH_TOKEN` has Actions write access) |
 | `FACTORY_BACKEND_IMAGE`, `DASHBOARD_WEB_IMAGE`, `QUOTA_CRON_IMAGE`, `DEPLOYER_WEB_IMAGE`, `RESOURCES_WEB_IMAGE` | Pinned GHCR image URIs written into `/opt/*/.env` during pull-mode deployments |
 
-Pool-wide Codex status also requires an HTTPS `MODAL_SANDBOX_ENDPOINT_URL`. Child sandboxes receive scoped status access rather than the signing secret. See [AI tooling](../guides/ai-tooling.md#codex-profiles).
+Pool-wide Codex and Claude status also require an HTTPS `MODAL_SANDBOX_ENDPOINT_URL`. Child sandboxes receive scoped status access rather than the signing secrets. See [Codex Profiles](../guides/ai-tooling.md#codex-profiles) and [Claude Profiles](../guides/ai-tooling.md#claude-profiles).
 
 ## Resource Plane clients and deployment
 
@@ -87,10 +89,10 @@ Lookup rules differ between loading factory credentials and sending values to a 
 | Hosted dashboard authentication | Nonempty host `WEB_UI_USERNAME` / `WEB_UI_PASSWORD` precede values from candidate files; both must resolve |
 | Factory Backend deployment | Syncs runtime secrets and `.data/` mount into `/opt/sandbox-dashboard/.env` on the Factory Host (`infra dashboard` or Deployment Backend SSH swap); strips host-only secrets from child sandboxes |
 | Deployment Backend bootstrap | `modal-sandbox infra deployment-backend bootstrap` installs an independent host Compose project; `modal-sandbox deployment refresh-config --env-file .env` explicitly creates and activates an immutable configuration snapshot |
-| Child sandbox with root `.env` | Inject that file's values; an explicit exclusion filter omits host/state keys such as `CODEX_STATUS_SECRET`, `FACTORY_BACKEND_LOCAL`, `FACTORY_STATE_*`, and `SANDBOX_CONTROL_PLANE_URL` |
+| Child sandbox with root `.env` | Inject that file's values; an explicit exclusion filter omits host/state keys such as `CODEX_STATUS_SECRET`, `CLAUDE_STATUS_SECRET`, `FACTORY_BACKEND_LOCAL`, `FACTORY_STATE_*`, and `SANDBOX_CONTROL_PLANE_URL` |
 | Child sandbox without root `.env` | Forward selected GitHub, Cloudflare, SSH, provider, Age, Modal, dashboard, and Resource Plane environment keys listed in `sandboxes/sandbox/launcher.py` (and `_launcher_secrets.py`) |
 | Repository vault | Fetch and decrypt `config/env/<repo>/env.map` and mapped files, then add the repository bundle and Git identity |
 
-The Factory Backend's host fallback list also includes Codex Profile and status settings and the remote endpoint URL. The child launcher has a separate fallback list, so these lists must not be treated as interchangeable. An explicit allowlist restricts ambient host fallbacks; it does not restrict all keys in a factory `.env`.
+The Factory Backend's host fallback list also includes Codex/Claude Profile and status settings and the remote endpoint URL. The child launcher has a separate fallback list, so these lists must not be treated as interchangeable. An explicit allowlist restricts ambient host fallbacks; it does not restrict all keys in a factory `.env`.
 
 GitHub helpers may additionally resolve `GITHUB_TOKEN` or authenticated `gh` access; Modal Profile management may read `~/.modal.toml`. Scope credentials in the factory `.env` for the sandboxes it will launch. See [credential lifecycle](../architecture/secrets.md) for files created after injection and snapshot implications.

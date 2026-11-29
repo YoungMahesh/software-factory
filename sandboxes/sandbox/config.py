@@ -35,6 +35,8 @@ CONTROL_PLANE_SECRET_KEYS: tuple[str, ...] = (
     "MODAL_TOKENS",
     "CODEX_PROFILE_VOLUME_PREFIX",
     "CODEX_STATUS_SECRET",
+    "CLAUDE_PROFILE_VOLUME_PREFIX",
+    "CLAUDE_STATUS_SECRET",
     "MODAL_SANDBOX_ENDPOINT_URL",
     "RESOURCE_PLANE_DOMAIN",
     "RESOURCE_PLANE_ADMIN_TOKEN",
@@ -133,6 +135,7 @@ class FactoryConfiguration:
     web_ui_username: str | None = None
     web_ui_password: str | None = None
     codex_status_secret: str | None = None
+    claude_status_secret: str | None = None
     extra_env: dict[str, str] = field(default_factory=dict)
 
 
@@ -249,6 +252,8 @@ def resolve_factory_configuration(
             "WEB_UI_USERNAME",
             "WEB_UI_PASSWORD",
             "CODEX_STATUS_SECRET",
+            "CLAUDE_STATUS_SECRET",
+            "CLAUDE_PROFILE_VOLUME_PREFIX",
         ):
             if k in parsed and parsed[k] and not os.environ.get(k):
                 os.environ[k] = parsed[k]
@@ -272,6 +277,7 @@ def resolve_factory_configuration(
     web_user = parsed.get("WEB_UI_USERNAME") or os.environ.get("WEB_UI_USERNAME")
     web_pass = parsed.get("WEB_UI_PASSWORD") or os.environ.get("WEB_UI_PASSWORD")
     codex_status = parsed.get("CODEX_STATUS_SECRET") or os.environ.get("CODEX_STATUS_SECRET")
+    claude_status = parsed.get("CLAUDE_STATUS_SECRET") or os.environ.get("CLAUDE_STATUS_SECRET")
 
     return FactoryConfiguration(
         gh_token=gh_token,
@@ -283,6 +289,7 @@ def resolve_factory_configuration(
         web_ui_username=web_user,
         web_ui_password=web_pass,
         codex_status_secret=codex_status,
+        claude_status_secret=claude_status,
         extra_env=parsed,
     )
 
@@ -304,6 +311,7 @@ def resolve_factory_credentials(
         web_ui_username=config.web_ui_username,
         web_ui_password=config.web_ui_password,
         codex_status_secret=config.codex_status_secret,
+        claude_status_secret=config.claude_status_secret,
         extra_env=config.extra_env,
     )
 

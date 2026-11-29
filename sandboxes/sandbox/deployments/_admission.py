@@ -175,6 +175,8 @@ _READ_ONLY_EXACT_PATHS = frozenset({
     "/api/scratchpad/notes",
     "/api/codex/profiles",
     "/api/codex-admin",
+    "/api/claude-admin",
+    "/api/claude/profiles",
     "/api/dashboard/deploy",
     "/api/docs/deploy",
     "/api/internal/maintenance/status",
