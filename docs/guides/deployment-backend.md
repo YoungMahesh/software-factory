@@ -10,6 +10,8 @@ Use a clean, committed source revision pushed to the configured repository. Conf
 
 Publish the `deployment-backend` images for that revision through `.github/workflows/images.yml`, then install the independent stack:
 
+For private GHCR images, set `GHCR_TOKEN` to a classic personal access token with `read:packages`; the GitHub API credential in `GH_TOKEN` may instead be a fine-grained token with repository and Actions permissions. An existing Factory Host registry credential can be reused. [GitHub's registry authentication documentation](https://docs.github.com/en/packages/working-with-a-github-packages-registry/working-with-the-container-registry) describes the supported token types.
+
 ```bash
 modal-sandbox infra deployment-backend bootstrap --commit <40-character-commit>
 modal-sandbox deployment refresh-config --env-file .env

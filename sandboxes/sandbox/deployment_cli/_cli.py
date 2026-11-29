@@ -13,6 +13,7 @@ import sys
 from sandbox.infra_deploy import build_ssh_cmd, resolve_vps_ssh_config
 from sandbox.config import parse_env_file, resolve_factory_root
 from sandbox.app_deploy._config import serialize_dotenv
+from dotenv import dotenv_values
 
 REMOTE_DIR = "/opt/deployment-backend"
 
@@ -71,7 +72,7 @@ def _run(args: argparse.Namespace, remote_dir: str) -> int:
         source = source.expanduser().resolve()
         if not source.is_file():
             raise ValueError(f"Configuration file not found: {source}")
-        values = parse_env_file(source)
+        values = {key: value for key, value in dotenv_values(source, interpolate=False).items() if value is not None}
         key_path = values.get("RESOURCE_PLANE_SSH_KEY") or values.get("DEPLOYMENT_HOST_SSH_KEY")
         key_file = Path(key_path).expanduser() if key_path else None
         if key_file and not key_file.is_absolute():
