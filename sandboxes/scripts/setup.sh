@@ -370,8 +370,14 @@ if has_opencode:
 if "claudeAgent" not in settings["providerInstances"]:
     settings["providerInstances"]["claudeAgent"] = {
         "driver": "claudeAgent",
-        "enabled": False
+        "enabled": bool(os.environ.get("CLAUDE_RUNTIME_INSTALLED"))
     }
+if os.environ.get("CLAUDE_RUNTIME_INSTALLED"):
+    settings["providerInstances"]["claudeAgent"]["enabled"] = True
+    if os.environ.get("CLAUDE_CONFIG_DIR"):
+        settings["providerInstances"]["claudeAgent"]["homePath"] = os.environ["CLAUDE_CONFIG_DIR"]
+    elif settings["providerInstances"]["claudeAgent"].get("homePath") == "/root/.claude-profile":
+        settings["providerInstances"]["claudeAgent"].pop("homePath")
 if "codex" not in settings["providerInstances"]:
     settings["providerInstances"]["codex"] = {
         "driver": "codex",

@@ -61,6 +61,9 @@ class TestT3CodeImage(unittest.TestCase):
             T3_INSTALL_COMPLETE_JSON,
             T3_ACTIVE_JSON,
             CODEX_VERSION,
+            CLAUDE_CODE_VERSION,
+            LOCAL_CLAUDEPROFILE,
+            REMOTE_CLAUDEPROFILE,
             LOCAL_CODEXPROFILE,
             REMOTE_CODEXPROFILE,
             LOCAL_OPENCODE_CONFIG,
@@ -96,6 +99,7 @@ class TestT3CodeImage(unittest.TestCase):
                         [
                             (LOCAL_OPENCODE_CONFIG, REMOTE_OPENCODE_CONFIG),
                             (LOCAL_CODEXPROFILE, REMOTE_CODEXPROFILE),
+                            (LOCAL_CLAUDEPROFILE, REMOTE_CLAUDEPROFILE),
                         ],
                     ),
                     call(
@@ -113,7 +117,8 @@ class TestT3CodeImage(unittest.TestCase):
             )
             mock_img2.run_commands.assert_called_once_with(
                 "chmod 755 /usr/local/bin/codexprofile",
-                f"npm install -g @openai/codex@{CODEX_VERSION}",
+                "chmod 755 /usr/local/bin/claudeprofile",
+                f"npm install -g @openai/codex@{CODEX_VERSION} @anthropic-ai/claude-code@{CLAUDE_CODE_VERSION}",
                 "mkdir -p /opt/t3",
                 f"curl -fsSL {T3_TAR_URL} | tar -xz -C /opt/t3 --strip-components=1",
                 "ln -sf /opt/t3/t3 /usr/local/bin/t3",

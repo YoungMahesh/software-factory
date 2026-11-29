@@ -4,4 +4,6 @@ export * from "./sandboxes";
 export * from "./scratchpad";
 export * from "./issues";
 export * from "./quotas";
+export * from "./provider-profiles";
 export * from "./codex-profiles";
+export * from "./claude-profiles";

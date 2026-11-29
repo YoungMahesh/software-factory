@@ -21,6 +21,7 @@ from ._scratchpad_cache import (
 )
 from ._sqlite import LOCAL_STATE_FALLBACK_DIR, SqlStateMixin
 from sandbox.codex_login import CodexStateMixin
+from sandbox.claude_login import ClaudeStateMixin
 from sandbox.issues import IssueStateMixin
 from sandbox.quotas import QuotaStateMixin
 
@@ -32,6 +33,7 @@ class FactoryStateStore(
     StateTransitions,
     QuotaStateMixin,
     CodexStateMixin,
+    ClaudeStateMixin,
     IssueStateMixin,
 ):
     """Thread-safe WAL SQLite persistence for Factory Backend domain state."""

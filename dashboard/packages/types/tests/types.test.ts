@@ -154,11 +154,16 @@ describe("@dashboard/types Zod contracts", () => {
         sandbox_id: "sb-1",
         app_name: "software-factory",
         sandbox_name: "software-factory-1",
+        codex_profile: "A",
+        claude_profile: "C",
       },
     });
     expect(logEvt.type).toBe("log");
     expect(errEvt.type).toBe("error");
     expect(doneEvt.type).toBe("done");
+    if (doneEvt.type === "done") {
+      expect(doneEvt.response.claude_profile).toBe("C");
+    }
     expect(() => FreshLaunchStreamEventSchema.parse({ type: "unknown" })).toThrow();
 
     const cost = SandboxCostSchema.parse({

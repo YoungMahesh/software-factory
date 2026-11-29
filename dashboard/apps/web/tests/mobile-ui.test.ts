@@ -42,6 +42,7 @@ vi.mock("@/components/dashboard-provider", () => ({ useDashboard: () => mocks.da
 vi.mock("@/components/quota-provider", () => ({ useQuotas: () => mocks.quotas }));
 
 import CodexProfilesPage from "@/app/codex-profiles/page";
+import ClaudeProfilesPage from "@/app/claude-profiles/page";
 import { FactoryAppGrid } from "@/components/builder/factory-app-grid";
 import { DashboardShell } from "@/components/dashboard-shell";
 
@@ -81,7 +82,7 @@ const baseApp: FactoryAppView = {
 };
 
 describe("mobile-friendly Factory Dashboard UI", () => {
-  it("renders labeled Modal Profile switcher, Services drawer, and 6 tabs without header Refresh", () => {
+  it("renders labeled Modal Profile switcher, Services drawer, and 7 tabs without header Refresh", () => {
     mocks.pathname = "/codex-profiles";
     mocks.dashboard.selectedProfile = "all";
     const Shell = DashboardShell as unknown as ComponentType<{
@@ -103,6 +104,7 @@ describe("mobile-friendly Factory Dashboard UI", () => {
     expect(html).toContain("All Profiles");
     expect(html).toContain("Services");
     expect(html).toContain("Codex Profiles");
+    expect(html).toContain("Claude Profiles");
     expect(html).toContain("Quotas");
     expect(html).toContain("Builder");
     expect(html).toContain("Sandboxes");
@@ -113,12 +115,14 @@ describe("mobile-friendly Factory Dashboard UI", () => {
     expect(html).not.toContain("Refresh All");
   });
 
-  it("renders inline Modal Profile selector and waits cleanly while profiles load on Codex Profiles", () => {
+  it("renders inline Modal Profile selector and waits cleanly while profiles load on Codex and Claude Profiles", () => {
     mocks.dashboard.selectedProfile = "all";
     mocks.dashboard.profilesLoaded = false;
     const loadingHtml = renderToStaticMarkup(createElement(CodexProfilesPage));
     expect(loadingHtml).toContain("Loading Codex Profiles");
     expect(loadingHtml).not.toContain("Choose one Modal Profile");
+    const claudeLoadingHtml = renderToStaticMarkup(createElement(ClaudeProfilesPage));
+    expect(claudeLoadingHtml).toContain("Loading Claude Profiles");
 
     mocks.dashboard.profilesLoaded = true;
     const readyHtml = renderToStaticMarkup(createElement(CodexProfilesPage));
@@ -126,6 +130,11 @@ describe("mobile-friendly Factory Dashboard UI", () => {
     expect(readyHtml).toContain('<option value="beta" selected="">beta (active)</option>');
     expect(readyHtml).toContain("Refresh");
     expect(readyHtml).not.toContain("Choose one Modal Profile");
+
+    const claudeReadyHtml = renderToStaticMarkup(createElement(ClaudeProfilesPage));
+    expect(claudeReadyHtml).toContain('id="claude-modal-profile"');
+    expect(claudeReadyHtml).toContain('for="claude-modal-profile"');
+    expect(claudeReadyHtml).toContain('<option value="beta" selected="">beta (active)</option>');
   });
 
   it("wires section Refresh and Delete actions on FactoryAppGrid while disabling Delete during provisioning", () => {

@@ -50,6 +50,7 @@ from sandbox.scratchpad import scratchpad_router
 from sandbox.issues import issue_router
 from sandbox.quotas import quota_router
 from sandbox.codex_login import login_router
+from sandbox.claude_login import login_router as claude_login_router
 from sandbox.t3_pairing import t3_pairing_router
 from sandbox.snapshots import (
     delete_snapshot,
@@ -63,23 +64,53 @@ logger = logging.getLogger(__name__)
 
 router = APIRouter(dependencies=[Depends(check_authentication)])
 codex_router = APIRouter()
+claude_router = APIRouter()
 
 
-@codex_router.get("/api/codex/profiles")
-def api_codex_profiles(request: Request) -> list[dict]:
-    from sandbox.codex_profiles import decode_status_access, list_profiles, pool_prefix
+def _read_provider_profile_statuses(
+    request: Request,
+    *,
+    label: str,
+    secret_env: str,
+    prefix_env: str,
+    module_name: str,
+) -> list[dict]:
+    from importlib import import_module
 
+    module = import_module(module_name)
     header = request.headers.get("Authorization", "")
     try:
         if not header.startswith("Bearer "):
             raise ValueError("Missing bearer token")
-        profile, testing = decode_status_access(header[7:], os.environ.get("CODEX_STATUS_SECRET", ""))
+        profile, testing = module.decode_status_access(header[7:], os.environ.get(secret_env, ""))
     except ValueError as exc:
-        raise HTTPException(status_code=401, detail="Invalid Codex profile status credential") from exc
+        raise HTTPException(status_code=401, detail=f"Invalid {label} profile status credential") from exc
 
-    prefix = pool_prefix(os.environ.get("CODEX_PROFILE_VOLUME_PREFIX", ""), testing)
+    prefix = module.pool_prefix(os.environ.get(prefix_env, ""), testing)
     client = get_client_for_profile(profile) if profile else None
-    return [entry.status() for entry in list_profiles(prefix, client)]
+    return [entry.status() for entry in module.list_profiles(prefix, client)]
+
+
+@codex_router.get("/api/codex/profiles")
+def api_codex_profiles(request: Request) -> list[dict]:
+    return _read_provider_profile_statuses(
+        request,
+        label="Codex",
+        secret_env="CODEX_STATUS_SECRET",
+        prefix_env="CODEX_PROFILE_VOLUME_PREFIX",
+        module_name="sandbox.codex_profiles",
+    )
+
+
+@claude_router.get("/api/claude/profiles")
+def api_claude_profiles(request: Request) -> list[dict]:
+    return _read_provider_profile_statuses(
+        request,
+        label="Claude",
+        secret_env="CLAUDE_STATUS_SECRET",
+        prefix_env="CLAUDE_PROFILE_VOLUME_PREFIX",
+        module_name="sandbox.claude_profiles",
+    )
 
 
 
@@ -402,6 +433,7 @@ router.include_router(apps_router)
 router.include_router(costs_router)
 router.include_router(quota_router)
 router.include_router(login_router)
+router.include_router(claude_login_router)
 router.include_router(scratchpad_router)
 router.include_router(issue_router)
 router.include_router(t3_pairing_router)
@@ -420,6 +452,7 @@ def create_app(*, lifespan: Any | None = None) -> FastAPI:
     app_instance.include_router(host_router)
     app_instance.include_router(router)
     app_instance.include_router(codex_router)
+    app_instance.include_router(claude_router)
     app_instance.add_middleware(MaintenanceMiddleware)
     return app_instance
 

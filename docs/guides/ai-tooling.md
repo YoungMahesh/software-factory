@@ -6,7 +6,7 @@ Modal Sandboxes provide pre-configured integrations for autonomous coding agent 
 
 | Tool | CLI Flag | Port / Ingress | Description |
 | :--- | :--- | :--- | :--- |
-| **T3 Code** | `--t3` | Port `3775` (Encrypted Tunnel) | Visual coding agent harness with terminal, file editor, worktree orchestration, and mobile pairing QR. Orchestrates Antigravity (`gemini-4-hydrogen` default builder model), OpenCode, and Codex providers. |
+| **T3 Code** | `--t3` | Port `3775` (Encrypted Tunnel) | Visual coding agent harness with terminal, file editor, worktree orchestration, and mobile pairing QR. Orchestrates Antigravity (`gemini-4-hydrogen` default builder model), OpenCode, Codex, and Claude Code providers. |
 | **Headless Chromium** | `--browser` | Local Headless | Pre-baked Playwright Chromium for headless browser automation and MCP tooling (also implied by `--t3`, which adds `/opt/t3/t3 browser setup`). Full Google Chrome is installed separately by `--xfce`. |
 
 ---
@@ -30,7 +30,8 @@ When `--t3` is enabled, the sandbox automatically provisions provider backends:
 - **Antigravity Provider**: Official Antigravity CLI runtime staged under `/root/.t3/tools/antigravity-acp/linux-x64`; startup configures accounts from `ANTIGRAVITY_TOKENS`. The older PAR runtime is historical (see [ADR 0076](../adr/0076-t3-code-v0-1-11-and-official-antigravity-cli-runtime.md)).
 - **OpenCode Provider**: Pre-baked `/root/.opencode/bin/opencode` binary with configuration and `OPENCODE_GO_API_KEY` injected into `~/.config/opencode/opencode.env`.
 - **Codex Provider**: Pre-installed Codex CLI on newly built T3 images. Use `codexprofile login` to sign in through ChatGPT.
-- **Developer Command Utilities**: System-wide `agyq` (direct Gemini query CLI) and `agyprofile` (Antigravity account profile switcher) are available in `/usr/local/bin`.
+- **Claude Provider**: Pre-installed Claude Code CLI (`@anthropic-ai/claude-code`) on newly built T3 images. Use **Factory Dashboard → Claude Profiles** or `claudeprofile login` to sign in.
+- **Developer Command Utilities**: System-wide `agyq` (direct Gemini query CLI), `agyprofile` (Antigravity account profile switcher), `codexprofile`, and `claudeprofile` are available in `/usr/local/bin`.
 
 > [!NOTE]
 > Standalone launch flags (`--agy`, `--opencode`, `--pi`, `--herdr`) have been retired in favor of native T3 Code orchestration (see [ADR 0075](../adr/0075-retire-herdr-pi-opencode-agy-in-favor-of-t3.md)).
@@ -61,6 +62,14 @@ If a credential upload response is lost, the profile stays reserved until the au
 
 For pool-wide status, set the HTTPS `MODAL_SANDBOX_ENDPOINT_URL` and a random `CODEX_STATUS_SECRET` on both the launch host and the Factory Backend. Configure both for the same Modal workspace and environment. The launch host gives the sandbox a credential that only grants access to the Codex Profile status endpoint.
 
+### Claude Profiles
+
+Set `CLAUDE_PROFILE_VOLUME_PREFIX` in the factory environment to enable saved Claude Profiles in the selected Modal workspace and environment. Only A/C are eligible for sandbox attachment; B is reserved for the Quota Refresher. The launcher creates volumes with suffixes `-a`, `-b`, and `-c`, using a separate prefix for `--testing`. Each sandbox mounts the `/claude-home` subdirectory at `/root/.claude-profile` (`CLAUDE_CONFIG_DIR`) so single-use rotating OAuth refresh tokens are never shared concurrently across running sandboxes.
+
+Open **Factory Dashboard → Claude Profiles**, select the destination **Modal Profile**, verify the environment and volume prefix, and toggle **Testing volumes** for the test pool. Choose **Login** or **Re-login** on A, B, or C, open the Anthropic OAuth link, authorize, and paste the returned `code#state` back into the profile card. The Factory Backend verifies the state, exchanges the PKCE code for `.credentials.json` + `.claude.json` (`0600`), verifies authentication with `claude auth status`, and writes both files atomically to the profile volume. OAuth access and refresh tokens stay out of dashboard responses and SQLite state; the backend stores temporary PKCE state and the verifier in SQLite so pending attempts survive restarts.
+
+Local CLI launches with `CLAUDE_PROFILE_VOLUME_PREFIX` configured must also supply `MODAL_SANDBOX_ENDPOINT_URL`, `WEB_UI_USERNAME`, and `WEB_UI_PASSWORD` so `modal-sandbox` reserves A/C through `POST /api/claude-admin/sandbox/reserve`. If A/C are both occupied, T3 sandboxes still start with Claude Code enabled using sandbox-local `none (manual sign-in)` state. Inside a sandbox, run `claudeprofile current`, `claudeprofile login`, or `claudeprofile status` (backed by `CLAUDE_STATUS_SECRET` and signed Bearer tokens against `/api/claude/profiles`). See [ADR 0113](../adr/0113-dashboard-claude-profile-login.md).
+
 ## 2. Headless Chromium & Browser Tooling (`--browser`)
 
 Passing `--browser` pre-bakes Playwright Chromium (`uvx playwright install --with-deps chromium`) and system browser libraries into the sandbox image layer:
@@ -75,9 +84,9 @@ modal-sandbox -r my-repo --browser
 
 ## Quota Refresher
 
-The Factory Dashboard's **Quotas** tab displays the latest separate five-hour and weekly observations for every configured Antigravity Profile and Codex Profile B. Antigravity pings use `gemini-4-hydrogen-low`; Codex uses an ephemeral request with its default model. The factory starts eligible unused windows; it cannot force an active provider window to reset or increase the account's quota.
+The Factory Dashboard's **Quotas** tab displays the latest separate five-hour and weekly observations for every configured Antigravity Profile, Codex Profile B, and Claude Profile B (when `CLAUDE_PROFILE_VOLUME_PREFIX` is configured). Antigravity pings use `gemini-4-hydrogen-low`; Codex uses an ephemeral request with its default model; Claude uses `claude -p ... --model haiku --no-session-persistence --tools ""` in an isolated temp `CLAUDE_CONFIG_DIR` with fenced credential write-back. The factory starts eligible unused windows; it cannot force an active provider window to reset or increase the account's quota.
 
-Only Codex Profiles **A and C** can attach to sandboxes. Profile **B** is reserved exclusively for the Quota Refresher. B must have its own saved ChatGPT sign-in before quota checks can succeed. Existing sandboxes attached to B must release it before the refresher can use it; rollout does not stop those sandboxes automatically. Profiles belonging to the same account share its quota. Do not seed B with a live copy of another profile's rotating credentials; use an independent sign-in for its credential session.
+Only Codex and Claude Profiles **A and C** can attach to sandboxes. Profile **B** is reserved exclusively for the Quota Refresher. B must have its own saved independent sign-in before quota checks can succeed. Existing sandboxes attached to B must release it before the refresher can use it; rollout does not stop those sandboxes automatically. Multiple profiles under the same subscription share its account quota; do not copy rotating credentials between profiles.
 
 The `quota-cron` sidecar dispatches `POST /api/quotas/refresh` to `factory-backend:8000` every 30 minutes, where the in-process Quota Refresher evaluates eligibility. Automatic runs skip 00:00–06:00 IST and paused refreshers. A ping requires weekly remaining quota at least 3%, five-hour remaining quota exactly 100%, and an absent/expired reset timestamp or more than 4h58m until reset. Other active windows are skipped. This is an unstarted-window heuristic, not a provider guarantee. Each profile has a durable five-hour cooldown after a ping attempt, including an uncertain/failed request, preventing duplicate spending.
 

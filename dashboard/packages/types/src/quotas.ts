@@ -4,7 +4,7 @@ export interface QuotaWindow {
 }
 
 export interface QuotaProfile {
-  provider: "antigravity" | "codex";
+  provider: "antigravity" | "codex" | "claude";
   profile: string;
   checked_at: string | null;
   quota: { five_hour: QuotaWindow; weekly: QuotaWindow } | null;

@@ -440,6 +440,27 @@ PYPROFILE
                 echo '. /etc/profile.d/codex-profile.sh' >> ~/.bashrc
         fi
     fi
+    if [ -x /usr/local/bin/claudeprofile ] && command -v claude >/dev/null 2>&1; then
+        export CLAUDE_RUNTIME_INSTALLED=1
+        python3 - <<'PYCLAUDEPROFILE'
+import json
+import os
+from pathlib import Path
+
+keys = ("CLAUDE_PROFILE", "CLAUDE_CONFIG_DIR", "CLAUDE_STATUS_URL", "CLAUDE_STATUS_TOKEN")
+path = Path("/dev/shm/claudeprofile.json")
+with os.fdopen(os.open(path, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600), "w") as output:
+    json.dump({key: os.environ[key] for key in keys if os.environ.get(key)}, output)
+PYCLAUDEPROFILE
+        unset CLAUDE_STATUS_TOKEN CLAUDE_STATUS_URL
+        : > /etc/profile.d/claude-profile.sh
+        if [ -n "${CLAUDE_PROFILE:-}" ]; then
+            chmod 700 -- "$CLAUDE_CONFIG_DIR"
+            printf 'export CLAUDE_CONFIG_DIR=%q CLAUDE_PROFILE=%q\n' "$CLAUDE_CONFIG_DIR" "$CLAUDE_PROFILE" > /etc/profile.d/claude-profile.sh
+            grep -qxF '. /etc/profile.d/claude-profile.sh' ~/.bashrc 2>/dev/null || \
+                echo '. /etc/profile.d/claude-profile.sh' >> ~/.bashrc
+        fi
+    fi
     # Allow Chrome headless shell to run unsandboxed inside root container
     export T3CODE_SERVER_BROWSER_SANDBOX=0
     grep -qxF 'export T3CODE_SERVER_BROWSER_SANDBOX=0' /etc/environment 2>/dev/null || echo 'export T3CODE_SERVER_BROWSER_SANDBOX=0' >> /etc/environment
@@ -1204,8 +1225,14 @@ if has_opencode_key:
 if "claudeAgent" not in settings["providerInstances"]:
     settings["providerInstances"]["claudeAgent"] = {
         "driver": "claudeAgent",
-        "enabled": False
+        "enabled": bool(os.environ.get("CLAUDE_RUNTIME_INSTALLED"))
     }
+if os.environ.get("CLAUDE_RUNTIME_INSTALLED"):
+    settings["providerInstances"]["claudeAgent"]["enabled"] = True
+    if os.environ.get("CLAUDE_CONFIG_DIR"):
+        settings["providerInstances"]["claudeAgent"]["homePath"] = os.environ["CLAUDE_CONFIG_DIR"]
+    elif settings["providerInstances"]["claudeAgent"].get("homePath") == "/root/.claude-profile":
+        settings["providerInstances"]["claudeAgent"].pop("homePath")
 if "codex" not in settings["providerInstances"]:
     settings["providerInstances"]["codex"] = {
         "driver": "codex",
