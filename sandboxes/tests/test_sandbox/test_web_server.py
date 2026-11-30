@@ -12,11 +12,10 @@ import unittest
 from unittest.mock import MagicMock, patch
 
 from fastapi.testclient import TestClient
-import modal
 
 from sandbox.apps import FactoryStateStore, set_default_store, set_launch_dispatcher
 from sandbox.cli import create_parser, validate_args
-from sandbox.core import LaunchRequest, LaunchResponse, SnapshotResponse
+from sandbox.core import LaunchRequest, LaunchResponse
 from sandbox.deployments import _admission
 from sandbox.main import run_remote_request, run_sandbox_launch
 from sandbox.quotas import set_refresh_dispatcher
@@ -73,8 +72,10 @@ class TestFactoryHostServerAndRoutes(unittest.TestCase):
         self.assertIn("Server authentication misconfigured", response.json()["detail"])
 
     @patch.dict("os.environ", AUTH_ENV)
-    @patch("sandbox._host_routes.launch_sandbox")
-    def test_launch_and_snapshot_endpoints(self, mock_launch):
+    @patch("sandbox.launcher.launch_sandbox")
+    def test_launch_endpoint_returns_launch_response(self, mock_launch):
+        # Failure translation and snapshot routes are covered across every surface in
+        # test_launch_surface_contract.py and test_outcomes.py.
         mock_launch.return_value = (
             MagicMock(),
             LaunchResponse(
@@ -89,38 +90,10 @@ class TestFactoryHostServerAndRoutes(unittest.TestCase):
         response = self.client.post("/launch", json={"name": "my-app", "t3": True}, headers=BASIC_AUTH_HEADER)
         self.assertEqual(response.status_code, 200)
         self.assertEqual(response.json()["sandbox_id"], "sb-test-99")
-
-        mock_launch.side_effect = ValueError("--memory can only be used with --vm.")
-        self.assertEqual(self.client.post("/launch", json={"memory": 4}, headers=BASIC_AUTH_HEADER).status_code, 400)
-
-        mock_launch.side_effect = FileNotFoundError("Snapshot custom-snap-id not found")
-        self.assertEqual(self.client.post("/launch", json={"repo": "r"}, headers=BASIC_AUTH_HEADER).status_code, 404)
-
-        mock_launch.side_effect = FileNotFoundError("GitHub credentials (GH_TOKEN) not found.")
-        res_500 = self.client.post("/launch", json={"repo": "r"}, headers=BASIC_AUTH_HEADER)
-        self.assertEqual(res_500.status_code, 500)
-        self.assertIn("Factory Backend missing credentials", res_500.json()["detail"])
-
-        mock_launch.side_effect = modal.exception.AlreadyExistsError("sandbox active")
-        self.assertEqual(self.client.post("/launch", json={"name": "a"}, headers=BASIC_AUTH_HEADER).status_code, 409)
-
-    @patch.dict("os.environ", AUTH_ENV)
-    @patch("sandbox._host_routes.capture_snapshot_core")
-    def test_snapshot_endpoint_success(self, mock_snapshot):
-        mock_snapshot.return_value = SnapshotResponse(
-            sandbox_id="sb-active-123",
-            image_id="im-snapshot-456",
-            ttl_days=15,
-            ttl_seconds=1296000,
-            terminated=True,
-        )
-        response = self.client.post(
-            "/snapshot",
-            json={"sandbox_id": "sb-active-123", "ttl_days": 15, "terminate": True},
-            headers=BASIC_AUTH_HEADER,
-        )
-        self.assertEqual(response.status_code, 200)
-        self.assertEqual(response.json()["image_id"], "im-snapshot-456")
+        self.assertEqual(response.json()["t3_pair_url"], "https://test.modal.run/pair#token=abc")
+        launched_req = mock_launch.call_args[0][0]
+        self.assertEqual(launched_req.name, "my-app")
+        self.assertTrue(launched_req.t3)
 
     def test_internal_maintenance_endpoints_and_gate_persistence(self):
         env = {

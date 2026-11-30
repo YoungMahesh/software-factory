@@ -6,19 +6,17 @@ import logging
 from typing import Any
 
 from fastapi import APIRouter, Depends, HTTPException, status
-import modal
 from pydantic import BaseModel
 
+from sandbox import _outcomes
 from sandbox._auth import check_authentication
 from sandbox.core import (
     LaunchRequest,
     LaunchResponse,
     SnapshotRequest,
     SnapshotResponse,
-    capture_snapshot_core,
 )
 from sandbox.deployments._admission import local_tracker
-from sandbox.launcher import launch_sandbox
 
 logger = logging.getLogger(__name__)
 
@@ -43,37 +41,12 @@ def health() -> dict[str, str]:
     dependencies=[Depends(check_authentication)],
 )
 def launch(req: LaunchRequest) -> LaunchResponse:
-    """Provisions a new sandbox synchronously and returns connection metadata."""
-    try:
-        _, response = launch_sandbox(req)
-        return response
-    except ValueError as exc:
-        raise HTTPException(
-            status_code=status.HTTP_400_BAD_REQUEST,
-            detail=str(exc),
-        ) from exc
-    except FileNotFoundError as exc:
-        err_msg = str(exc)
-        if "credentials" in err_msg.lower() or "github-orgs" in err_msg.lower() or "gh_token" in err_msg.lower():
-            logger.error("Factory Backend missing credentials: %s", err_msg)
-            raise HTTPException(
-                status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
-                detail=f"Factory Backend missing credentials: {err_msg}. Ensure GH_TOKEN is present in .env and redeploy.",
-            ) from exc
-        raise HTTPException(
-            status_code=status.HTTP_404_NOT_FOUND,
-            detail=err_msg,
-        ) from exc
-    except modal.exception.AlreadyExistsError as exc:
-        raise HTTPException(
-            status_code=status.HTTP_409_CONFLICT,
-            detail=f"Sandbox already exists: {exc}",
-        ) from exc
-    except Exception as exc:
-        raise HTTPException(
-            status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
-            detail=f"Sandbox launch failed: {exc}",
-        ) from exc
+    """Provisions a new sandbox synchronously and returns connection metadata.
+
+    Failures are translated by `sandbox._outcomes.launch`. Any `req.profile` is
+    resolved by the launcher itself, not eagerly here.
+    """
+    return _outcomes.launch(req)
 
 
 @host_router.post(
@@ -82,20 +55,17 @@ def launch(req: LaunchRequest) -> LaunchResponse:
     dependencies=[Depends(check_authentication)],
 )
 def snapshot(req: SnapshotRequest) -> SnapshotResponse:
-    """Captures a filesystem snapshot of a target running sandbox."""
-    try:
-        return capture_snapshot_core(
-            sandbox_id=req.sandbox_id,
-            ttl_days=req.ttl_days,
-            terminate=req.terminate,
-            name=req.name,
-            timeout=req.timeout,
-        )
-    except Exception as exc:
-        raise HTTPException(
-            status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
-            detail=f"Snapshot capture failed: {exc}",
-        ) from exc
+    """Captures a filesystem snapshot of a target running sandbox.
+
+    The request has no profile field, so capture discovers the owning Modal Profile.
+    """
+    return _outcomes.capture_snapshot(
+        req.sandbox_id,
+        ttl_days=req.ttl_days,
+        terminate=req.terminate,
+        name=req.name,
+        timeout=req.timeout,
+    )
 
 
 @host_router.post(

@@ -8,7 +8,7 @@ from unittest.mock import MagicMock, patch
 
 from fastapi.testclient import TestClient
 
-from sandbox.core import LaunchResponse, SnapshotResponse
+from sandbox.core import LaunchResponse
 from sandbox.web import FreshSandboxLaunchPayload, SnapshotLaunchPayload, app
 
 
@@ -188,32 +188,6 @@ class TestWebAPI(unittest.TestCase):
         self.assertEqual(response.status_code, 500)
         self.assertIn("Sandbox not found", response.json()["detail"])
 
-    @patch("sandbox.web.capture_snapshot_core")
-    def test_create_snapshot(self, mock_capture):
-        mock_capture.return_value = SnapshotResponse(
-            sandbox_id="sb-abc",
-            image_id="im-xyz",
-            ttl_days=14,
-            ttl_seconds=1209600,
-            terminated=False,
-        )
-
-        payload = {"name": "test-snap", "ttl_days": 14, "terminate": False, "profile": "prof-x"}
-        response = self.client.post("/api/sandboxes/sb-abc/snapshot", json=payload)
-        self.assertEqual(response.status_code, 200)
-        data = response.json()
-        self.assertEqual(data["image_id"], "im-xyz")
-        self.assertEqual(data["sandbox_id"], "sb-abc")
-        self.assertEqual(data["ttl_days"], 14)
-        mock_capture.assert_called_once_with(
-            sandbox_id="sb-abc",
-            ttl_days=14,
-            terminate=False,
-            name="test-snap",
-            profile="prof-x",
-            timeout=180,
-        )
-
     @patch("sandbox.web.list_snapshots")
     def test_list_snapshots(self, mock_list):
         mock_list.return_value = [
@@ -248,8 +222,8 @@ class TestWebAPI(unittest.TestCase):
         response404 = self.client.delete("/api/snapshots/im-missing")
         self.assertEqual(response404.status_code, 404)
 
-    @patch("sandbox.web.get_client_for_profile")
-    @patch("sandbox.web.launch_sandbox")
+    @patch("sandbox.profiles.get_client_for_profile")
+    @patch("sandbox.launcher.launch_sandbox")
     def test_launch_from_snapshot_with_profile(self, mock_launch, mock_get_client):
         mock_client = MagicMock()
         mock_get_client.return_value = mock_client
@@ -299,7 +273,7 @@ class TestWebAPI(unittest.TestCase):
         _, kwargs = mock_launch.call_args
         self.assertEqual(kwargs.get("client"), mock_client)
 
-    @patch("sandbox.web.launch_sandbox")
+    @patch("sandbox.launcher.launch_sandbox")
     def test_launch_from_snapshot_default_payload(self, mock_launch):
         mock_response = LaunchResponse(
             sandbox_id="sb-default",
@@ -323,7 +297,7 @@ class TestWebAPI(unittest.TestCase):
         self.assertFalse(req.vm)
         self.assertIsNone(req.memory)
 
-    @patch("sandbox.web.launch_sandbox")
+    @patch("sandbox.launcher.launch_sandbox")
     def test_launch_fresh_sandbox_repo_mode(self, mock_launch):
         mock_response = LaunchResponse(
             sandbox_id="sb-fresh-repo",
@@ -355,7 +329,7 @@ class TestWebAPI(unittest.TestCase):
         self.assertTrue(req.full_clone)
         self.assertTrue(req.t3)
 
-    @patch("sandbox.web.launch_sandbox")
+    @patch("sandbox.launcher.launch_sandbox")
     def test_launch_fresh_sandbox_standalone_mode(self, mock_launch):
         mock_response = LaunchResponse(
             sandbox_id="sb-fresh-standalone",
@@ -400,8 +374,8 @@ class TestWebAPI(unittest.TestCase):
         self.assertEqual(res_invalid_mode.status_code, 400)
         self.assertIn("Invalid launch mode", res_invalid_mode.json()["detail"])
 
-    @patch("sandbox.web.get_client_for_profile")
-    @patch("sandbox.web.launch_sandbox")
+    @patch("sandbox.profiles.get_client_for_profile")
+    @patch("sandbox.launcher.launch_sandbox")
     def test_launch_fresh_sandbox_with_profile(self, mock_launch, mock_get_client):
         mock_client = MagicMock()
         mock_get_client.return_value = mock_client
