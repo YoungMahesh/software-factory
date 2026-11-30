@@ -2,6 +2,7 @@ import { windowBrowser, type BrowserPort } from "./browser";
 import { createFactorySettings, type FactorySettings, type FactorySettingsState } from "./factory-settings";
 import { createFeedback, type Feedback, type FeedbackState } from "./feedback";
 import { createRoute, type Route } from "./route";
+import { createScratchpadNotes, type ScratchpadNotes, type ScratchpadNotesState } from "./scratchpad-notes";
 import { createT3Connect, type T3Connect, type T3ConnectState } from "./t3-connect";
 
 export type { BrowserPort } from "./browser";
@@ -15,6 +16,7 @@ export interface Dashboard {
   route: Route;
   t3Connect: T3Connect;
   factorySettings: FactorySettings;
+  scratchpadNotes: ScratchpadNotes;
   /** Begin route-scoped behaviour and first-load fetching. Returns a function that stops it. */
   start(): () => void;
 }
@@ -28,6 +30,7 @@ export interface DashboardOptions {
     feedback?: Partial<FeedbackState>;
     t3Connect?: Partial<T3ConnectState>;
     factorySettings?: Partial<FactorySettingsState>;
+    scratchpadNotes?: Partial<ScratchpadNotesState>;
   };
 }
 
@@ -39,12 +42,17 @@ export function createDashboard({
   const route = createRoute(path);
   const t3Connect = createT3Connect({ route, notify: feedback.notify }, initial.t3Connect);
   const factorySettings = createFactorySettings({ notify: feedback.notify }, initial.factorySettings);
+  const scratchpadNotes = createScratchpadNotes(
+    { notify: feedback.notify, confirm: feedback.confirm },
+    initial.scratchpadNotes,
+  );
 
   return {
     feedback,
     route,
     t3Connect,
     factorySettings,
+    scratchpadNotes,
     start() {
       const stopT3Connect = t3Connect.start();
       return () => {

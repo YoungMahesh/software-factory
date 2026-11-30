@@ -22,9 +22,7 @@ import type {
   SandboxCost,
   SandboxCostsResponse,
   SandboxSummary,
-  ScratchpadCatalogResponse,
   ScratchpadNoteDetailView,
-  ScratchpadSection,
   SnapshotSummary,
 } from "@dashboard/types";
 import { FreshSandboxModal } from "@/components/modals/fresh-sandbox-modal";
@@ -127,16 +125,7 @@ interface DashboardContextValue {
   trackLaunch: (requestId: string) => Promise<void>;
   dismissActiveLaunch: () => void;
 
-  scratchpadCatalog: ScratchpadCatalogResponse;
-  scratchpadLoaded: boolean;
   issueEditor: IssueEditor;
-  scratchpadLoading: boolean;
-  selectedNotes: Record<ScratchpadSection, ScratchpadNoteDetailView | null>;
-  setSelectedNotes: React.Dispatch<
-    React.SetStateAction<Record<ScratchpadSection, ScratchpadNoteDetailView | null>>
-  >;
-  rawDraft: { title: string; content: string };
-  setRawDraft: React.Dispatch<React.SetStateAction<{ title: string; content: string }>>;
 
   refreshAll: (silent?: boolean) => Promise<void>;
   refreshApps: () => Promise<void>;
@@ -144,14 +133,6 @@ interface DashboardContextValue {
   refreshSandboxes: () => Promise<void>;
   refreshSnapshots: () => Promise<void>;
   refreshSandboxCosts: (force?: boolean) => Promise<void>;
-  fetchScratchpadNotes: () => Promise<void>;
-  refreshScratchpadNotes: () => Promise<void>;
-  selectScratchpadNote: (section: ScratchpadSection, filename: string) => Promise<void>;
-  deleteScratchpadNote: (
-    section: ScratchpadSection,
-    filename: string,
-    title?: string,
-  ) => Promise<void>;
   loadNoteIntoBuilder: (note: ScratchpadNoteDetailView) => void;
 
   submitAppPrompt: () => Promise<void>;
@@ -208,7 +189,7 @@ export function DashboardProvider({ children }: { children: ReactNode }) {
   const [sandboxes, setSandboxes] = useState<SandboxSummary[]>([]);
   const t3 = useT3Connect();
   const factorySettings = useFactorySettings();
-  const { factorySettings: settingsModule } = useDashboardModules();
+  const { factorySettings: settingsModule, scratchpadNotes } = useDashboardModules();
   const [sandboxesRefreshing, setSandboxesRefreshing] = useState(false);
   const [sandboxCosts, setSandboxCosts] = useState<Record<string, SandboxCost>>({});
   const [costsLoading, setCostsLoading] = useState(false);
@@ -250,18 +231,6 @@ export function DashboardProvider({ children }: { children: ReactNode }) {
   const [builderSubmitting, setBuilderSubmitting] = useState(false);
   const [activeLaunch, setActiveLaunch] = useState<LaunchStatusResponse | null>(null);
 
-  const [scratchpadCatalog, setScratchpadCatalog] = useState<ScratchpadCatalogResponse>({
-    config_repo: "",
-    refreshed_at: null,
-    raw_directory: "raw",
-    raw: [],
-  });
-  const [scratchpadLoaded, setScratchpadLoaded] = useState(false);
-  const [scratchpadLoading, setScratchpadLoading] = useState(false);
-  const [selectedNotes, setSelectedNotes] = useState<
-    Record<ScratchpadSection, ScratchpadNoteDetailView | null>
-  >({ raw: null });
-  const [rawDraft, setRawDraft] = useState({ title: "", content: "" });
 
   // Modals
   const [freshModalOpen, setFreshModalOpen] = useState(false);
@@ -460,84 +429,6 @@ export function DashboardProvider({ children }: { children: ReactNode }) {
     onRefresh: () => refreshAll(true),
   });
 
-  const fetchScratchpadNotes = useCallback(async () => {
-    try {
-      const res = await fetch("/api/scratchpad/notes", { cache: "no-store" });
-      if (!res.ok) {
-        const err = await extractApiError(res);
-        throw new Error(err.message);
-      }
-      const data = (await res.json()) as ScratchpadCatalogResponse;
-      setScratchpadCatalog(data);
-      setScratchpadLoaded(true);
-    } catch (err) {
-      console.error("Failed loading cached Scratchpad notes:", err);
-    }
-  }, []);
-
-  const selectScratchpadNote = useCallback(
-    async (section: ScratchpadSection, filename: string) => {
-      if (!filename) return;
-      try {
-        const res = await fetch(
-          `/api/scratchpad/notes/${encodeURIComponent(filename)}?section=${encodeURIComponent(section)}`,
-          { cache: "no-store" },
-        );
-        if (!res.ok) {
-          const err = await extractApiError(res);
-          throw new Error(err.message);
-        }
-        const detail = (await res.json()) as ScratchpadNoteDetailView;
-        setSelectedNotes((prev) => ({ ...prev, [section]: detail }));
-      } catch (err) {
-        showToast(
-          `Failed loading note: ${err instanceof Error ? err.message : String(err)}`,
-          "error",
-        );
-      }
-    },
-    [showToast],
-  );
-
-  const refreshScratchpadNotes = useCallback(async () => {
-    if (scratchpadLoading) return;
-    setScratchpadLoading(true);
-    try {
-      const res = await fetch("/api/scratchpad/notes/refresh", {
-        method: "POST",
-        cache: "no-store",
-      });
-      if (!res.ok) {
-        const err = await extractApiError(res);
-        throw new Error(err.message);
-      }
-      const data = (await res.json()) as ScratchpadCatalogResponse;
-      setScratchpadCatalog(data);
-      setScratchpadLoaded(true);
-
-      for (const sec of ["raw"] as const) {
-        const current = selectedNotes[sec];
-        if (!current) continue;
-        const match = (data.raw || []).find((item) => item.filename === current.filename);
-        if (!match) {
-          setSelectedNotes((prev) => ({ ...prev, [sec]: null }));
-        } else if (match.sha !== current.sha) {
-          await selectScratchpadNote(sec, current.filename);
-        }
-      }
-      showToast(
-        `Loaded ${(data.raw || []).length} Raw note(s).`,
-      );
-    } catch (err) {
-      showToast(
-        `Scratchpad refresh failed: ${err instanceof Error ? err.message : String(err)}`,
-        "error",
-      );
-    } finally {
-      setScratchpadLoading(false);
-    }
-  }, [scratchpadLoading, selectedNotes, selectScratchpadNote, showToast]);
-
   // Initial hydration
   useEffect(() => {
     async function init() {
@@ -595,7 +486,7 @@ export function DashboardProvider({ children }: { children: ReactNode }) {
           })
           .catch((e) => console.error("Failed fetching models:", e)),
         settingsModule.load(),
-        fetchScratchpadNotes(),
+        scratchpadNotes.load(),
       ]);
       // The Builder starts on the Default Repository; deselecting it returns to new-app mode.
       const initialSelection = settingsModule.defaultSelection();
@@ -613,7 +504,7 @@ export function DashboardProvider({ children }: { children: ReactNode }) {
       }
     }
     void init();
-  }, [fetchScratchpadNotes, refreshAll, settingsModule, trackLaunch]);
+  }, [refreshAll, scratchpadNotes, settingsModule, trackLaunch]);
 
   // Hash-route compatibility redirect
   useEffect(() => {
@@ -905,48 +796,6 @@ export function DashboardProvider({ children }: { children: ReactNode }) {
     [router, showToast],
   );
 
-  const deleteScratchpadNote = useCallback(
-    async (noteSection: ScratchpadSection, filename: string, title?: string) => {
-      const displayTitle = title || filename;
-      const accepted = await confirmAction({
-        title: "Delete Note",
-        message: `Permanently delete "${displayTitle}" from ${
-          "config/raw"
-        }?`,
-        confirmLabel: "Delete",
-        destructive: true,
-      });
-      if (!accepted) return;
-
-      try {
-        const res = await fetch(
-          `/api/scratchpad/notes/${encodeURIComponent(filename)}?section=${encodeURIComponent(noteSection)}`,
-          { method: "DELETE" },
-        );
-        if (!res.ok) {
-          const err = await extractApiError(res);
-          throw new Error(err.message);
-        }
-        setScratchpadCatalog((prev) => ({
-          ...prev,
-          raw: (prev.raw ?? []).filter((n) => n.filename !== filename),
-        }));
-        setSelectedNotes((prev) =>
-          prev[noteSection]?.filename === filename
-            ? { ...prev, [noteSection]: null }
-            : prev,
-        );
-        showToast(`Deleted "${displayTitle}".`);
-      } catch (err) {
-        showToast(
-          `Delete failed: ${err instanceof Error ? err.message : String(err)}`,
-          "error",
-        );
-      }
-    },
-    [confirmAction, showToast],
-  );
-
   const value = useMemo<DashboardContextValue>(
     () => ({
       loading,
@@ -974,24 +823,13 @@ export function DashboardProvider({ children }: { children: ReactNode }) {
       activeLaunch,
       trackLaunch,
       dismissActiveLaunch,
-      scratchpadCatalog,
-      scratchpadLoaded,
       issueEditor,
-      scratchpadLoading,
-      selectedNotes,
-      setSelectedNotes,
-      rawDraft,
-      setRawDraft,
       refreshAll,
       refreshApps,
       refreshPrimes,
       refreshSandboxes,
       refreshSnapshots,
       refreshSandboxCosts,
-      fetchScratchpadNotes,
-      refreshScratchpadNotes,
-      selectScratchpadNote,
-      deleteScratchpadNote,
       loadNoteIntoBuilder,
       submitAppPrompt,
       openFactoryApp,
@@ -1028,22 +866,13 @@ export function DashboardProvider({ children }: { children: ReactNode }) {
       activeLaunch,
       trackLaunch,
       dismissActiveLaunch,
-      scratchpadCatalog,
-      scratchpadLoaded,
       issueEditor,
-      scratchpadLoading,
-      selectedNotes,
-      rawDraft,
       refreshAll,
       refreshApps,
       refreshPrimes,
       refreshSandboxes,
       refreshSnapshots,
       refreshSandboxCosts,
-      fetchScratchpadNotes,
-      refreshScratchpadNotes,
-      selectScratchpadNote,
-      deleteScratchpadNote,
       loadNoteIntoBuilder,
       submitAppPrompt,
       openFactoryApp,

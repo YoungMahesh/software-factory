@@ -19,7 +19,6 @@ const mocks = vi.hoisted(() => ({
     apps: [] as FactoryAppView[],
     sandboxes: [] as { running: boolean }[],
     snapshots: [] as unknown[],
-    scratchpadCatalog: { raw: [] },
     openFreshLaunchModal: vi.fn(),
   },
   quotas: {
@@ -41,6 +40,7 @@ import CodexProfilesPage from "@/app/codex-profiles/page";
 import ClaudeProfilesPage from "@/app/claude-profiles/page";
 import { FactoryAppGrid } from "@/components/builder/factory-app-grid";
 import { DashboardShell } from "@/components/dashboard-shell";
+import { renderWithDashboard } from "./support/render";
 
 const baseApp: FactoryAppView = {
   app_id: "app-1",
@@ -85,7 +85,7 @@ describe("mobile-friendly Factory Dashboard UI", () => {
       externalLinks?: FactoryExternalLink[];
       children?: ReactNode;
     }>;
-    const html = renderToStaticMarkup(
+    const html = renderWithDashboard(
       createElement(
         Shell,
         {

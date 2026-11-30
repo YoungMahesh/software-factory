@@ -5,16 +5,6 @@ const mocks = vi.hoisted(() => {
   const view = { drafts: [], loaded: true, busy: null, saving: false, error: "", conflict: false, current: null, fields: null };
   return {
     dashboard: {
-      scratchpadCatalog: { config_repo: "sFactory0/config", refreshed_at: null, raw_directory: "raw", raw: [{}, {}] },
-      scratchpadLoading: false,
-      selectedNotes: { raw: null },
-      setSelectedNotes: vi.fn(),
-      rawDraft: { title: "", content: "" },
-      setRawDraft: vi.fn(),
-      fetchScratchpadNotes: vi.fn(),
-      refreshScratchpadNotes: vi.fn(),
-      selectScratchpadNote: vi.fn(),
-      deleteScratchpadNote: vi.fn(),
       loadNoteIntoBuilder: vi.fn(),
       issueEditor: {
         subscribe: () => () => undefined,
@@ -43,13 +33,18 @@ const catalog = {
 
 function dashboardWithDefaultRepository(default_repository: string | null) {
   return createDashboard({
-    initial: { factorySettings: { settings: { default_repository } as never, catalog } },
+    initial: {
+      factorySettings: { settings: { default_repository } as never, catalog },
+      scratchpadNotes: {
+        catalog: { config_repo: "sFactory0/config", refreshed_at: null, raw_directory: "raw", raw: [{}, {}] as never },
+      },
+    },
   });
 }
 
 describe("Scratchpad sections", () => {
   it("opens on Issues with Raw one click away and no Ideas section", () => {
-    const html = renderWithDashboard(createElement(ScratchpadPage));
+    const html = renderWithDashboard(createElement(ScratchpadPage), dashboardWithDefaultRepository("sFactory0/software-factory"));
     expect(html).toContain("scratchpad-subtab-issues");
     expect(html).toContain("scratchpad-subtab-raw");
     expect(html).toMatch(/id="scratchpad-subtab-issues"[^>]*aria-current="page"/);

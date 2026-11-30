@@ -25,3 +25,6 @@ export const useT3Connect = () => useModule(useDashboardModules().t3Connect);
 
 /** Factory Settings and the Repository Catalog, with save, apply and refresh actions. */
 export const useFactorySettings = () => useModule(useDashboardModules().factorySettings);
+
+/** Raw Notes in the Scratchpad: catalog, selection, draft and their actions. */
+export const useScratchpadNotes = () => useModule(useDashboardModules().scratchpadNotes);

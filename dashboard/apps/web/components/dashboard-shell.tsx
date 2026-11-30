@@ -25,6 +25,7 @@ import {
 import { useDashboard } from "@/components/dashboard-provider";
 import { QuotaIndicator } from "@/components/quota-indicator";
 import { SearchQueryProvider, useSearchQuery } from "@/components/search-query";
+import { useScratchpadNotes } from "@/hooks/use-dashboard";
 import { useFactoryVersions } from "@/hooks/use-factory-versions";
 import type { FactoryExternalLink } from "@/lib/factory-links";
 
@@ -50,6 +51,7 @@ export function DashboardShell(props: DashboardShellProps) {
 function ShellFrame({ children, externalLinks = [] }: DashboardShellProps) {
   const pathname = usePathname();
   const { searchQuery, setSearchQuery } = useSearchQuery();
+  const { catalog: scratchpadCatalog } = useScratchpadNotes();
   const { version, dashboardCommit } = useFactoryVersions();
   const {
     autoRefresh,
@@ -60,7 +62,6 @@ function ShellFrame({ children, externalLinks = [] }: DashboardShellProps) {
     apps,
     sandboxes,
     snapshots,
-    scratchpadCatalog,
     openFreshLaunchModal,
   } = useDashboard();
 
