@@ -195,3 +195,13 @@ def prepare_profile(
         release_failed_launch((("Claude", profile),), tags["instance_name"], lambda _: None)
         raise
     return profile
+
+
+from sandbox.profile_pool import ProviderAdapter  # noqa: E402  (the Profile Pool's view of this provider)
+
+ADAPTER = ProviderAdapter(
+    name="claude", title="Claude", prefix_env="CLAUDE_PROFILE_VOLUME_PREFIX", secret_env="CLAUDE_STATUS_SECRET",
+    status_path=STATUS_PATH, home=CLAUDE_HOME, home_env="CLAUDE_CONFIG_DIR", mount_subpath="/claude-home",
+    auth_file=AUTH_FILE,
+    config_file=CONFIG_FILE,
+)

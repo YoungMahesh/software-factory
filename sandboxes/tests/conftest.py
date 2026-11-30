@@ -4,6 +4,8 @@ from unittest.mock import patch
 
 import pytest
 
+from profile_pool_support import build_harness
+
 from sandbox.apps._store import set_default_store
 
 
@@ -39,3 +41,19 @@ def mock_codex_profile_assignment():
 def mock_claude_profile_assignment():
     with patch("sandbox.launcher.prepare_claude_profile", return_value=None) as prepare:
         yield prepare
+
+
+@pytest.fixture
+def codex_pool(tmp_path, monkeypatch):
+    return build_harness("codex", tmp_path, monkeypatch)
+
+
+@pytest.fixture
+def claude_pool(tmp_path, monkeypatch):
+    return build_harness("claude", tmp_path, monkeypatch)
+
+
+@pytest.fixture(params=["codex", "claude"])
+def pool(request, tmp_path, monkeypatch):
+    """The same Profile Pool behaviour, once per provider."""
+    return build_harness(request.param, tmp_path, monkeypatch)

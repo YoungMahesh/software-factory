@@ -144,3 +144,12 @@ def prepare_profile(config: dict[str, str], req: LaunchRequest, client: modal.Cl
         release_failed_launch((("Codex", profile),), tags["instance_name"], lambda _: None)
         raise
     return profile
+
+
+from sandbox.profile_pool import ProviderAdapter  # noqa: E402  (the Profile Pool's view of this provider)
+
+ADAPTER = ProviderAdapter(
+    name="codex", title="Codex", prefix_env="CODEX_PROFILE_VOLUME_PREFIX", secret_env="CODEX_STATUS_SECRET",
+    status_path=STATUS_PATH, home=CODEX_HOME, home_env="CODEX_HOME", mount_subpath="/codex-home",
+    auth_file=AUTH_FILE,
+)
