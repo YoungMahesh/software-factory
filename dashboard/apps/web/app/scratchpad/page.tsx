@@ -4,6 +4,8 @@ import { useMemo, useState } from "react";
 import type { ScratchpadSaveResponse } from "@dashboard/types";
 import { Loader2, RefreshCw, Trash2 } from "lucide-react";
 import { useDashboard } from "@/components/dashboard-provider";
+import { useSearchQuery } from "@/components/search-query";
+import { useNotify } from "@/hooks/use-dashboard";
 import { IssuesSection } from "@/components/scratchpad/issues-section";
 import { copyToClipboard, extractApiError, formatDate } from "@/lib/format";
 
@@ -11,7 +13,6 @@ type ScratchpadView = "issues" | "raw";
 
 export default function ScratchpadPage() {
   const {
-    searchQuery,
     scratchpadCatalog,
     scratchpadLoading,
     selectedNotes,
@@ -23,8 +24,9 @@ export default function ScratchpadPage() {
     selectScratchpadNote,
     deleteScratchpadNote,
     loadNoteIntoBuilder,
-    showToast,
   } = useDashboard();
+  const { searchQuery } = useSearchQuery();
+  const showToast = useNotify();
 
   // Issues is the default view; Raw notes stay one click away.
   const [view, setView] = useState<ScratchpadView>("issues");

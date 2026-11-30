@@ -14,7 +14,6 @@ import { usePathname, useRouter } from "next/navigation";
 import type {
   AppTemplateKind,
   FactoryAppView,
-  HealthCheckResponse,
   LaunchResponse,
   LaunchStatusResponse,
   ModelChoice,
@@ -29,9 +28,7 @@ import type {
   ScratchpadNoteDetailView,
   ScratchpadSection,
   SnapshotSummary,
-  VersionInfo,
 } from "@dashboard/types";
-import { ConfirmDialog, type ConfirmOptions } from "@/components/confirm-dialog";
 import { FreshSandboxModal } from "@/components/modals/fresh-sandbox-modal";
 import { LaunchResultModal } from "@/components/modals/launch-result-modal";
 import {
@@ -43,7 +40,7 @@ import {
   type SnapshotLaunchTarget,
 } from "@/components/modals/snapshot-launch-modal";
 import { T3LinksModal } from "@/components/modals/t3-links-modal";
-import { ToastViewport, type ToastKind, type ToastMessage } from "@/components/toast";
+import { useConfirm, useNotify } from "@/hooks/use-dashboard";
 import { useLaunchObserver } from "@/hooks/use-launch-observer";
 import { extractApiError } from "@/lib/format";
 import { IssueEditor } from "@/lib/issue-editor";
@@ -103,14 +100,10 @@ interface DashboardContextValue {
   loading: boolean;
   autoRefresh: boolean;
   setAutoRefresh: (value: boolean) => void;
-  searchQuery: string;
-  setSearchQuery: (value: string) => void;
   selectedProfile: string;
   selectProfile: (profile: string) => void;
   profiles: ProfileInfo[];
   profilesLoaded: boolean;
-  version: VersionInfo | null;
-  dashboardCommit: string | null;
 
   apps: FactoryAppView[];
   appsRefreshing: boolean;
@@ -178,7 +171,6 @@ interface DashboardContextValue {
   openSnapshotModal: (target: SnapshotTarget) => void;
   openLaunchFromSnapshotModal: (target: SnapshotLaunchTarget) => void;
   openT3LinksModal: (target: SandboxSummary) => void;
-  showToast: (message: string, type?: ToastKind) => void;
   t3Connect: T3ConnectView;
   t3ConnectFetchError: string | null;
   t3ConnectBusy: boolean;
@@ -210,12 +202,9 @@ export function DashboardProvider({ children }: { children: ReactNode }) {
 
   const [loading, setLoading] = useState(false);
   const [autoRefresh, setAutoRefresh] = useState(false);
-  const [searchQuery, setSearchQuery] = useState("");
   const [selectedProfile, setSelectedProfile] = useState("all");
   const [profiles, setProfiles] = useState<ProfileInfo[]>([]);
   const [profilesLoaded, setProfilesLoaded] = useState(false);
-  const [version, setVersion] = useState<VersionInfo | null>(null);
-  const [dashboardCommit, setDashboardCommit] = useState<string | null>(null);
 
   const [apps, setApps] = useState<FactoryAppView[]>([]);
   const [appsRefreshing, setAppsRefreshing] = useState(false);
@@ -311,30 +300,8 @@ export function DashboardProvider({ children }: { children: ReactNode }) {
     logs: string[];
   }>({ result: null, logs: [] });
 
-  // Toast
-  const [toast, setToast] = useState<ToastMessage | null>(null);
-  const toastTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
-  const showToast = useCallback((message: string, type: ToastKind = "info") => {
-    if (toastTimerRef.current) clearTimeout(toastTimerRef.current);
-    const id = Date.now();
-    setToast({ id, message, type });
-    toastTimerRef.current = setTimeout(
-      () => setToast((cur) => (cur?.id === id ? null : cur)),
-      type === "error" ? 6000 : 3000,
-    );
-  }, []);
-
-  // Confirm Dialog
-  const [confirmState, setConfirmState] = useState<{
-    options: ConfirmOptions;
-    resolve: (accepted: boolean) => void;
-  } | null>(null);
-
-  const confirmAction = useCallback((options: ConfirmOptions): Promise<boolean> => {
-    return new Promise((resolve) => {
-      setConfirmState({ options, resolve });
-    });
-  }, []);
+  const showToast = useNotify();
+  const confirmAction = useConfirm();
 
   const selectedProfileRef = useRef(selectedProfile);
   const lastCostFetchAtRef = useRef(0);
@@ -659,17 +626,6 @@ export function DashboardProvider({ children }: { children: ReactNode }) {
           })
           .catch((e) => console.error("Failed fetching profiles:", e))
           .finally(() => setProfilesLoaded(true)),
-        fetch("/api/version", { cache: "no-store" })
-          .then((r) => (r.ok ? r.json() : null))
-          .then((data: VersionInfo | null) => setVersion(data))
-          .catch((e) => console.error("Failed fetching version:", e)),
-        fetch("/api/health", { cache: "no-store" })
-          .then((r) => (r.ok ? r.json() : null))
-          .then((data: HealthCheckResponse | null) => {
-            if (!data) return;
-            setDashboardCommit(data.dashboard_commit ?? null);
-          })
-          .catch((e) => console.error("Failed fetching health:", e)),
         fetch("/api/models", { cache: "no-store" })
           .then((r) => (r.ok ? r.json() : []))
           .then((items: ModelChoice[]) => {
@@ -1154,14 +1110,10 @@ export function DashboardProvider({ children }: { children: ReactNode }) {
       loading,
       autoRefresh,
       setAutoRefresh,
-      searchQuery,
-      setSearchQuery,
       selectedProfile,
       selectProfile,
       profiles,
       profilesLoaded,
-      version,
-      dashboardCommit,
       apps,
       appsRefreshing,
       primes,
@@ -1223,18 +1175,14 @@ export function DashboardProvider({ children }: { children: ReactNode }) {
       openSnapshotModal: (target) => setSnapshotTarget(target),
       openLaunchFromSnapshotModal: (target) => setLaunchSnapshotTarget(target),
       openT3LinksModal: (target) => setT3LinksTarget(target),
-      showToast,
     }),
     [
       loading,
       autoRefresh,
-      searchQuery,
       selectedProfile,
       selectProfile,
       profiles,
       profilesLoaded,
-      version,
-      dashboardCommit,
       apps,
       appsRefreshing,
       primes,
@@ -1288,7 +1236,6 @@ export function DashboardProvider({ children }: { children: ReactNode }) {
       cancelT3ConnectLogin,
       disconnectT3Connect,
       setSandboxT3Connect,
-      showToast,
     ],
   );
 
@@ -1364,20 +1311,6 @@ export function DashboardProvider({ children }: { children: ReactNode }) {
           );
         }}
       />
-
-      <ConfirmDialog
-        options={confirmState?.options ?? null}
-        onConfirm={() => {
-          confirmState?.resolve(true);
-          setConfirmState(null);
-        }}
-        onCancel={() => {
-          confirmState?.resolve(false);
-          setConfirmState(null);
-        }}
-      />
-
-      <ToastViewport toast={toast} onDismiss={() => setToast(null)} />
     </DashboardContext.Provider>
   );
 }

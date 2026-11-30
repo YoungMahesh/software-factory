@@ -4,6 +4,8 @@ import { useMemo } from "react";
 import type { SandboxCost } from "@dashboard/types";
 import { Camera, Copy, Link2, Power, RefreshCw } from "lucide-react";
 import { useDashboard } from "@/components/dashboard-provider";
+import { useSearchQuery } from "@/components/search-query";
+import { useNotify } from "@/hooks/use-dashboard";
 import { T3ConnectAccountControls, T3ConnectSandboxControl } from "@/components/t3-connect-controls";
 import { safeT3ConnectMessage } from "@/lib/t3-connect";
 import { SandboxLifespan } from "@/components/sandbox-lifespan";
@@ -87,13 +89,11 @@ export default function SandboxesPage() {
     sandboxCosts,
     costsLoading,
     costsFetchedAt,
-    searchQuery,
     openSnapshotModal,
     openT3LinksModal,
     terminateSandbox,
     refreshSandboxes,
     refreshSandboxCosts,
-    showToast,
     t3Connect,
     t3ConnectFetchError,
     t3ConnectBusy,
@@ -103,6 +103,8 @@ export default function SandboxesPage() {
     disconnectT3Connect,
     setSandboxT3Connect,
   } = useDashboard();
+  const { searchQuery } = useSearchQuery();
+  const showToast = useNotify();
 
   const filteredSandboxes = useMemo(() => {
     const active = sandboxes.filter((s) => s.running);

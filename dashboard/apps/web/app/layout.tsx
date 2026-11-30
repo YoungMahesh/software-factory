@@ -1,4 +1,5 @@
 import type { Metadata, Viewport } from "next";
+import { DashboardHost } from "@/components/dashboard-host";
 import { DashboardProvider } from "@/components/dashboard-provider";
 import { QuotaProvider } from "@/components/quota-provider";
 import { DashboardShell } from "@/components/dashboard-shell";
@@ -31,11 +32,13 @@ export default function RootLayout({
   return (
     <html lang="en" className="h-full bg-canvas text-ink">
       <body className="min-h-full font-sans antialiased bg-canvas text-ink selection:bg-primary selection:text-on-primary">
-        <DashboardProvider>
-          <QuotaProvider>
-            <DashboardShell externalLinks={externalLinks}>{children}</DashboardShell>
-          </QuotaProvider>
-        </DashboardProvider>
+        <DashboardHost>
+          <DashboardProvider>
+            <QuotaProvider>
+              <DashboardShell externalLinks={externalLinks}>{children}</DashboardShell>
+            </QuotaProvider>
+          </DashboardProvider>
+        </DashboardHost>
       </body>
     </html>
   );

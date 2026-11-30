@@ -1,0 +1,21 @@
+import { createContext, useContext } from "react";
+import type { Dashboard } from "@/lib/dashboard";
+import { useModule } from "./use-module";
+
+export const DashboardContext = createContext<Dashboard | null>(null);
+
+/** The wired dashboard modules. Prefer the per-module hooks below. */
+export function useDashboardModules(): Dashboard {
+  const dashboard = useContext(DashboardContext);
+  if (!dashboard) throw new Error("Dashboard hooks must be used within DashboardHost");
+  return dashboard;
+}
+
+/** Report to the operator. Stable; never re-renders the caller. */
+export const useNotify = () => useDashboardModules().feedback.notify;
+
+/** Ask the operator to confirm. Stable; never re-renders the caller. */
+export const useConfirm = () => useDashboardModules().feedback.confirm;
+
+/** The pending toast and confirmation, for the viewport that renders them. */
+export const useFeedback = () => useModule(useDashboardModules().feedback);

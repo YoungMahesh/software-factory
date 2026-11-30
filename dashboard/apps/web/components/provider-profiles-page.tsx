@@ -9,6 +9,7 @@ import type {
   ProviderProfileView,
 } from "@dashboard/types";
 import { useDashboard } from "@/components/dashboard-provider";
+import { useSearchQuery } from "@/components/search-query";
 import { extractApiError } from "@/lib/format";
 
 // Resolves to the parsed response body on success and false on failure.
@@ -47,10 +48,10 @@ export function ProviderProfilesPage<TAttempt extends ProviderLoginAttemptBase>(
   const {
     selectedProfile,
     selectProfile,
-    searchQuery,
     profiles,
     profilesLoaded = true,
   } = useDashboard();
+  const { searchQuery } = useSearchQuery();
   const [testing, setTesting] = useState(false);
   const activeDefaultProfile =
     profiles.find((p) => p.active)?.name ?? profiles[0]?.name ?? null;

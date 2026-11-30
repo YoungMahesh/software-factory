@@ -9,8 +9,6 @@ const mocks = vi.hoisted(() => ({
   dashboard: {
     autoRefresh: true,
     setAutoRefresh: vi.fn(),
-    searchQuery: "",
-    setSearchQuery: vi.fn(),
     selectedProfile: "all",
     selectProfile: vi.fn(),
     profiles: [
@@ -18,8 +16,6 @@ const mocks = vi.hoisted(() => ({
       { name: "beta", active: true },
     ] as ProfileInfo[],
     profilesLoaded: true,
-    version: { commit: "1234567abcdef", commit_short: "1234567", ref: "main", dirty: false },
-    dashboardCommit: "abcdef1234567",
     apps: [] as FactoryAppView[],
     sandboxes: [] as { running: boolean }[],
     snapshots: [] as unknown[],

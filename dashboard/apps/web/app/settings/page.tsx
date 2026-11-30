@@ -8,6 +8,7 @@ import {
 } from "@dashboard/types";
 import { Loader2, RefreshCw } from "lucide-react";
 import { useDashboard } from "@/components/dashboard-provider";
+import { useNotify } from "@/hooks/use-dashboard";
 import { extractApiError, formatDate } from "@/lib/format";
 
 const STATUS_LABELS: Record<ApplyWritingModelResult["status"], string> = {
@@ -24,8 +25,8 @@ const button =
   "inline-flex items-center justify-center gap-2 px-4 py-2.5 sm:py-2 rounded-lg text-sm font-semibold transition-colors disabled:opacity-50";
 
 export default function SettingsPage() {
-  const { factorySettings, setFactorySettings, repoCatalog, refreshGithubRepos, showToast } =
-    useDashboard();
+  const { factorySettings, setFactorySettings, repoCatalog, refreshGithubRepos } = useDashboard();
+  const showToast = useNotify();
   const saved = factorySettings;
   // Unsaved edits overlay the saved record; clearing the draft returns the form to what is saved.
   const [draft, setDraft] = useState<{ writingModel?: string; defaultRepo?: string }>({});

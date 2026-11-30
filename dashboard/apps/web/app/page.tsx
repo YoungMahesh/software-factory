@@ -7,6 +7,7 @@ import { ChevronDown, ChevronRight, Loader2, RefreshCw, X } from "lucide-react";
 import { FactoryAppGrid } from "@/components/builder/factory-app-grid";
 import { LaunchProgressCard } from "@/components/builder/launch-progress-card";
 import { useDashboard } from "@/components/dashboard-provider";
+import { useSearchQuery } from "@/components/search-query";
 import { formatCostBreakdown, formatDate, formatUsdCost } from "@/lib/format";
 
 export default function BuilderPage() {
@@ -19,7 +20,6 @@ export default function BuilderPage() {
     models,
     profiles,
     selectedProfile,
-    searchQuery,
     repoCatalog,
     repoRefreshing,
     builderDraft,
@@ -38,6 +38,7 @@ export default function BuilderPage() {
     openSnapshotModal,
     openLaunchFromSnapshotModal,
   } = useDashboard();
+  const { searchQuery } = useSearchQuery();
 
   const [repoSearchQuery, setRepoSearchQuery] = useState("");
   const [showAdvanced, setShowAdvanced] = useState(false);

@@ -2,13 +2,15 @@
 
 import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { useDashboard } from "@/components/dashboard-provider";
+import { useNotify } from "@/hooks/use-dashboard";
 import { copyToClipboard, formatDate } from "@/lib/format";
 import { IssueDraftForm } from "./issue-form";
 
 const button = "rounded-lg border border-hairline px-3 py-2 text-sm font-medium disabled:opacity-40 hover:bg-surface-soft";
 
 export function IssuesSection() {
-  const { repoCatalog, refreshGithubRepos, showToast, issueEditor: editor, factorySettings } = useDashboard();
+  const { repoCatalog, refreshGithubRepos, issueEditor: editor, factorySettings } = useDashboard();
+  const showToast = useNotify();
   const view = useSyncExternalStore(editor.subscribe, editor.snapshot, editor.snapshot);
   const defaultRepository = factorySettings?.default_repository ?? "";
   const [repo, setRepo] = useState(defaultRepository);

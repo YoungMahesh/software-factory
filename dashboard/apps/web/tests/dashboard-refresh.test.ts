@@ -18,6 +18,10 @@ vi.mock("next/navigation", () => ({
   usePathname: () => "/sandboxes",
   useRouter: () => ({ push: vi.fn() }),
 }));
+vi.mock("@/hooks/use-dashboard", () => ({
+  useNotify: () => vi.fn(),
+  useConfirm: () => vi.fn(async () => true),
+}));
 vi.mock("@/hooks/use-launch-observer", () => ({
   useLaunchObserver: () => ({ track: vi.fn(), dismiss: vi.fn() }),
 }));

@@ -3,18 +3,20 @@
 import { useMemo } from "react";
 import { Copy, Play, RefreshCw, Trash2 } from "lucide-react";
 import { useDashboard } from "@/components/dashboard-provider";
+import { useSearchQuery } from "@/components/search-query";
+import { useNotify } from "@/hooks/use-dashboard";
 import { copyToClipboard, formatBytes, formatDate } from "@/lib/format";
 
 export default function SnapshotsPage() {
   const {
     snapshots,
     snapshotsRefreshing,
-    searchQuery,
     refreshSnapshots,
     openLaunchFromSnapshotModal,
     deleteSnapshotRecord,
-    showToast,
   } = useDashboard();
+  const { searchQuery } = useSearchQuery();
+  const showToast = useNotify();
 
   const filteredSnapshots = useMemo(() => {
     const q = searchQuery.toLowerCase().trim();

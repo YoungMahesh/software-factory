@@ -24,6 +24,8 @@ import {
 } from "lucide-react";
 import { useDashboard } from "@/components/dashboard-provider";
 import { QuotaIndicator } from "@/components/quota-indicator";
+import { SearchQueryProvider, useSearchQuery } from "@/components/search-query";
+import { useFactoryVersions } from "@/hooks/use-factory-versions";
 import type { FactoryExternalLink } from "@/lib/factory-links";
 
 const EXTERNAL_LINK_ICONS = {
@@ -32,24 +34,29 @@ const EXTERNAL_LINK_ICONS = {
   docs: BookOpen,
 } as const;
 
-export function DashboardShell({
-  children,
-  externalLinks = [],
-}: {
+interface DashboardShellProps {
   children: ReactNode;
   externalLinks?: FactoryExternalLink[];
-}) {
+}
+
+export function DashboardShell(props: DashboardShellProps) {
+  return (
+    <SearchQueryProvider>
+      <ShellFrame {...props} />
+    </SearchQueryProvider>
+  );
+}
+
+function ShellFrame({ children, externalLinks = [] }: DashboardShellProps) {
   const pathname = usePathname();
+  const { searchQuery, setSearchQuery } = useSearchQuery();
+  const { version, dashboardCommit } = useFactoryVersions();
   const {
     autoRefresh,
     setAutoRefresh,
-    searchQuery,
-    setSearchQuery,
     selectedProfile,
     selectProfile,
     profiles,
-    version,
-    dashboardCommit,
     apps,
     sandboxes,
     snapshots,

@@ -5,7 +5,7 @@ import Link from "next/link";
 import { RefreshCw } from "lucide-react";
 import type { QuotaWindow } from "@dashboard/types";
 import { useQuotas } from "@/components/quota-provider";
-import { useDashboard } from "@/components/dashboard-provider";
+import { useSearchQuery } from "@/components/search-query";
 import { QuotaRunHistory, quotaActionLabel } from "@/components/quota-run-history";
 import { formatDate } from "@/lib/format";
 
@@ -34,7 +34,7 @@ function WindowStatus({ label, quota, now, pending = false }: { label: string; q
 
 export default function QuotasPage() {
   const { state, error, busy, refreshing = false, reload, run, setEnabled, setHistoryPage } = useQuotas();
-  const { searchQuery } = useDashboard();
+  const { searchQuery } = useSearchQuery();
   const [now, setNow] = useState(() => Date.now());
   useEffect(() => { const timer = setInterval(() => setNow(Date.now()), 30000); return () => clearInterval(timer); }, []);
   const active = state?.active_run;
