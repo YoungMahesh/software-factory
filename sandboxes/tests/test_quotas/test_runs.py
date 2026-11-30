@@ -124,3 +124,27 @@ def test_api_auth_settings_dispatch_and_overlap(store, monkeypatch):
             dispatch.assert_called_once()
     finally:
         set_default_store(None)
+
+
+def test_a_provider_without_a_configured_pool_is_skipped_and_the_skip_is_logged(store, accounts, caplog):
+    """Intentional change: Codex B used to be checked unconditionally, Claude B only when configured."""
+    with caplog.at_level("INFO", logger="sandbox.quotas._runner"):
+        result = _runner.execute_refresh(store, store.claim_quota_run("check"))
+    assert {row.profile for row in result.profiles} == {"custom", "B"}
+    assert [row.provider for row in result.profiles] == ["antigravity", "codex"]
+    assert "Quota Refresher skipped Claude B: CLAUDE_PROFILE_VOLUME_PREFIX is not configured" in caplog.text
+
+
+def test_codex_b_is_skipped_and_logged_when_its_pool_is_not_configured(store, accounts, monkeypatch, caplog):
+    monkeypatch.delenv("CODEX_PROFILE_VOLUME_PREFIX")
+    with caplog.at_level("INFO", logger="sandbox.quotas._runner"):
+        result = _runner.execute_refresh(store, store.claim_quota_run("check"))
+    assert [row.provider for row in result.profiles] == ["antigravity"]
+    assert "Quota Refresher skipped Codex B: CODEX_PROFILE_VOLUME_PREFIX is not configured" in caplog.text
+
+
+def test_a_refresh_that_checks_nothing_says_why(store, monkeypatch):
+    monkeypatch.delenv("CODEX_PROFILE_VOLUME_PREFIX")
+    monkeypatch.setattr(_runner._antigravity, "configured_profiles", lambda: [])
+    result = _runner.execute_refresh(store, store.claim_quota_run("check"))
+    assert (result.last_run.status, result.last_run.error) == ("error", "No quota profiles are configured")

@@ -2,13 +2,14 @@
 
 from contextlib import nullcontext
 from datetime import timedelta
+import logging
 from time import sleep
 from zoneinfo import ZoneInfo
 
-import os
-
 from . import _antigravity, _claude, _codex
 from ._models import ProfileResult, QuotaError, Run, ping_skip_reason, utc_now
+
+logger = logging.getLogger(__name__)
 
 RESET_RECHECK_DELAYS = (15, 30, 60, 120)
 RECHECK_RUN_BUDGET = timedelta(minutes=9)
@@ -84,11 +85,16 @@ def execute_refresh(store, run: Run):
             for name, token in accounts:
                 run.profiles.append(_check_profile(store, run, "antigravity", name,
                     lambda token=token: nullcontext(_antigravity.AntigravityProfile(token))))
-            run.profiles.append(_check_profile(store, run, "codex", "B", lambda: _codex.open_profile(store)))
-            if os.environ.get("CLAUDE_PROFILE_VOLUME_PREFIX", "").strip():
-                run.profiles.append(_check_profile(store, run, "claude", "B", lambda: _claude.open_profile(store)))
+            for provider, module in (("codex", _codex), ("claude", _claude)):
+                pool = store.profile_pool(provider)
+                if pool.configured:
+                    run.profiles.append(_check_profile(store, run, provider, "B", lambda module=module: module.open_profile(store)))
+                else:
+                    logger.info("Quota Refresher skipped %s B: %s is not configured", pool.adapter.title, pool.adapter.prefix_env)
             errors = sum(row.error is not None for row in run.profiles)
             run.status = "error" if errors == len(run.profiles) else "partial" if errors else "ok"
+            if not run.profiles:
+                run.error = "No quota profiles are configured"
     except Exception as exc:
         run.status = "error"
         run.error = f"Quota refresher failed ({type(exc).__name__})"
