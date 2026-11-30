@@ -91,6 +91,7 @@ export const CreateAppPayloadSchema = z.object({
   xfce_port: z.number().int().optional().default(3000),
   xfce_password: z.string().nullable().optional(),
   profile: z.string().nullable().optional(),
+  sandbox_id: z.string().nullable().optional(),
   provider: z.string().default("antigravity"),
   model: z.string().default("gemini-4-hydrogen"),
   thought_level: z.string().nullable().optional(),
@@ -146,7 +147,7 @@ export const FactoryAppRecordSchema = z.object({
   chat_url: z.string().nullable().optional(),
   database_name: z.string().nullable().optional(),
   dev_port: z.number().int().nullable().optional(),
-  prime_key: z.string().nullable().optional(),
+  requested_sandbox_id: z.string().nullable().optional(),
   last_error: z.string().nullable().optional(),
   created_at: z.string(),
   updated_at: z.string(),
@@ -159,26 +160,6 @@ export const FactoryAppViewSchema = FactoryAppRecordSchema.extend({
   snapshot_name: z.string().nullable().optional(),
 });
 export type FactoryAppView = z.infer<typeof FactoryAppViewSchema>;
-
-export const PrimeSandboxViewSchema = z.object({
-  prime_key: z.string(),
-  profile: z.string().nullable().optional(),
-  vm: z.boolean().optional().default(false),
-  mobile_app: z.boolean().optional().default(false),
-  status: z.enum(["provisioning", "ready", "failed", "stopped"]),
-  owner_request_id: z.string().nullable().optional(),
-  sandbox_id: z.string().nullable().optional(),
-  sandbox_name: z.string().nullable().optional(),
-  t3_url: z.string().nullable().optional(),
-  environment_id: z.string().nullable().optional(),
-  next_port: z.number().int().optional(),
-  created_at: z.string(),
-  updated_at: z.string(),
-  runtime_status: AppRuntimeStatusSchema.optional().default("provisioning"),
-  app_count: z.number().int().optional().default(0),
-  app_ids: z.array(z.string()).optional().default([]),
-});
-export type PrimeSandboxView = z.infer<typeof PrimeSandboxViewSchema>;
 
 export const LaunchRequestRecordSchema = z.object({
   request_id: z.string(),

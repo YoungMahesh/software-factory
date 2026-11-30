@@ -1,4 +1,4 @@
-import type { LaunchStatusResponse, ModelChoice } from "@dashboard/types";
+import type { LaunchStatusResponse, ModelChoice, SandboxSummary } from "@dashboard/types";
 import { createLaunchObserver, type LaunchObserver } from "@/lib/launch-observer";
 import { extractApiError } from "@/lib/format";
 import type { BrowserPort } from "../browser";
@@ -8,8 +8,10 @@ import type { Inventory } from "../inventory";
 import { createStore, type Observable } from "../store";
 import { DEFAULT_MODEL, draftRules, initialDraft, type BuilderDraftState } from "./draft";
 import { canLaunch, launchRequestBody } from "./launch-request";
+import { eligibleSandboxes, requirementsFor, resolveChoice, type SandboxChoice } from "./sandbox-choice";
 
 export type { BuilderDraftState } from "./draft";
+export type { SandboxChoice } from "./sandbox-choice";
 
 export interface BuilderState {
   draft: BuilderDraftState;
@@ -18,10 +20,12 @@ export interface BuilderState {
   submitting: boolean;
   /** The Launch Request being followed, if any. */
   activeLaunch: LaunchStatusResponse | null;
+  /** The operator's pick of hosting sandbox; `auto` follows the default. */
+  sandboxChoice: SandboxChoice;
 }
 
 export interface BuilderDeps {
-  inventory: Pick<Inventory, "reloadSilently">;
+  inventory: Pick<Inventory, "reloadSilently" | "snapshot">;
   profile: { current(): string };
   /** Where a new draft starts (ADR 0115). */
   defaultRepository: { defaultSelection(): RepositorySelection | null };
@@ -49,6 +53,10 @@ export interface Builder extends Observable<BuilderState> {
   setXfce(on: boolean): void;
   /** Replace the prompt, e.g. with a Raw Note. */
   loadPrompt(prompt: string): void;
+  /** Host the next workspace on this running sandbox, or launch a new one with null. */
+  chooseSandbox(sandboxId: string | null): void;
+  /** The sandboxes the current draft may use and the one selected (null: launch a new one). */
+  sandboxSelection(): { eligible: SandboxSummary[]; selectedId: string | null };
 
   /** Load the available models and make the default the selected one. */
   loadModels(): Promise<void>;
@@ -73,6 +81,7 @@ export function createBuilder(deps: BuilderDeps, initial: Partial<BuilderState> 
     models: [DEFAULT_MODEL],
     submitting: false,
     activeLaunch: null,
+    sandboxChoice: { mode: "auto" },
     ...initial,
   });
   const edit = (rule: (draft: BuilderDraftState) => BuilderDraftState) =>
@@ -115,19 +124,28 @@ export function createBuilder(deps: BuilderDeps, initial: Partial<BuilderState> 
     }
   }
 
+  function sandboxSelection() {
+    const { draft, sandboxChoice } = store.snapshot();
+    const { sandboxes, apps } = deps.inventory.snapshot();
+    const eligible = eligibleSandboxes(sandboxes, requirementsFor(launchRequestBody(draft, deps.profile.current())));
+    return { eligible, selectedId: resolveChoice(sandboxChoice, eligible, apps) };
+  }
+
   async function submit() {
     const { draft, submitting } = store.snapshot();
     if (!canLaunch(draft) || submitting) return;
+    const { selectedId } = sandboxSelection();
     store.set({ submitting: true });
     try {
       const res = await fetch("/api/apps", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify(launchRequestBody(draft, deps.profile.current())),
+        body: JSON.stringify(launchRequestBody(draft, deps.profile.current(), selectedId)),
       });
       if (!res.ok) throw new Error((await extractApiError(res)).message);
       const data = (await res.json()) as { request_id: string };
       const next = deps.defaultRepository.defaultSelection();
+      store.set({ sandboxChoice: { mode: "auto" } });
       edit((d) => ({
         ...d,
         prompt: "",
@@ -179,6 +197,9 @@ export function createBuilder(deps: BuilderDeps, initial: Partial<BuilderState> 
     setVm: (on) => edit(draftRules.setVm(on)),
     setXfce: (on) => edit(draftRules.setXfce(on)),
     loadPrompt: (prompt) => edit((d) => ({ ...d, prompt })),
+    chooseSandbox: (sandboxId) =>
+      store.set({ sandboxChoice: sandboxId === null ? { mode: "new" } : { mode: "existing", sandboxId } }),
+    sandboxSelection,
     loadModels,
     preselectDefaultRepository() {
       const selection = deps.defaultRepository.defaultSelection();

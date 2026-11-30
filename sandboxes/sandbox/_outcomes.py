@@ -35,8 +35,12 @@ def launch(
     *,
     profile: str | None = None,
     log_cb: Callable[[str], None] | None = None,
+    origin: str = "sandboxes",
 ) -> LaunchResponse:
-    """Launches a sandbox and returns its connection metadata.
+    """Launches a sandbox, records its Sandbox Features, and returns its connection metadata.
+
+    `origin` names the surface that launched it (`sandboxes`, `snapshot` or `cli`).
+    A failure to record never fails a launch that already created the sandbox (ADR 0121).
 
     When `profile` names a Modal Profile, its client is resolved first and the
     sandbox is created under it; without one the launcher resolves any
@@ -49,6 +53,7 @@ def launch(
         _, response = launcher.launch_sandbox(req, client=client, log_cb=log_cb)
     except Exception as exc:
         raise _launch_failure(exc) from exc
+    _record_features(req, response, profile=profile, origin=origin)
     return response
 
 
@@ -83,6 +88,16 @@ def capture_snapshot(
             status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
             detail=f"Snapshot capture failed: {exc}",
         ) from exc
+
+
+def _record_features(req: LaunchRequest, response: LaunchResponse, *, profile: str | None, origin: str) -> None:
+    try:
+        from sandbox.apps._features import features_from_launch
+        from sandbox.apps._store import get_default_store
+
+        get_default_store().record_sandbox_features(features_from_launch(req, response, origin=origin, profile=profile))
+    except Exception:
+        logger.exception("Could not record Sandbox Features for %s; it will not be offered in the Builder", response.sandbox_id)
 
 
 def _resolve_client(profile: str | None) -> modal.Client | None:

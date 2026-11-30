@@ -17,10 +17,10 @@ from ._models import (
     LaunchStatus,
     LaunchStatusResponse,
     build_direct_chat_url,
-    prime_compatibility_key_for_app,
     utc_now_iso,
 )
-from ._prime import acquire_sandbox_for_app
+from ._hosting import SANDBOX_POLL_INTERVAL_SECS, SANDBOX_WAIT_TIMEOUT_SECS, acquire_sandbox_for_app
+from ._ports import listening_ports
 from ._sandbox_t3 import (
     ensure_worktree_or_app_thread,
     mint_pairing_token,
@@ -72,8 +72,8 @@ class PipelineDeps:
     get_running_sandbox: Callable[[str | None, str | None], Any | None]
     effective_env: Callable[[], dict[str, str]]
     no_t3_persist: bool = False
-    prime_wait_timeout_secs: float = 300.0
-    prime_poll_interval_secs: float = 1.0
+    sandbox_wait_timeout_secs: float = SANDBOX_WAIT_TIMEOUT_SECS
+    sandbox_poll_interval_secs: float = SANDBOX_POLL_INTERVAL_SECS
     resolve_bundle_fn: Callable[..., Any] | None = None
 
 
@@ -99,14 +99,13 @@ def _handle_pipeline_failure(
     current_step: LaunchStatus,
     sandbox_id: str | None,
     t3_url: str | None,
-    prime_key: str,
     exc: Exception,
 ) -> LaunchStatusResponse:
     err_msg = str(exc)
     logger.error("Launch Request %s failed at %s: %s", launch.request_id, current_step, err_msg)
     response, terminate = deps.store.fail_launch_request(
         app, launch, current_step=current_step, sandbox_id=sandbox_id, t3_url=t3_url,
-        prime_key=prime_key, error=err_msg,
+        error=err_msg,
     )
     if terminate:
         deps.terminate_quietly(sandbox_id, profile=app.profile, reason="launch_failure")
@@ -118,15 +117,13 @@ def run_launch_pipeline(
     app: FactoryAppRecord,
     launch: LaunchRequestRecord,
 ) -> LaunchStatusResponse:
-    """Executes the 4-stage Launch Request pipeline with Prime Sandbox reuse and step resume."""
+    """Executes the 4-stage Launch Request pipeline: host the workspace in its sandbox, scaffold, wait for T3, start the thread."""
     request_id = launch.request_id
     app_dir = shared_repo_base_dir(app.repo) if app.repo else f"/root/{app.slug}"
     repo_base_path = app_dir if app.repo else None
-    prime_key = app.prime_key or prime_compatibility_key_for_app(app)
     current_step: LaunchStatus = "launching_sandbox"
     sandbox_id: str | None = None
     t3_url: str | None = None
-    is_prime_owner = False
     flusher = _BufferedLogFlusher(deps.store, request_id)
     try:
         acquired = acquire_sandbox_for_app(
@@ -141,8 +138,8 @@ def run_launch_pipeline(
             log_cb=flusher.append,
             record_progress=lambda st, lbl, log_line: _record_progress(deps.store, request_id, st, lbl, log_line),
             assert_active=lambda: _assert_request_active(deps.store, app.app_id, request_id),
-            wait_timeout_secs=deps.prime_wait_timeout_secs,
-            poll_interval_secs=deps.prime_poll_interval_secs,
+            wait_timeout_secs=deps.sandbox_wait_timeout_secs,
+            poll_interval_secs=deps.sandbox_poll_interval_secs,
         )
         flusher.flush()
         sb = acquired.sandbox
@@ -150,25 +147,26 @@ def run_launch_pipeline(
         sandbox_id = launch_resp.sandbox_id
         t3_url = launch_resp.t3_url
         reused = acquired.reused_app_sandbox
-        is_prime_owner = acquired.is_prime_owner
         effective_resume = acquired.resume_step
         _assert_request_active(deps.store, app.app_id, request_id)
 
         dev_port = app.dev_port
         if app.web_app:
             if dev_port is None or not reused:
-                dev_port = deps.store.reserve_dev_port(prime_key, sandbox_id, request_id=request_id)
+                dev_port = deps.store.reserve_dev_port(
+                    sandbox_id, request_id=request_id, skip=listening_ports(sb)
+                )
         else:
             dev_port = None
-        app = app.model_copy(update={"dev_port": dev_port, "prime_key": prime_key, "repo_base_path": repo_base_path})
+        app = app.model_copy(update={"dev_port": dev_port, "repo_base_path": repo_base_path})
         deps.store.update_app_if_current_request(
             app.app_id,
             request_id,
             sandbox_id=sandbox_id,
             sandbox_name=launch_resp.sandbox_name,
             t3_url=t3_url,
+            requested_sandbox_id=sandbox_id,
             dev_port=dev_port,
-            prime_key=prime_key,
             repo_base_path=repo_base_path,
         )
 
@@ -219,15 +217,8 @@ def run_launch_pipeline(
             instance_id, chosen_model, thought_level = resolve_provider_model(
                 t3_meta, app.provider, app.model, app.thought_level
             )
-            if is_prime_owner and t3_url:
-                deps.store.mark_prime_ready(
-                    prime_key,
-                    request_id=request_id,
-                    sandbox_id=sandbox_id,
-                    sandbox_name=launch_resp.sandbox_name,
-                    t3_url=t3_url,
-                    environment_id=environment_id,
-                )
+            if acquired.is_new:
+                deps.store.update_launch(request_id, published_sandbox_id=sandbox_id)
             deps.store.update_app_if_current_request(
                 app.app_id, request_id, environment_id=environment_id, provider_instance_id=instance_id, model=chosen_model
             )
@@ -263,7 +254,7 @@ def run_launch_pipeline(
                 "sandbox_id": sandbox_id, "sandbox_name": launch_resp.sandbox_name,
                 "environment_id": environment_id, "project_id": project_id, "thread_id": thread_id,
                 "t3_url": t3_url, "chat_url": chat_url, "database_name": db_name,
-                "dev_port": dev_port, "prime_key": prime_key,
+                "dev_port": dev_port, "requested_sandbox_id": sandbox_id,
                 "workspace_path": workspace_path, "repo_base_path": repo_base_path,
                 "worktree_branch": worktree_branch,
             },
@@ -278,6 +269,5 @@ def run_launch_pipeline(
             current_step=current_step,
             sandbox_id=sandbox_id,
             t3_url=t3_url,
-            prime_key=prime_key,
             exc=exc,
         )

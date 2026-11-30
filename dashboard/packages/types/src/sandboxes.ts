@@ -1,6 +1,30 @@
 import { z } from "zod";
 import { T3ConnectLinkSchema } from "./t3-connect";
 
+/** What a Development Sandbox was launched with, recorded by the Factory Backend (ADR 0121). */
+export const SandboxFeaturesSchema = z.object({
+  sandbox_id: z.string(),
+  sandbox_name: z.string().nullable().optional(),
+  app_name: z.string().nullable().optional(),
+  profile: z.string().nullable().optional(),
+  testing: z.boolean().optional().default(false),
+  origin: z.enum(["builder", "sandboxes", "snapshot", "cli"]).optional().default("sandboxes"),
+  status: z.enum(["booting", "ready"]).optional().default("ready"),
+  t3: z.boolean().optional().default(false),
+  t3_url: z.string().nullable().optional(),
+  vm: z.boolean().optional().default(false),
+  memory: z.number().int().nullable().optional(),
+  react_native: z.boolean().optional().default(false),
+  browser: z.boolean().optional().default(false),
+  xfce: z.boolean().optional().default(false),
+  modal: z.boolean().optional().default(false),
+  sops: z.boolean().optional().default(false),
+  t3_persist: z.boolean().optional().default(false),
+  created_at: z.string().optional(),
+  updated_at: z.string().optional(),
+});
+export type SandboxFeatures = z.infer<typeof SandboxFeaturesSchema>;
+
 export const SandboxSummarySchema = z.object({
   id: z.string(),
   name: z.string().nullable().optional(),
@@ -13,6 +37,11 @@ export const SandboxSummarySchema = z.object({
   t3_pair_url: z.string().nullable().optional(),
   created_at: z.string().nullable().optional(),
   timeout_secs: z.number().nullable().optional(),
+  /** True for a sandbox the Builder is still booting; it has no Modal handle yet. */
+  booting: z.boolean().optional(),
+  /** Null for sandboxes launched where the Factory Backend did not record them. */
+  features: SandboxFeaturesSchema.nullable().optional(),
+  workspace_count: z.number().int().optional(),
 });
 export type SandboxSummary = z.infer<typeof SandboxSummarySchema>;
 

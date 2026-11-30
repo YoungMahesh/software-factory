@@ -16,9 +16,6 @@ from ._prompts import (  # noqa: F401
     derive_app_slug,
     derive_app_title,
     derive_worktree_branch,
-    prime_compatibility_key,
-    prime_compatibility_key_for_app,
-    prime_sandbox_app_name,
 )
 from ._workspace import shared_repo_base_dir
 from sandbox.config import DEFAULT_METRO_PORT, DEFAULT_T3_PORT, DEFAULT_XFCE_PORT
@@ -41,7 +38,6 @@ LaunchStatus = Literal[
     "failed",
 ]
 
-PrimeStatus = Literal["provisioning", "ready", "failed", "stopped"]
 RESUMABLE_STEPS: tuple[LaunchStatus, ...] = ("scaffolding_workspace", "waiting_t3", "starting_thread")
 
 
@@ -113,6 +109,7 @@ class CreateAppPayload(BaseModel):
     xfce_port: int = DEFAULT_XFCE_PORT
     xfce_password: str | None = None
     profile: str | None = None
+    sandbox_id: str | None = None
     provider: str = DEFAULT_BUILDER_PROVIDER
     model: str = DEFAULT_BUILDER_MODEL
     thought_level: str | None = None
@@ -123,6 +120,7 @@ class CreateAppPayload(BaseModel):
         self.repo = self.repo.strip() if self.repo and self.repo.strip() else None
         self.branch = self.branch.strip() if self.branch and self.branch.strip() else None
         self.name = self.name.strip() if self.name and self.name.strip() else None
+        self.sandbox_id = self.sandbox_id.strip() if self.sandbox_id and self.sandbox_id.strip() else None
         self.t3_ssh_host = self.t3_ssh_host.strip() if self.t3_ssh_host and self.t3_ssh_host.strip() else None
         self.xfce_password = self.xfce_password.strip() if self.xfce_password and self.xfce_password.strip() else None
         self.t3_usage_volume = (self.t3_usage_volume or DEFAULT_T3_USAGE_VOLUME).strip() or DEFAULT_T3_USAGE_VOLUME
@@ -206,7 +204,7 @@ class FactoryAppRecord(BaseModel):
     chat_url: str | None = None
     database_name: str | None = None
     dev_port: int | None = None
-    prime_key: str | None = None
+    requested_sandbox_id: str | None = None
     last_error: str | None = None
     created_at: str = Field(default_factory=utc_now_iso)
     updated_at: str = Field(default_factory=utc_now_iso)
@@ -218,32 +216,6 @@ class FactoryAppView(FactoryAppRecord):
     runtime_status: Literal["provisioning", "running", "stopped", "failed"] = "provisioning"
     snapshot_image_id: str | None = None
     snapshot_name: str | None = None
-
-
-class PrimeSandboxRecord(BaseModel):
-    """Persistent state for an active multi-app Prime Sandbox keyed by capability tuple."""
-
-    prime_key: str
-    profile: str | None = None
-    vm: bool = False
-    mobile_app: bool = False
-    status: PrimeStatus = "provisioning"
-    owner_request_id: str | None = None
-    sandbox_id: str | None = None
-    sandbox_name: str | None = None
-    t3_url: str | None = None
-    environment_id: str | None = None
-    next_port: int = DEFAULT_APP_BASE_PORT
-    created_at: str = Field(default_factory=utc_now_iso)
-    updated_at: str = Field(default_factory=utc_now_iso)
-
-
-class PrimeSandboxView(PrimeSandboxRecord):
-    """Prime Sandbox projection enriched with live runtime status and hosted app count."""
-
-    runtime_status: Literal["provisioning", "running", "stopped", "failed"] = "provisioning"
-    app_count: int = 0
-    app_ids: list[str] = Field(default_factory=list)
 
 
 class LaunchRequestRecord(BaseModel):
@@ -406,17 +378,6 @@ def build_factory_app_record(
     thought_level = resolve_default_thought_level(provider, model, payload.thought_level)
     repo_base_path = shared_repo_base_dir(repo_full) if repo_full else None
     worktree_branch = derive_worktree_branch(slug, app_id) if repo_full else None
-    prime_key = prime_compatibility_key_for_app(
-        payload.model_copy(
-            update={
-                "profile": profile,
-                "vm": effective_vm,
-                "mobile_app": mobile_app,
-                "react_native": effective_rn,
-                "memory": effective_memory,
-            }
-        )
-    )
     return FactoryAppRecord(
         app_id=app_id,
         slug=slug,
@@ -448,7 +409,7 @@ def build_factory_app_record(
         xfce_port=payload.xfce_port,
         xfce_password=payload.xfce_password,
         profile=profile,
-        prime_key=prime_key,
+        requested_sandbox_id=payload.sandbox_id,
         provider=provider,
         model=model,
         thought_level=thought_level,

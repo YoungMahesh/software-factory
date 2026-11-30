@@ -50,11 +50,11 @@ On termination, remove only the sandbox's recorded managed registration, retry f
 
 If enrollment fails after bounded retries, finish creating the sandbox on Modal direct egress, with a visible routing-setup warning and an explicit retry action. Do not block sandbox access, silently buy capacity, or claim that preferred routing is ready.
 
-## Prime Sandbox compatibility
+## Sandbox selection and routing mode
 
-Routing is a Development Sandbox property shared by its Builder Workspaces. Include the requested routing mode in Prime Sandbox compatibility. If an existing Prime's requested mode differs, create or select a compatible sandbox instead of silently changing the shared one. Compare configured mode, not a temporary observed fallback route.
+Routing is a Development Sandbox property shared by its Builder Workspaces. Record the configured routing mode in the Sandbox Features the Builder filters on (see [ADR 0121](../adr/0121-explicit-sandbox-selection-replaces-prime-sandbox.md)). If a running sandbox's mode differs from the one requested, the operator selects a matching sandbox or launches a new one instead of silently changing the shared one. Compare configured mode, not a temporary observed fallback route.
 
-An explicit routing change on a Prime Sandbox applies to every workspace sharing that sandbox; the dashboard should make that scope visible.
+An explicit routing change on a Development Sandbox applies to every workspace sharing that sandbox; the dashboard should make that scope visible.
 
 ## History and disconnection
 
@@ -73,7 +73,7 @@ These are engineering gates, not additional product decisions:
 3. Prove provider-only routing. Per-provider environment variables can reach tool subprocesses; use an explicit provider-destination policy and test that unrelated traffic and T3 Connect retain their paths. A stable localhost proxy endpoint is the candidate seam for switching policy without repeatedly editing provider environments.
 4. Cover Factory Host native subprocesses and HTTP clients explicitly. Some Codex login/quota subprocesses construct restricted environments, so a global proxy variable alone is insufficient.
 5. Verify phone failure → VPS and VPS failure → Modal with bounded timing, healthy-stream draining, immediate disconnect, native-client reconnect, manual return, and no opaque-request replay. Verify final direct fallback when the shared host/proxy is unavailable.
-6. Verify fresh and snapshot launches, Prime compatibility, enrollment rejection, termination cleanup, backend restarts, pending disconnect, and five-day history expiry.
+6. Verify fresh and snapshot launches, sandbox selection by routing mode, enrollment rejection, termination cleanup, backend restarts, pending disconnect, and five-day history expiry.
 7. Check the actual tailnet's tagged-resource and ephemeral-resource allowances and API behavior; do not infer unlimited automated sandbox capacity from unlimited personal devices.
 
 If a gate exposes a product trade-off, reopen that specific decision. The current design does not claim these paths work in a deployed factory yet.
@@ -84,6 +84,6 @@ If a gate exposes a product trade-off, reopen that specific decision. The curren
 - [CLIProxyAPI comparison](home-egress-cli-proxy.md).
 - [Android, credentials, and T3 Connect findings](home-egress-android.md).
 - [PR #153 recovery findings](home-egress-pr-153.md). Its old automatic-return and 30-day-history assumptions are superseded here; its unrelated T3 runtime changes are excluded.
-- [Architecture decision](../adr/0121-provider-egress-through-preferred-android-gateway.md).
+- [Architecture decision](../adr/0122-provider-egress-through-preferred-android-gateway.md).
 
 The design interview is complete. This document records agreed behavior and verification needs; no implementation, deployment, provider sign-in, or live tailnet configuration has been performed as part of it.

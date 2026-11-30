@@ -11,7 +11,6 @@ import tempfile
 import unittest
 
 from sandbox.apps import FactoryAppRecord, FactoryStateStore, LaunchRequestRecord
-from sandbox.apps._models import PrimeSandboxRecord
 
 
 class TestFactoryStateStore(unittest.TestCase):
@@ -80,7 +79,7 @@ class TestFactoryStateStore(unittest.TestCase):
                 {
                     "apps",
                     "launches",
-                    "primes",
+                    "sandbox_features",
                     "issue_drafts",
                     "codex_records",
                     "codex_attempts",
@@ -133,29 +132,54 @@ class TestFactoryStateStore(unittest.TestCase):
             self.assertEqual(fetched.updated_at, saved_launch.updated_at)
 
             reopened = FactoryStateStore(db_path=store.db_path)
-            apps, primes = reopened.list_apps_and_primes()
-            self.assertEqual(len(apps), 1)
-            self.assertEqual(primes, [])
+            self.assertEqual(len(reopened.list_apps()), 1)
+
+    def test_a_database_from_before_prime_sandboxes_were_retired_opens_without_them(self):
+        with tempfile.TemporaryDirectory() as tmpdir:
+            db_path = Path(tmpdir) / "factory.db"
+            with sqlite3.connect(db_path) as conn:
+                conn.executescript(
+                    "CREATE TABLE apps (app_id TEXT PRIMARY KEY, slug TEXT NOT NULL UNIQUE, status TEXT NOT NULL,"
+                    " testing INTEGER NOT NULL DEFAULT 0, sandbox_id TEXT, prime_key TEXT, latest_request_id TEXT,"
+                    " dev_port INTEGER, created_at TEXT NOT NULL, updated_at TEXT NOT NULL, data_json TEXT NOT NULL);"
+                    "CREATE TABLE primes (prime_key TEXT PRIMARY KEY, status TEXT NOT NULL, sandbox_id TEXT,"
+                    " owner_request_id TEXT, updated_at TEXT NOT NULL, data_json TEXT NOT NULL);"
+                )
+                old_app = FactoryAppRecord(app_id="app_old", slug="old", title="Old", prompt="Old")
+                payload = json.loads(old_app.model_dump_json())
+                payload["prime_key"] = "default__vm-1__mob-0"
+                conn.execute(
+                    "INSERT INTO apps (app_id, slug, status, prime_key, created_at, updated_at, data_json)"
+                    " VALUES ('app_old', 'old', 'ready', 'default__vm-1__mob-0', ?, ?, ?)",
+                    (old_app.created_at, old_app.updated_at, json.dumps(payload)),
+                )
+
+            store = FactoryStateStore(db_path=db_path)
+
+            with sqlite3.connect(db_path) as conn:
+                tables = {row[0] for row in conn.execute("SELECT name FROM sqlite_master WHERE type='table'")}
+                columns = {row[1] for row in conn.execute("PRAGMA table_info(apps)")}
+            self.assertNotIn("primes", tables)
+            self.assertNotIn("prime_key", columns)
+            self.assertEqual(store.get_app("app_old").title, "Old")
+            store.save_app(store.get_app("app_old"))
 
     def test_import_json_directory_idempotency_and_online_backup_restore(self):
         with tempfile.TemporaryDirectory() as tmpdir:
             root = Path(tmpdir)
             legacy = root / "legacy-json"
-            for sub in ("apps", "launches", "primes", "issue-drafts", "codex", "codex-attempts", "claude", "claude-attempts"):
+            for sub in ("apps", "launches", "issue-drafts", "codex", "codex-attempts", "claude", "claude-attempts"):
                 (legacy / sub).mkdir(parents=True)
             app = FactoryAppRecord(app_id="app_mig", slug="mig", title="Mig", prompt="Mig", testing=True)
             launch = LaunchRequestRecord(request_id="req_mig", app_id="app_mig", status="ready")
-            prime = PrimeSandboxRecord(prime_key="pk_1", status="ready", sandbox_id="sb-1")
             (legacy / "apps" / "app_mig.json").write_text(app.model_dump_json(), encoding="utf-8")
             (legacy / "launches" / "req_mig.json").write_text(launch.model_dump_json(), encoding="utf-8")
-            (legacy / "primes" / "pk_1.json").write_text(prime.model_dump_json(), encoding="utf-8")
             (legacy / "github-repos.json").write_text(json.dumps({"org": "o", "repos": []}), encoding="utf-8")
 
             store = FactoryStateStore(db_path=root / "db" / "factory.db")
             first = store.import_json_directory(legacy)
             self.assertEqual(first["apps"], 1)
             self.assertEqual(first["launches"], 1)
-            self.assertEqual(first["primes"], 1)
             self.assertEqual(first["singletons"], 1)
             self.assertTrue(store.get_app("app_mig").testing)
 

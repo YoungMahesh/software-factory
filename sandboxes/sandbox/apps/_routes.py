@@ -14,6 +14,7 @@ from ._coordinator import (
     LaunchCoordinator,
 )
 from ._github_repos import RepositoryCatalogCache
+from ._hosting import SandboxChoiceError
 from ._models import (
     CreateAppPayload,
     FactoryAppRecord,
@@ -22,7 +23,6 @@ from ._models import (
     LaunchStatusResponse,
     ModelChoice,
     OpenAppResponse,
-    PrimeSandboxView,
 )
 
 apps_router = APIRouter(tags=["apps"])
@@ -106,15 +106,6 @@ def api_list_apps(
     return get_coordinator().list_apps_with_status(profile=effective_profile)
 
 
-@apps_router.get("/api/primes", response_model=list[PrimeSandboxView])
-def api_list_primes(
-    profile: str | None = Query(None, description="Optional Modal profile filter"),
-) -> list[PrimeSandboxView]:
-    """Lists tracked Prime Sandboxes enriched with live runtime status and hosted app counts."""
-    effective_profile = None if (not profile or profile == "all") else profile
-    return get_coordinator().list_primes_with_status(profile=effective_profile)
-
-
 @apps_router.post("/api/apps", status_code=status.HTTP_202_ACCEPTED)
 def api_create_app(payload: CreateAppPayload) -> dict[str, Any]:
     """Creates a Factory App and spawns a durable Launch Request."""
@@ -124,6 +115,8 @@ def api_create_app(payload: CreateAppPayload) -> dict[str, Any]:
             payload,
             dispatch_fn=lambda req_id: _dispatch_launch(req_id, coordinator),
         )
+    except SandboxChoiceError as exc:
+        raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail=str(exc)) from exc
     except ValueError as exc:
         raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=str(exc)) from exc
     return _launch_accepted_payload(app, launch)
@@ -193,12 +186,9 @@ def api_relaunch_app(
 
 
 @apps_router.delete("/api/apps/{app_id}")
-def api_delete_app(
-    app_id: str,
-    terminate_sandbox: bool = Query(False, description="Terminate running non-Prime sandbox if active"),
-) -> dict[str, Any]:
-    """Removes a Factory App record and cleans up its workspace inside the sandbox."""
-    deleted = get_coordinator().delete_factory_app(app_id, terminate_active_sandbox=terminate_sandbox)
+def api_delete_app(app_id: str) -> dict[str, Any]:
+    """Removes a Factory App record and cleans up its workspace; the sandbox keeps running."""
+    deleted = get_coordinator().delete_factory_app(app_id)
     if not deleted:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=f"Factory App '{app_id}' not found")
     return {"app_id": app_id, "deleted": True}

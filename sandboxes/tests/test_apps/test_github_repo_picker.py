@@ -1,4 +1,4 @@
-"""Tests for cached GitHub repo picker, Prime Sandbox repo launch, idle threads, and web_app toggle."""
+"""Tests for cached GitHub repo picker, Builder sandbox repo launch, idle threads, and web_app toggle."""
 
 from __future__ import annotations
 
@@ -228,14 +228,14 @@ class TestGitHubRepoPickerAndWebAppToggle(unittest.TestCase):
     def test_open_repo_without_prompt_clones_injects_vault_and_creates_idle_thread(self):
         with tempfile.TemporaryDirectory() as tmpdir:
             store = FactoryStateStore(root_dir=Path(tmpdir))
-            sb = _RepoFakeSandbox("sb-prime-repo")
+            sb = _RepoFakeSandbox("sb-builder-repo")
             mock_launch = MagicMock(
                 return_value=(
                     sb,
                     LaunchResponse(
-                        sandbox_id="sb-prime-repo",
-                        app_name="prime-sandbox",
-                        sandbox_name="prime-repo-1",
+                        sandbox_id="sb-builder-repo",
+                        app_name="builder-sandbox",
+                        sandbox_name="builder-repo-1",
                         t3_url="https://ta-repo-3775.w.modal.host",
                     ),
                 )
@@ -282,7 +282,7 @@ class TestGitHubRepoPickerAndWebAppToggle(unittest.TestCase):
             # Re-opening same repo creates a second worktree on the shared /root/acme-api base checkout,
             # installs dependencies inside the worktree only because web_app=True, and sends prompt via thread send
             app2, req2 = coord.create_and_dispatch(
-                CreateAppPayload(repo="my-org/acme-api", prompt="Run dev server", web_app=True)
+                CreateAppPayload(repo="my-org/acme-api", prompt="Run dev server", web_app=True, sandbox_id=res1.app.sandbox_id)
             )
             res2 = coord.execute_launch_request(req2.request_id)
             self.assertEqual(mock_launch.call_count, 1)
@@ -309,8 +309,8 @@ class TestGitHubRepoPickerAndWebAppToggle(unittest.TestCase):
                         sb,
                         LaunchResponse(
                             sandbox_id="sb-fallback",
-                            app_name="prime-sandbox",
-                            sandbox_name="prime-fb",
+                            app_name="builder-sandbox",
+                            sandbox_name="builder-fb",
                             t3_url="https://ta-fb-3775.w.modal.host",
                         ),
                     )

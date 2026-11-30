@@ -1,6 +1,6 @@
 # Execution Runtimes: Standard Sandboxes and VM Sandboxes
 
-Development Sandboxes support two runtimes: Standard Sandbox and VM Sandbox. Standalone Sandbox describes the initial repository setup, and Prime Sandbox describes sharing and reuse; both are independent of the runtime choice. A Standalone Sandbox starts without a selected Target Repository and can acquire workspaces later, including when used as a Prime Sandbox.
+Development Sandboxes support two runtimes: Standard Sandbox and VM Sandbox. Standalone Sandbox describes the initial repository setup and is independent of the runtime choice. A Standalone Sandbox starts without a selected Target Repository and can host Builder Workspaces. Any running Development Sandbox with a T3 Code Server can host several Builder Workspaces, which share its resources and lifetime.
 
 ## Runtime Comparison
 

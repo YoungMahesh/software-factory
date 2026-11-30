@@ -124,10 +124,6 @@ def test_read_only_routes_bypass_maintenance_tracking_while_writes_stay_gated(tr
     def apps():
         return {"active": len(tracked.admission_status()["active"])}
 
-    @app.get("/api/primes")
-    def primes():
-        return {"active": len(tracked.admission_status()["active"])}
-
     @app.get("/api/launches/{request_id}")
     def launch_status(request_id: str):
         return {"id": request_id, "active": len(tracked.admission_status()["active"])}
@@ -147,7 +143,6 @@ def test_read_only_routes_bypass_maintenance_tracking_while_writes_stay_gated(tr
     client = TestClient(app)
     assert client.get("/api/sandboxes").json()["active"] == 0
     assert client.get("/api/apps").json()["active"] == 0
-    assert client.get("/api/primes").json()["active"] == 0
     assert client.get("/api/launches/req-1").json()["active"] == 0
     assert client.get("/api/codex-admin").json()["active"] == 0
     # Lazy note fetch caches on miss, so it remains tracked by admission.
@@ -156,7 +151,6 @@ def test_read_only_routes_bypass_maintenance_tracking_while_writes_stay_gated(tr
     tracked.close_admission("release")
     assert client.get("/api/sandboxes").status_code == 200
     assert client.get("/api/apps").status_code == 200
-    assert client.get("/api/primes").status_code == 200
     assert client.get("/api/launches/req-1").status_code == 200
     assert client.get("/api/codex-admin").status_code == 200
     assert client.get("/api/scratchpad/notes/idea.md").status_code == 503

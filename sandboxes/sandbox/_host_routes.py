@@ -46,7 +46,7 @@ def launch(req: LaunchRequest) -> LaunchResponse:
     Failures are translated by `sandbox._outcomes.launch`. Any `req.profile` is
     resolved by the launcher itself, not eagerly here.
     """
-    return _outcomes.launch(req)
+    return _outcomes.launch(req, origin="cli")
 
 
 @host_router.post(

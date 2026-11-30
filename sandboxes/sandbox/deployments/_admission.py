@@ -170,7 +170,6 @@ _READ_ONLY_EXACT_PATHS = frozenset({
     "/api/billing/summary",
     "/api/snapshots",
     "/api/apps",
-    "/api/primes",
     "/api/quotas",
     "/api/github/repos",
     "/api/scratchpad/notes",

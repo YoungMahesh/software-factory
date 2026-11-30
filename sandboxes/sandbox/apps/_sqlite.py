@@ -12,7 +12,7 @@ from typing import Any, Iterator, TypeVar
 
 from pydantic import BaseModel
 
-from ._models import FactoryAppRecord, LaunchRequestRecord, PrimeSandboxRecord, utc_now_iso
+from ._models import FactoryAppRecord, LaunchRequestRecord, utc_now_iso
 from ._sqlite_io import backup_database, import_json_directory, restore_database
 
 _TModel = TypeVar("_TModel", bound=BaseModel)
@@ -31,7 +31,6 @@ CREATE TABLE IF NOT EXISTS apps (
     status TEXT NOT NULL,
     testing INTEGER NOT NULL DEFAULT 0,
     sandbox_id TEXT,
-    prime_key TEXT,
     latest_request_id TEXT,
     dev_port INTEGER,
     created_at TEXT NOT NULL,
@@ -57,17 +56,18 @@ CREATE INDEX IF NOT EXISTS idx_launches_app_id ON launches(app_id);
 CREATE INDEX IF NOT EXISTS idx_launches_status ON launches(status);
 CREATE INDEX IF NOT EXISTS idx_launches_created_at ON launches(created_at);
 
-CREATE TABLE IF NOT EXISTS primes (
-    prime_key TEXT PRIMARY KEY,
+-- Prime Sandboxes were retired by ADR 0121.
+DROP TABLE IF EXISTS primes;
+
+CREATE TABLE IF NOT EXISTS sandbox_features (
+    sandbox_id TEXT PRIMARY KEY,
+    profile TEXT,
     status TEXT NOT NULL,
-    sandbox_id TEXT,
-    owner_request_id TEXT,
+    created_at TEXT NOT NULL,
     updated_at TEXT NOT NULL,
     data_json TEXT NOT NULL
 );
-CREATE INDEX IF NOT EXISTS idx_primes_sandbox_id ON primes(sandbox_id);
-CREATE INDEX IF NOT EXISTS idx_primes_status ON primes(status);
-CREATE INDEX IF NOT EXISTS idx_primes_updated_at ON primes(updated_at);
+CREATE INDEX IF NOT EXISTS idx_sandbox_features_created_at ON sandbox_features(created_at);
 
 CREATE TABLE IF NOT EXISTS issue_drafts (
     id TEXT PRIMARY KEY,
@@ -206,12 +206,22 @@ class SqlStateMixin:
                 conn.execute("BEGIN IMMEDIATE")
                 try:
                     conn.executescript(_SCHEMA_SQL)
+                    self._drop_retired_columns(conn)
                     conn.commit()
                 except Exception:
                     conn.rollback()
                     raise
             finally:
                 conn.close()
+
+    @staticmethod
+    def _drop_retired_columns(conn: sqlite3.Connection) -> None:
+        """Removes the `apps.prime_key` column that databases created before ADR 0121 still carry."""
+        if any(row[1] == "prime_key" for row in conn.execute("PRAGMA table_info(apps)")):
+            try:
+                conn.execute("ALTER TABLE apps DROP COLUMN prime_key")
+            except sqlite3.OperationalError:
+                pass  # SQLite older than 3.35: the unused column is harmless because inserts name their columns
 
     def _before_commit(self) -> None:
         """Hook invoked right before committing a write transaction (for atomic rollback tests)."""
@@ -274,15 +284,14 @@ class SqlStateMixin:
         conn.execute(
             """
             INSERT INTO apps (
-                app_id, slug, status, testing, sandbox_id, prime_key,
+                app_id, slug, status, testing, sandbox_id,
                 latest_request_id, dev_port, created_at, updated_at, data_json
-            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
             ON CONFLICT(app_id) DO UPDATE SET
                 slug = excluded.slug,
                 status = excluded.status,
                 testing = excluded.testing,
                 sandbox_id = excluded.sandbox_id,
-                prime_key = excluded.prime_key,
                 latest_request_id = excluded.latest_request_id,
                 dev_port = excluded.dev_port,
                 created_at = excluded.created_at,
@@ -295,7 +304,6 @@ class SqlStateMixin:
                 app.status,
                 int(bool(app.testing)),
                 app.sandbox_id,
-                app.prime_key,
                 app.latest_request_id,
                 app.dev_port,
                 app.created_at,
@@ -335,33 +343,6 @@ class SqlStateMixin:
                 launch.created_at,
                 launch.updated_at,
                 launch.model_dump_json(),
-            ),
-        )
-
-    def _db_get_prime(self, conn: sqlite3.Connection, prime_key: str) -> PrimeSandboxRecord | None:
-        row = conn.execute("SELECT data_json FROM primes WHERE prime_key = ?", (prime_key,)).fetchone()
-        return self._parse_model(row[0], PrimeSandboxRecord, f"prime {prime_key}") if row else None
-
-    def _db_put_prime(self, conn: sqlite3.Connection, prime: PrimeSandboxRecord) -> None:
-        conn.execute(
-            """
-            INSERT INTO primes (
-                prime_key, status, sandbox_id, owner_request_id, updated_at, data_json
-            ) VALUES (?, ?, ?, ?, ?, ?)
-            ON CONFLICT(prime_key) DO UPDATE SET
-                status = excluded.status,
-                sandbox_id = excluded.sandbox_id,
-                owner_request_id = excluded.owner_request_id,
-                updated_at = excluded.updated_at,
-                data_json = excluded.data_json
-            """,
-            (
-                prime.prime_key,
-                prime.status,
-                prime.sandbox_id,
-                prime.owner_request_id,
-                prime.updated_at,
-                prime.model_dump_json(),
             ),
         )
 

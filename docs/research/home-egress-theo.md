@@ -1,6 +1,6 @@
 # Theo Browne on residential egress for Claude Code and Codex
 
-The completed interview is consolidated in the [agreed networking design](tailscale-networking-design.md) and [ADR 0121](../adr/0121-provider-egress-through-preferred-android-gateway.md). The research and interview history below provide context; the consolidated design controls if earlier wording differs.
+The completed interview is consolidated in the [agreed networking design](tailscale-networking-design.md) and [ADR 0122](../adr/0122-provider-egress-through-preferred-android-gateway.md). The research and interview history below provide context; the consolidated design controls if earlier wording differs.
 
 ## Finding
 
@@ -33,7 +33,7 @@ The claim that residential routing lowers account-enforcement risk is therefore 
 - If Tailscale enrollment fails after bounded retries, finish sandbox creation with Modal direct egress, a visible routing-setup warning, and an explicit retry action (Q16).
 - Retain connection-level routing history for **five days**, including route, fallback reason, and timestamps, without prompts, responses, or credentials (Q17). This replaces the older PR's 30-day proposal; connection counts must not be presented as inference-request counts.
 - Factory Settings controls host-side provider routing separately from per-sandbox controls (Q18). Prefer phone is the initial default; changing host routing does not silently change running sandboxes.
-- Builder Workspaces sharing a Prime Sandbox share its configured routing mode. A request for a different mode must select/create a compatible sandbox instead of changing the shared one (Q19).
+- Builder Workspaces sharing a Development Sandbox share its configured routing mode. A request for a different mode must select a matching running sandbox or launch a new one instead of changing the shared one (Q19).
 - Disconnect Factory by switching managed provider traffic to direct, draining connections, removing its own registrations, and forgetting enrollment credentials; leave the phone, unrelated devices, and T3 Connect intact (Q20). Cleanup failures retain a visible Disconnect pending state and only the authority needed to finish cleanup.
 - There is no production Tailscale integration in the factory. The bundled Modal Tailscale example demonstrates Functions joining a tailnet, not a verified Development Sandbox integration.
 - Provider traffic originates in both places: T3 Code's Claude/Codex processes run inside Development Sandboxes, while login, quota, and Issue Draft writing can run on the Factory Host. See [ADR 0111](../adr/0111-factory-host-backend-and-sqlite-state.md), [ADR 0113](../adr/0113-dashboard-claude-profile-login.md), and [ADR 0115](../adr/0115-unified-writing-model-and-default-repository.md). Covering sandbox requests alone would leave host-originated provider requests on a different egress path.
@@ -60,7 +60,7 @@ Agreed routing controls and remaining proposals:
 - Sandbox processes can use Modal's default networking as the final tier. Factory Host processes use the preferred phone then their own VPS egress, with a separate selector confirmed in Q18; a Modal relay for host processes is outside the agreed design.
 - Native Codex/Claude OAuth remains on the assigned Modal profile volumes, mounted into the sandbox. A home or Android gateway forwards encrypted provider connections and needs Tailscale credentials, not a copy of provider OAuth. This differs from CLIProxyAPI's credential-owning application gateway. See [the snapshot storage reference](../architecture/snapshots.md) and [profile lifecycle](../guides/ai-tooling.md).
 
-Product questions are complete. Engineering validation remains for route-transition timing, exact enrollment scopes, plan capacity, the independent fallback mechanism, and actual Android/provider transport behavior. [ADR 0121](../adr/0121-provider-egress-through-preferred-android-gateway.md) records the accepted direction; the [consolidated design](tailscale-networking-design.md) defines the behavior to validate. No networking implementation or live configuration has been performed.
+Product questions are complete. Engineering validation remains for route-transition timing, exact enrollment scopes, plan capacity, the independent fallback mechanism, and actual Android/provider transport behavior. [ADR 0122](../adr/0122-provider-egress-through-preferred-android-gateway.md) records the accepted direction; the [consolidated design](tailscale-networking-design.md) defines the behavior to validate. No networking implementation or live configuration has been performed.
 
 ## Sources and uncertainty
 

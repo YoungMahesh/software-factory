@@ -34,7 +34,7 @@ The factory's primary browser interface for Builder Workspaces, Development Sand
 _Avoid_: Sandbox Web Dashboard, Main Dashboard, Modal Sandbox Runner, runner dashboard
 
 **Builder**:
-The area of the Factory Dashboard for creating and opening Builder Workspaces.
+The area of the Factory Dashboard for creating and opening Builder Workspaces, where the operator selects a running Development Sandbox with the required Sandbox Features or launches a new one.
 
 **Codex Profiles**:
 The area of the Factory Dashboard for managing the saved ChatGPT sign-in and Sandbox Claim for each Codex Profile.
@@ -107,7 +107,7 @@ The inventory of Factory Features implemented in a Factory Project. It records i
 A retained record of a pending Project Feature Manifest update after successful implementation. It supports completing the inventory update without repeating the implementation or provisioning.
 
 **Builder Workspace**:
-A development workspace created through the Builder, with its own coding conversation and sandbox association; existing UI and API terminology calls this a Factory App. Its identity is separate from its Target Repository and any Hosted App, and its tracking ends when its sandbox terminates.
+A development workspace created through the Builder, with its own coding conversation, hosted in a Development Sandbox that the operator selects or launches for it; existing UI and API terminology calls this a Factory App. Its identity is separate from its Target Repository and any Hosted App, and its tracking ends when its sandbox terminates.
 _Avoid_: Factory App (except existing UI/API names), Builder project, prompt project
 
 **Resource Plane Project**:
@@ -127,7 +127,8 @@ A tracked provisioning attempt to create or relaunch a Builder Workspace. Reconn
 ### Development sandboxes
 
 **Development Sandbox**:
-An isolated cloud execution environment for working on source code and running development tools.
+An isolated cloud execution environment for working on source code and running development tools. Several Builder Workspaces can share one, and then share its resources and lifetime.
+_Avoid_: Prime Sandbox, Persistent container
 
 **Standard Sandbox**:
 A Development Sandbox with a lightweight container runtime for workloads that do not require a virtual machine.
@@ -136,12 +137,12 @@ A Development Sandbox with a lightweight container runtime for workloads that do
 A Development Sandbox with a virtual machine runtime that supports Docker and workloads requiring virtual machine capabilities.
 
 **Standalone Sandbox**:
-A Development Sandbox launched without a selected Target Repository. It can use either runtime and can acquire application workspaces later, including when used as a Prime Sandbox.
+A Development Sandbox launched without a selected Target Repository. It can use either runtime and can host Builder Workspaces.
 _Avoid_: Empty sandbox, blank runner
 
-**Prime Sandbox**:
-A Development Sandbox shared by multiple Builder Workspaces with compatible runtime and tooling requirements. It can use either runtime, and its Builder Workspaces share its resources and lifetime.
-_Avoid_: Persistent container
+**Sandbox Features**:
+The runtime and tooling a Development Sandbox was launched with, recorded at launch alongside its Modal Profile and testing mode. The Builder offers a running Development Sandbox only when its Sandbox Features include everything the operator selected.
+_Avoid_: Capabilities, Compatibility key
 
 **XFCE Desktop Sandbox**:
 A VM Sandbox with an XFCE graphical desktop available through noVNC Web Ingress.

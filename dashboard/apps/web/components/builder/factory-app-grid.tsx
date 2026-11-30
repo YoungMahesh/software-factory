@@ -176,7 +176,7 @@ export function FactoryAppGrid({
                             profile: app.profile,
                           })
                         }
-                        title="Capture a filesystem snapshot of the shared Prime Sandbox (includes all hosted apps)"
+                        title="Capture a filesystem snapshot of this sandbox (includes every workspace on it)"
                         className="px-2.5 py-2 sm:py-1.5 rounded-lg bg-canvas hover:bg-surface-card text-body border border-hairline"
                       >
                         Snapshot Sandbox

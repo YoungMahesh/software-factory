@@ -11,7 +11,7 @@ from typing import TYPE_CHECKING, TypeVar
 from pydantic import BaseModel
 
 from ._github_repos import RepositoryCatalogCache
-from ._models import FactoryAppRecord, LaunchRequestRecord, PrimeSandboxRecord
+from ._models import FactoryAppRecord, LaunchRequestRecord
 from ._scratchpad_cache import ScratchpadCatalogCache
 
 if TYPE_CHECKING:
@@ -45,7 +45,6 @@ def import_json_directory(store: SqlStateMixin, src_dir: Path | str) -> dict[str
     counts = {
         "apps": 0,
         "launches": 0,
-        "primes": 0,
         "issue_drafts": 0,
         "codex_records": 0,
         "codex_attempts": 0,
@@ -60,9 +59,9 @@ def import_json_directory(store: SqlStateMixin, src_dir: Path | str) -> dict[str
             cur = conn.execute(
                 """
                 INSERT OR IGNORE INTO apps (
-                    app_id, slug, status, testing, sandbox_id, prime_key,
+                    app_id, slug, status, testing, sandbox_id,
                     latest_request_id, dev_port, created_at, updated_at, data_json
-                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
                 """,
                 (
                     app.app_id,
@@ -70,7 +69,6 @@ def import_json_directory(store: SqlStateMixin, src_dir: Path | str) -> dict[str
                     app.status,
                     int(bool(app.testing)),
                     app.sandbox_id,
-                    app.prime_key,
                     app.latest_request_id,
                     app.dev_port,
                     app.created_at,
@@ -102,25 +100,6 @@ def import_json_directory(store: SqlStateMixin, src_dir: Path | str) -> dict[str
                 ),
             )
             counts["launches"] += cur.rowcount
-
-        for path in sorted((root / "primes").glob("*.json")) if (root / "primes").is_dir() else []:
-            prime = _read_legacy_json(path, PrimeSandboxRecord)
-            cur = conn.execute(
-                """
-                INSERT OR IGNORE INTO primes (
-                    prime_key, status, sandbox_id, owner_request_id, updated_at, data_json
-                ) VALUES (?, ?, ?, ?, ?, ?)
-                """,
-                (
-                    prime.prime_key,
-                    prime.status,
-                    prime.sandbox_id,
-                    prime.owner_request_id,
-                    prime.updated_at,
-                    prime.model_dump_json(),
-                ),
-            )
-            counts["primes"] += cur.rowcount
 
         drafts_dir = root / "issue-drafts"
         for path in sorted(drafts_dir.glob("*.json")) if drafts_dir.is_dir() else []:
