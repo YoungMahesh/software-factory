@@ -23,6 +23,8 @@ With T3 Code enabled, the **Launch Fresh Sandbox** form shows the Claude and Cod
 
 Opening the form and **Refresh profiles** place no Sandbox Claims or Login Attempt holds. Changing Modal Profile or testing mode refreshes the preview; T3 Code disabled skips the lookup. Loading or failed previews block T3 launch until a valid preview is available. The form sends the reviewed selection with the launch request; the pool checks its scope, selected volume, and saved sign-in revision under the claim lock. A changed selection stops launch before creating a sandbox and releases any earlier provider claim. The form refreshes after a failed launch so the operator can review the current profiles before retrying. Existing CLI, Builder, and snapshot callers without a preview retain automatic allocation.
 
+Deploy the Factory Backend and dashboard together, or deploy the backend first during a rolling upgrade. The new dashboard requires the preview endpoint for T3 launches; older dashboard clients can continue omitting the optional preview.
+
 ## Monthly free credits
 
 The Sandboxes page loads **Starter credit estimate** cards from `GET /api/billing/summary?profile=<name|all>` on entry and Modal Profile changes. **Refresh credits** performs another read; dashboard polling does not refresh these cards. **All Profiles** groups aliases into one card per distinct Modal Workspace and keeps workspace balances separate.
