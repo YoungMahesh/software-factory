@@ -25,6 +25,7 @@ from sandbox._host_routes import host_router
 from sandbox.apps import apps_router
 from sandbox.apps._store import get_default_store
 from sandbox.costs import costs_router
+from sandbox.billing import billing_router
 from sandbox.deployments._api import router as dashboard_deploy_router
 from sandbox.deployments._admission import MaintenanceMiddleware, enabled as maintenance_tracking, start_background
 from sandbox.docs_deploy import docs_deploy_router
@@ -382,6 +383,7 @@ def index_page() -> HTMLResponse:
 
 router.include_router(apps_router)
 router.include_router(costs_router)
+router.include_router(billing_router)
 router.include_router(quota_router)
 router.include_router(settings_router)
 router.include_router(login_router)
