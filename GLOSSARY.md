@@ -246,6 +246,27 @@ Factory-maintained editor and agent settings supplied to Development Sandboxes.
 **Shared Agent Skills**:
 Factory-maintained agent skills available across workspaces in a fresh Development Sandbox. A sandbox resumed from a Filesystem Snapshot retains the skills captured in that snapshot.
 
+### Modal billing and credits
+
+**Modal Workspace**:
+The Modal resource grouping accessed through a Modal Profile, with billing and credit allowances shared across its apps and environments. Multiple Modal Profiles can access the same Modal Workspace.
+_Avoid_: Modal Profile balance, sandbox account
+
+**Monthly Free Credits**:
+The usage credit allowance included in a Modal Workspace's free plan for a monthly credit period.
+
+**Free Credits Used**:
+The portion of a Modal Workspace's Monthly Free Credits consumed during that month.
+_Avoid_: Billed cost, total sandbox cost
+
+**Free Credits Remaining**:
+The unused portion of a Modal Workspace's Monthly Free Credits, as of the last successful lookup.
+_Avoid_: Remaining sandbox budget
+
+**Starter Credit Estimate**:
+An estimate of Free Credits Used and Free Credits Remaining that assumes a $30 monthly Starter allowance with no additional promotional credits. It treats the reported credit deduction as consumed allowance and is not a verified credit balance.
+_Avoid_: Actual credit balance, verified remaining credits
+
 ### Configuration and secrets
 
 **Factory Environment Configuration**:

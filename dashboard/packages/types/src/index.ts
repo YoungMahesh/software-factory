@@ -1,6 +1,7 @@
 export * from "./common";
 export * from "./apps";
 export * from "./sandboxes";
+export * from "./billing";
 export * from "./scratchpad";
 export * from "./settings";
 export * from "./issues";
