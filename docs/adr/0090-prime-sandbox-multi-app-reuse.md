@@ -1,6 +1,6 @@
 # Prime Sandbox Reuse for Multi-App Dashboard Prompts
 
-**Status**: Accepted (Amends [ADR 0089](0089-prompt-homepage-and-t3-launch-coordinator.md)).
+**Status**: Superseded by [ADR 0121](0121-explicit-sandbox-selection-replaces-prime-sandbox.md) (previously: Accepted, amends [ADR 0089](0089-prompt-homepage-and-t3-launch-coordinator.md)).
 
 We evolve the Hosted Sandbox Control Plane (`sandboxes/sandbox/apps/`) from launching a fresh Modal sandbox per prompt to lazily provisioning and reusing a shared, multi-tenant **Prime Sandbox** per capability tuple `(profile, vm, mobile_app)`, creating isolated Factory App workspaces and T3 Code Server threads inside the active container.
 

@@ -15,7 +15,6 @@ from sandbox.apps import (
     CreateAppPayload,
     FactoryStateStore,
     LaunchCoordinator,
-    prime_compatibility_key,
     set_coordinator_factory,
     set_default_store,
     set_launch_dispatcher,
@@ -137,7 +136,7 @@ class TestSandboxWebDashboardUpdates(unittest.TestCase):
             self.assertTrue(custom_app.vm)
             self.assertTrue(custom_app.xfce)
             self.assertEqual(custom_app.xfce_port, 3005)
-            self.assertNotEqual(custom_app.prime_key, prime_compatibility_key(None, True, False))
+            self.assertIsNone(custom_app.requested_sandbox_id)
 
     @patch("sandbox.snapshots.record_snapshot")
     @patch("modal.Sandbox.from_id")

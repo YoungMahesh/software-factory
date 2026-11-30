@@ -460,9 +460,9 @@ class TestLaunchCoordinator(unittest.TestCase):
                 terminate_fn=mock_terminate,
             )
 
-            deleted = coord.delete_factory_app("app_del", terminate_active_sandbox=True)
+            deleted = coord.delete_factory_app("app_del")
             self.assertTrue(deleted)
-            mock_terminate.assert_called_once_with("sb-del-1", profile=None)
+            mock_terminate.assert_not_called()
             self.assertIsNone(store.get_app("app_del"))
 
             stopped_app = FactoryAppRecord(

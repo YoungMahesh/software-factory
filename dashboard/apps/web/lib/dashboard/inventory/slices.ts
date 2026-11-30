@@ -2,12 +2,11 @@ import { createStaleGuard, fetchSlice, type StaleGuard } from "./guard";
 import type { Costs } from "./costs";
 import type { Core, InventoryState, Slice } from "./types";
 
-export const SLICES: readonly Slice[] = ["apps", "primes", "sandboxes", "snapshots"];
+export const SLICES: readonly Slice[] = ["apps", "sandboxes", "snapshots"];
 
 /** Where each list lives, which query shape it takes, and whether its refresh also refreshes costs. */
 const SPEC: Record<Slice, { path: string; query: "sandboxes" | "snapshots"; withCosts: boolean }> = {
   apps: { path: "/api/apps", query: "snapshots", withCosts: true },
-  primes: { path: "/api/primes", query: "snapshots", withCosts: true },
   sandboxes: { path: "/api/sandboxes", query: "sandboxes", withCosts: false },
   snapshots: { path: "/api/snapshots", query: "snapshots", withCosts: false },
 };
@@ -25,7 +24,7 @@ export interface Slices {
 
 export function createSlices({ store, deps }: Core, costs: Costs): Slices {
   const guard = createStaleGuard();
-  const inFlight: Record<Slice, boolean> = { apps: false, primes: false, sandboxes: false, snapshots: false };
+  const inFlight: Record<Slice, boolean> = { apps: false, sandboxes: false, snapshots: false };
   const flag = (slice: Slice) => `${slice}Refreshing` as keyof InventoryState;
 
   const profileOf = (profile?: string) => profile ?? deps.profile.current();

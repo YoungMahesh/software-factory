@@ -4,7 +4,7 @@ from datetime import datetime, timezone
 
 from ._models import (
     DEFAULT_APP_BASE_PORT, RESUMABLE_STEPS, FactoryAppRecord, LaunchRequestRecord, LaunchStatus, LaunchStatusResponse,
-    PrimeSandboxRecord, prime_compatibility_key_for_app, utc_now_iso,
+    utc_now_iso,
 )
 
 
@@ -76,77 +76,12 @@ class StateTransitions:
     def append_launch_logs(self, request_id: str, lines: list[str]) -> LaunchRequestRecord:
         return self.modify_launch(request_id, lambda cur: cur.with_appended_logs(lines))
 
-    def claim_prime(self, app_id: str, request_id: str, *, stale_secs: float = 420) -> PrimeSandboxRecord:
-        with self._tx() as conn:
-            app = self._db_get_app(conn, app_id)
-            if app is None or app.latest_request_id != request_id:
-                raise RuntimeError(f"Launch Request '{request_id}' was superseded or deleted.")
-            key = app.prime_key or prime_compatibility_key_for_app(app)
-            current = self._db_get_prime(conn, key)
-            if current is not None and current.status == "ready":
-                return current
-            if current is not None and current.status == "provisioning":
-                owner = self._db_get_launch(conn, current.owner_request_id) if current.owner_request_id else None
-                owner_app = self._db_get_app(conn, owner.app_id) if owner else None
-                alive = (
-                    owner is not None and owner.status not in ("ready", "failed")
-                    and owner_app is not None and owner_app.latest_request_id == current.owner_request_id
-                    and not _stale(current.updated_at, stale_secs)
-                )
-                if alive:
-                    return current
-            return self.save_prime(PrimeSandboxRecord(
-                prime_key=key, profile=app.profile, vm=app.vm, mobile_app=app.mobile_app,
-                status="provisioning", owner_request_id=request_id,
-            ))
-
-    def bind_prime_sandbox(self, prime_key: str, request_id: str, sandbox_id: str,
-                           sandbox_name: str | None, t3_url: str) -> bool:
-        with self._tx():
-            current = self.get_prime(prime_key)
-            if current is None or current.status != "provisioning" or current.owner_request_id != request_id:
-                return False
-            self.update_launch(request_id, created_sandbox_id=sandbox_id)
-            self.save_prime(current.model_copy(update={
-                "sandbox_id": sandbox_id, "sandbox_name": sandbox_name, "t3_url": t3_url,
-            }))
-            return True
-
-    def mark_prime_ready(self, prime_key: str, *, request_id: str, sandbox_id: str,
-                         sandbox_name: str | None, t3_url: str, environment_id: str) -> PrimeSandboxRecord:
-        with self._tx() as conn:
-            current = self._db_get_prime(conn, prime_key)
-            launch = self._db_get_launch(conn, request_id)
-            if launch is None:
-                raise RuntimeError("Prime Sandbox owner was deleted.")
-            self.assert_request_active(launch.app_id, request_id)
-            if (current is None or current.status != "provisioning"
-                    or current.owner_request_id != request_id or current.sandbox_id != sandbox_id):
-                raise RuntimeError("Prime Sandbox provisioning claim was lost.")
-            now = utc_now_iso()
-            ready = current.model_copy(update={
-                "status": "ready", "owner_request_id": None, "sandbox_id": sandbox_id,
-                "sandbox_name": sandbox_name, "t3_url": t3_url, "environment_id": environment_id,
-                "updated_at": now,
-            })
-            self._db_put_launch(conn, launch.model_copy(update={"published_sandbox_id": sandbox_id, "updated_at": now}))
-            self._db_put_prime(conn, ready)
-            return ready
-
-    def mark_prime_stopped(self, sandbox_id: str | None) -> None:
-        if not sandbox_id:
-            return
-        with self._tx():
-            for current in self.list_primes():
-                if current.sandbox_id == sandbox_id and current.status in ("ready", "provisioning"):
-                    self.save_prime(current.model_copy(update={"status": "stopped", "owner_request_id": None}))
-
     def delete_apps_for_sandbox(self, sandbox_id: str | None, *, keep_provisioning: bool = False) -> int:
-        """Deletes Factory Apps (and launches) bound to a terminated sandbox_id and marks Prime stopped."""
+        """Deletes Factory Apps (and launches) bound to a terminated sandbox_id and forgets its Sandbox Features."""
         if not sandbox_id:
             return 0
         with self._tx():
-            self.mark_prime_stopped(sandbox_id)
+            self.delete_sandbox_features(sandbox_id)
             deleted = 0
             for app in self.list_apps():
                 if app.sandbox_id != sandbox_id:
@@ -157,13 +92,8 @@ class StateTransitions:
                     deleted += 1
             return deleted
 
-    def release_prime_claim(self, prime_key: str, request_id: str) -> None:
-        with self._tx():
-            current = self.get_prime(prime_key)
-            if current and current.status == "provisioning" and current.owner_request_id == request_id:
-                self.save_prime(current.model_copy(update={"status": "failed", "owner_request_id": None}))
-
-    def reserve_dev_port(self, prime_key: str, sandbox_id: str, *, request_id: str) -> int:
+    def reserve_dev_port(self, sandbox_id: str, *, request_id: str, skip: frozenset[int] = frozenset()) -> int:
+        """Reserves the next dev port (3001+) on a sandbox, skipping ports already listening inside it."""
         with self._tx() as conn:
             launch = self._db_get_launch(conn, request_id)
             if launch is None:
@@ -173,40 +103,26 @@ class StateTransitions:
             assert app is not None
             if app.sandbox_id == sandbox_id and app.dev_port is not None:
                 return app.dev_port
-            current = self._db_get_prime(conn, prime_key)
             used = [a.dev_port for a in self.list_apps() if a.sandbox_id == sandbox_id and a.dev_port is not None]
-            next_unused = max(used, default=DEFAULT_APP_BASE_PORT - 1) + 1
-            now = utc_now_iso()
-            if current and current.sandbox_id == sandbox_id:
-                if current.status == "provisioning" and current.owner_request_id != request_id:
-                    raise RuntimeError("Prime Sandbox provisioning claim was lost.")
-                if current.status not in ("provisioning", "ready"):
-                    raise RuntimeError("Prime Sandbox is no longer active.")
-                port = max(current.next_port, next_unused)
-                self._db_put_prime(conn, current.model_copy(update={"next_port": port + 1, "updated_at": now}))
-            else:
-                if app.sandbox_id != sandbox_id:
-                    raise RuntimeError("Prime Sandbox provisioning claim was lost.")
-                port = next_unused
-            self._db_put_app(conn, app.model_copy(update={"sandbox_id": sandbox_id, "dev_port": port, "updated_at": now}))
+            port = max(used, default=DEFAULT_APP_BASE_PORT - 1) + 1
+            while port in skip:
+                port += 1
+            self._db_put_app(conn, app.model_copy(update={"sandbox_id": sandbox_id, "dev_port": port, "updated_at": utc_now_iso()}))
             return port
 
     def fail_launch_request(self, app: FactoryAppRecord, launch: LaunchRequestRecord, *,
                             current_step: str, sandbox_id: str | None, t3_url: str | None,
-                            prime_key: str, error: str) -> tuple[LaunchStatusResponse, bool]:
+                            error: str) -> tuple[LaunchStatusResponse, bool]:
+        """Marks a Launch Request failed; True means the sandbox it created should be terminated."""
         with self._tx() as conn:
             current_app = self._db_get_app(conn, app.app_id)
             active = current_app is not None and current_app.latest_request_id == launch.request_id
             preserve = active and current_step in RESUMABLE_STEPS and bool(sandbox_id and t3_url)
-            prime = self._db_get_prime(conn, prime_key)
-            owns = prime is not None and prime.status == "provisioning" and prime.owner_request_id == launch.request_id
             stored_launch = self._db_get_launch(conn, launch.request_id)
             created = stored_launch is not None and stored_launch.created_sandbox_id == sandbox_id
             published = stored_launch is not None and stored_launch.published_sandbox_id == sandbox_id
-            shared = published or (prime is not None and prime.status == "ready" and prime.sandbox_id == sandbox_id)
-            shared = shared or any(a.app_id != app.app_id and a.sandbox_id == sandbox_id for a in self.list_apps())
-            terminate = bool(sandbox_id and (created or (owns and prime.sandbox_id == sandbox_id))
-                             and not preserve and not shared)
+            shared = published or any(a.app_id != app.app_id and a.sandbox_id == sandbox_id for a in self.list_apps())
+            terminate = bool(sandbox_id and created and not preserve and not shared)
             updated_app = self.update_app_if_current_request(
                 app.app_id, launch.request_id, status="failed", failed_step=current_step,
                 sandbox_id=sandbox_id if preserve else None, last_error=error,
@@ -218,5 +134,4 @@ class StateTransitions:
                 )
             except KeyError:
                 updated_launch = launch.with_stage("failed", "Launch failed", error=error, failed_step=current_step)
-            self.release_prime_claim(prime_key, launch.request_id)
             return LaunchStatusResponse(request=updated_launch, app=updated_app or current_app), terminate

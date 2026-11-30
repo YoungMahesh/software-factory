@@ -5,7 +5,6 @@ import {
   FreshLaunchStreamEventSchema,
   FreshSandboxLaunchPayloadSchema,
   LaunchStatusResponseSchema,
-  PrimeSandboxViewSchema,
   RepositoryCatalogCacheSchema,
   SandboxCostSchema,
   SandboxCostsResponseSchema,
@@ -23,7 +22,7 @@ import {
 } from "../src/index";
 
 describe("@dashboard/types Zod contracts", () => {
-  it("parses FactoryAppView, PrimeSandboxView, and LaunchStatusResponse", () => {
+  it("parses FactoryAppView, a SandboxSummary with its features, and LaunchStatusResponse", () => {
     const app = FactoryAppViewSchema.parse({
       app_id: "app-1",
       slug: "habit-tracker",
@@ -37,16 +36,17 @@ describe("@dashboard/types Zod contracts", () => {
     expect(app.template).toBe("nextjs");
     expect(app.runtime_status).toBe("running");
 
-    const prime = PrimeSandboxViewSchema.parse({
-      prime_key: "default__vm-0__mob-0",
-      status: "ready",
-      runtime_status: "running",
-      app_count: 2,
-      app_ids: ["app-1", "app-2"],
-      created_at: "2026-11-26T10:00:00Z",
-      updated_at: "2026-11-26T10:01:00Z",
+    const sandbox = SandboxSummarySchema.parse({
+      id: "sb-1",
+      running: true,
+      workspace_count: 2,
+      features: { sandbox_id: "sb-1", t3: true, vm: true, origin: "builder" },
     });
-    expect(prime.app_count).toBe(2);
+    expect(sandbox.workspace_count).toBe(2);
+    expect(sandbox.booting).toBeFalsy();
+    expect(sandbox.features).toMatchObject({ vm: true, status: "ready", react_native: false });
+    expect(SandboxSummarySchema.parse({ id: "sb-2", running: true }).features).toBeUndefined();
+    expect(CreateAppPayloadSchema.parse({ prompt: "x", sandbox_id: "sb-1" }).sandbox_id).toBe("sb-1");
 
     const status = LaunchStatusResponseSchema.parse({
       request: {

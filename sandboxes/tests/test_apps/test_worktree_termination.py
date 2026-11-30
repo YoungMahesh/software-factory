@@ -17,11 +17,11 @@ from sandbox.apps import (
     FactoryStateStore,
     LaunchCoordinator,
     LaunchRequestRecord,
-    PrimeSandboxRecord,
     set_coordinator_factory,
     set_default_store,
     set_launch_dispatcher,
 )
+from sandbox.apps._features import SandboxFeatures
 from sandbox.web import app
 
 
@@ -45,9 +45,8 @@ class TestWorktreeAndTerminationSync(unittest.TestCase):
         with tempfile.TemporaryDirectory() as tmpdir:
             store = FactoryStateStore(root_dir=Path(tmpdir))
             set_default_store(store)
-            store.save_prime(
-                PrimeSandboxRecord(prime_key="k1", status="ready", sandbox_id="sb-dead")
-            )
+            store.record_sandbox_features(SandboxFeatures(sandbox_id="sb-dead", t3=True))
+            store.record_sandbox_features(SandboxFeatures(sandbox_id="sb-alive", t3=True))
             app1 = FactoryAppRecord(
                 app_id="app_1",
                 slug="a1",
@@ -86,7 +85,8 @@ class TestWorktreeAndTerminationSync(unittest.TestCase):
             self.assertIsNone(store.get_app("app_2"))
             self.assertIsNone(store.get_launch("req_1"))
             self.assertIsNotNone(store.get_app("app_other"))
-            self.assertEqual(store.get_prime("k1").status, "stopped")
+            self.assertIsNone(store.get_sandbox_features("sb-dead"))
+            self.assertIsNotNone(store.get_sandbox_features("sb-alive"))
 
     def test_list_apps_auto_prunes_terminated_or_missing_ready_sandboxes(self):
         with tempfile.TemporaryDirectory() as tmpdir:
@@ -149,14 +149,13 @@ class TestWorktreeAndTerminationSync(unittest.TestCase):
                 return proc
 
             sb.exec.side_effect = _exec
-            store.save_prime(PrimeSandboxRecord(prime_key="k", status="ready", sandbox_id="sb-1"))
             a1 = FactoryAppRecord(
-                app_id="a1", slug="repo-1", title="R1", repo="org/repo", prime_key="k",
+                app_id="a1", slug="repo-1", title="R1", repo="org/repo",
                 repo_base_path="/root/repo", workspace_path="/root/.t3/worktrees/repo/wt1",
                 status="ready", sandbox_id="sb-1",
             )
             a2 = FactoryAppRecord(
-                app_id="a2", slug="repo-2", title="R2", repo="org/repo", prime_key="k",
+                app_id="a2", slug="repo-2", title="R2", repo="org/repo",
                 repo_base_path="/root/repo", workspace_path="/root/.t3/worktrees/repo/wt2",
                 status="ready", sandbox_id="sb-1",
             )

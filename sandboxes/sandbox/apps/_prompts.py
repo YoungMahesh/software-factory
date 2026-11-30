@@ -2,13 +2,9 @@
 
 from __future__ import annotations
 
-import hashlib
 import re
 from typing import Literal
 from urllib.parse import quote
-
-from sandbox.config import DEFAULT_METRO_PORT, DEFAULT_T3_PORT, DEFAULT_XFCE_PORT
-from shared.image import DEFAULT_T3_USAGE_VOLUME
 
 AppTemplateKind = Literal["nextjs", "blank"]
 
@@ -83,111 +79,6 @@ def derive_app_title(
     if len(raw) <= MAX_TITLE_LENGTH:
         return raw
     return raw[: MAX_TITLE_LENGTH - 3].rstrip() + "..."
-
-
-def prime_compatibility_key(
-    profile: str | None = None,
-    vm: bool = False,
-    mobile_app: bool = False,
-    *,
-    testing: bool = False,
-    browser: bool = False,
-    react_native: bool = False,
-    no_cloudflare: bool = True,
-    no_t3_persist: bool = False,
-    t3_usage_volume: str = DEFAULT_T3_USAGE_VOLUME,
-    t3_port: int = DEFAULT_T3_PORT,
-    t3_ssh_host: str | None = None,
-    metro_port: int = DEFAULT_METRO_PORT,
-    modal: bool = True,
-    sops: bool = True,
-    memory: int | None = None,
-    xfce: bool = False,
-    xfce_port: int = DEFAULT_XFCE_PORT,
-    xfce_password: str | None = None,
-) -> str:
-    """Returns a filesystem-safe identifier partitioning Prime Sandboxes by runtime capabilities."""
-    clean_profile = (profile or "").strip()
-    if not clean_profile:
-        prof_part = "default"
-    else:
-        slug_part = _sanitize_slug(clean_profile)[:16]
-        digest = hashlib.sha256(clean_profile.encode("utf-8")).hexdigest()[:8]
-        prof_part = f"p-{slug_part}-{digest}"
-    effective_vm = bool(vm or xfce)
-    effective_mob = bool(mobile_app or react_native)
-    base = f"{prof_part}__vm-{1 if effective_vm else 0}__mob-{1 if effective_mob else 0}"
-    normalized_memory = (1 if memory is None else memory) if effective_vm else None
-    default_tuple = (
-        False,
-        False,
-        True,
-        False,
-        DEFAULT_T3_USAGE_VOLUME,
-        DEFAULT_T3_PORT,
-        "",
-        DEFAULT_METRO_PORT,
-        True,
-        True,
-        1 if effective_vm else None,
-        False,
-        DEFAULT_XFCE_PORT,
-        "",
-    )
-    current_tuple = (
-        bool(testing),
-        bool(browser),
-        bool(no_cloudflare),
-        bool(no_t3_persist),
-        t3_usage_volume or DEFAULT_T3_USAGE_VOLUME,
-        int(t3_port),
-        (t3_ssh_host or "").strip(),
-        int(metro_port),
-        bool(modal),
-        bool(sops),
-        normalized_memory,
-        bool(xfce),
-        int(xfce_port),
-        (xfce_password or "").strip(),
-    )
-    if current_tuple == default_tuple:
-        return base
-    cfg_digest = hashlib.sha256(repr(current_tuple).encode("utf-8")).hexdigest()[:8]
-    return f"{base}__cfg-{cfg_digest}"
-
-
-def prime_compatibility_key_for_app(app: Any) -> str:
-    """Computes the Prime Sandbox compatibility key from a CreateAppPayload or FactoryAppRecord."""
-    return prime_compatibility_key(
-        getattr(app, "profile", None),
-        getattr(app, "vm", False),
-        getattr(app, "mobile_app", False),
-        testing=getattr(app, "testing", False),
-        browser=getattr(app, "browser", False),
-        react_native=getattr(app, "react_native", False),
-        no_cloudflare=getattr(app, "no_cloudflare", True),
-        no_t3_persist=getattr(app, "no_t3_persist", False),
-        t3_usage_volume=getattr(app, "t3_usage_volume", DEFAULT_T3_USAGE_VOLUME),
-        t3_port=getattr(app, "t3_port", DEFAULT_T3_PORT),
-        t3_ssh_host=getattr(app, "t3_ssh_host", None),
-        metro_port=getattr(app, "metro_port", DEFAULT_METRO_PORT),
-        modal=getattr(app, "modal", True),
-        sops=getattr(app, "sops", True),
-        memory=getattr(app, "memory", None),
-        xfce=getattr(app, "xfce", False),
-        xfce_port=getattr(app, "xfce_port", DEFAULT_XFCE_PORT),
-        xfce_password=getattr(app, "xfce_password", None),
-    )
-
-
-def prime_sandbox_app_name(*, vm: bool = False, mobile_app: bool = False) -> str:
-    """Returns the Modal App name used for a Prime Sandbox variant."""
-    parts = ["prime-sandbox"]
-    if vm:
-        parts.append("vm")
-    if mobile_app:
-        parts.append("mobile")
-    return "-".join(parts)
 
 
 def derive_worktree_branch(slug: str, app_id: str) -> str:

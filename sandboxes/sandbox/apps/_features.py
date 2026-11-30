@@ -1,0 +1,130 @@
+"""Sandbox Features: what a Development Sandbox was launched with, and the Builder's matching rule (ADR 0121)."""
+
+from __future__ import annotations
+
+from typing import Any, Literal
+
+from pydantic import BaseModel, Field
+
+from sandbox.core import LaunchRequest, LaunchResponse
+
+from ._models import utc_now_iso
+
+BUILDER_APP_NAME = "builder-sandbox"
+BOOTING_PREFIX = "booting-"
+
+# Features match as "at least these". Modal Profile and testing mode match exactly and a
+# T3 Code Server is always required. Settings (memory, ports, volume, SSH host, passwords,
+# full clone, Cloudflare) are never matched.
+FEATURE_FLAGS = ("vm", "react_native", "browser", "xfce", "modal", "sops", "t3_persist")
+
+FeaturesOrigin = Literal["builder", "sandboxes", "snapshot", "cli"]
+FeaturesStatus = Literal["booting", "ready"]
+
+
+class SandboxFeatures(BaseModel):
+    """Recorded launch facts for one Development Sandbox; `booting-<request_id>` ids precede the real one."""
+
+    sandbox_id: str
+    sandbox_name: str | None = None
+    app_name: str | None = None
+    profile: str | None = None
+    testing: bool = False
+    origin: FeaturesOrigin = "sandboxes"
+    status: FeaturesStatus = "ready"
+    t3: bool = False
+    t3_url: str | None = None
+    vm: bool = False
+    memory: int | None = None
+    react_native: bool = False
+    browser: bool = False
+    xfce: bool = False
+    modal: bool = False
+    sops: bool = False
+    t3_persist: bool = False
+    created_at: str = Field(default_factory=utc_now_iso)
+    updated_at: str = Field(default_factory=utc_now_iso)
+
+
+class FeatureRequirements(BaseModel):
+    """What the Builder currently has selected; sandboxes must cover it to be offered."""
+
+    profile: str | None = None
+    testing: bool = False
+    vm: bool = False
+    react_native: bool = False
+    browser: bool = False
+    xfce: bool = False
+    modal: bool = False
+    sops: bool = False
+    t3_persist: bool = False
+
+    @classmethod
+    def for_app(cls, app: Any) -> FeatureRequirements:
+        """Derives requirements from a CreateAppPayload or FactoryAppRecord."""
+        return cls(
+            profile=getattr(app, "profile", None) or None,
+            testing=bool(getattr(app, "testing", False)),
+            vm=bool(getattr(app, "vm", False) or getattr(app, "xfce", False)),
+            react_native=bool(getattr(app, "react_native", False) or getattr(app, "mobile_app", False)),
+            browser=bool(getattr(app, "browser", False)),
+            xfce=bool(getattr(app, "xfce", False)),
+            modal=bool(getattr(app, "modal", False)),
+            sops=bool(getattr(app, "sops", False)),
+            t3_persist=not getattr(app, "no_t3_persist", False),
+        )
+
+
+def unmet(required: FeatureRequirements, features: SandboxFeatures) -> list[str]:
+    """Names what a sandbox's recorded features lack for the Builder's requirements."""
+    missing = [] if features.t3 else ["t3"]
+    if (features.profile or None) != (required.profile or None):
+        missing.append("profile")
+    if features.testing != required.testing:
+        missing.append("testing")
+    return missing + [flag for flag in FEATURE_FLAGS if getattr(required, flag) and not getattr(features, flag)]
+
+
+def satisfies(required: FeatureRequirements, features: SandboxFeatures) -> bool:
+    """True when a sandbox's recorded features cover the Builder's requirements."""
+    return not unmet(required, features)
+
+
+def features_for_app(app: Any) -> SandboxFeatures:
+    """The features a new Builder sandbox will have, published while it boots."""
+    required = FeatureRequirements.for_app(app)
+    return SandboxFeatures(
+        sandbox_id="pending", app_name=BUILDER_APP_NAME, profile=required.profile, testing=required.testing,
+        origin="builder", t3=True, vm=required.vm, memory=getattr(app, "memory", None) if required.vm else None,
+        react_native=required.react_native, browser=True, xfce=required.xfce, modal=required.modal,
+        sops=required.sops, t3_persist=required.t3_persist,
+    )
+
+
+def features_from_launch(
+    req: LaunchRequest,
+    response: LaunchResponse,
+    *,
+    origin: FeaturesOrigin,
+    profile: str | None = None,
+) -> SandboxFeatures:
+    """Builds the record for a sandbox the backend just launched."""
+    t3 = bool(req.t3)
+    return SandboxFeatures(
+        sandbox_id=response.sandbox_id,
+        sandbox_name=response.sandbox_name,
+        app_name=response.app_name,
+        profile=(profile or req.profile) or None,
+        testing=bool(req.testing),
+        origin=origin,
+        t3=t3,
+        t3_url=response.t3_url,
+        vm=bool(req.vm or req.xfce),
+        memory=req.memory if (req.vm or req.xfce) else None,
+        react_native=bool(req.react_native),
+        browser=bool(req.browser or t3),  # a T3 Code Server implies browser tooling (shared.image.browser_enabled)
+        xfce=bool(req.xfce),
+        modal=bool(req.modal),
+        sops=bool(req.sops),
+        t3_persist=bool(t3 and not req.no_t3_persist),
+    )

@@ -1,14 +1,14 @@
 "use client";
 
 import { useMemo, useState } from "react";
-import Link from "next/link";
 import { ChevronDown, ChevronRight, Loader2, RefreshCw, X } from "lucide-react";
 import { FactoryAppGrid } from "@/components/builder/factory-app-grid";
+import { SandboxPicker } from "@/components/builder/sandbox-picker";
 import { LaunchProgressCard } from "@/components/builder/launch-progress-card";
 import { useSearchQuery } from "@/components/search-query";
 import { useDialogs } from "@/hooks/use-dialogs";
 import { useBuilder, useFactorySettings, useInventory, useModalProfile } from "@/hooks/use-dashboard";
-import { formatCostBreakdown, formatDate, formatUsdCost } from "@/lib/format";
+import { formatDate } from "@/lib/format";
 
 export default function BuilderPage() {
   const { openSnapshot, openLaunchFromSnapshot } = useDialogs();
@@ -29,18 +29,19 @@ export default function BuilderPage() {
     selectTemplate,
     setVm,
     setXfce,
+    chooseSandbox,
+    sandboxSelection,
   } = useBuilder();
   const {
     apps,
     appsRefreshing,
-    primes,
-    primesRefreshing,
+    sandboxesRefreshing,
     sandboxCosts,
     refresh: refreshInventory,
     openFactoryApp,
     deleteFactoryApp,
   } = useInventory();
-  const { selected: selectedProfile, profiles } = useModalProfile();
+  const { profiles } = useModalProfile();
   const {
     catalog: repoCatalog,
     refreshingRepositories: repoRefreshing,
@@ -60,31 +61,8 @@ export default function BuilderPage() {
 
   const selectedModel = models[selectedModelIndex] ?? models[0];
 
-  const matchingPrimeSandbox = useMemo(() => {
-    const effProfile =
-      builderDraft.profile || (selectedProfile !== "all" ? selectedProfile : null);
-    const vm = Boolean(builderDraft.vm || builderDraft.xfce);
-    const mobile = Boolean(
-      builderDraft.react_native ||
-        (!builderDraft.repo &&
-          builderDraft.template === "nextjs" &&
-          builderDraft.mobile_app),
-    );
-    return (
-      primes.find(
-        (p) =>
-          (p.profile || null) === (effProfile || null) &&
-          Boolean(p.vm) === vm &&
-          Boolean(p.mobile_app) === mobile &&
-          (p.runtime_status === "running" || p.runtime_status === "provisioning"),
-      ) ?? null
-    );
-  }, [primes, builderDraft, selectedProfile]);
-
-  const matchingPrimeCost = matchingPrimeSandbox?.sandbox_id
-    ? sandboxCosts[matchingPrimeSandbox.sandbox_id]
-    : undefined;
-  const matchingPrimeBreakdown = formatCostBreakdown(matchingPrimeCost?.cost_by_resource_usd);
+  const { eligible: eligibleSandboxes, selectedId: selectedSandboxId } = sandboxSelection();
+  const launchingNew = selectedSandboxId === null;
 
   const filteredGithubRepos = useMemo(() => {
     const repos = repoCatalog.repos ?? [];
@@ -136,71 +114,21 @@ export default function BuilderPage() {
               What do you want to build?
             </h2>
 
-            <div className="flex flex-wrap items-center gap-x-2 gap-y-1 px-3 py-2 sm:py-1.5 rounded-xl bg-canvas border border-hairline text-xs max-w-full">
-              <span
-                className={`w-2 h-2 rounded-full flex-shrink-0 ${
-                  matchingPrimeSandbox?.runtime_status === "running"
-                    ? "bg-success animate-pulse"
-                    : matchingPrimeSandbox?.runtime_status === "provisioning"
-                      ? "bg-primary animate-pulse"
-                      : "bg-muted-soft"
-                }`}
-              />
-              {matchingPrimeSandbox?.runtime_status === "running" ? (
-                <span className="text-body break-words">
-                  Prime Sandbox{" "}
-                  <span className="font-mono text-ink font-medium break-all">
-                    {matchingPrimeSandbox.sandbox_id}
-                  </span>{" "}
-                  <span
-                    className="text-muted"
-                    title={
-                      matchingPrimeBreakdown
-                        ? `Accrued sandbox compute/memory cost: ${matchingPrimeBreakdown}`
-                        : undefined
-                    }
-                  >
-                    ({matchingPrimeSandbox.app_count} app
-                    {matchingPrimeSandbox.app_count === 1 ? "" : "s"}
-                    {typeof matchingPrimeCost?.cost_usd === "number"
-                      ? ` · ${formatUsdCost(matchingPrimeCost.cost_usd)}`
-                      : ""}
-                    )
-                  </span>
-                </span>
-              ) : matchingPrimeSandbox?.runtime_status === "provisioning" ? (
-                <span className="text-primary-active">
-                  Prime Sandbox booting — new prompts will attach automatically
-                </span>
-              ) : (
-                <span className="text-muted">
-                  No active Prime Sandbox — first launch boots one
-                </span>
-              )}
-              <Link
-                href="/sandboxes"
-                className="text-primary hover:text-primary-active underline-offset-2 hover:underline font-medium"
-              >
-                Sandboxes
-              </Link>
-              <button
-                type="button"
-                disabled={primesRefreshing}
-                onClick={() => void refreshInventory("primes")}
-                aria-label="Refresh Prime Sandbox status"
-                title="Refresh Prime Sandbox status"
-                className="inline-flex items-center gap-1 ml-1 px-1.5 py-0.5 rounded-md bg-surface-soft hover:bg-surface-card border border-hairline text-muted hover:text-ink transition-colors disabled:opacity-50"
-              >
-                <RefreshCw className={`w-3 h-3 ${primesRefreshing ? "animate-spin text-primary" : ""}`} />
-                <span className="sr-only sm:not-sr-only">Refresh</span>
-              </button>
-            </div>
           </div>
 
           <p className="text-xs sm:text-sm text-muted">
-            Describe a new app or select a GitHub repository to open in the shared Prime
-            Sandbox. Repository lists stay cached until you click Refresh.
+            Describe a new app or select a GitHub repository to open in a sandbox you choose
+            below. Repository lists stay cached until you click Refresh.
           </p>
+
+          <SandboxPicker
+            eligible={eligibleSandboxes}
+            selectedId={selectedSandboxId}
+            sandboxCosts={sandboxCosts}
+            refreshing={sandboxesRefreshing}
+            onChoose={chooseSandbox}
+            onRefresh={() => void refreshInventory("sandboxes")}
+          />
         </div>
 
         <div className="grid grid-cols-1 lg:grid-cols-12 gap-4 sm:gap-5 items-stretch">
@@ -433,35 +361,40 @@ export default function BuilderPage() {
                         ))}
                       </select>
                     </div>
-                    <div>
-                      <label className="block text-muted mb-1">
-                        VM Swap Memory (GB)
-                      </label>
-                      <input
-                        type="number"
-                        min={1}
-                        step={1}
-                        disabled={!builderDraft.vm && !builderDraft.xfce}
-                        value={
-                          builderDraft.vm || builderDraft.xfce
-                            ? (builderDraft.memory ?? "")
-                            : ""
-                        }
-                        onChange={(e) => {
-                          const raw = e.target.value;
-                          const parsed = raw ? Number.parseInt(raw, 10) : null;
-                          update({ memory: parsed && parsed >= 1 ? parsed : null });
-                        }}
-                        placeholder={builderDraft.vm || builderDraft.xfce ? "1" : "VM off"}
-                        className="w-full bg-canvas border border-hairline rounded-lg px-3 py-2 sm:py-1.5 text-base sm:text-xs text-ink focus:outline-none focus:border-primary disabled:opacity-50"
-                      />
-                    </div>
+                    {launchingNew && (
+                      <div>
+                        <label className="block text-muted mb-1">
+                          VM Swap Memory (GB)
+                        </label>
+                        <input
+                          type="number"
+                          min={1}
+                          step={1}
+                          disabled={!builderDraft.vm && !builderDraft.xfce}
+                          value={
+                            builderDraft.vm || builderDraft.xfce
+                              ? (builderDraft.memory ?? "")
+                              : ""
+                          }
+                          onChange={(e) => {
+                            const raw = e.target.value;
+                            const parsed = raw ? Number.parseInt(raw, 10) : null;
+                            update({ memory: parsed && parsed >= 1 ? parsed : null });
+                          }}
+                          placeholder={builderDraft.vm || builderDraft.xfce ? "1" : "VM off"}
+                          className="w-full bg-canvas border border-hairline rounded-lg px-3 py-2 sm:py-1.5 text-base sm:text-xs text-ink focus:outline-none focus:border-primary disabled:opacity-50"
+                        />
+                      </div>
+                    )}
                   </div>
 
                   <div className="bg-canvas/70 border border-hairline rounded-xl p-3 space-y-3">
                     <div className="text-[11px] font-semibold uppercase tracking-wider text-muted">
-                      Sandbox Creation Options
+                      Required Sandbox Features
                     </div>
+                    <p className="text-muted">
+                      These filter the sandboxes offered above{launchingNew ? " and configure the new one" : ""}.
+                    </p>
                     <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5 text-body">
                       <label className="flex items-center gap-2 cursor-pointer select-none">
                         <input
@@ -518,28 +451,32 @@ export default function BuilderPage() {
                         />
                         <span>Persist T3 Usage Volume</span>
                       </label>
-                      <label className="flex items-center gap-2 cursor-pointer select-none">
-                        <input
-                          type="checkbox"
-                          checked={builderDraft.no_cloudflare}
-                          onChange={(e) =>
-                            update({ no_cloudflare: e.target.checked })
-                          }
-                          className="rounded border-hairline text-primary focus:ring-0"
-                        />
-                        <span>Disable Cloudflare Tunnel</span>
-                      </label>
-                      <label className="flex items-center gap-2 cursor-pointer select-none">
-                        <input
-                          type="checkbox"
-                          checked={builderDraft.full_clone}
-                          onChange={(e) =>
-                            update({ full_clone: e.target.checked })
-                          }
-                          className="rounded border-hairline text-primary focus:ring-0"
-                        />
-                        <span>Full Git Clone (no depth limit)</span>
-                      </label>
+                      {launchingNew && (
+                        <label className="flex items-center gap-2 cursor-pointer select-none">
+                          <input
+                            type="checkbox"
+                            checked={builderDraft.no_cloudflare}
+                            onChange={(e) =>
+                              update({ no_cloudflare: e.target.checked })
+                            }
+                            className="rounded border-hairline text-primary focus:ring-0"
+                          />
+                          <span>Disable Cloudflare Tunnel</span>
+                        </label>
+                      )}
+                      {launchingNew && (
+                        <label className="flex items-center gap-2 cursor-pointer select-none">
+                          <input
+                            type="checkbox"
+                            checked={builderDraft.full_clone}
+                            onChange={(e) =>
+                              update({ full_clone: e.target.checked })
+                            }
+                            className="rounded border-hairline text-primary focus:ring-0"
+                          />
+                          <span>Full Git Clone (no depth limit)</span>
+                        </label>
+                      )}
                       <label className="flex items-center gap-2 cursor-pointer select-none">
                         <input
                           type="checkbox"
@@ -587,97 +524,99 @@ export default function BuilderPage() {
                       </label>
                     </div>
 
-                    <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 pt-2 border-t border-hairline">
-                      <div>
-                        <label className="block text-muted mb-1">T3 Usage Volume</label>
-                        <input
-                          type="text"
-                          value={builderDraft.t3_usage_volume}
-                          onChange={(e) =>
-                            update({ t3_usage_volume: e.target.value })
-                          }
-                          className="w-full bg-surface-soft border border-hairline rounded-lg px-2.5 py-2 sm:py-1.5 text-base sm:text-xs text-ink font-mono"
-                        />
-                      </div>
-                      <div>
-                        <label className="block text-muted mb-1">T3 Server Port</label>
-                        <input
-                          type="number"
-                          min={1024}
-                          max={65535}
-                          value={builderDraft.t3_port}
-                          onChange={(e) => {
-                            const val = Number.parseInt(e.target.value, 10);
-                            if (Number.isFinite(val)) {
-                              update({ t3_port: val });
-                            }
-                          }}
-                          className="w-full bg-surface-soft border border-hairline rounded-lg px-2.5 py-2 sm:py-1.5 text-base sm:text-xs text-ink font-mono"
-                        />
-                      </div>
-                      <div>
-                        <label className="block text-muted mb-1">T3 SSH Host (optional)</label>
-                        <input
-                          type="text"
-                          value={builderDraft.t3_ssh_host}
-                          onChange={(e) =>
-                            update({ t3_ssh_host: e.target.value })
-                          }
-                          placeholder="Sandbox instance name"
-                          className="w-full bg-surface-soft border border-hairline rounded-lg px-2.5 py-2 sm:py-1.5 text-base sm:text-xs text-ink font-mono"
-                        />
-                      </div>
-                      {(builderDraft.react_native || builderDraft.mobile_app) && (
+                    {launchingNew && (
+                      <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 pt-2 border-t border-hairline">
                         <div>
-                          <label className="block text-muted mb-1">Metro Bundler Port</label>
+                          <label className="block text-muted mb-1">T3 Usage Volume</label>
+                          <input
+                            type="text"
+                            value={builderDraft.t3_usage_volume}
+                            onChange={(e) =>
+                              update({ t3_usage_volume: e.target.value })
+                            }
+                            className="w-full bg-surface-soft border border-hairline rounded-lg px-2.5 py-2 sm:py-1.5 text-base sm:text-xs text-ink font-mono"
+                          />
+                        </div>
+                        <div>
+                          <label className="block text-muted mb-1">T3 Server Port</label>
                           <input
                             type="number"
                             min={1024}
                             max={65535}
-                            value={builderDraft.metro_port}
+                            value={builderDraft.t3_port}
                             onChange={(e) => {
                               const val = Number.parseInt(e.target.value, 10);
                               if (Number.isFinite(val)) {
-                                update({ metro_port: val });
+                                update({ t3_port: val });
                               }
                             }}
                             className="w-full bg-surface-soft border border-hairline rounded-lg px-2.5 py-2 sm:py-1.5 text-base sm:text-xs text-ink font-mono"
                           />
                         </div>
-                      )}
-                      {builderDraft.xfce && (
-                        <>
+                        <div>
+                          <label className="block text-muted mb-1">T3 SSH Host (optional)</label>
+                          <input
+                            type="text"
+                            value={builderDraft.t3_ssh_host}
+                            onChange={(e) =>
+                              update({ t3_ssh_host: e.target.value })
+                            }
+                            placeholder="Sandbox instance name"
+                            className="w-full bg-surface-soft border border-hairline rounded-lg px-2.5 py-2 sm:py-1.5 text-base sm:text-xs text-ink font-mono"
+                          />
+                        </div>
+                        {(builderDraft.react_native || builderDraft.mobile_app) && (
                           <div>
-                            <label className="block text-muted mb-1">XFCE noVNC Port</label>
+                            <label className="block text-muted mb-1">Metro Bundler Port</label>
                             <input
                               type="number"
                               min={1024}
                               max={65535}
-                              value={builderDraft.xfce_port}
+                              value={builderDraft.metro_port}
                               onChange={(e) => {
                                 const val = Number.parseInt(e.target.value, 10);
                                 if (Number.isFinite(val)) {
-                                  update({ xfce_port: val });
+                                  update({ metro_port: val });
                                 }
                               }}
                               className="w-full bg-surface-soft border border-hairline rounded-lg px-2.5 py-2 sm:py-1.5 text-base sm:text-xs text-ink font-mono"
                             />
                           </div>
-                          <div>
-                            <label className="block text-muted mb-1">XFCE VNC Password (optional)</label>
-                            <input
-                              type="password"
-                              value={builderDraft.xfce_password}
-                              onChange={(e) =>
-                                update({ xfce_password: e.target.value })
-                              }
-                              placeholder="Passwordless if blank"
-                              className="w-full bg-surface-soft border border-hairline rounded-lg px-2.5 py-2 sm:py-1.5 text-base sm:text-xs text-ink font-mono"
-                            />
-                          </div>
-                        </>
-                      )}
-                    </div>
+                        )}
+                        {builderDraft.xfce && (
+                          <>
+                            <div>
+                              <label className="block text-muted mb-1">XFCE noVNC Port</label>
+                              <input
+                                type="number"
+                                min={1024}
+                                max={65535}
+                                value={builderDraft.xfce_port}
+                                onChange={(e) => {
+                                  const val = Number.parseInt(e.target.value, 10);
+                                  if (Number.isFinite(val)) {
+                                    update({ xfce_port: val });
+                                  }
+                                }}
+                                className="w-full bg-surface-soft border border-hairline rounded-lg px-2.5 py-2 sm:py-1.5 text-base sm:text-xs text-ink font-mono"
+                              />
+                            </div>
+                            <div>
+                              <label className="block text-muted mb-1">XFCE VNC Password (optional)</label>
+                              <input
+                                type="password"
+                                value={builderDraft.xfce_password}
+                                onChange={(e) =>
+                                  update({ xfce_password: e.target.value })
+                                }
+                                placeholder="Passwordless if blank"
+                                className="w-full bg-surface-soft border border-hairline rounded-lg px-2.5 py-2 sm:py-1.5 text-base sm:text-xs text-ink font-mono"
+                              />
+                            </div>
+                          </>
+                        )}
+                      </div>
+                    )}
                   </div>
                 </div>
               )}

@@ -1,6 +1,5 @@
 import type {
   FactoryAppView,
-  PrimeSandboxView,
   SandboxCost,
   SandboxSummary,
   SnapshotSummary,
@@ -9,16 +8,14 @@ import type { Confirm, Notify } from "../feedback";
 import type { Route } from "../route";
 import type { Store } from "../store";
 
-/** The four lists the Factory Backend serves per Modal Profile. */
-export type Slice = "apps" | "primes" | "sandboxes" | "snapshots";
+/** The three lists the Factory Backend serves per Modal Profile. */
+export type Slice = "apps" | "sandboxes" | "snapshots";
 
 export interface InventoryState {
   /** Builder Workspaces (the API still calls them Factory Apps). */
   apps: FactoryAppView[];
   appsRefreshing: boolean;
-  primes: PrimeSandboxView[];
-  primesRefreshing: boolean;
-  /** Development Sandboxes. */
+  /** Development Sandboxes, with the Sandbox Features the Builder filters on. */
   sandboxes: SandboxSummary[];
   sandboxesRefreshing: boolean;
   /** Filesystem Snapshots. */
