@@ -381,11 +381,11 @@ class TestGitHubRepoPickerAndWebAppToggle(unittest.TestCase):
 
                     web_root = Path(__file__).resolve().parents[3] / "dashboard" / "apps" / "web"
                     builder_tsx = (web_root / "app" / "page.tsx").read_text(encoding="utf-8")
-                    provider_tsx = (web_root / "components" / "dashboard-provider.tsx").read_text(encoding="utf-8")
+                    settings_ts = (web_root / "lib" / "dashboard" / "factory-settings.ts").read_text(encoding="utf-8")
                     self.assertIn("github-repos-panel", builder_tsx)
                     self.assertIn("refresh-github-repos-btn", builder_tsx)
                     self.assertIn("builder-webapp-checkbox", builder_tsx)
-                    self.assertIn("/api/github/repos/refresh", provider_tsx)
+                    self.assertIn("/api/github/repos/refresh", settings_ts)
             finally:
                 set_coordinator_factory(None)
                 set_launch_dispatcher(None)

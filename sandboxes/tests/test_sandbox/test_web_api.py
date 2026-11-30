@@ -444,7 +444,7 @@ class TestWebAPI(unittest.TestCase):
         sandboxes_src = (web_root / "app" / "sandboxes" / "page.tsx").read_text(encoding="utf-8")
         modal_src = (web_root / "components" / "modals" / "t3-links-modal.tsx").read_text(encoding="utf-8")
         self.assertIn("handleCopySsh", sandboxes_src)
-        self.assertIn("openT3LinksModal", sandboxes_src)
+        self.assertIn("openT3Links", sandboxes_src)
         self.assertIn("T3 Code", sandboxes_src)
         self.assertIn("t3_pair_url", modal_src)
         self.assertIn("T3Code Pairing Links", modal_src)
@@ -452,9 +452,9 @@ class TestWebAPI(unittest.TestCase):
 
     def test_index_page_contains_fresh_launch_elements(self):
         web_root = Path(__file__).resolve().parents[3] / "dashboard" / "apps" / "web"
-        provider_src = (web_root / "components" / "dashboard-provider.tsx").read_text(encoding="utf-8")
+        shell_src = (web_root / "components" / "dashboard-shell.tsx").read_text(encoding="utf-8")
         modal_src = (web_root / "components" / "modals" / "fresh-sandbox-modal.tsx").read_text(encoding="utf-8")
-        self.assertIn("openFreshLaunchModal", provider_src)
+        self.assertIn("openFreshLaunch", shell_src)
         self.assertIn("Launch Fresh Sandbox", modal_src)
         self.assertIn("handleLaunch", modal_src)
 

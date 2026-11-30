@@ -257,8 +257,8 @@ class TestScratchpadAPI(unittest.TestCase):
 
         web_root = Path(__file__).resolve().parents[2] / "dashboard" / "apps" / "web"
         scratchpad_tsx = (web_root / "app" / "scratchpad" / "page.tsx").read_text(encoding="utf-8")
-        provider_tsx = (web_root / "components" / "dashboard-provider.tsx").read_text(encoding="utf-8")
-        combined = scratchpad_tsx + "\n" + provider_tsx
+        notes_ts = (web_root / "lib" / "dashboard" / "scratchpad-notes.ts").read_text(encoding="utf-8")
+        combined = scratchpad_tsx + "\n" + notes_ts
         for marker in (
             "Scratchpad",
             "scratchpad-subtab-raw",
