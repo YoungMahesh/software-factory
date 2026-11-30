@@ -40,13 +40,12 @@ import {
   type SnapshotLaunchTarget,
 } from "@/components/modals/snapshot-launch-modal";
 import { T3LinksModal } from "@/components/modals/t3-links-modal";
-import { useConfirm, useNotify } from "@/hooks/use-dashboard";
+import { useConfirm, useNotify, useT3Connect } from "@/hooks/use-dashboard";
 import { useLaunchObserver } from "@/hooks/use-launch-observer";
 import { extractApiError } from "@/lib/format";
 import { IssueEditor } from "@/lib/issue-editor";
 import { defaultRepoSelection } from "@/lib/default-repository";
 import { launchRepositoryName } from "@dashboard/types";
-import { EMPTY_T3_CONNECT, requestT3Connect, safeT3ConnectMessage, t3ConnectNeedsPolling, t3ConnectSandboxPath, type T3ConnectLink, type T3ConnectView } from "@/lib/t3-connect";
 
 export interface BuilderDraftState {
   prompt: string;
@@ -171,15 +170,6 @@ interface DashboardContextValue {
   openSnapshotModal: (target: SnapshotTarget) => void;
   openLaunchFromSnapshotModal: (target: SnapshotLaunchTarget) => void;
   openT3LinksModal: (target: SandboxSummary) => void;
-  t3Connect: T3ConnectView;
-  t3ConnectFetchError: string | null;
-  t3ConnectBusy: boolean;
-  t3ConnectBusyLinks: string[];
-  refreshT3Connect: () => Promise<void>;
-  startT3ConnectLogin: () => Promise<void>;
-  cancelT3ConnectLogin: () => Promise<void>;
-  disconnectT3Connect: () => Promise<void>;
-  setSandboxT3Connect: (sandboxId: string, enabled: boolean, profile?: string | null) => Promise<void>;
 }
 
 const DashboardContext = createContext<DashboardContextValue | null>(null);
@@ -224,15 +214,7 @@ export function DashboardProvider({ children }: { children: ReactNode }) {
     return () => { issueEditor.dispose(); window.removeEventListener("beforeunload", beforeUnload); };
   }, [issueEditor]);
   const [sandboxes, setSandboxes] = useState<SandboxSummary[]>([]);
-  const [t3Connect, setT3Connect] = useState<T3ConnectView>(EMPTY_T3_CONNECT);
-  const [t3ConnectFetchError, setT3ConnectFetchError] = useState<string | null>(null);
-  const [t3ConnectBusy, setT3ConnectBusy] = useState(false);
-  const [t3ConnectBusyLinks, setT3ConnectBusyLinks] = useState<string[]>([]);
-  const t3ConnectBusyLinksRef = useRef(new Set<string>());
-  const t3ConnectActionBusyRef = useRef(false);
-  const t3ConnectLinkGenerations = useRef(new Map<string, number>());
-  const t3ConnectGeneration = useRef(0);
-  const t3ConnectController = useRef<AbortController | null>(null);
+  const t3 = useT3Connect();
   const [sandboxesRefreshing, setSandboxesRefreshing] = useState(false);
   const [sandboxCosts, setSandboxCosts] = useState<Record<string, SandboxCost>>({});
   const [costsLoading, setCostsLoading] = useState(false);
@@ -1010,101 +992,6 @@ export function DashboardProvider({ children }: { children: ReactNode }) {
     [confirmAction, showToast],
   );
 
-  const refreshT3Connect = useCallback(async () => {
-    if (pathnameRef.current !== "/sandboxes" || t3ConnectActionBusyRef.current) return;
-    const generation = ++t3ConnectGeneration.current;
-    t3ConnectController.current?.abort();
-    const controller = new AbortController();
-    t3ConnectController.current = controller;
-    const linkGenerationsAtStart = new Map(t3ConnectLinkGenerations.current);
-    try {
-      const data = await requestT3Connect<T3ConnectView>("/api/t3-connect", { signal: controller.signal });
-      if (generation === t3ConnectGeneration.current) {
-        setT3Connect((current) => {
-          const links = data.links.map((link) => {
-            const requestedAt = linkGenerationsAtStart.get(link.sandbox_id) ?? 0;
-            const latest = t3ConnectLinkGenerations.current.get(link.sandbox_id) ?? 0;
-            return latest === requestedAt ? link : current.links.find((existing) => existing.sandbox_id === link.sandbox_id) ?? link;
-          });
-          return { ...data, links };
-        });
-        setT3ConnectFetchError(null);
-      }
-    } catch (err) {
-      if (controller.signal.aborted) return;
-      const message = err instanceof Error ? err.message : "Request failed";
-      setT3ConnectFetchError(message);
-      showToast(`T3 Connect status unavailable: ${message}`, "error");
-    }
-  }, [showToast]);
-
-  useEffect(() => {
-    if (pathname !== "/sandboxes") return;
-    void refreshT3Connect();
-    return () => {
-      ++t3ConnectGeneration.current;
-      t3ConnectController.current?.abort();
-    };
-  }, [pathname, refreshT3Connect]);
-
-  useEffect(() => {
-    if (pathname !== "/sandboxes" || t3ConnectBusy) return;
-    const timer = setInterval(() => void refreshT3Connect(), t3ConnectNeedsPolling(t3Connect) ? 3000 : 20000);
-    return () => clearInterval(timer);
-  }, [pathname, refreshT3Connect, t3Connect, t3ConnectBusy]);
-
-  const runT3ConnectAction = useCallback(async (path: string, method: string) => {
-    if (t3ConnectActionBusyRef.current || t3ConnectBusyLinksRef.current.size > 0) return;
-    t3ConnectActionBusyRef.current = true;
-    setT3ConnectBusy(true);
-    const generation = ++t3ConnectGeneration.current;
-    t3ConnectController.current?.abort();
-    try {
-      const data = await requestT3Connect<T3ConnectView>(path, { method });
-      if (generation === t3ConnectGeneration.current && pathnameRef.current === "/sandboxes") {
-        setT3Connect(data);
-        setT3ConnectFetchError(null);
-      }
-    } catch (err) {
-      if (pathnameRef.current === "/sandboxes") showToast(`T3 Connect action failed: ${err instanceof Error ? err.message : "Request failed"}`, "error");
-    } finally {
-      t3ConnectActionBusyRef.current = false;
-      setT3ConnectBusy(false);
-    }
-  }, [showToast]);
-
-  const startT3ConnectLogin = useCallback(() => runT3ConnectAction("/api/t3-connect/login", "POST"), [runT3ConnectAction]);
-  const cancelT3ConnectLogin = useCallback(() => runT3ConnectAction("/api/t3-connect/login", "DELETE"), [runT3ConnectAction]);
-  const disconnectT3Connect = useCallback(() => runT3ConnectAction("/api/t3-connect/disconnect", "POST"), [runT3ConnectAction]);
-
-  const setSandboxT3Connect = useCallback(async (sandboxId: string, enabled: boolean, profile?: string | null) => {
-    if (pathnameRef.current !== "/sandboxes" || t3ConnectActionBusyRef.current || t3ConnectBusyLinksRef.current.has(sandboxId)) return;
-    if (enabled && t3Connect.status === "disconnect_pending") {
-      showToast("T3 Connect is disconnecting. Linking is unavailable until cleanup completes.", "error");
-      return;
-    }
-    t3ConnectBusyLinksRef.current.add(sandboxId);
-    t3ConnectLinkGenerations.current.set(sandboxId, (t3ConnectLinkGenerations.current.get(sandboxId) ?? 0) + 1);
-    setT3ConnectBusyLinks((current) => [...current, sandboxId]);
-    try {
-      const link = await requestT3Connect<T3ConnectLink>(t3ConnectSandboxPath(sandboxId), {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ enabled, profile: profile ?? null }),
-      });
-      if (pathnameRef.current !== "/sandboxes") return;
-      setT3Connect((current) => ({ ...current, links: [...current.links.filter((item) => item.sandbox_id !== sandboxId), link] }));
-      if (link.error) showToast(`Sandbox is running; T3 Connect ${link.status}: ${safeT3ConnectMessage(link.error)}`, "error");
-      else showToast(enabled ? "T3 Connect link requested." : "T3 Connect unlink requested.", "success");
-      void refreshT3Connect();
-    } catch (err) {
-      if (pathnameRef.current === "/sandboxes") showToast(`Could not update T3 Connect: ${err instanceof Error ? err.message : "Request failed"}`, "error");
-    } finally {
-      t3ConnectBusyLinksRef.current.delete(sandboxId);
-      setT3ConnectBusyLinks((current) => current.filter((id) => id !== sandboxId));
-    }
-  }, [t3ConnectBusyLinks, t3Connect.status, showToast, refreshT3Connect]);
-
   const value = useMemo<DashboardContextValue>(
     () => ({
       loading,
@@ -1162,15 +1049,6 @@ export function DashboardProvider({ children }: { children: ReactNode }) {
       deleteFactoryApp,
       terminateSandbox,
       deleteSnapshotRecord,
-      t3Connect,
-      t3ConnectFetchError,
-      t3ConnectBusy,
-      t3ConnectBusyLinks,
-      refreshT3Connect,
-      startT3ConnectLogin,
-      cancelT3ConnectLogin,
-      disconnectT3Connect,
-      setSandboxT3Connect,
       openFreshLaunchModal: () => setFreshModalOpen(true),
       openSnapshotModal: (target) => setSnapshotTarget(target),
       openLaunchFromSnapshotModal: (target) => setLaunchSnapshotTarget(target),
@@ -1227,15 +1105,6 @@ export function DashboardProvider({ children }: { children: ReactNode }) {
       deleteFactoryApp,
       terminateSandbox,
       deleteSnapshotRecord,
-      t3Connect,
-      t3ConnectFetchError,
-      t3ConnectBusy,
-      t3ConnectBusyLinks,
-      refreshT3Connect,
-      startT3ConnectLogin,
-      cancelT3ConnectLogin,
-      disconnectT3Connect,
-      setSandboxT3Connect,
     ],
   );
 
@@ -1247,7 +1116,7 @@ export function DashboardProvider({ children }: { children: ReactNode }) {
         open={freshModalOpen}
         profiles={profiles}
         selectedProfile={selectedProfile}
-        t3Connect={t3Connect}
+        t3Connect={t3.view}
         defaultRepository={launchRepositoryName(factorySettings?.default_repository, factorySettings?.org ?? repoCatalog.org)}
         onClose={() => setFreshModalOpen(false)}
         onToast={showToast}
@@ -1290,14 +1159,14 @@ export function DashboardProvider({ children }: { children: ReactNode }) {
 
       <T3LinksModal
         target={t3LinksTarget}
-        t3Connect={t3Connect}
-        t3ConnectFetchError={t3ConnectFetchError}
-        t3ConnectBusy={t3ConnectBusy}
-        t3ConnectBusyLinks={t3ConnectBusyLinks}
-        onLogin={startT3ConnectLogin}
-        onCancelLogin={cancelT3ConnectLogin}
-        onDisconnect={disconnectT3Connect}
-        onSetConnected={(sandboxId, enabled, profile) => void setSandboxT3Connect(sandboxId, enabled, profile)}
+        t3Connect={t3.view}
+        t3ConnectFetchError={t3.fetchError}
+        t3ConnectBusy={t3.busy}
+        t3ConnectBusyLinks={t3.busyLinks}
+        onLogin={t3.startLogin}
+        onCancelLogin={t3.cancelLogin}
+        onDisconnect={t3.disconnect}
+        onSetConnected={(sandboxId, enabled, profile) => void t3.setSandboxLink(sandboxId, enabled, profile)}
         onClose={() => setT3LinksTarget(null)}
         onToast={showToast}
         onLinkGenerated={(sandboxId, url) => {

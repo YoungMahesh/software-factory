@@ -19,3 +19,6 @@ export const useConfirm = () => useDashboardModules().feedback.confirm;
 
 /** The pending toast and confirmation, for the viewport that renders them. */
 export const useFeedback = () => useModule(useDashboardModules().feedback);
+
+/** The T3 Connect Account status and per-sandbox links, with their actions. */
+export const useT3Connect = () => useModule(useDashboardModules().t3Connect);

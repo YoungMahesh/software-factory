@@ -1,6 +1,7 @@
 import { windowBrowser, type BrowserPort } from "./browser";
 import { createFeedback, type Feedback, type FeedbackState } from "./feedback";
 import { createRoute, type Route } from "./route";
+import { createT3Connect, type T3Connect, type T3ConnectState } from "./t3-connect";
 
 export type { BrowserPort } from "./browser";
 
@@ -11,6 +12,7 @@ export type { BrowserPort } from "./browser";
 export interface Dashboard {
   feedback: Feedback;
   route: Route;
+  t3Connect: T3Connect;
   /** Begin route-scoped behaviour and first-load fetching. Returns a function that stops it. */
   start(): () => void;
 }
@@ -20,7 +22,7 @@ export interface DashboardOptions {
   path?: string;
   browser?: BrowserPort;
   /** Seed module state, for server rendering and tests. */
-  initial?: { feedback?: Partial<FeedbackState> };
+  initial?: { feedback?: Partial<FeedbackState>; t3Connect?: Partial<T3ConnectState> };
 }
 
 export function createDashboard({
@@ -29,12 +31,17 @@ export function createDashboard({
 }: DashboardOptions = {}): Dashboard {
   const feedback = createFeedback(initial.feedback);
   const route = createRoute(path);
+  const t3Connect = createT3Connect({ route, notify: feedback.notify }, initial.t3Connect);
 
   return {
     feedback,
     route,
+    t3Connect,
     start() {
-      return () => undefined;
+      const stopT3Connect = t3Connect.start();
+      return () => {
+        stopT3Connect();
+      };
     },
   };
 }
