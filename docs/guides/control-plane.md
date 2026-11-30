@@ -210,6 +210,13 @@ The API retains its existing `/api/apps` routes and `app_id` fields for Builder 
 | `POST` | `/api/claude-admin/sandbox/reserve` | Basic | Atomically reserve an available Claude A/C profile for an authenticated CLI launch. |
 | `POST` | `/api/claude-admin/sandbox/bind` | Basic | Record the created sandbox's ID on a CLI launch's Claude Sandbox Claim; refused when the claim is no longer that launch's. |
 | `POST` | `/api/claude-admin/sandbox/release` | Basic | Give back a CLI launch's Claude Sandbox Claim when its sandbox was never created; never clears another launch's claim or a sandbox that may exist. |
+| `GET` | `/api/antigravity-admin` | Basic | Read host-wide named Antigravity accounts and login attempts; reusable credentials are omitted. |
+| `POST` | `/api/antigravity-admin` | Basic | Add an account entry with a unique display name and stable provider identity. |
+| `POST` | `/api/antigravity-admin/{account_id}/rename` | Basic | Rename an account without changing its provider ID or quota cooldown key. |
+| `DELETE` | `/api/antigravity-admin/{account_id}` | Basic | Forget an account locally and fence pending publication, without globally revoking Google authorization. |
+| `POST` | `/api/antigravity-admin/{account_id}/login` | Basic | Start an isolated native Google PKCE login lasting at most 15 minutes. |
+| `POST` | `/api/antigravity-admin/{account_id}/login/{attempt_id}/complete` | Basic | Submit an authorization code or callback URL to the native worker; save only verified credentials for the expected Google identity. |
+| `POST` | `/api/antigravity-admin/{account_id}/login/{attempt_id}/cancel` | Basic | Cancel the pending attempt while preserving the prior saved sign-in. |
 
 For headless calls, `/launch` accepts `repo` or standalone `name`, plus the launch fields defined in `sandboxes/sandbox/core.py`. That module's `LaunchRequest` is sandbox launch configuration; the tracked Builder provisioning attempt is represented by `LaunchRequestRecord`. The dashboard `/api/sandboxes` payload adds a `mode` (`repo` or `standalone`) and supports its own subset of launch fields. `/snapshot` takes `sandbox_id`, optional `ttl_days` (30), `timeout` (180 seconds), and `terminate` (false).
 
@@ -217,7 +224,7 @@ The source request models and FastAPI `/openapi.json` schema provide field-level
 
 ## Quota Refresher
 
-The authenticated `/quotas` dashboard page shows numeric five-hour/weekly remaining quotas, reset countdowns, last check/ping timestamps, per-profile errors, and a responsive card grid of all runs from the past 72 hours, fetched 20 at a time. A header indicator links to the page. The feature monitors dynamically configured `ANTIGRAVITY_TOKENS` profiles, **Codex B only**, and **Claude B only** (when `CLAUDE_PROFILE_VOLUME_PREFIX` is configured); A/C are reserved for sandbox launches.
+The authenticated `/quotas` dashboard page shows numeric five-hour/weekly remaining quotas, reset countdowns, last check/ping timestamps, per-profile errors, and a responsive card grid of all runs from the past 72 hours, fetched 20 at a time. A header indicator links to the page. The feature monitors the host's saved **Antigravity Profiles**, **Codex B only**, and **Claude B only** (when `CLAUDE_PROFILE_VOLUME_PREFIX` is configured); A/C are reserved for sandbox launches. Antigravity entries import once from `ANTIGRAVITY_TOKENS`, after which the host account store is authoritative.
 
 Deploying the dashboard also starts the `quota-cron` sidecar from `dashboard/quota-cron/` in `/opt/sandbox-dashboard`. It dispatches `POST /api/quotas/refresh` with `{"source":"cron"}` to `http://factory-backend:8000` every 30 minutes at UTC minute 00/30 using the existing Basic credentials. Provider tokens remain inside the Factory Backend host container. The webhook returns 202 after claiming a durable SQLite run and starting an in-process background quota refresh thread with native provider CLIs (`codex`, `claude`, `antigravity`). It does not launch a Development Sandbox. Concurrent requests return 409.
 

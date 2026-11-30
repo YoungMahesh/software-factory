@@ -75,7 +75,7 @@ const baseApp: FactoryAppView = {
 };
 
 describe("mobile-friendly Factory Dashboard UI", () => {
-  it("renders labeled Modal Profile switcher, Services drawer, and 8 tabs without header Refresh", () => {
+  it("renders labeled Modal Profile switcher, Services drawer, and 9 tabs without header Refresh", () => {
     mocks.pathname = "/codex-profiles";
     const Shell = DashboardShell as unknown as ComponentType<{
       externalLinks?: FactoryExternalLink[];
@@ -108,6 +108,19 @@ describe("mobile-friendly Factory Dashboard UI", () => {
     expect(html).toContain("overflow-x-clip");
     expect(html).not.toContain("overflow-x-hidden");
     expect(html).not.toContain("Refresh All");
+  });
+
+  it("keeps Antigravity account management host-wide in the shell", () => {
+    const previous = mocks.pathname;
+    mocks.pathname = "/antigravity-profiles";
+    try {
+      const html = renderWithDashboard(createElement(DashboardShell, null, "Accounts"), dashboardWith(true));
+      expect(html).toContain("nav-tab-antigravity-profiles");
+      expect(html).not.toContain("Modal Profile:");
+      expect(html).not.toContain("All Profiles");
+    } finally {
+      mocks.pathname = previous;
+    }
   });
 
   it("renders inline Modal Profile selector and waits cleanly while profiles load on Codex and Claude Profiles", () => {

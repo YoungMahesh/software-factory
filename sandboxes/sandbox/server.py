@@ -28,6 +28,7 @@ from sandbox.profiles import get_active_profile_name, load_profiles_config
 from sandbox.quotas import execute_refresh, set_refresh_dispatcher
 from sandbox.web import create_app
 from sandbox.t3_connect import start_worker as start_t3_connect_worker
+from sandbox.antigravity import recover_interrupted_logins
 
 
 def seed_modal_environment_from_tokens() -> None:
@@ -66,6 +67,7 @@ def configure_host_backend(*, db_path: Path | str | None = None) -> FactoryState
 
     store = FactoryStateStore(db_path=db_path)
     set_default_store(store)
+    recover_interrupted_logins(store)
     set_launch_dispatcher(
         lambda request_id: start_background(_run_launch_request, "Launch Request", request_id)
     )

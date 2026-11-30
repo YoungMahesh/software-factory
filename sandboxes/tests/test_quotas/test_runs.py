@@ -27,7 +27,7 @@ def store(tmp_path, monkeypatch):
 def accounts(monkeypatch):
     account = MagicMock()
     account.fetch_numbers.return_value = QuotaNumbers(five_hour=Window(remaining_pct=100), weekly=Window(remaining_pct=50))
-    monkeypatch.setattr(_runner._antigravity, "configured_profiles", lambda: [("custom", "secret")])
+    monkeypatch.setattr(_runner._antigravity, "configured_profiles", lambda store=None: [("custom", "secret")])
     monkeypatch.setattr(_runner._antigravity, "AntigravityProfile", lambda _: account)
 
     @contextmanager
@@ -145,6 +145,6 @@ def test_codex_b_is_skipped_and_logged_when_its_pool_is_not_configured(store, ac
 
 def test_a_refresh_that_checks_nothing_says_why(store, monkeypatch):
     monkeypatch.delenv("CODEX_PROFILE_VOLUME_PREFIX")
-    monkeypatch.setattr(_runner._antigravity, "configured_profiles", lambda: [])
+    monkeypatch.setattr(_runner._antigravity, "configured_profiles", lambda store: [])
     result = _runner.execute_refresh(store, store.claim_quota_run("check"))
     assert (result.last_run.status, result.last_run.error) == ("error", "No quota profiles are configured")
