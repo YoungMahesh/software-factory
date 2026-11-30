@@ -17,6 +17,8 @@ The factory default retention is 30 days, and capture timeout is 180 seconds. Bo
 
 The snapshot module records metadata in the named Modal Dict `sandbox-snapshots`, with a local fallback at `~/.modal/sandbox-snapshots.json`. The hosted dashboard can list records, resume images, and delete registry records. Deleting a registry record does not delete the underlying image or its retained data.
 
+New captures record the Source Sandbox's instance name separately from the editable snapshot label when the name can be resolved. This preserves the source name even if the operator gives the snapshot a different label.
+
 ## Resume
 
 ```bash
@@ -36,6 +38,10 @@ python -m pip install -r requirements.txt
 ```
 
 Select service flags needed by the restored workspace and review the resulting connection details. Each new sandbox has a new generated instance name and connection alias.
+
+In the Factory Dashboard's snapshot launch form, the editable name defaults to the recorded Source Sandbox name. Older snapshots without that metadata use the snapshot label with a trailing `snapshot` suffix removed, or part of the image ID when no useful label exists. The form adds no `resumed-` prefix and preserves that text when it is part of the saved name. The launcher still adds its normal unique instance suffix to the submitted name.
+
+With T3 Code enabled, fresh and snapshot launches both allocate available Codex and Claude Profiles from their configured pools. Each launch gets its own Sandbox Claims and mounted profile volumes; claims are not inherited from the Source Sandbox. An unavailable or unconfigured pool leaves that provider available for manual sign-in. Reservation or volume validation failures fail the launch with the usual claim cleanup. Profile attachment does not install provider tools missing from an older image.
 
 ## Persistent volumes
 
