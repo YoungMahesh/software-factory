@@ -20,8 +20,7 @@ from ._scratchpad_cache import (
     merge_refreshed_scratchpad_catalog,
 )
 from ._sqlite import LOCAL_STATE_FALLBACK_DIR, SqlStateMixin
-from sandbox.codex_login import CodexStateMixin
-from sandbox.claude_login import ClaudeStateMixin
+from sandbox.profile_pool import ProfilePoolStateMixin
 from sandbox.issues import IssueStateMixin
 from sandbox.quotas import QuotaStateMixin
 from sandbox.writing_model import FactorySettingsMixin
@@ -33,8 +32,7 @@ class FactoryStateStore(
     SqlStateMixin,
     StateTransitions,
     QuotaStateMixin,
-    CodexStateMixin,
-    ClaudeStateMixin,
+    ProfilePoolStateMixin,
     IssueStateMixin,
     FactorySettingsMixin,
 ):

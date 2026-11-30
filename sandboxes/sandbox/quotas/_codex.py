@@ -11,9 +11,8 @@ from tempfile import TemporaryDirectory
 import threading
 import time
 
-import modal
-
-from sandbox.codex_profiles import AUTH_FILE, REFRESHER_LABEL, _owner_state
+from sandbox.codex_profiles import AUTH_FILE
+from sandbox.profile_pool import PoolError
 from ._models import QuotaError, QuotaNumbers, Window
 
 
@@ -144,43 +143,18 @@ class CodexProfile:
 
 @contextmanager
 def open_profile(store):
+    """Holds Codex B for the Quota Refresher, yielding an isolated CodexProfile; rotated tokens are written back."""
     try:
-        claim = store.codex_profile_operation("quota_claim", {}, label="B")
-        token = claim["token"]
-    except ValueError:
-        raise QuotaError("Codex B is unavailable: active or unknown owner, or login in progress") from None
-    scope = {"profile": claim["profile"], "testing": False}
-    try:
-        from sandbox.profiles import get_client_for_profile
-        client = get_client_for_profile(claim["profile"]) if claim["profile"] else None
-        volume = modal.Volume.from_name(f"{claim['prefix']}-{REFRESHER_LABEL.lower()}", version=2,
-                                       client=client, environment_name=claim["environment"])
-        try:
-            volume.hydrate()
-            if volume.object_id != claim["volume_id"]:
-                raise QuotaError("Codex B reservation targets a different Modal workspace")
-            state, _ = _owner_state(volume, client, environment=claim["environment"])
-            if state != "available":
-                raise QuotaError("Codex B still has an active or unknown sandbox owner; release it before refreshing")
-            original = b"".join(volume.read_file(AUTH_FILE))
-        except (modal.exception.Error, FileNotFoundError, OSError):
-            raise QuotaError("Codex B's saved login could not be read") from None
-        with TemporaryDirectory(prefix="quota-codex-") as directory:
-            home = Path(directory)
-            auth = home / "auth.json"
-            auth.write_bytes(original)
-            auth.chmod(0o600)
-            try:
-                yield CodexProfile(home)
-            finally:
-                # The authority fences rotated-token publication after lease expiry.
-                if auth.exists() and auth.read_bytes() != original:
-                    try:
-                        store.codex_profile_operation("quota_publish", scope, label="B", token=token, auth=auth.read_bytes())
-                    except ValueError:
-                        raise QuotaError("Codex B reservation changed; refreshed credentials were not written back") from None
-    finally:
-        try:
-            store.codex_profile_operation("quota_release", scope, label="B", token=token)
-        except ValueError:
-            pass  # An expired claim must never release its successor.
+        with store.profile_pool("codex").refresher_hold() as hold:
+            with TemporaryDirectory(prefix="quota-codex-") as directory:
+                home = Path(directory)
+                auth = home / "auth.json"
+                auth.write_bytes(hold.files[AUTH_FILE])
+                auth.chmod(0o600)
+                try:
+                    yield CodexProfile(home)
+                finally:
+                    if auth.exists():
+                        hold.rotate({AUTH_FILE: auth.read_bytes()})
+    except PoolError as exc:
+        raise QuotaError(str(exc)) from None

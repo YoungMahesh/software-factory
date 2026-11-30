@@ -1,4 +1,5 @@
-"""Claude OAuth login and durable profile reservation."""
-from ._authority import ClaudeStateMixin
+"""Claude OAuth login: the Claude adapter's login flow and its operator API."""
+
 from ._routes import login_router
-__all__=["ClaudeStateMixin","login_router"]
+
+__all__ = ["login_router"]

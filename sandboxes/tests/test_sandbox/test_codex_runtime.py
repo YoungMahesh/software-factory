@@ -78,8 +78,6 @@ def test_launcher_provisions_codex_system_defaults_for_fresh_and_restored_sandbo
     monkeypatch.setattr("sandbox.launcher.resolve_factory_credentials", lambda **kw:
                         SimpleNamespace(gh_token=None, extra_env={}))
     monkeypatch.setattr("sandbox._launcher_secrets.build_sandbox_secrets", lambda _: [])
-    monkeypatch.setattr("sandbox.launcher.prepare_profile", lambda *args: None)
-    monkeypatch.setattr("sandbox.launcher.prepare_claude_profile", lambda *args: None)
     launcher = SandboxLauncher(repo_root=tmp_path, build_image_fn=MagicMock(),
                                load_pubkey_fn=lambda: "test-key", resolve_provenance_fn=lambda _: {})
     launcher.launch(LaunchRequest(name="codex-defaults", t3=True, no_t3_persist=True,

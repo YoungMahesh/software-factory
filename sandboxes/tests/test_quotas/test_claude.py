@@ -72,30 +72,11 @@ def test_ping_uses_haiku_and_only_temporary_profile_environment(tmp_path, monkey
     assert not Path(args.kwargs["env"]["HOME"]).exists()
 
 
-def test_rotated_credentials_publish_even_when_quota_operation_fails(monkeypatch):
-    monkeypatch.setenv("CLAUDE_PROFILE_VOLUME_PREFIX", "profiles")
-    store = MagicMock()
-    store.claude_profile_operation.return_value = {"token": "lease", "profile": None,
-        "environment": "main", "prefix": "profiles", "volume_id": "volume-b"}
-    volume = MagicMock(object_id="volume-b")
-    volume.read_file.side_effect = [[b'{"claudeAiOauth":{"accessToken":"old"}}'], FileNotFoundError()]
-    with patch.object(_claude.modal.Volume, "from_name", return_value=volume), \
-         patch("sandbox.claude_profiles._owner_state", return_value=("available", None)):
-        with pytest.raises(RuntimeError):
-            with _claude.open_profile(store) as account:
-                account.latest_creds = b'{"claudeAiOauth":{"accessToken":"rotated"}}'
-                raise RuntimeError("quota failed")
-    ops = [call.args[0] for call in store.claude_profile_operation.call_args_list]
-    assert ops == ["quota_claim", "quota_publish", "quota_release"]
-    publish = store.claude_profile_operation.call_args_list[1]
-    assert publish.kwargs["credentials"] == b'{"claudeAiOauth":{"accessToken":"rotated"}}'
-    assert store.claude_profile_operation.call_args_list[-1].kwargs["token"] == "lease"
-
-
 def test_runner_dispatches_claude_when_profile_volume_configured(monkeypatch):
     from sandbox.quotas._models import Run
     monkeypatch.setenv("CLAUDE_PROFILE_VOLUME_PREFIX", "profiles")
     store = MagicMock()
+    store.profile_pool.side_effect = lambda provider: SimpleNamespace(configured=True, adapter=None)
     run = Run(id="r", source="check", started_at=datetime.now(timezone.utc))
     state = SimpleNamespace(active_run=run, enabled=True, profiles=[])
     store.get_quota_state.return_value = state

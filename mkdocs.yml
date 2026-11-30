@@ -202,6 +202,7 @@ nav:
     - '0114: Factory Dashboard T3 Connect Account and Sandbox Links': adr/0114-factory-dashboard-t3-connect.md
     - '0115: Unified Writing Model and Default Repository': adr/0115-unified-writing-model-and-default-repository.md
     - '0116: Drop the State RPC Transport': adr/0116-drop-the-state-rpc-transport.md
+    - '0117: Profile Pool Behind Provider Adapters': adr/0117-profile-pool-behind-provider-adapters.md
 - Agent Guidelines:
   - Domain Documentation: agents/domain.md
   - Issue Tracker: agents/issue-tracker.md

@@ -1,8 +1,12 @@
 """Keep unit tests out of operator HTTP endpoints, provider profiles, and host SQLite state."""
 
-from unittest.mock import patch
+from contextlib import nullcontext
+from types import SimpleNamespace
+from unittest.mock import MagicMock, patch
 
 import pytest
+
+from profile_pool_support import build_harness
 
 from sandbox.apps._store import set_default_store
 
@@ -30,12 +34,23 @@ def block_unmocked_http():
 
 
 @pytest.fixture(autouse=True)
-def mock_codex_profile_assignment():
-    with patch("sandbox.launcher.prepare_profile", return_value=None) as prepare:
-        yield prepare
+def mock_profile_claims():
+    """Launches in unit tests claim no Profiles; pool behaviour is tested through the pool itself."""
+    with patch("sandbox.launcher.sandbox_claims", side_effect=lambda *args, **kwargs: nullcontext(SimpleNamespace(bind=lambda sandbox_id: None, label=lambda provider: None))) as claims:
+        yield claims
 
 
-@pytest.fixture(autouse=True)
-def mock_claude_profile_assignment():
-    with patch("sandbox.launcher.prepare_claude_profile", return_value=None) as prepare:
-        yield prepare
+@pytest.fixture
+def codex_pool(tmp_path, monkeypatch):
+    return build_harness("codex", tmp_path, monkeypatch)
+
+
+@pytest.fixture
+def claude_pool(tmp_path, monkeypatch):
+    return build_harness("claude", tmp_path, monkeypatch)
+
+
+@pytest.fixture(params=["codex", "claude"])
+def pool(request, tmp_path, monkeypatch):
+    """The same Profile Pool behaviour, once per provider."""
+    return build_harness(request.param, tmp_path, monkeypatch)

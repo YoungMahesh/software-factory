@@ -1,5 +1,6 @@
 """Claude runtime activation, SSH environment, and transcript isolation."""
 
+from contextlib import contextmanager
 import json
 import os
 from pathlib import Path
@@ -105,18 +106,16 @@ def test_t3_launcher_records_attached_claude_or_allows_manual_signin(tmp_path, m
     monkeypatch.setattr("sandbox.launcher.resolve_factory_credentials", lambda **kw:
                         SimpleNamespace(gh_token=None, extra_env={}))
     monkeypatch.setattr("sandbox._launcher_secrets.build_sandbox_secrets", lambda _: [])
-    monkeypatch.setattr("sandbox.launcher.prepare_profile", lambda *args: None)
-    profile = MagicMock(label="C")
+    volume, bound = MagicMock(), []
 
-    def prepare(config, request, client, env, volumes, tags):
-        if not selected:
-            return None
-        env.update(CLAUDE_PROFILE="C", CLAUDE_CONFIG_DIR="/root/.claude-profile")
-        volumes["/root/.claude-profile"] = profile.volume
-        return profile
+    @contextmanager
+    def claims(config, request, client, env, volumes, tags, log, *, enabled):
+        if selected:
+            env.update(CLAUDE_PROFILE="C", CLAUDE_CONFIG_DIR="/root/.claude-profile")
+            volumes["/root/.claude-profile"] = volume
+        yield SimpleNamespace(bind=bound.append, label=lambda provider: "C" if selected and provider == "claude" else None)
 
-    monkeypatch.setattr("sandbox.launcher.prepare_claude_profile", prepare)
-    launcher = SandboxLauncher(repo_root=tmp_path, build_image_fn=MagicMock(),
+    launcher = SandboxLauncher(repo_root=tmp_path, build_image_fn=MagicMock(), sandbox_claims_fn=claims,
                                load_pubkey_fn=lambda: "test-key", resolve_provenance_fn=lambda _: {})
     running = launcher.launch(LaunchRequest(name="claude-test", t3=True, no_t3_persist=True))
     assert running.response.claude_profile == ("C" if selected else None)
@@ -124,11 +123,11 @@ def test_t3_launcher_records_attached_claude_or_allows_manual_signin(tmp_path, m
     assert options["env"]["ENABLE_T3"] == "1"
     if selected:
         assert options["env"]["CLAUDE_CONFIG_DIR"] == "/root/.claude-profile"
-        assert options["volumes"]["/root/.claude-profile"] == profile.volume
-        profile.record.assert_called_once_with(running.sandbox_name, "claude-test", "sb-claude")
+        assert options["volumes"]["/root/.claude-profile"] == volume
     else:
         assert "CLAUDE_CONFIG_DIR" not in options["env"]
         assert "/root/.claude-profile" not in options["volumes"]
+    assert bound == ["sb-claude"]
 
 
 @pytest.mark.parametrize("from_snapshot", [None, "im-snapshot"])
@@ -145,8 +144,6 @@ def test_launcher_defaults_claude_subagents_to_haiku_for_fresh_and_restored_sand
     monkeypatch.setattr("sandbox.launcher.resolve_factory_credentials", lambda **kw:
                         SimpleNamespace(gh_token=None, extra_env={}))
     monkeypatch.setattr("sandbox._launcher_secrets.build_sandbox_secrets", lambda _: [])
-    monkeypatch.setattr("sandbox.launcher.prepare_profile", lambda *args: None)
-    monkeypatch.setattr("sandbox.launcher.prepare_claude_profile", lambda *args: None)
     launcher = SandboxLauncher(repo_root=tmp_path, build_image_fn=MagicMock(),
                                load_pubkey_fn=lambda: "test-key", resolve_provenance_fn=lambda _: {})
     launcher.launch(LaunchRequest(name="subagent-test", t3=True, no_t3_persist=True,

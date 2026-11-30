@@ -1,7 +1,6 @@
 """Authentication boundary and real subprocess RPC login without a provider account."""
 
 import base64
-import hashlib
 import json
 from pathlib import Path
 
@@ -10,8 +9,7 @@ import pytest
 
 from sandbox.apps._store import set_default_store
 from sandbox.codex_login import _routes, execute_login
-from sandbox.codex_profiles import AUTH_FILE, prepare_profile
-from sandbox.core import LaunchRequest
+from sandbox.codex_profiles import AUTH_FILE
 from sandbox.web import create_app
 
 
@@ -58,7 +56,7 @@ def test_dispatch_failure_releases_reservation_without_replacing_auth(api, pool,
 
 def test_selected_scope_and_busy_owner_are_enforced_by_api(api, pool):
     client, _ = api
-    pool.volume().files["/owner.json"] = b"owner"
+    pool.volume().files["/owner.json"] = b'{"name": "busy", "app": "repo", "id": null}'
     assert client.post("/api/codex-admin/A/login", json={}).status_code == 409
     assert client.post("/api/codex-admin/A/login", json={"profile": "two"}).status_code == 202
     assert client.get("/api/codex-admin?profile=all").status_code == 400
@@ -102,9 +100,9 @@ for line in sys.stdin:
 
 
 def test_worker_uses_structured_device_rpc_and_publishes_after_success(pool, fake_codex):
-    attempt = pool.op("start", label="B")["attempt"]
+    attempt = pool.begin("B")["attempt"]
     execute_login(pool.store, {}, "B", attempt["id"])
-    row = pool.op("status")["profiles"][1]
+    row = pool.status()["profiles"][1]
     assert row["attempt"]["status"] == "succeeded"
     assert row["account"] == "alice@example.test"
     assert json.loads(pool.volume("B").files[AUTH_FILE])["tokens"]["access_token"] == "private-access"
@@ -114,71 +112,39 @@ def test_worker_uses_structured_device_rpc_and_publishes_after_success(pool, fak
 def test_worker_failure_is_sanitized_and_leaves_previous_signin(pool, fake_codex):
     fake_codex.write_text('#!/bin/sh\necho "sensitive provider error"\nexit 1\n')
     pool.volume().files[AUTH_FILE] = b"old-session"
-    attempt = pool.op("start")["attempt"]
+    attempt = pool.begin()["attempt"]
     execute_login(pool.store, {}, "A", attempt["id"])
-    row = pool.op("status")["profiles"][0]
+    row = pool.status()["profiles"][0]
     assert row["attempt"]["status"] == "failed"
     assert "sensitive" not in json.dumps(row)
     assert pool.volume().files[AUTH_FILE] == b"old-session"
 
-
-def test_cli_reserves_via_backend_and_mounts_only_reserved_volume(api, pool, monkeypatch):
+def test_status_reads_hold_the_state_lock_only_when_reconcile_is_needed(api, pool, monkeypatch):
     client, _ = api
-    from sandbox.codex_login import _launcher
-    class HTTP:
-        def post(self, url, **kwargs):
-            return client.post("/api/codex-admin/sandbox/reserve", json=kwargs["json"])
-    monkeypatch.setattr(_launcher, "httpx", HTTP())
-    config = {"CODEX_PROFILE_VOLUME_PREFIX": "profiles", "MODAL_SANDBOX_ENDPOINT_URL": "https://factory.example",
-              "WEB_UI_USERNAME": "operator", "WEB_UI_PASSWORD": "password"}
-    # The first profile is being authenticated; the CLI must attach C instead.
-    pool.op("start")
-    env, volumes, tags = {}, {}, {"instance_name": "new-sandbox", "app_name": "repo"}
-    volume = pool.volume("C")
-    volume.with_mount_options = lambda **_: volume
-    selected = prepare_profile(config, LaunchRequest(repo="repo", profile="one"), "one", env, volumes, tags)
-    assert selected.label == "C"
-    assert env["CODEX_PROFILE"] == "C"
-    assert list(volumes) == ["/root/.codex-profile"]
-    with pytest.raises(ValueError, match="unavailable"):
-        pool.op("start", label="C")
+    held = []
+    real_open = pool.backend.open_volume
 
+    def watch(*args, **kwargs):
+        # Volumes are inspected from worker threads, so another thread failing to take the lock means it is held.
+        free = pool.store._lock.acquire(blocking=False)
+        if free:
+            pool.store._lock.release()
+        held.append(not free)
+        return real_open(*args, **kwargs)
 
-def test_status_reads_avoid_locked_operation_unless_reconcile_needed(api, pool, monkeypatch):
-    client, _ = api
-    op_calls = []
-    real_op = pool.store.codex_profile_operation
-
-    def spy_op(action, scope, **kwargs):
-        op_calls.append(action)
-        return real_op(action, scope, **kwargs)
-
-    monkeypatch.setattr(pool.store, "codex_profile_operation", spy_op)
-
+    monkeypatch.setattr(pool.backend, "open_volume", watch)
     assert client.get("/api/codex-admin").status_code == 200
-    assert op_calls == []
+    assert held and not any(held)
 
     assert client.post("/api/codex-admin/A/login", json={}).status_code == 202
-    op_calls.clear()
+    held.clear()
     active = client.get("/api/codex-admin")
-    assert active.status_code == 200
     assert active.json()["profiles"][0]["state"] == "login"
-    assert op_calls == []
+    assert held and not any(held)
 
-    import sqlite3
-
-    key = hashlib.sha256(pool.volume("A").object_id.encode()).hexdigest()
-    op_calls.clear()
-    with sqlite3.connect(pool.store.db_path) as conn:
-        raw = conn.execute("SELECT data_json FROM codex_records WHERE record_key = ?", (key,)).fetchone()[0]
-        record = json.loads(raw)
-        record["lease_until"] = "2020-01-01T00:00:00+00:00"
-        conn.execute(
-            "UPDATE codex_records SET lease_until = ?, data_json = ? WHERE record_key = ?",
-            ("2020-01-01T00:00:00+00:00", json.dumps(record), key),
-        )
-
+    pool.backend.advance(minutes=16)  # the login lease expired: status must settle it under the lock
+    held.clear()
     reconciled = client.get("/api/codex-admin")
     assert reconciled.status_code == 200
-    assert op_calls == ["status"]
+    assert any(held)
     assert reconciled.json()["profiles"][0]["attempt"]["status"] == "expired"
