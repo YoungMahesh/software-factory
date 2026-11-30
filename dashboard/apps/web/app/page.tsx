@@ -2,29 +2,34 @@
 
 import { useMemo, useState } from "react";
 import Link from "next/link";
-import type { CachedGitHubRepo } from "@dashboard/types";
 import { ChevronDown, ChevronRight, Loader2, RefreshCw, X } from "lucide-react";
 import { FactoryAppGrid } from "@/components/builder/factory-app-grid";
 import { LaunchProgressCard } from "@/components/builder/launch-progress-card";
 import { useDashboard } from "@/components/dashboard-provider";
 import { useSearchQuery } from "@/components/search-query";
-import { useFactorySettings, useInventory, useModalProfile } from "@/hooks/use-dashboard";
+import { useBuilder, useFactorySettings, useInventory, useModalProfile } from "@/hooks/use-dashboard";
 import { formatCostBreakdown, formatDate, formatUsdCost } from "@/lib/format";
 
 export default function BuilderPage() {
+  const { openSnapshotModal, openLaunchFromSnapshotModal } = useDashboard();
   const {
     models,
-    builderDraft,
-    setBuilderDraft,
-    builderSubmitting,
+    draft: builderDraft,
+    submitting: builderSubmitting,
     activeLaunch,
-    trackLaunch,
-    dismissActiveLaunch,
-    submitAppPrompt,
-    relaunchFactoryApp,
-    openSnapshotModal,
-    openLaunchFromSnapshotModal,
-  } = useDashboard();
+    track: trackLaunch,
+    dismissLaunch: dismissActiveLaunch,
+    submit: submitAppPrompt,
+    relaunch: relaunchFactoryApp,
+    update,
+    toggleRepository,
+    clearRepository,
+    selectCustomRepository,
+    selectModel,
+    selectTemplate,
+    setVm,
+    setXfce,
+  } = useBuilder();
   const {
     apps,
     appsRefreshing,
@@ -118,36 +123,8 @@ export default function BuilderPage() {
     );
   }, [apps, searchQuery]);
 
-  function toggleSelectRepo(repoItem: CachedGitHubRepo) {
-    if (builderDraft.repo === repoItem.full_name) {
-      setBuilderDraft((prev) => ({
-        ...prev,
-        repo: null,
-        branch: "",
-        web_app: prev.template === "nextjs",
-      }));
-      return;
-    }
-    setBuilderDraft((prev) => ({
-      ...prev,
-      repo: repoItem.full_name,
-      branch: repoItem.default_branch || "main",
-      mobile_app: false,
-      web_app: false,
-    }));
-  }
-
   function selectCustomRepo(rawRepo: string) {
-    const clean = rawRepo.trim();
-    if (!clean) return;
-    setBuilderDraft((prev) => ({
-      ...prev,
-      repo: clean,
-      branch: prev.branch || "main",
-      mobile_app: false,
-      web_app: false,
-    }));
-    setRepoSearchQuery("");
+    if (selectCustomRepository(rawRepo)) setRepoSearchQuery("");
   }
 
   return (
@@ -244,7 +221,7 @@ export default function BuilderPage() {
                       type="text"
                       value={builderDraft.branch}
                       onChange={(e) =>
-                        setBuilderDraft((prev) => ({ ...prev, branch: e.target.value }))
+                        update({ branch: e.target.value })
                       }
                       placeholder="main"
                       aria-label="Target branch"
@@ -254,12 +231,7 @@ export default function BuilderPage() {
                   <button
                     type="button"
                     onClick={() =>
-                      setBuilderDraft((prev) => ({
-                        ...prev,
-                        repo: null,
-                        branch: "",
-                        web_app: prev.template === "nextjs",
-                      }))
+                      clearRepository()
                     }
                     className="self-start sm:self-auto text-body hover:text-ink px-2.5 py-1 sm:py-0.5 rounded bg-canvas border border-hairline flex-shrink-0 inline-flex items-center gap-1"
                   >
@@ -274,7 +246,7 @@ export default function BuilderPage() {
                 rows={5}
                 value={builderDraft.prompt}
                 onChange={(e) =>
-                  setBuilderDraft((prev) => ({ ...prev, prompt: e.target.value }))
+                  update({ prompt: e.target.value })
                 }
                 onKeyDown={(e) => {
                   if ((e.metaKey || e.ctrlKey) && e.key === "Enter") {
@@ -299,15 +271,7 @@ export default function BuilderPage() {
                     onChange={(e) => {
                       const next = models[Number.parseInt(e.target.value, 10)];
                       if (!next) return;
-                      setBuilderDraft((prev) => ({
-                        ...prev,
-                        provider: next.provider,
-                        model: next.model,
-                        thought_level:
-                          next.thought_levels && next.thought_levels.length > 0
-                            ? (next.default_thought_level ?? "")
-                            : "",
-                      }));
+                      selectModel(next);
                     }}
                     className="w-full sm:w-auto max-w-full bg-canvas border border-hairline rounded-lg px-2.5 py-2 sm:py-1.5 text-base sm:text-xs text-ink focus:outline-none focus:border-primary"
                   >
@@ -323,10 +287,7 @@ export default function BuilderPage() {
                       <select
                         value={builderDraft.thought_level}
                         onChange={(e) =>
-                          setBuilderDraft((prev) => ({
-                            ...prev,
-                            thought_level: e.target.value,
-                          }))
+                          update({ thought_level: e.target.value })
                         }
                         className="w-full sm:w-auto max-w-full bg-canvas border border-hairline rounded-lg px-2.5 py-2 sm:py-1.5 text-base sm:text-xs text-ink focus:outline-none focus:border-primary"
                       >
@@ -344,11 +305,7 @@ export default function BuilderPage() {
                       <button
                         type="button"
                         onClick={() =>
-                          setBuilderDraft((prev) => ({
-                            ...prev,
-                            template: "nextjs",
-                            web_app: true,
-                          }))
+                          selectTemplate("nextjs")
                         }
                         className={`px-2.5 py-1.5 sm:py-1 rounded-md transition-colors ${
                           builderDraft.template === "nextjs"
@@ -361,12 +318,7 @@ export default function BuilderPage() {
                       <button
                         type="button"
                         onClick={() =>
-                          setBuilderDraft((prev) => ({
-                            ...prev,
-                            template: "blank",
-                            mobile_app: false,
-                            web_app: false,
-                          }))
+                          selectTemplate("blank")
                         }
                         className={`px-2.5 py-1.5 sm:py-1 rounded-md transition-colors ${
                           builderDraft.template === "blank"
@@ -385,10 +337,7 @@ export default function BuilderPage() {
                         type="checkbox"
                         checked={builderDraft.mobile_app}
                         onChange={(e) =>
-                          setBuilderDraft((prev) => ({
-                            ...prev,
-                            mobile_app: e.target.checked,
-                          }))
+                          update({ mobile_app: e.target.checked })
                         }
                         className="rounded border-hairline text-primary focus:ring-0"
                       />
@@ -405,10 +354,7 @@ export default function BuilderPage() {
                       type="checkbox"
                       checked={builderDraft.web_app}
                       onChange={(e) =>
-                        setBuilderDraft((prev) => ({
-                          ...prev,
-                          web_app: e.target.checked,
-                        }))
+                        update({ web_app: e.target.checked })
                       }
                       className="rounded border-hairline text-primary focus:ring-0"
                     />
@@ -463,7 +409,7 @@ export default function BuilderPage() {
                         type="text"
                         value={builderDraft.name}
                         onChange={(e) =>
-                          setBuilderDraft((prev) => ({ ...prev, name: e.target.value }))
+                          update({ name: e.target.value })
                         }
                         placeholder="Auto-derived from repo or prompt"
                         className="w-full bg-canvas border border-hairline rounded-lg px-3 py-2 sm:py-1.5 text-base sm:text-xs text-ink focus:outline-none focus:border-primary"
@@ -474,7 +420,7 @@ export default function BuilderPage() {
                       <select
                         value={builderDraft.profile}
                         onChange={(e) =>
-                          setBuilderDraft((prev) => ({ ...prev, profile: e.target.value }))
+                          update({ profile: e.target.value })
                         }
                         className="w-full bg-canvas border border-hairline rounded-lg px-3 py-2 sm:py-1.5 text-base sm:text-xs text-ink focus:outline-none focus:border-primary"
                       >
@@ -504,10 +450,7 @@ export default function BuilderPage() {
                         onChange={(e) => {
                           const raw = e.target.value;
                           const parsed = raw ? Number.parseInt(raw, 10) : null;
-                          setBuilderDraft((prev) => ({
-                            ...prev,
-                            memory: parsed && parsed >= 1 ? parsed : null,
-                          }));
+                          update({ memory: parsed && parsed >= 1 ? parsed : null });
                         }}
                         placeholder={builderDraft.vm || builderDraft.xfce ? "1" : "VM off"}
                         className="w-full bg-canvas border border-hairline rounded-lg px-3 py-2 sm:py-1.5 text-base sm:text-xs text-ink focus:outline-none focus:border-primary disabled:opacity-50"
@@ -527,11 +470,7 @@ export default function BuilderPage() {
                           disabled={builderDraft.xfce}
                           onChange={(e) => {
                             const checked = e.target.checked;
-                            setBuilderDraft((prev) => ({
-                              ...prev,
-                              vm: checked,
-                              memory: checked ? (prev.memory ?? 1) : null,
-                            }));
+                            setVm(checked);
                           }}
                           className="rounded border-hairline text-primary focus:ring-0"
                         />
@@ -551,7 +490,7 @@ export default function BuilderPage() {
                           type="checkbox"
                           checked={builderDraft.modal}
                           onChange={(e) =>
-                            setBuilderDraft((prev) => ({ ...prev, modal: e.target.checked }))
+                            update({ modal: e.target.checked })
                           }
                           className="rounded border-hairline text-primary focus:ring-0"
                         />
@@ -562,7 +501,7 @@ export default function BuilderPage() {
                           type="checkbox"
                           checked={builderDraft.sops}
                           onChange={(e) =>
-                            setBuilderDraft((prev) => ({ ...prev, sops: e.target.checked }))
+                            update({ sops: e.target.checked })
                           }
                           className="rounded border-hairline text-primary focus:ring-0"
                         />
@@ -573,10 +512,7 @@ export default function BuilderPage() {
                           type="checkbox"
                           checked={!builderDraft.no_t3_persist}
                           onChange={(e) =>
-                            setBuilderDraft((prev) => ({
-                              ...prev,
-                              no_t3_persist: !e.target.checked,
-                            }))
+                            update({ no_t3_persist: !e.target.checked })
                           }
                           className="rounded border-hairline text-primary focus:ring-0"
                         />
@@ -587,10 +523,7 @@ export default function BuilderPage() {
                           type="checkbox"
                           checked={builderDraft.no_cloudflare}
                           onChange={(e) =>
-                            setBuilderDraft((prev) => ({
-                              ...prev,
-                              no_cloudflare: e.target.checked,
-                            }))
+                            update({ no_cloudflare: e.target.checked })
                           }
                           className="rounded border-hairline text-primary focus:ring-0"
                         />
@@ -601,10 +534,7 @@ export default function BuilderPage() {
                           type="checkbox"
                           checked={builderDraft.full_clone}
                           onChange={(e) =>
-                            setBuilderDraft((prev) => ({
-                              ...prev,
-                              full_clone: e.target.checked,
-                            }))
+                            update({ full_clone: e.target.checked })
                           }
                           className="rounded border-hairline text-primary focus:ring-0"
                         />
@@ -615,7 +545,7 @@ export default function BuilderPage() {
                           type="checkbox"
                           checked={builderDraft.testing}
                           onChange={(e) =>
-                            setBuilderDraft((prev) => ({ ...prev, testing: e.target.checked }))
+                            update({ testing: e.target.checked })
                           }
                           className="rounded border-hairline text-primary focus:ring-0"
                         />
@@ -626,7 +556,7 @@ export default function BuilderPage() {
                           type="checkbox"
                           checked={builderDraft.browser}
                           onChange={(e) =>
-                            setBuilderDraft((prev) => ({ ...prev, browser: e.target.checked }))
+                            update({ browser: e.target.checked })
                           }
                           className="rounded border-hairline text-primary focus:ring-0"
                         />
@@ -637,10 +567,7 @@ export default function BuilderPage() {
                           type="checkbox"
                           checked={builderDraft.react_native || builderDraft.mobile_app}
                           onChange={(e) =>
-                            setBuilderDraft((prev) => ({
-                              ...prev,
-                              react_native: e.target.checked,
-                            }))
+                            update({ react_native: e.target.checked })
                           }
                           className="rounded border-hairline text-primary focus:ring-0"
                         />
@@ -652,12 +579,7 @@ export default function BuilderPage() {
                           checked={builderDraft.xfce}
                           onChange={(e) => {
                             const checked = e.target.checked;
-                            setBuilderDraft((prev) => ({
-                              ...prev,
-                              xfce: checked,
-                              vm: checked ? true : prev.vm,
-                              memory: checked ? (prev.memory ?? 1) : prev.memory,
-                            }));
+                            setXfce(checked);
                           }}
                           className="rounded border-hairline text-primary focus:ring-0"
                         />
@@ -672,10 +594,7 @@ export default function BuilderPage() {
                           type="text"
                           value={builderDraft.t3_usage_volume}
                           onChange={(e) =>
-                            setBuilderDraft((prev) => ({
-                              ...prev,
-                              t3_usage_volume: e.target.value,
-                            }))
+                            update({ t3_usage_volume: e.target.value })
                           }
                           className="w-full bg-surface-soft border border-hairline rounded-lg px-2.5 py-2 sm:py-1.5 text-base sm:text-xs text-ink font-mono"
                         />
@@ -690,7 +609,7 @@ export default function BuilderPage() {
                           onChange={(e) => {
                             const val = Number.parseInt(e.target.value, 10);
                             if (Number.isFinite(val)) {
-                              setBuilderDraft((prev) => ({ ...prev, t3_port: val }));
+                              update({ t3_port: val });
                             }
                           }}
                           className="w-full bg-surface-soft border border-hairline rounded-lg px-2.5 py-2 sm:py-1.5 text-base sm:text-xs text-ink font-mono"
@@ -702,7 +621,7 @@ export default function BuilderPage() {
                           type="text"
                           value={builderDraft.t3_ssh_host}
                           onChange={(e) =>
-                            setBuilderDraft((prev) => ({ ...prev, t3_ssh_host: e.target.value }))
+                            update({ t3_ssh_host: e.target.value })
                           }
                           placeholder="Sandbox instance name"
                           className="w-full bg-surface-soft border border-hairline rounded-lg px-2.5 py-2 sm:py-1.5 text-base sm:text-xs text-ink font-mono"
@@ -719,7 +638,7 @@ export default function BuilderPage() {
                             onChange={(e) => {
                               const val = Number.parseInt(e.target.value, 10);
                               if (Number.isFinite(val)) {
-                                setBuilderDraft((prev) => ({ ...prev, metro_port: val }));
+                                update({ metro_port: val });
                               }
                             }}
                             className="w-full bg-surface-soft border border-hairline rounded-lg px-2.5 py-2 sm:py-1.5 text-base sm:text-xs text-ink font-mono"
@@ -738,7 +657,7 @@ export default function BuilderPage() {
                               onChange={(e) => {
                                 const val = Number.parseInt(e.target.value, 10);
                                 if (Number.isFinite(val)) {
-                                  setBuilderDraft((prev) => ({ ...prev, xfce_port: val }));
+                                  update({ xfce_port: val });
                                 }
                               }}
                               className="w-full bg-surface-soft border border-hairline rounded-lg px-2.5 py-2 sm:py-1.5 text-base sm:text-xs text-ink font-mono"
@@ -750,10 +669,7 @@ export default function BuilderPage() {
                               type="password"
                               value={builderDraft.xfce_password}
                               onChange={(e) =>
-                                setBuilderDraft((prev) => ({
-                                  ...prev,
-                                  xfce_password: e.target.value,
-                                }))
+                                update({ xfce_password: e.target.value })
                               }
                               placeholder="Passwordless if blank"
                               className="w-full bg-surface-soft border border-hairline rounded-lg px-2.5 py-2 sm:py-1.5 text-base sm:text-xs text-ink font-mono"
@@ -828,7 +744,7 @@ export default function BuilderPage() {
                     <button
                       key={repoItem.full_name}
                       type="button"
-                      onClick={() => toggleSelectRepo(repoItem)}
+                      onClick={() => toggleRepository(repoItem)}
                       className={`w-full text-left px-3 py-2.5 sm:py-2 rounded-lg border transition-colors space-y-0.5 ${
                         selected
                           ? "bg-primary/15 border-primary text-ink"

@@ -34,3 +34,6 @@ export const useModalProfile = () => useModule(useDashboardModules().modalProfil
 
 /** Builder Workspaces, Prime Sandboxes, Development Sandboxes, Filesystem Snapshots and costs. */
 export const useInventory = () => useModule(useDashboardModules().inventory);
+
+/** The Builder: the launch draft, models, and the Launch Requests it starts and follows. */
+export const useBuilder = () => useModule(useDashboardModules().builder);

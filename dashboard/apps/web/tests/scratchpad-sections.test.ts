@@ -5,7 +5,6 @@ const mocks = vi.hoisted(() => {
   const view = { drafts: [], loaded: true, busy: null, saving: false, error: "", conflict: false, current: null, fields: null };
   return {
     dashboard: {
-      loadNoteIntoBuilder: vi.fn(),
       issueEditor: {
         subscribe: () => () => undefined,
         snapshot: () => view,
@@ -16,6 +15,7 @@ const mocks = vi.hoisted(() => {
   };
 });
 vi.mock("@/components/dashboard-provider", () => ({ useDashboard: () => mocks.dashboard }));
+vi.mock("next/navigation", () => ({ useRouter: () => ({ push: vi.fn() }) }));
 
 import ScratchpadPage from "@/app/scratchpad/page";
 import { createDashboard } from "@/lib/dashboard";

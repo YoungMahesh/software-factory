@@ -1,17 +1,18 @@
 "use client";
 
 import { useMemo, useState } from "react";
+import { useRouter } from "next/navigation";
 import { Loader2, RefreshCw, Trash2 } from "lucide-react";
-import { useDashboard } from "@/components/dashboard-provider";
 import { useSearchQuery } from "@/components/search-query";
-import { useNotify, useScratchpadNotes } from "@/hooks/use-dashboard";
+import { useBuilder, useNotify, useScratchpadNotes } from "@/hooks/use-dashboard";
 import { IssuesSection } from "@/components/scratchpad/issues-section";
 import { copyToClipboard, formatDate } from "@/lib/format";
 
 type ScratchpadView = "issues" | "raw";
 
 export default function ScratchpadPage() {
-  const { loadNoteIntoBuilder } = useDashboard();
+  const router = useRouter();
+  const { loadPrompt } = useBuilder();
   const {
     catalog: scratchpadCatalog,
     loading: scratchpadLoading,
@@ -25,6 +26,13 @@ export default function ScratchpadPage() {
   } = useScratchpadNotes();
   const { searchQuery } = useSearchQuery();
   const showToast = useNotify();
+
+  function loadNoteIntoBuilder(note: { content?: string; title: string }) {
+    if (!note?.content) return;
+    loadPrompt(note.content);
+    showToast(`Loaded '${note.title}' into Builder prompt.`);
+    router.push("/");
+  }
 
   // Issues is the default view; Raw notes stay one click away.
   const [view, setView] = useState<ScratchpadView>("issues");
