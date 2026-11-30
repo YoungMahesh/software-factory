@@ -16,10 +16,10 @@ from typing import Any
 
 from fastapi import APIRouter, Depends, FastAPI, HTTPException, Query, Request, Response, status
 from fastapi.responses import HTMLResponse, StreamingResponse
-import modal
 from pydantic import BaseModel
 
 from shared.image import DEFAULT_T3_USAGE_VOLUME
+from sandbox import _outcomes
 from sandbox._auth import check_authentication
 from sandbox._host_routes import host_router
 from sandbox.apps import apps_router
@@ -36,12 +36,6 @@ from sandbox.core import (
     LaunchRequest,
     LaunchResponse,
     SnapshotResponse,
-    capture_snapshot_core,
-)
-from sandbox.launcher import (
-    RunningSandbox,
-    SandboxLauncher,
-    launch_sandbox,
 )
 from sandbox.lifecycle import get_sandboxes, terminate_sandbox
 from sandbox.profiles import get_available_profiles, get_client_for_profile
@@ -245,38 +239,15 @@ def _build_fresh_launch_request(payload: FreshSandboxLaunchPayload) -> LaunchReq
 def api_launch_fresh_sandbox(payload: FreshSandboxLaunchPayload) -> LaunchResponse:
     """Launches a fresh Modal sandbox (repository-backed or standalone).
 
-    Raises HTTPException with status 400 for invalid launch options, mode,
-    required fields, or profile; 404 for a missing file; 409 for an existing
-    sandbox; or 500 for missing control plane credentials or other launch failures.
+    Failures are translated by `sandbox._outcomes.launch`: HTTPException with
+    status 400 for invalid launch options, mode, required fields, or profile;
+    404 for a missing file; 409 for an existing sandbox; or 500 for missing
+    control plane credentials or other launch failures.
     """
     req = _build_fresh_launch_request(payload)
-    client = None
-    if payload.profile:
-        try:
-            client = get_client_for_profile(payload.profile)
-        except Exception as exc:
-            raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=f"Invalid profile '{payload.profile}': {exc}") from exc
-
-    try:
-        _, response = launch_sandbox(req, client=client)
-        return auto_link_launch(response, enabled=payload.t3_connect, t3=payload.t3,
-                                profile=payload.profile)
-    except ValueError as exc:
-        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=str(exc)) from exc
-    except FileNotFoundError as exc:
-        err_msg = str(exc)
-        if "credentials" in err_msg.lower() or "github-orgs" in err_msg.lower():
-            logger.error("Factory Backend missing credentials: %s", err_msg)
-            raise HTTPException(
-                status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
-                detail=f"Factory Backend missing credentials: {err_msg}. Ensure GH_TOKEN is present in .env and redeploy.",
-            ) from exc
-        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=err_msg) from exc
-    except modal.exception.AlreadyExistsError as exc:
-        raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail=f"Sandbox already exists: {exc}") from exc
-    except Exception as exc:
-        logger.error("Failed to launch fresh sandbox: %s", exc)
-        raise HTTPException(status_code=status.HTTP_500_INTERNAL_SERVER_ERROR, detail=f"Failed to launch sandbox: {exc}") from exc
+    response = _outcomes.launch(req, profile=payload.profile)
+    return auto_link_launch(response, enabled=payload.t3_connect, t3=payload.t3,
+                            profile=payload.profile)
 
 
 @router.post("/api/sandboxes/stream")
@@ -296,28 +267,15 @@ def api_launch_fresh_sandbox_stream(payload: FreshSandboxLaunchPayload) -> Strea
         def run_launch():
             try:
                 req = _build_fresh_launch_request(payload)
-                client = None
-                if payload.profile:
-                    try:
-                        client = get_client_for_profile(payload.profile)
-                    except Exception as exc:
-                        q.put({"type": "error", "detail": f"Invalid profile '{payload.profile}': {exc}"})
-                        return
-
-                _, response = launch_sandbox(req, client=client, log_cb=log_cb)
+                response = _outcomes.launch(req, profile=payload.profile, log_cb=log_cb)
                 response = auto_link_launch(response, enabled=payload.t3_connect, t3=payload.t3,
                                             profile=payload.profile, log_cb=log_cb)
                 q.put({"type": "done", "response": response.model_dump()})
             except HTTPException as exc:
                 q.put({"type": "error", "detail": exc.detail})
-            except FileNotFoundError as exc:
-                err_msg = str(exc)
-                if "credentials" in err_msg.lower() or "github-orgs" in err_msg.lower():
-                    q.put({"type": "error", "detail": f"Factory Backend missing credentials: {err_msg}. Ensure GH_TOKEN is present in .env and redeploy."})
-                else:
-                    q.put({"type": "error", "detail": err_msg})
             except Exception as exc:
-                q.put({"type": "error", "detail": str(exc)})
+                logger.error("Streaming sandbox launch failed outside the launcher: %s", exc)
+                q.put({"type": "error", "detail": f"Failed to launch sandbox: {exc}"})
             finally:
                 q.put(None)
 
@@ -350,19 +308,18 @@ def api_terminate_sandbox(sandbox_id: str, profile: str | None = Query(None, des
 
 @router.post("/api/sandboxes/{sandbox_id}/snapshot", response_model=SnapshotResponse)
 def api_create_snapshot(sandbox_id: str, payload: SnapshotCreatePayload) -> SnapshotResponse:
-    """Captures a filesystem snapshot of a running sandbox."""
-    try:
-        return capture_snapshot_core(
-            sandbox_id=sandbox_id,
-            ttl_days=payload.ttl_days,
-            terminate=payload.terminate,
-            name=payload.name,
-            profile=payload.profile,
-            timeout=payload.timeout,
-        )
-    except Exception as exc:
-        logger.error("Failed to create snapshot for %s: %s", sandbox_id, exc)
-        raise HTTPException(status_code=status.HTTP_500_INTERNAL_SERVER_ERROR, detail=f"Snapshot capture failed: {exc}") from exc
+    """Captures a filesystem snapshot of a running sandbox.
+
+    Raises HTTPException with status 500 when capture fails.
+    """
+    return _outcomes.capture_snapshot(
+        sandbox_id,
+        ttl_days=payload.ttl_days,
+        terminate=payload.terminate,
+        name=payload.name,
+        profile=payload.profile,
+        timeout=payload.timeout,
+    )
 
 
 @router.get("/api/snapshots", response_model=list[dict[str, Any]])
@@ -390,8 +347,10 @@ def api_delete_snapshot(image_id: str) -> dict[str, Any]:
 def api_launch_from_snapshot(image_id: str, payload: SnapshotLaunchPayload) -> LaunchResponse:
     """Launches a new sandbox instantiated directly from a snapshot image.
 
-    Raises HTTPException with status 400 for invalid launch options or profile,
-    404 for a missing file, or 500 for other launch failures.
+    Failures are translated by `sandbox._outcomes.launch`: HTTPException with
+    status 400 for invalid launch options or profile, 404 for a missing file,
+    409 for an existing sandbox, or 500 for missing control plane credentials
+    or other launch failures.
     """
     req = LaunchRequest(
         name=payload.name,
@@ -405,23 +364,7 @@ def api_launch_from_snapshot(image_id: str, payload: SnapshotLaunchPayload) -> L
         modal=payload.modal,
         sops=payload.sops,
     )
-    client = None
-    if payload.profile:
-        try:
-            client = get_client_for_profile(payload.profile)
-        except Exception as exc:
-            raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=f"Invalid profile '{payload.profile}': {exc}") from exc
-
-    try:
-        _, response = launch_sandbox(req, client=client)
-        return response
-    except ValueError as exc:
-        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=str(exc)) from exc
-    except FileNotFoundError as exc:
-        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=str(exc)) from exc
-    except Exception as exc:
-        logger.error("Failed to launch from snapshot %s: %s", image_id, exc)
-        raise HTTPException(status_code=status.HTTP_500_INTERNAL_SERVER_ERROR, detail=f"Failed to launch from snapshot: {exc}") from exc
+    return _outcomes.launch(req, profile=payload.profile)
 
 
 @router.get("/", response_class=HTMLResponse)

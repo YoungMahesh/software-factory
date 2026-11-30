@@ -42,7 +42,7 @@ class TestWebFreshLaunch(unittest.TestCase):
         self.assertFalse(snap.modal)
         self.assertTrue(snap.t3)
 
-    @patch("sandbox.web.launch_sandbox")
+    @patch("sandbox.launcher.launch_sandbox")
     def test_launch_fresh_sandbox_propagates_sops(self, mock_launch):
         mock_response = LaunchResponse(
             sandbox_id="sb-sops-test",
@@ -68,7 +68,7 @@ class TestWebFreshLaunch(unittest.TestCase):
         self.assertTrue(req.modal)
         self.assertTrue(req.t3)
 
-    @patch("sandbox.web.launch_sandbox")
+    @patch("sandbox.launcher.launch_sandbox")
     def test_launch_stream_success(self, mock_launch):
         def fake_launch(req, client=None, log_cb=None):
             if log_cb:
@@ -115,7 +115,7 @@ class TestWebFreshLaunch(unittest.TestCase):
         err_evt = next(e for e in events if e["type"] == "error")
         self.assertIn("Target repository is required", err_evt["detail"])
 
-    @patch("sandbox.web.launch_sandbox")
+    @patch("sandbox.launcher.launch_sandbox")
     def test_launch_stream_exception_handling(self, mock_launch):
         mock_launch.side_effect = RuntimeError("Failed to clone repository")
         payload = {"mode": "repo", "repo": "broken-repo"}
