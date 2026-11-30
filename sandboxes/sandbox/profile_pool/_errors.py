@@ -9,6 +9,10 @@ class ProfileUnavailable(PoolError):
     """A Profile is held, in use, or not where the caller expected it."""
 
 
+class ProfilePreviewChanged(ProfileUnavailable):
+    """A reviewed launch preview no longer matches the Profile Pool."""
+
+
 class SavedLoginUnreadable(PoolError):
     """The Profile's saved credentials could not be read."""
 

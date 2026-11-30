@@ -17,6 +17,14 @@ Next.js 16 + React 19 web dashboard and same-origin Basic-Auth BFF proxy for the
 - **API Proxy & Health**: `/api/health` provides an unauthenticated container health check (including `apps_base_domain` and `dashboard_commit` metadata for the UI); `/api/[...path]` forwards `GET`, `POST`, and `DELETE` requests to `SANDBOX_CONTROL_PLANE_URL` with Basic Auth and unbuffered SSE pass-through. Next.js middleware enforces Basic Auth against `WEB_UI_USERNAME` and `WEB_UI_PASSWORD` (returning `500` in production if unset).
 - **Standalone Deployment Console**: Production deploys from GitHub `main` to `https://<APPS_BASE_DOMAIN>` can be triggered from the standalone **Deployment Dashboard** app ([dashboard-deployer/README.md](../dashboard-deployer/README.md), hosted at `https://deploy.<APPS_BASE_DOMAIN>`).
 
+## Launch profile preview
+
+With T3 Code enabled, the **Launch Fresh Sandbox** form shows the Claude and Codex Profiles selected for the current Modal Profile and testing mode before **Launch Sandbox**. The authenticated `GET /api/sandboxes/launch-profiles` endpoint uses the Profile Pool's launch selection rules: A/C only, preferring a saved sign-in; B remains reserved for the Quota Refresher. Saved account metadata is shown when available. An unsigned profile, an exhausted pool, or an unconfigured pool is clearly marked as requiring manual sign-in.
+
+Opening the form and **Refresh profiles** place no Sandbox Claims or Login Attempt holds. Changing Modal Profile or testing mode refreshes the preview; T3 Code disabled skips the lookup. Loading or failed previews block T3 launch until a valid preview is available. The form sends the reviewed selection with the launch request; the pool checks its scope, selected volume, and saved sign-in revision under the claim lock. A changed selection stops launch before creating a sandbox and releases any earlier provider claim. The form refreshes after a failed launch so the operator can review the current profiles before retrying. Existing CLI, Builder, and snapshot callers without a preview retain automatic allocation.
+
+Deploy the Factory Backend and dashboard together, or deploy the backend first during a rolling upgrade. The new dashboard requires the preview endpoint for T3 launches; older dashboard clients can continue omitting the optional preview.
+
 ## Monthly free credits
 
 The Sandboxes page loads **Starter credit estimate** cards from `GET /api/billing/summary?profile=<name|all>` on entry and Modal Profile changes. **Refresh credits** performs another read; dashboard polling does not refresh these cards. **All Profiles** groups aliases into one card per distinct Modal Workspace and keeps workspace balances separate.

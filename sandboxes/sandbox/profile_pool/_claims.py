@@ -3,28 +3,65 @@
 from __future__ import annotations
 
 from datetime import timedelta
+import hashlib
+import json
+import os
 from typing import Any
 
-from ._core import PoolCore
-from ._models import Scope
-from ._volumes import SandboxClaimFile
+from ._core import PoolCore, Snapshot
+from ._models import SandboxProfilePreview, Scope
+from ._errors import ProfilePreviewChanged
+from ._volumes import PoolProfile, SandboxClaimFile
 
 
 class ClaimVerbs(PoolCore):
-    def claim_for_sandbox(self, scope: dict | Scope, *, name: str, app: str, expected_prefix: str | None = None) -> dict | None:
+    def _sandbox_selection(self, target: Scope, expected_prefix: str | None = None
+                           ) -> tuple[SandboxProfilePreview, Snapshot | None, PoolProfile | None]:
+        snapshot, slot = None, None
+        prefix = self.adapter.pool_prefix(os.environ.get(self.adapter.prefix_env, ""), target.testing)
+        if expected_prefix is not None and expected_prefix != prefix:
+            raise ValueError(f"{self.adapter.title} profile prefix differs from the Factory Backend configuration")
+        if self.configured:
+            snapshot = self._snapshot(target, expected_prefix=expected_prefix)
+            modal_profile, environment = snapshot.modal_profile, snapshot.environment
+            choices = [entry for label, entry in snapshot.slots.items()
+                       if label in self.adapter.sandbox_labels and self._free(entry)]
+            choices.sort(key=lambda entry: not entry.profile.saved_login)
+            slot = choices[0] if choices else None
+        else:
+            modal_profile, environment, _ = self.backend.resolve_scope(target.profile)
+        profile = slot.profile if slot else None
+        saved_login = bool(profile and profile.saved_login)
+        account = slot.row.account if saved_login else None
+        # Bind review to scope, selected volume and the saved sign-in's revision, never its secrets.
+        identity = [self.adapter.name, modal_profile, environment, target.testing, prefix,
+                    profile.volume.object_id if profile else None, saved_login, account,
+                    str(slot.row.last_login_at) if slot else None]
+        preview = SandboxProfilePreview(
+            configured=self.configured, label=profile.label if profile else None,
+            saved_login=saved_login, account=account,
+            fingerprint=hashlib.sha256(json.dumps(identity).encode()).hexdigest(),
+        )
+        return preview, snapshot, profile
+
+    def preview_for_sandbox(self, scope: dict | Scope) -> SandboxProfilePreview:
+        """Inspect the next selection without placing a Sandbox Claim or Login Attempt hold."""
+        with self.store._lock:
+            return self._sandbox_selection(Scope.model_validate(scope))[0]
+
+    def claim_for_sandbox(self, scope: dict | Scope, *, name: str, app: str, expected_prefix: str | None = None,
+                          expected: SandboxProfilePreview | None = None) -> dict | None:
         """Atomically reserves a free sandbox Profile (A or C), preferring one with a saved login.
 
         Returns {label, prefix, environment, volume_id}, or None when every sandbox Profile is held.
         """
         target = Scope.model_validate(scope)
         with self.store._lock:
-            snapshot = self._snapshot(target, expected_prefix=expected_prefix)
-            choices = [slot for label, slot in snapshot.slots.items()
-                       if label in self.adapter.sandbox_labels and self._free(slot)]
-            choices.sort(key=lambda slot: not slot.profile.saved_login)
-            if not choices:
+            preview, snapshot, profile = self._sandbox_selection(target, expected_prefix)
+            if expected is not None and preview != expected:
+                raise ProfilePreviewChanged(f"{self.adapter.title} profiles changed. Review the refreshed profiles and launch again.")
+            if profile is None:
                 return None
-            profile = choices[0].profile
             self._claim_file(profile, snapshot).write(name, app, None)
             return {"label": profile.label, "prefix": snapshot.prefix, "environment": snapshot.environment,
                     "volume_id": profile.volume.object_id}

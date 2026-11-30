@@ -5,6 +5,8 @@ import type { LaunchResponse, ProfileInfo } from "@dashboard/types";
 import { Box, Code2, Loader2, Plus, X } from "lucide-react";
 import { consumeSseStream, copyToClipboard, extractApiError } from "@/lib/format";
 import { resolveT3ConnectLaunchRequest, t3ConnectDefaultEnabled, type T3ConnectView } from "@/lib/t3-connect";
+import { createProfilePreviewObserver, emptyProfilePreview, reviewedProfilePreview } from "@/lib/launch-profile-preview";
+import { LaunchProfilePreview } from "./launch-profile-preview";
 
 export interface FreshSandboxModalProps {
   open: boolean;
@@ -52,6 +54,14 @@ function FreshSandboxModalContent({
   const [sops, setSops] = useState(true);
   const [submitting, setSubmitting] = useState(false);
   const [logs, setLogs] = useState<string[]>([]);
+  const [profileView, setProfileView] = useState(emptyProfilePreview);
+  const [profileObserver] = useState(() => createProfilePreviewObserver((...args) => fetch(...args), setProfileView));
+  const reviewedProfiles = reviewedProfilePreview(profileView, profile, testing);
+
+  useEffect(() => {
+    void profileObserver.load(profile, testing, t3);
+    return () => profileObserver.cancel();
+  }, [profileObserver, profile, testing, t3]);
 
   const logBoxRef = useRef<HTMLDivElement | null>(null);
 
@@ -62,6 +72,7 @@ function FreshSandboxModalContent({
   }, [logs]);
 
   async function handleLaunch() {
+    if (submitting || (t3 && !reviewedProfiles)) return;
     if (mode === "repo" && !repo.trim()) {
       onToast("Target repository is required in repository mode.", "error");
       return;
@@ -80,6 +91,7 @@ function FreshSandboxModalContent({
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
+          profile_preview: t3 ? reviewedProfiles : undefined,
           mode,
           repo: mode === "repo" ? repo.trim() : null,
           github_branch: githubBranch.trim() || "main",
@@ -122,6 +134,7 @@ function FreshSandboxModalContent({
       const msg = err instanceof Error ? err.message : String(err);
       streamLogs.push(`❌ ${msg}`);
       setLogs([...streamLogs]);
+      await profileObserver.load(profile, testing, t3);
     } finally {
       setSubmitting(false);
     }
@@ -157,7 +170,7 @@ function FreshSandboxModalContent({
           </button>
         </div>
 
-        <div className="flex-1 min-h-0 overflow-y-auto py-4 space-y-4">
+        <fieldset disabled={submitting} className="flex-1 min-h-0 min-w-0 w-full overflow-y-auto py-4 space-y-4">
           <div className="grid grid-cols-2 gap-2 bg-surface-soft p-1 rounded-xl border border-hairline text-xs font-medium">
             <button
               type="button"
@@ -361,6 +374,9 @@ function FreshSandboxModalContent({
             </div>
           </div>
 
+          {t3 && <LaunchProfilePreview view={profileView} profile={profile} testing={testing}
+            disabled={submitting} onRefresh={() => void profileObserver.load(profile, testing, t3)} />}
+
           {(logs.length > 0 || submitting) && (
             <div className="space-y-1.5 pt-1">
               <div className="flex items-center justify-between text-xs text-muted">
@@ -408,7 +424,7 @@ function FreshSandboxModalContent({
               </div>
             </div>
           )}
-        </div>
+        </fieldset>
 
         <div className="flex flex-col-reverse sm:flex-row sm:items-center justify-end gap-2 sm:gap-3 pt-3 sm:pt-4 border-t border-hairline flex-shrink-0">
           <button
@@ -421,7 +437,7 @@ function FreshSandboxModalContent({
           </button>
           <button
             type="button"
-            disabled={submitting}
+            disabled={submitting || (t3 && !reviewedProfiles)}
             onClick={() => void handleLaunch()}
             className="w-full sm:w-auto inline-flex items-center justify-center px-4 py-2.5 sm:py-2 rounded-lg bg-primary hover:bg-primary-active text-sm font-medium text-on-primary shadow-sm disabled:opacity-50"
           >

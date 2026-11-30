@@ -19,6 +19,21 @@ class Scope(BaseModel):
     testing: StrictBool = False
 
 
+class SandboxProfilePreview(BaseModel):
+    """A non-reserving launch selection. Fingerprint contains no credential material."""
+
+    configured: bool
+    label: Literal["A", "C"] | None = None
+    saved_login: bool = False
+    account: str | None = None
+    fingerprint: str
+
+
+class SandboxProfilesPreview(BaseModel):
+    codex: SandboxProfilePreview
+    claude: SandboxProfilePreview
+
+
 class AttemptBase(BaseModel):
     """Fields every provider's Login Attempt carries; providers add their own sign-in payload."""
 

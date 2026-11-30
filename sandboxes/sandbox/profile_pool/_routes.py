@@ -2,13 +2,14 @@
 
 from fastapi import APIRouter, HTTPException
 
-from ._models import PoolView, Scope
+from ._models import PoolView, SandboxProfilePreview, Scope
 
 
 class SandboxClaim(Scope):
     name: str
     app: str
     expected_prefix: str
+    expected: SandboxProfilePreview | None = None
 
 
 class SandboxBind(Scope):
@@ -54,7 +55,7 @@ def mount_pool_routes(router: APIRouter, provider: str, title: str) -> None:
     def reserve_sandbox(payload: SandboxClaim):
         return run(lambda pool: pool.claim_for_sandbox(
             Scope(profile=payload.profile, testing=payload.testing),
-            name=payload.name, app=payload.app, expected_prefix=payload.expected_prefix))
+            name=payload.name, app=payload.app, expected_prefix=payload.expected_prefix, expected=payload.expected))
 
     @router.post("/sandbox/bind")
     def bind_sandbox(payload: SandboxBind):

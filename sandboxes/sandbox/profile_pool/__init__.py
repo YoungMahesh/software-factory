@@ -14,10 +14,10 @@ Seams: `ProviderAdapter` (Codex, Claude) and `PoolBackend` (Modal, in-memory).
 from ._adapter import ProviderAdapter
 from ._backend import ModalBackend, PoolBackend
 from ._core import build_pool_view
-from ._errors import PoolError, ProfileUnavailable, SavedLoginMissing, SavedLoginUnreadable
+from ._errors import PoolError, ProfilePreviewChanged, ProfileUnavailable, SavedLoginMissing, SavedLoginUnreadable
 from ._launch import sandbox_claims
 from ._login import LoginHold
-from ._models import LOGIN_PREFIX, PENDING, AttemptBase, AttemptIndex, PoolView, ProfileView, RecordBase, Scope, now
+from ._models import LOGIN_PREFIX, PENDING, AttemptBase, AttemptIndex, PoolView, ProfileView, RecordBase, Scope, now, SandboxProfilePreview, SandboxProfilesPreview
 from ._pool import ProfilePool, ProfilePoolStateMixin
 from ._refresher import RefresherHold
 from ._routes import mount_pool_routes
@@ -25,7 +25,8 @@ from ._volumes import RESERVATION_GRACE, PoolProfile, inspect_profiles
 
 __all__ = [
     "AttemptBase", "AttemptIndex", "LOGIN_PREFIX", "LoginHold", "PENDING", "ModalBackend", "PoolBackend", "PoolError", "PoolProfile", "PoolView",
-    "ProfilePool", "ProfilePoolStateMixin", "ProfileUnavailable", "ProfileView", "ProviderAdapter", "RESERVATION_GRACE",
+    "ProfilePool", "ProfilePoolStateMixin", "ProfilePreviewChanged", "ProfileUnavailable", "ProfileView", "ProviderAdapter", "RESERVATION_GRACE",
+    "SandboxProfilePreview", "SandboxProfilesPreview",
     "RecordBase", "RefresherHold", "SavedLoginMissing", "SavedLoginUnreadable", "Scope", "build_pool_view",
     "inspect_profiles", "mount_pool_routes", "now", "sandbox_claims",
 ]

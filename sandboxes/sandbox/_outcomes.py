@@ -22,6 +22,7 @@ import modal
 from sandbox import launcher, profiles, snapshots
 from sandbox.config import DEFAULT_SNAPSHOT_TIMEOUT
 from sandbox.core import LaunchRequest, LaunchResponse, SnapshotResponse
+from sandbox.profile_pool import ProfilePreviewChanged
 
 logger = logging.getLogger(__name__)
 
@@ -113,6 +114,8 @@ def _resolve_client(profile: str | None) -> modal.Client | None:
 
 
 def _launch_failure(exc: Exception) -> HTTPException:
+    if isinstance(exc, ProfilePreviewChanged):
+        return HTTPException(status_code=status.HTTP_409_CONFLICT, detail=str(exc))
     if isinstance(exc, ValueError):
         return HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=str(exc))
     if isinstance(exc, FileNotFoundError):

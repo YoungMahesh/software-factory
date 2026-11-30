@@ -105,7 +105,21 @@ export const SnapshotSummarySchema = z.object({
 });
 export type SnapshotSummary = z.infer<typeof SnapshotSummarySchema>;
 
+export const SandboxProfilePreviewSchema = z.object({
+  configured: z.boolean(),
+  label: z.enum(["A", "C"]).nullable(),
+  saved_login: z.boolean(),
+  account: z.string().nullable(),
+  fingerprint: z.string().min(1),
+});
+export const SandboxProfilesPreviewSchema = z.object({
+  codex: SandboxProfilePreviewSchema,
+  claude: SandboxProfilePreviewSchema,
+});
+export type SandboxProfilesPreview = z.infer<typeof SandboxProfilesPreviewSchema>;
+
 export const FreshSandboxLaunchPayloadSchema = z.object({
+  profile_preview: SandboxProfilesPreviewSchema.nullable().optional(),
   mode: z.enum(["repo", "standalone"]).default("repo"),
   repo: z.string().nullable().optional(),
   github_branch: z.string().default("main"),
