@@ -45,18 +45,15 @@ function FreshSandboxModalContent({
   const [vm, setVm] = useState(true);
   const [memory, setMemory] = useState<number | null>(1);
   const [t3, setT3] = useState(true);
-  const [t3ConnectRequested, setT3ConnectRequested] = useState(t3ConnectDefaultEnabled(t3Connect, true));
-  const [launchOptionTouched, setLaunchOptionTouched] = useState(false);
+  // Follows the sign-in state until the operator touches the checkbox, then keeps their choice.
+  const [t3ConnectChoice, setT3ConnectChoice] = useState<boolean | null>(null);
+  const t3ConnectRequested = t3ConnectChoice ?? t3ConnectDefaultEnabled(t3Connect, t3);
   const [modalSdk, setModalSdk] = useState(true);
   const [sops, setSops] = useState(true);
   const [submitting, setSubmitting] = useState(false);
   const [logs, setLogs] = useState<string[]>([]);
 
   const logBoxRef = useRef<HTMLDivElement | null>(null);
-
-  useEffect(() => {
-    if (!launchOptionTouched) setT3ConnectRequested(t3 && t3Connect.status === "signed_in");
-  }, [t3, t3Connect.status, launchOptionTouched]);
 
   useEffect(() => {
     if (logBoxRef.current) {
@@ -326,7 +323,7 @@ function FreshSandboxModalContent({
 
           {t3 && t3Connect.status === "signed_in" && (
             <label className="flex items-start gap-2 rounded-lg border border-hairline bg-surface-soft px-3 py-2.5 text-xs text-body">
-              <input type="checkbox" checked={t3ConnectRequested} onChange={(event) => { setLaunchOptionTouched(true); setT3ConnectRequested(event.currentTarget.checked); }} />
+              <input type="checkbox" checked={t3ConnectRequested} onChange={(event) => setT3ConnectChoice(event.currentTarget.checked)} />
               <span><span className="font-medium text-ink">Link to T3 Connect</span><span className="block text-muted">Request an account link when this sandbox starts.</span></span>
             </label>
           )}

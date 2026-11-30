@@ -22,8 +22,11 @@ import {
   X,
   Zap,
 } from "lucide-react";
-import { useDashboard } from "@/components/dashboard-provider";
 import { QuotaIndicator } from "@/components/quota-indicator";
+import { SearchQueryProvider, useSearchQuery } from "@/components/search-query";
+import { useInventory, useModalProfile, useScratchpadNotes } from "@/hooks/use-dashboard";
+import { useDialogs } from "@/hooks/use-dialogs";
+import { useFactoryVersions } from "@/hooks/use-factory-versions";
 import type { FactoryExternalLink } from "@/lib/factory-links";
 
 const EXTERNAL_LINK_ICONS = {
@@ -32,30 +35,27 @@ const EXTERNAL_LINK_ICONS = {
   docs: BookOpen,
 } as const;
 
-export function DashboardShell({
-  children,
-  externalLinks = [],
-}: {
+interface DashboardShellProps {
   children: ReactNode;
   externalLinks?: FactoryExternalLink[];
-}) {
+}
+
+export function DashboardShell(props: DashboardShellProps) {
+  return (
+    <SearchQueryProvider>
+      <ShellFrame {...props} />
+    </SearchQueryProvider>
+  );
+}
+
+function ShellFrame({ children, externalLinks = [] }: DashboardShellProps) {
   const pathname = usePathname();
-  const {
-    autoRefresh,
-    setAutoRefresh,
-    searchQuery,
-    setSearchQuery,
-    selectedProfile,
-    selectProfile,
-    profiles,
-    version,
-    dashboardCommit,
-    apps,
-    sandboxes,
-    snapshots,
-    scratchpadCatalog,
-    openFreshLaunchModal,
-  } = useDashboard();
+  const { searchQuery, setSearchQuery } = useSearchQuery();
+  const { catalog: scratchpadCatalog } = useScratchpadNotes();
+  const { version, dashboardCommit } = useFactoryVersions();
+  const { openFreshLaunch } = useDialogs();
+  const { autoRefresh, setAutoRefresh, apps, sandboxes, snapshots } = useInventory();
+  const { selected: selectedProfile, select: selectProfile, profiles } = useModalProfile();
 
   const [profileMenuOpen, setProfileMenuOpen] = useState(false);
   const [servicesMenuOpen, setServicesMenuOpen] = useState(false);
@@ -445,7 +445,7 @@ export function DashboardShell({
             {pathname.startsWith("/sandboxes") && (
               <button
                 type="button"
-                onClick={openFreshLaunchModal}
+                onClick={openFreshLaunch}
                 className="inline-flex items-center justify-center px-3.5 py-2.5 sm:py-2 rounded-lg bg-primary hover:bg-primary-active text-on-primary text-sm font-medium transition-colors shadow-xs flex-shrink-0"
               >
                 <Plus className="w-4 h-4 mr-1.5" />

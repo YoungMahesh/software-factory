@@ -204,6 +204,7 @@ nav:
     - '0116: Drop the State RPC Transport': adr/0116-drop-the-state-rpc-transport.md
     - '0117: Profile Pool Behind Provider Adapters': adr/0117-profile-pool-behind-provider-adapters.md
     - '0118: Translate Launch and Snapshot Failures in One Module': adr/0118-translate-launch-and-snapshot-failures-in-one-module.md
+    - '0119: Dashboard Domain Modules': adr/0119-dashboard-domain-modules.md
 - Agent Guidelines:
   - Domain Documentation: agents/domain.md
   - Issue Tracker: agents/issue-tracker.md

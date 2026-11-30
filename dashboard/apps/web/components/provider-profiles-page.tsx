@@ -8,7 +8,8 @@ import type {
   ProviderProfilePool,
   ProviderProfileView,
 } from "@dashboard/types";
-import { useDashboard } from "@/components/dashboard-provider";
+import { useModalProfile } from "@/hooks/use-dashboard";
+import { useSearchQuery } from "@/components/search-query";
 import { extractApiError } from "@/lib/format";
 
 // Resolves to the parsed response body on success and false on failure.
@@ -45,12 +46,12 @@ export function ProviderProfilesPage<TAttempt extends ProviderLoginAttemptBase>(
   Card,
 }: ProviderProfilesPageProps<TAttempt>) {
   const {
-    selectedProfile,
-    selectProfile,
-    searchQuery,
+    selected: selectedProfile,
+    select: selectProfile,
     profiles,
-    profilesLoaded = true,
-  } = useDashboard();
+    loaded: profilesLoaded,
+  } = useModalProfile();
+  const { searchQuery } = useSearchQuery();
   const [testing, setTesting] = useState(false);
   const activeDefaultProfile =
     profiles.find((p) => p.active)?.name ?? profiles[0]?.name ?? null;

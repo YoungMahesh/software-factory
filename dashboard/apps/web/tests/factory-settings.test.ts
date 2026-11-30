@@ -1,20 +1,9 @@
 import { createElement } from "react";
-import { renderToStaticMarkup } from "react-dom/server";
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { describe, expect, it } from "vitest";
 import type { FactorySettingsView } from "@dashboard/types";
-
-const mocks = vi.hoisted(() => ({
-  dashboard: {
-    factorySettings: null as FactorySettingsView | null,
-    setFactorySettings: vi.fn(),
-    repoCatalog: { org: "sFactory0", refreshed_at: null, repos: [] as { full_name: string }[] },
-    refreshGithubRepos: vi.fn(),
-    showToast: vi.fn(),
-  },
-}));
-vi.mock("@/components/dashboard-provider", () => ({ useDashboard: () => mocks.dashboard }));
-
 import SettingsPage from "@/app/settings/page";
+import { createDashboard } from "@/lib/dashboard";
+import { renderWithDashboard } from "./support/render";
 
 const settings: FactorySettingsView = {
   writing_model: "codex-luna",
@@ -27,23 +16,38 @@ const settings: FactorySettingsView = {
   ],
 };
 
-describe("Factory Settings page", () => {
-  beforeEach(() => {
-    mocks.dashboard.factorySettings = null;
-    mocks.dashboard.repoCatalog.repos = [];
-  });
+const repo = (full_name: string) => ({ full_name, name: full_name.split("/")[1], owner: "sFactory0" });
 
+function render(
+  saved: FactorySettingsView | null,
+  repos: { full_name: string }[] = [],
+): string {
+  return renderWithDashboard(
+    createElement(SettingsPage),
+    createDashboard({
+      initial: {
+        factorySettings: {
+          settings: saved,
+          catalog: { org: "sFactory0", refreshed_at: null, repos: repos.map((r) => repo(r.full_name)) } as never,
+        },
+      },
+    }),
+  );
+}
+
+describe("Factory Settings page", () => {
   it("waits cleanly until settings load", () => {
-    const html = renderToStaticMarkup(createElement(SettingsPage));
+    const html = render(null);
     expect(html).toContain("Factory Settings");
     expect(html).toContain("Loading settings");
     expect(html).not.toContain("settings-save-btn");
   });
 
   it("shows the saved Writing Model, per-provider readiness, Default Repository and last-saved time", () => {
-    mocks.dashboard.factorySettings = settings;
-    mocks.dashboard.repoCatalog.repos = [{ full_name: "sFactory0/software-factory" }, { full_name: "sFactory0/app" }];
-    const html = renderToStaticMarkup(createElement(SettingsPage));
+    const html = render(settings, [
+      { full_name: "sFactory0/software-factory" },
+      { full_name: "sFactory0/app" },
+    ]);
     expect(html).toContain("Writing Model");
     expect(html).toContain("One model, no fallback");
     expect(html).toContain("Needs attention");
@@ -58,8 +62,7 @@ describe("Factory Settings page", () => {
   });
 
   it("explains defaults before anything is saved and keeps Save disabled until something changes", () => {
-    mocks.dashboard.factorySettings = { ...settings, updated_at: null };
-    const html = renderToStaticMarkup(createElement(SettingsPage));
+    const html = render({ ...settings, updated_at: null });
     expect(html).toContain("not saved yet — using defaults");
     expect(html).toMatch(/id="settings-save-btn"[^>]*disabled/);
   });
