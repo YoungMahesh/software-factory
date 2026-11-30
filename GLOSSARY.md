@@ -246,6 +246,12 @@ Factory-maintained editor and agent settings supplied to Development Sandboxes.
 **Shared Agent Skills**:
 Factory-maintained agent skills available across workspaces in a fresh Development Sandbox. A sandbox resumed from a Filesystem Snapshot retains the skills captured in that snapshot.
 
+**Home Egress**:
+Use of the operator's home internet connection for outgoing provider requests from their Factory-managed coding sessions.
+
+**Preferred Egress Gateway**:
+The operator-selected device whose internet connection is preferred for outgoing provider requests from Factory-managed coding sessions. It may travel between networks and is distinct from the devices used to access or manage a Development Sandbox.
+
 ### Modal billing and credits
 
 **Modal Workspace**:

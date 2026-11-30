@@ -1,0 +1,5 @@
+# Provider egress through a preferred Android gateway
+
+**Status:** Accepted product and architecture direction; implementation and live verification pending.
+
+For one operator and one tailnet, retain native Claude/Codex credentials in their existing Modal profile volumes while routing provider connections directly through a preferred Android exit node over Tailscale; keep T3 Connect and sandbox management independent. Prefer the phone's availability and portability over a fixed home source network, with automatic sandbox fallback through Factory Host/VPS then Modal direct, manual return to the phone, independent host-side controls, unique managed node identities, and five-day connection history. This preserves the existing authentication boundary instead of adopting a credential-owning CLIProxyAPI hub or making Factory Host a mandatory hop; see the [agreed design and verification gates](../research/tailscale-networking-design.md) for launch, Prime Sandbox, cleanup, and disconnect behavior.
