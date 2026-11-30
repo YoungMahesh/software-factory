@@ -155,7 +155,7 @@ describe("Control Plane BFF proxy", () => {
         } as unknown as NodeJS.ProcessEnv,
         fetchImpl: async (_input, init) => {
           capturedMethod = String(init?.method);
-          capturedBody = String(init?.body);
+          capturedBody = await new Request("https://ws.modal.run/api/settings", init).text();
           return Response.json({ writing_model: "codex-luna" });
         },
       },
