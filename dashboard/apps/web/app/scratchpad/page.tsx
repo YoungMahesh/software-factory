@@ -1,30 +1,38 @@
 "use client";
 
 import { useMemo, useState } from "react";
-import type { ScratchpadSaveResponse } from "@dashboard/types";
+import { useRouter } from "next/navigation";
 import { Loader2, RefreshCw, Trash2 } from "lucide-react";
-import { useDashboard } from "@/components/dashboard-provider";
+import { useSearchQuery } from "@/components/search-query";
+import { useBuilder, useNotify, useScratchpadNotes } from "@/hooks/use-dashboard";
 import { IssuesSection } from "@/components/scratchpad/issues-section";
-import { copyToClipboard, extractApiError, formatDate } from "@/lib/format";
+import { copyToClipboard, formatDate } from "@/lib/format";
 
 type ScratchpadView = "issues" | "raw";
 
 export default function ScratchpadPage() {
+  const router = useRouter();
+  const { loadPrompt } = useBuilder();
   const {
-    searchQuery,
-    scratchpadCatalog,
-    scratchpadLoading,
+    catalog: scratchpadCatalog,
+    loading: scratchpadLoading,
     selectedNotes,
-    setSelectedNotes,
     rawDraft,
-    setRawDraft,
-    fetchScratchpadNotes,
-    refreshScratchpadNotes,
-    selectScratchpadNote,
-    deleteScratchpadNote,
-    loadNoteIntoBuilder,
-    showToast,
-  } = useDashboard();
+    editRawDraft,
+    refresh: refreshScratchpadNotes,
+    select: selectScratchpadNote,
+    remove: deleteScratchpadNote,
+    saveRaw,
+  } = useScratchpadNotes();
+  const { searchQuery } = useSearchQuery();
+  const showToast = useNotify();
+
+  function loadNoteIntoBuilder(note: { content?: string; title: string }) {
+    if (!note?.content) return;
+    loadPrompt(note.content);
+    showToast(`Loaded '${note.title}' into Builder prompt.`);
+    router.push("/");
+  }
 
   // Issues is the default view; Raw notes stay one click away.
   const [view, setView] = useState<ScratchpadView>("issues");
@@ -49,49 +57,12 @@ export default function ScratchpadPage() {
   }, [activeNotes, filter, searchQuery]);
 
   async function submitRawNote() {
-    const rawContent = rawDraft.content;
-    if (!rawContent.trim() || savingRaw) return;
+    if (!rawDraft.content.trim() || savingRaw) return;
     setSavingRaw(true);
     setRawError("");
-    try {
-      const res = await fetch("/api/scratchpad/notes", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          title: rawDraft.title.trim(),
-          content: rawContent,
-          section: "raw",
-          mode: "raw",
-        }),
-      });
-      if (!res.ok) {
-        const err = await extractApiError(res);
-        throw new Error(err.message);
-      }
-      const saved = (await res.json()) as ScratchpadSaveResponse;
-      setRawDraft({ title: "", content: "" });
-      setSelectedNotes((prev) => ({
-        ...prev,
-        raw: {
-          section: "raw",
-          filename: saved.filename,
-          slug: saved.slug,
-          path: saved.path,
-          title: saved.title,
-          sha: saved.sha,
-          content: saved.content,
-          html_url: saved.html_url,
-        },
-      }));
-      await fetchScratchpadNotes();
-      showToast(`Committed ${saved.path} to ${saved.config_repo}.`, "success");
-    } catch (err) {
-      const msg = `Failed committing raw note: ${err instanceof Error ? err.message : String(err)}`;
-      setRawError(msg);
-      showToast(msg, "error");
-    } finally {
-      setSavingRaw(false);
-    }
+    const outcome = await saveRaw();
+    if (!outcome.ok) setRawError(outcome.error);
+    setSavingRaw(false);
   }
 
   const tab = (id: ScratchpadView, domId: string, label: string, active: string, count?: number) => (
@@ -187,9 +158,7 @@ export default function ScratchpadPage() {
                   id="scratchpad-raw-title"
                   type="text"
                   value={rawDraft.title}
-                  onChange={(e) =>
-                    setRawDraft((prev) => ({ ...prev, title: e.target.value }))
-                  }
+                  onChange={(e) => editRawDraft({ title: e.target.value })}
                   placeholder="Optional title for <slug>.md filename (uses leading words if blank)..."
                   className="w-full bg-canvas border border-hairline focus:border-accent-teal rounded-lg px-3.5 py-2.5 sm:py-2 text-base sm:text-sm text-ink placeholder:text-muted-soft focus:outline-none"
                 />
@@ -198,9 +167,7 @@ export default function ScratchpadPage() {
                   id="scratchpad-raw-direct-input"
                   rows={6}
                   value={rawDraft.content}
-                  onChange={(e) =>
-                    setRawDraft((prev) => ({ ...prev, content: e.target.value }))
-                  }
+                  onChange={(e) => editRawDraft({ content: e.target.value })}
                   onKeyDown={(e) => {
                     if ((e.metaKey || e.ctrlKey) && e.key === "Enter") {
                       e.preventDefault();

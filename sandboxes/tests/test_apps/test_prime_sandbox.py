@@ -421,11 +421,11 @@ class TestPrimeSandbox(unittest.TestCase):
                     self.assertEqual(root_res.status_code, 200)
 
                     web_root = Path(__file__).resolve().parents[3] / "dashboard" / "apps" / "web"
-                    provider_tsx = (web_root / "components" / "dashboard-provider.tsx").read_text(encoding="utf-8")
+                    inventory_ts = (web_root / "lib" / "dashboard" / "inventory" / "slices.ts").read_text(encoding="utf-8")
                     grid_tsx = (web_root / "components" / "builder" / "factory-app-grid.tsx").read_text(encoding="utf-8")
-                    self.assertIn("/api/primes", provider_tsx)
+                    self.assertIn("/api/primes", inventory_ts)
                     self.assertIn("Snapshot Sandbox", grid_tsx)
-                    self.assertNotIn("New Prime Sandbox", provider_tsx + grid_tsx)
+                    self.assertNotIn("New Prime Sandbox", inventory_ts + grid_tsx)
 
                     with patch("sandbox.web.terminate_sandbox", return_value={"id": "sb-route", "status": "terminated"}):
                         term = client.post("/api/sandboxes/sb-route/terminate")

@@ -2,13 +2,9 @@
 
 import { AlertTriangle, CheckCircle2, Info, X } from "lucide-react";
 
-export type ToastKind = "info" | "error" | "success";
+import type { ToastMessage } from "@/lib/dashboard/feedback";
 
-export interface ToastMessage {
-  id: number;
-  message: string;
-  type: ToastKind;
-}
+export type { ToastKind, ToastMessage } from "@/lib/dashboard/feedback";
 
 export function ToastViewport({
   toast,

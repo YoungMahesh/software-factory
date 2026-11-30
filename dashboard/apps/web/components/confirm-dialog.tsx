@@ -2,13 +2,9 @@
 
 import { AlertTriangle, X } from "lucide-react";
 
-export interface ConfirmOptions {
-  title: string;
-  message: string;
-  confirmLabel?: string;
-  cancelLabel?: string;
-  destructive?: boolean;
-}
+import type { ConfirmOptions } from "@/lib/dashboard/feedback";
+
+export type { ConfirmOptions } from "@/lib/dashboard/feedback";
 
 export function ConfirmDialog({
   options,

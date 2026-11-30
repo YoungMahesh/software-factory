@@ -6,26 +6,6 @@ import type { FactoryExternalLink } from "@/lib/factory-links";
 
 const mocks = vi.hoisted(() => ({
   pathname: "/codex-profiles",
-  dashboard: {
-    autoRefresh: true,
-    setAutoRefresh: vi.fn(),
-    searchQuery: "",
-    setSearchQuery: vi.fn(),
-    selectedProfile: "all",
-    selectProfile: vi.fn(),
-    profiles: [
-      { name: "alpha", active: false },
-      { name: "beta", active: true },
-    ] as ProfileInfo[],
-    profilesLoaded: true,
-    version: { commit: "1234567abcdef", commit_short: "1234567", ref: "main", dirty: false },
-    dashboardCommit: "abcdef1234567",
-    apps: [] as FactoryAppView[],
-    sandboxes: [] as { running: boolean }[],
-    snapshots: [] as unknown[],
-    scratchpadCatalog: { raw: [] },
-    openFreshLaunchModal: vi.fn(),
-  },
   quotas: {
     state: null,
     error: null,
@@ -38,13 +18,26 @@ const mocks = vi.hoisted(() => ({
 }));
 
 vi.mock("next/navigation", () => ({ usePathname: () => mocks.pathname }));
-vi.mock("@/components/dashboard-provider", () => ({ useDashboard: () => mocks.dashboard }));
 vi.mock("@/components/quota-provider", () => ({ useQuotas: () => mocks.quotas }));
 
 import CodexProfilesPage from "@/app/codex-profiles/page";
 import ClaudeProfilesPage from "@/app/claude-profiles/page";
 import { FactoryAppGrid } from "@/components/builder/factory-app-grid";
 import { DashboardShell } from "@/components/dashboard-shell";
+import { createDashboard } from "@/lib/dashboard";
+import { renderWithDashboard } from "./support/render";
+
+const profiles: ProfileInfo[] = [
+  { name: "alpha", active: false },
+  { name: "beta", active: true },
+];
+const dashboardWith = (loaded: boolean) =>
+  createDashboard({
+    initial: {
+      modalProfile: { selected: "all", profiles, loaded },
+      inventory: { autoRefresh: true },
+    },
+  });
 
 const baseApp: FactoryAppView = {
   app_id: "app-1",
@@ -84,12 +77,11 @@ const baseApp: FactoryAppView = {
 describe("mobile-friendly Factory Dashboard UI", () => {
   it("renders labeled Modal Profile switcher, Services drawer, and 8 tabs without header Refresh", () => {
     mocks.pathname = "/codex-profiles";
-    mocks.dashboard.selectedProfile = "all";
     const Shell = DashboardShell as unknown as ComponentType<{
       externalLinks?: FactoryExternalLink[];
       children?: ReactNode;
     }>;
-    const html = renderToStaticMarkup(
+    const html = renderWithDashboard(
       createElement(
         Shell,
         {
@@ -99,6 +91,7 @@ describe("mobile-friendly Factory Dashboard UI", () => {
         },
         createElement("div", null, "Page body"),
       ),
+      dashboardWith(true),
     );
     expect(html).toContain("Modal Profile:");
     expect(html).toContain("All Profiles");
@@ -118,22 +111,19 @@ describe("mobile-friendly Factory Dashboard UI", () => {
   });
 
   it("renders inline Modal Profile selector and waits cleanly while profiles load on Codex and Claude Profiles", () => {
-    mocks.dashboard.selectedProfile = "all";
-    mocks.dashboard.profilesLoaded = false;
-    const loadingHtml = renderToStaticMarkup(createElement(CodexProfilesPage));
+    const loadingHtml = renderWithDashboard(createElement(CodexProfilesPage), dashboardWith(false));
     expect(loadingHtml).toContain("Loading Codex Profiles");
     expect(loadingHtml).not.toContain("Choose one Modal Profile");
-    const claudeLoadingHtml = renderToStaticMarkup(createElement(ClaudeProfilesPage));
+    const claudeLoadingHtml = renderWithDashboard(createElement(ClaudeProfilesPage), dashboardWith(false));
     expect(claudeLoadingHtml).toContain("Loading Claude Profiles");
 
-    mocks.dashboard.profilesLoaded = true;
-    const readyHtml = renderToStaticMarkup(createElement(CodexProfilesPage));
+    const readyHtml = renderWithDashboard(createElement(CodexProfilesPage), dashboardWith(true));
     expect(readyHtml).toContain('id="codex-modal-profile"');
     expect(readyHtml).toContain('<option value="beta" selected="">beta (active)</option>');
     expect(readyHtml).toContain("Refresh");
     expect(readyHtml).not.toContain("Choose one Modal Profile");
 
-    const claudeReadyHtml = renderToStaticMarkup(createElement(ClaudeProfilesPage));
+    const claudeReadyHtml = renderWithDashboard(createElement(ClaudeProfilesPage), dashboardWith(true));
     expect(claudeReadyHtml).toContain('id="claude-modal-profile"');
     expect(claudeReadyHtml).toContain('for="claude-modal-profile"');
     expect(claudeReadyHtml).toContain('<option value="beta" selected="">beta (active)</option>');

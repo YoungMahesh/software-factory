@@ -6,7 +6,6 @@ import type { QuotaState } from "@dashboard/types";
 const context = vi.hoisted(() => ({ state: null as QuotaState | null, error: null as string | null,
   busy: false, refreshing: false, reload: vi.fn(), run: vi.fn(), setEnabled: vi.fn(), setHistoryPage: vi.fn() }));
 vi.mock("@/components/quota-provider", () => ({ useQuotas: () => context }));
-vi.mock("@/components/dashboard-provider", () => ({ useDashboard: () => ({ searchQuery: "" }) }));
 import QuotasPage from "@/app/quotas/page";
 import { QuotaIndicator } from "@/components/quota-indicator";
 
