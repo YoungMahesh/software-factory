@@ -2,14 +2,15 @@
 
 import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { useDashboard } from "@/components/dashboard-provider";
-import { useNotify } from "@/hooks/use-dashboard";
+import { useFactorySettings, useNotify } from "@/hooks/use-dashboard";
 import { copyToClipboard, formatDate } from "@/lib/format";
 import { IssueDraftForm } from "./issue-form";
 
 const button = "rounded-lg border border-hairline px-3 py-2 text-sm font-medium disabled:opacity-40 hover:bg-surface-soft";
 
 export function IssuesSection() {
-  const { repoCatalog, refreshGithubRepos, issueEditor: editor, factorySettings } = useDashboard();
+  const { issueEditor: editor } = useDashboard();
+  const { catalog: repoCatalog, settings: factorySettings, refreshingRepositories, refreshRepositories } = useFactorySettings();
   const showToast = useNotify();
   const view = useSyncExternalStore(editor.subscribe, editor.snapshot, editor.snapshot);
   const defaultRepository = factorySettings?.default_repository ?? "";
@@ -20,7 +21,6 @@ export function IssuesSection() {
   useEffect(() => {
     if (!repoChosen.current && defaultRepository) setRepo(defaultRepository);
   }, [defaultRepository]);
-  const [refreshing, setRefreshing] = useState(false);
   const [query, setQuery] = useState("");
   useEffect(() => {
     let backup: Storage | undefined;
@@ -41,10 +41,7 @@ export function IssuesSection() {
         {repo && !repoCatalog.repos.some((r) => r.full_name === repo) && <option value={repo}>{repo}</option>}
         {repoCatalog.repos.map((r) => <option key={r.full_name} value={r.full_name}>{r.full_name}</option>)}
       </select>
-      <button className={button} disabled={refreshing} onClick={async () => {
-        setRefreshing(true);
-        try { await refreshGithubRepos(); } catch (error) { showToast(String(error), "error"); } finally { setRefreshing(false); }
-      }}>{refreshing ? "Refreshing…" : "Refresh repositories"}</button>
+      <button className={button} disabled={refreshingRepositories} onClick={() => void refreshRepositories()}>{refreshingRepositories ? "Refreshing…" : "Refresh repositories"}</button>
       <button className={`${button} bg-primary text-on-primary`} disabled={!repo || !!view.busy || !view.loaded} onClick={() => void editor.create(repo)}>New issue draft</button>
       {destination && <a className="text-sm text-primary-active underline sm:ml-auto" href={`https://github.com/${destination}/issues`} target="_blank" rel="noreferrer">Browse issues on GitHub ↗</a>}
     </div>

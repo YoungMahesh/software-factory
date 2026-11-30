@@ -1,15 +1,10 @@
 "use client";
 
 import { useMemo, useState } from "react";
-import {
-  ApplyWritingModelResponseSchema,
-  FactorySettingsViewSchema,
-  type ApplyWritingModelResult,
-} from "@dashboard/types";
+import type { ApplyWritingModelResult } from "@dashboard/types";
 import { Loader2, RefreshCw } from "lucide-react";
-import { useDashboard } from "@/components/dashboard-provider";
-import { useNotify } from "@/hooks/use-dashboard";
-import { extractApiError, formatDate } from "@/lib/format";
+import { useFactorySettings } from "@/hooks/use-dashboard";
+import { formatDate } from "@/lib/format";
 
 const STATUS_LABELS: Record<ApplyWritingModelResult["status"], string> = {
   applied: "Applied",
@@ -25,9 +20,9 @@ const button =
   "inline-flex items-center justify-center gap-2 px-4 py-2.5 sm:py-2 rounded-lg text-sm font-semibold transition-colors disabled:opacity-50";
 
 export default function SettingsPage() {
-  const { factorySettings, setFactorySettings, repoCatalog, refreshGithubRepos } = useDashboard();
-  const showToast = useNotify();
-  const saved = factorySettings;
+  const settings = useFactorySettings();
+  const saved = settings.settings;
+  const repoCatalog = settings.catalog;
   // Unsaved edits overlay the saved record; clearing the draft returns the form to what is saved.
   const [draft, setDraft] = useState<{ writingModel?: string; defaultRepo?: string }>({});
   const writingModel = draft.writingModel ?? saved?.writing_model ?? "";
@@ -36,7 +31,6 @@ export default function SettingsPage() {
   const setDefaultRepo = (value: string) => setDraft((d) => ({ ...d, defaultRepo: value }));
   const [saving, setSaving] = useState(false);
   const [applying, setApplying] = useState(false);
-  const [refreshingRepos, setRefreshingRepos] = useState(false);
   const [error, setError] = useState("");
   const [results, setResults] = useState<ApplyWritingModelResult[] | null>(null);
 
@@ -55,61 +49,20 @@ export default function SettingsPage() {
     if (!saved || saving) return;
     setSaving(true);
     setError("");
-    try {
-      const res = await fetch("/api/settings", {
-        method: "PUT",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ writing_model: writingModel, default_repository: defaultRepo || null }),
-      });
-      if (!res.ok) throw new Error((await extractApiError(res)).message);
-      const next = FactorySettingsViewSchema.parse(await res.json());
-      setFactorySettings(next);
-      setDraft({});
-      const option = next.options.find((o) => o.id === next.writing_model);
-      showToast(
-        option && !option.issues_ready
-          ? `Saved. Scratchpad Issues cannot use ${option.label} yet: ${option.issues_detail}`
-          : "Factory Settings saved.",
-        option && !option.issues_ready ? "info" : "success",
-      );
-    } catch (err) {
-      const msg = err instanceof Error ? err.message : String(err);
-      setError(msg);
-      showToast(`Saving Factory Settings failed: ${msg}`, "error");
-    } finally {
-      setSaving(false);
-    }
+    const outcome = await settings.save({ writingModel, defaultRepository: defaultRepo });
+    if (outcome.ok) setDraft({});
+    else setError(outcome.error);
+    setSaving(false);
   }
 
   async function applyToRunning() {
     if (applying || dirty) return;
     setApplying(true);
     setError("");
-    try {
-      const res = await fetch("/api/settings/apply", { method: "POST" });
-      if (!res.ok) throw new Error((await extractApiError(res)).message);
-      const body = ApplyWritingModelResponseSchema.parse(await res.json());
-      setResults(body.results);
-      const applied = body.results.filter((r) => r.status === "applied").length;
-      showToast(`Writing Model applied to ${applied} of ${body.results.length} running sandbox(es).`);
-    } catch (err) {
-      const msg = err instanceof Error ? err.message : String(err);
-      setError(msg);
-      showToast(`Apply failed: ${msg}`, "error");
-    } finally {
-      setApplying(false);
-    }
-  }
-
-  async function refreshRepos() {
-    setRefreshingRepos(true);
-    try {
-      await refreshGithubRepos();
-    } catch (err) {
-      showToast(String(err), "error");
-    } finally {
-      setRefreshingRepos(false);
-    }
+    const outcome = await settings.applyToRunning();
+    if (outcome.ok) setResults(outcome.results);
+    else setError(outcome.error);
+    setApplying(false);
   }
 
   return (
@@ -211,11 +164,11 @@ export default function SettingsPage() {
               <button
                 type="button"
                 className={`${button} bg-surface-card border border-hairline text-ink hover:bg-canvas`}
-                disabled={refreshingRepos}
-                onClick={() => void refreshRepos()}
+                disabled={settings.refreshingRepositories}
+                onClick={() => void settings.refreshRepositories()}
               >
-                <RefreshCw className={`w-3.5 h-3.5 ${refreshingRepos ? "animate-spin" : ""}`} />
-                {refreshingRepos ? "Refreshing…" : "Refresh repositories"}
+                <RefreshCw className={`w-3.5 h-3.5 ${settings.refreshingRepositories ? "animate-spin" : ""}`} />
+                {settings.refreshingRepositories ? "Refreshing…" : "Refresh repositories"}
               </button>
             </div>
           </section>

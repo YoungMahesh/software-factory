@@ -19,11 +19,9 @@ import type {
   ModelChoice,
   PrimeSandboxView,
   ProfileInfo,
-  RepositoryCatalogCache,
   SandboxCost,
   SandboxCostsResponse,
   SandboxSummary,
-  FactorySettingsView,
   ScratchpadCatalogResponse,
   ScratchpadNoteDetailView,
   ScratchpadSection,
@@ -40,11 +38,16 @@ import {
   type SnapshotLaunchTarget,
 } from "@/components/modals/snapshot-launch-modal";
 import { T3LinksModal } from "@/components/modals/t3-links-modal";
-import { useConfirm, useNotify, useT3Connect } from "@/hooks/use-dashboard";
+import {
+  useConfirm,
+  useDashboardModules,
+  useFactorySettings,
+  useNotify,
+  useT3Connect,
+} from "@/hooks/use-dashboard";
 import { useLaunchObserver } from "@/hooks/use-launch-observer";
 import { extractApiError } from "@/lib/format";
 import { IssueEditor } from "@/lib/issue-editor";
-import { defaultRepoSelection } from "@/lib/default-repository";
 import { launchRepositoryName } from "@dashboard/types";
 
 export interface BuilderDraftState {
@@ -109,8 +112,6 @@ interface DashboardContextValue {
   primes: PrimeSandboxView[];
   primesRefreshing: boolean;
   models: ModelChoice[];
-  repoCatalog: RepositoryCatalogCache;
-  repoRefreshing: boolean;
   sandboxes: SandboxSummary[];
   sandboxesRefreshing: boolean;
   sandboxCosts: Record<string, SandboxCost>;
@@ -134,8 +135,6 @@ interface DashboardContextValue {
   setSelectedNotes: React.Dispatch<
     React.SetStateAction<Record<ScratchpadSection, ScratchpadNoteDetailView | null>>
   >;
-  factorySettings: FactorySettingsView | null;
-  setFactorySettings: React.Dispatch<React.SetStateAction<FactorySettingsView | null>>;
   rawDraft: { title: string; content: string };
   setRawDraft: React.Dispatch<React.SetStateAction<{ title: string; content: string }>>;
 
@@ -145,7 +144,6 @@ interface DashboardContextValue {
   refreshSandboxes: () => Promise<void>;
   refreshSnapshots: () => Promise<void>;
   refreshSandboxCosts: (force?: boolean) => Promise<void>;
-  refreshGithubRepos: () => Promise<void>;
   fetchScratchpadNotes: () => Promise<void>;
   refreshScratchpadNotes: () => Promise<void>;
   selectScratchpadNote: (section: ScratchpadSection, filename: string) => Promise<void>;
@@ -201,12 +199,6 @@ export function DashboardProvider({ children }: { children: ReactNode }) {
   const [primes, setPrimes] = useState<PrimeSandboxView[]>([]);
   const [primesRefreshing, setPrimesRefreshing] = useState(false);
   const [models, setModels] = useState<ModelChoice[]>([DEFAULT_MODEL]);
-  const [repoCatalog, setRepoCatalog] = useState<RepositoryCatalogCache>({
-    org: null,
-    refreshed_at: null,
-    repos: [],
-  });
-  const [repoRefreshing, setRepoRefreshing] = useState(false);
   const [issueEditor] = useState(() => new IssueEditor());
   useEffect(() => {
     const beforeUnload = (event: BeforeUnloadEvent) => { if (issueEditor.dirty) event.preventDefault(); };
@@ -215,6 +207,8 @@ export function DashboardProvider({ children }: { children: ReactNode }) {
   }, [issueEditor]);
   const [sandboxes, setSandboxes] = useState<SandboxSummary[]>([]);
   const t3 = useT3Connect();
+  const factorySettings = useFactorySettings();
+  const { factorySettings: settingsModule } = useDashboardModules();
   const [sandboxesRefreshing, setSandboxesRefreshing] = useState(false);
   const [sandboxCosts, setSandboxCosts] = useState<Record<string, SandboxCost>>({});
   const [costsLoading, setCostsLoading] = useState(false);
@@ -267,7 +261,6 @@ export function DashboardProvider({ children }: { children: ReactNode }) {
   const [selectedNotes, setSelectedNotes] = useState<
     Record<ScratchpadSection, ScratchpadNoteDetailView | null>
   >({ raw: null });
-  const [factorySettings, setFactorySettings] = useState<FactorySettingsView | null>(null);
   const [rawDraft, setRawDraft] = useState({ title: "", content: "" });
 
   // Modals
@@ -545,35 +538,8 @@ export function DashboardProvider({ children }: { children: ReactNode }) {
     }
   }, [scratchpadLoading, selectedNotes, selectScratchpadNote, showToast]);
 
-  const refreshGithubRepos = useCallback(async () => {
-    if (repoRefreshing) return;
-    setRepoRefreshing(true);
-    try {
-      const res = await fetch("/api/github/repos/refresh", {
-        method: "POST",
-        cache: "no-store",
-      });
-      if (!res.ok) {
-        const err = await extractApiError(res);
-        throw new Error(err.message);
-      }
-      const data = (await res.json()) as RepositoryCatalogCache;
-      setRepoCatalog(data);
-      showToast(`Loaded ${(data.repos || []).length} repositories.`);
-    } catch (err) {
-      showToast(
-        `Repo refresh failed: ${err instanceof Error ? err.message : String(err)}`,
-        "error",
-      );
-    } finally {
-      setRepoRefreshing(false);
-    }
-  }, [repoRefreshing, showToast]);
-
   // Initial hydration
   useEffect(() => {
-    let loadedSettings: FactorySettingsView | null = null;
-    let loadedCatalog: RepositoryCatalogCache | null = null;
     async function init() {
       if (typeof window !== "undefined") {
         try {
@@ -628,22 +594,11 @@ export function DashboardProvider({ children }: { children: ReactNode }) {
             }
           })
           .catch((e) => console.error("Failed fetching models:", e)),
-        fetch("/api/github/repos", { cache: "no-store" })
-          .then((r) => (r.ok ? r.json() : null))
-          .then((data: RepositoryCatalogCache | null) => {
-            if (data) setRepoCatalog((loadedCatalog = data));
-          })
-          .catch((e) => console.error("Failed loading cached GitHub repos:", e)),
-        fetch("/api/settings", { cache: "no-store" })
-          .then((r) => (r.ok ? r.json() : null))
-          .then((data: FactorySettingsView | null) => {
-            if (data) setFactorySettings((loadedSettings = data));
-          })
-          .catch((e) => console.error("Failed loading Factory Settings:", e)),
+        settingsModule.load(),
         fetchScratchpadNotes(),
       ]);
       // The Builder starts on the Default Repository; deselecting it returns to new-app mode.
-      const initialSelection = defaultRepoSelection(loadedSettings, loadedCatalog);
+      const initialSelection = settingsModule.defaultSelection();
       if (initialSelection) {
         setBuilderDraft((prev) => (prev.repo ? prev : { ...prev, ...initialSelection }));
       }
@@ -658,7 +613,7 @@ export function DashboardProvider({ children }: { children: ReactNode }) {
       }
     }
     void init();
-  }, [fetchScratchpadNotes, refreshAll, trackLaunch]);
+  }, [fetchScratchpadNotes, refreshAll, settingsModule, trackLaunch]);
 
   // Hash-route compatibility redirect
   useEffect(() => {
@@ -761,7 +716,7 @@ export function DashboardProvider({ children }: { children: ReactNode }) {
         throw new Error(err.message);
       }
       const data = (await res.json()) as { request_id: string };
-      const nextSelection = defaultRepoSelection(factorySettings, repoCatalog);
+      const nextSelection = settingsModule.defaultSelection();
       setBuilderDraft((prev) => ({
         ...prev,
         prompt: "",
@@ -780,7 +735,7 @@ export function DashboardProvider({ children }: { children: ReactNode }) {
     } finally {
       setBuilderSubmitting(false);
     }
-  }, [builderDraft, builderSubmitting, selectedProfile, refreshAll, trackLaunch, showToast, factorySettings, repoCatalog]);
+  }, [builderDraft, builderSubmitting, selectedProfile, refreshAll, trackLaunch, showToast, settingsModule]);
 
   const openFactoryApp = useCallback(
     async (app: FactoryAppView) => {
@@ -1006,8 +961,6 @@ export function DashboardProvider({ children }: { children: ReactNode }) {
       primes,
       primesRefreshing,
       models,
-      repoCatalog,
-      repoRefreshing,
       sandboxes,
       sandboxesRefreshing,
       sandboxCosts,
@@ -1027,8 +980,6 @@ export function DashboardProvider({ children }: { children: ReactNode }) {
       scratchpadLoading,
       selectedNotes,
       setSelectedNotes,
-      factorySettings,
-      setFactorySettings,
       rawDraft,
       setRawDraft,
       refreshAll,
@@ -1037,7 +988,6 @@ export function DashboardProvider({ children }: { children: ReactNode }) {
       refreshSandboxes,
       refreshSnapshots,
       refreshSandboxCosts,
-      refreshGithubRepos,
       fetchScratchpadNotes,
       refreshScratchpadNotes,
       selectScratchpadNote,
@@ -1066,8 +1016,6 @@ export function DashboardProvider({ children }: { children: ReactNode }) {
       primes,
       primesRefreshing,
       models,
-      repoCatalog,
-      repoRefreshing,
       sandboxes,
       sandboxesRefreshing,
       sandboxCosts,
@@ -1085,7 +1033,6 @@ export function DashboardProvider({ children }: { children: ReactNode }) {
       issueEditor,
       scratchpadLoading,
       selectedNotes,
-      factorySettings,
       rawDraft,
       refreshAll,
       refreshApps,
@@ -1093,7 +1040,6 @@ export function DashboardProvider({ children }: { children: ReactNode }) {
       refreshSandboxes,
       refreshSnapshots,
       refreshSandboxCosts,
-      refreshGithubRepos,
       fetchScratchpadNotes,
       refreshScratchpadNotes,
       selectScratchpadNote,
@@ -1117,7 +1063,7 @@ export function DashboardProvider({ children }: { children: ReactNode }) {
         profiles={profiles}
         selectedProfile={selectedProfile}
         t3Connect={t3.view}
-        defaultRepository={launchRepositoryName(factorySettings?.default_repository, factorySettings?.org ?? repoCatalog.org)}
+        defaultRepository={launchRepositoryName(factorySettings.settings?.default_repository, factorySettings.settings?.org ?? factorySettings.catalog.org)}
         onClose={() => setFreshModalOpen(false)}
         onToast={showToast}
         onLaunched={(result, logs) => {

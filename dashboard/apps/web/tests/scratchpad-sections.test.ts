@@ -16,16 +16,6 @@ const mocks = vi.hoisted(() => {
       selectScratchpadNote: vi.fn(),
       deleteScratchpadNote: vi.fn(),
       loadNoteIntoBuilder: vi.fn(),
-      refreshGithubRepos: vi.fn(),
-      factorySettings: { default_repository: "sFactory0/software-factory" } as { default_repository: string | null } | null,
-      repoCatalog: {
-        org: "sFactory0",
-        refreshed_at: null,
-        repos: [
-          { full_name: "sFactory0/app", name: "app", owner: "sFactory0" },
-          { full_name: "sFactory0/software-factory", name: "software-factory", owner: "sFactory0" },
-        ],
-      },
       issueEditor: {
         subscribe: () => () => undefined,
         snapshot: () => view,
@@ -38,8 +28,24 @@ const mocks = vi.hoisted(() => {
 vi.mock("@/components/dashboard-provider", () => ({ useDashboard: () => mocks.dashboard }));
 
 import ScratchpadPage from "@/app/scratchpad/page";
+import { createDashboard } from "@/lib/dashboard";
 import { renderWithDashboard } from "./support/render";
 import { IssuesSection } from "@/components/scratchpad/issues-section";
+
+const catalog = {
+  org: "sFactory0",
+  refreshed_at: null,
+  repos: [
+    { full_name: "sFactory0/app", name: "app", owner: "sFactory0" },
+    { full_name: "sFactory0/software-factory", name: "software-factory", owner: "sFactory0" },
+  ],
+} as never;
+
+function dashboardWithDefaultRepository(default_repository: string | null) {
+  return createDashboard({
+    initial: { factorySettings: { settings: { default_repository } as never, catalog } },
+  });
+}
 
 describe("Scratchpad sections", () => {
   it("opens on Issues with Raw one click away and no Ideas section", () => {
@@ -52,15 +58,17 @@ describe("Scratchpad sections", () => {
   });
 
   it("starts a new Issue Draft on the Default Repository", () => {
-    const html = renderWithDashboard(createElement(IssuesSection));
+    const html = renderWithDashboard(
+      createElement(IssuesSection),
+      dashboardWithDefaultRepository("sFactory0/software-factory"),
+    );
     expect(html).toMatch(/<option value="sFactory0\/software-factory" selected/);
     expect(html).not.toMatch(/<option value="" selected/);
     expect(html).not.toMatch(/<button[^>]*disabled=""[^>]*>New issue draft/);
   });
 
   it("keeps the repository choice empty when no Default Repository is set", () => {
-    mocks.dashboard.factorySettings = { default_repository: null };
-    const html = renderWithDashboard(createElement(IssuesSection));
+    const html = renderWithDashboard(createElement(IssuesSection), dashboardWithDefaultRepository(null));
     expect(html).toMatch(/<option value="" selected/);
     expect(html).toMatch(/<button[^>]*disabled=""[^>]*>New issue draft/);
   });

@@ -22,3 +22,6 @@ export const useFeedback = () => useModule(useDashboardModules().feedback);
 
 /** The T3 Connect Account status and per-sandbox links, with their actions. */
 export const useT3Connect = () => useModule(useDashboardModules().t3Connect);
+
+/** Factory Settings and the Repository Catalog, with save, apply and refresh actions. */
+export const useFactorySettings = () => useModule(useDashboardModules().factorySettings);

@@ -22,6 +22,8 @@ vi.mock("@/hooks/use-dashboard", () => ({
   useNotify: () => vi.fn(),
   useConfirm: () => vi.fn(async () => true),
   useT3Connect: () => ({ view: { status: "signed_out", account: null, attempt: null, links: [] } }),
+  useDashboardModules: () => ({ factorySettings: { load: vi.fn(), defaultSelection: () => null } }),
+  useFactorySettings: () => ({ settings: null, catalog: { org: null, refreshed_at: null, repos: [] } }),
 }));
 vi.mock("@/hooks/use-launch-observer", () => ({
   useLaunchObserver: () => ({ track: vi.fn(), dismiss: vi.fn() }),

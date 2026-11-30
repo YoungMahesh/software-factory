@@ -8,6 +8,7 @@ import { FactoryAppGrid } from "@/components/builder/factory-app-grid";
 import { LaunchProgressCard } from "@/components/builder/launch-progress-card";
 import { useDashboard } from "@/components/dashboard-provider";
 import { useSearchQuery } from "@/components/search-query";
+import { useFactorySettings } from "@/hooks/use-dashboard";
 import { formatCostBreakdown, formatDate, formatUsdCost } from "@/lib/format";
 
 export default function BuilderPage() {
@@ -20,8 +21,6 @@ export default function BuilderPage() {
     models,
     profiles,
     selectedProfile,
-    repoCatalog,
-    repoRefreshing,
     builderDraft,
     setBuilderDraft,
     builderSubmitting,
@@ -30,7 +29,6 @@ export default function BuilderPage() {
     dismissActiveLaunch,
     refreshApps,
     refreshPrimes,
-    refreshGithubRepos,
     submitAppPrompt,
     openFactoryApp,
     relaunchFactoryApp,
@@ -38,6 +36,11 @@ export default function BuilderPage() {
     openSnapshotModal,
     openLaunchFromSnapshotModal,
   } = useDashboard();
+  const {
+    catalog: repoCatalog,
+    refreshingRepositories: repoRefreshing,
+    refreshRepositories: refreshGithubRepos,
+  } = useFactorySettings();
   const { searchQuery } = useSearchQuery();
 
   const [repoSearchQuery, setRepoSearchQuery] = useState("");
