@@ -220,6 +220,7 @@ class TestWebAPI(unittest.TestCase):
             {
                 "image_id": "im-1",
                 "sandbox_id": "sb-1",
+                "source_sandbox_name": "original-sandbox-12345678",
                 "name": "snap-1",
                 "created_at": "2026-11-07T08:00:00Z",
                 "ttl_days": 30,
@@ -233,6 +234,7 @@ class TestWebAPI(unittest.TestCase):
         data = response.json()
         self.assertEqual(len(data), 1)
         self.assertEqual(data[0]["image_id"], "im-1")
+        self.assertEqual(data[0]["source_sandbox_name"], "original-sandbox-12345678")
         self.assertEqual(data[0]["name"], "snap-1")
         self.assertEqual(data[0]["profile"], "team-a")
         mock_list.assert_called_once_with(profile="team-a")
@@ -296,6 +298,7 @@ class TestWebAPI(unittest.TestCase):
 
         mock_get_client.assert_called_once_with("prod-profile")
         mock_launch.assert_called_once()
+        self.assertEqual(mock_launch.call_args.args[0].profile, "prod-profile")
         _, kwargs = mock_launch.call_args
         self.assertEqual(kwargs.get("client"), mock_client)
 
@@ -437,7 +440,6 @@ class TestWebAPI(unittest.TestCase):
         modal_src = (Path(__file__).resolve().parents[3] / "dashboard" / "apps" / "web" / "components" / "modals" / "snapshot-launch-modal.tsx").read_text(encoding="utf-8")
         self.assertIn("useState(true)", modal_src)
         self.assertIn("isVm ? 1 : null", modal_src)
-        self.assertIn("deriveResumedName", modal_src)
 
     def test_index_page_contains_actions_section_elements(self):
         web_root = Path(__file__).resolve().parents[3] / "dashboard" / "apps" / "web"

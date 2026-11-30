@@ -8,6 +8,7 @@ import { extractApiError } from "@/lib/format";
 export interface SnapshotLaunchTarget {
   image_id: string;
   name?: string | null;
+  source_sandbox_name?: string | null;
   profile?: string | null;
   is_vm?: boolean;
 }
@@ -21,7 +22,9 @@ export interface SnapshotLaunchModalProps {
   onLaunched: (result: LaunchResponse) => void;
 }
 
-function deriveResumedName(target: SnapshotLaunchTarget): string {
+function deriveLaunchName(target: SnapshotLaunchTarget): string {
+  if (target.source_sandbox_name?.trim()) return target.source_sandbox_name.trim();
+
   let baseName = "";
   if (target.name && target.name.trim() && target.name.trim() !== "Unnamed Snapshot") {
     baseName = target.name
@@ -33,7 +36,7 @@ function deriveResumedName(target: SnapshotLaunchTarget): string {
   if (!baseName) {
     baseName = target.image_id.replace(/^im-/, "").slice(0, 8);
   }
-  return `resumed-${baseName}`;
+  return baseName;
 }
 
 export function SnapshotLaunchModal({
@@ -72,7 +75,7 @@ function SnapshotLaunchModalContent({
   const [profile, setProfile] = useState(
     target.profile || (selectedProfile !== "all" ? selectedProfile : activeProf),
   );
-  const [name, setName] = useState(deriveResumedName(target));
+  const [name, setName] = useState(deriveLaunchName(target));
   const [vm, setVm] = useState(isVm);
   const [memory, setMemory] = useState<number | null>(isVm ? 1 : null);
   const [t3, setT3] = useState(true);
@@ -88,7 +91,7 @@ function SnapshotLaunchModalContent({
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
           profile: profile || null,
-          name: name.trim() || "resumed-sandbox",
+          name: name.trim() || deriveLaunchName(target),
           vm,
           memory: vm ? memory : null,
           sops,
@@ -181,7 +184,7 @@ function SnapshotLaunchModalContent({
               type="text"
               value={name}
               onChange={(e) => setName(e.target.value)}
-              placeholder="resumed-sandbox"
+              placeholder="sandbox-name"
               className="w-full bg-surface-soft border border-hairline rounded-lg px-3 py-2 text-base sm:text-sm text-ink focus:outline-none focus:border-primary"
             />
           </div>

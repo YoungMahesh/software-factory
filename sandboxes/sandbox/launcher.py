@@ -359,7 +359,7 @@ class SandboxLauncher:
 
         codex, claude = None, None
         try:
-            if req.t3 and not req.from_snapshot:
+            if req.t3:
                 combined_env = {**os.environ, **creds.extra_env}
                 codex = prepare_profile(combined_env, req, target_client, env, volumes, tags)
                 claude = prepare_claude_profile(combined_env, req, target_client, env, volumes, tags)

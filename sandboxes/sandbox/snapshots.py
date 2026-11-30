@@ -101,6 +101,7 @@ def record_snapshot(
     software_factory_commit: str | None = None,
     software_factory_dirty: str | None = None,
     rootfs_bytes: int | None = None,
+    source_sandbox_name: str | None = None,
 ) -> dict[str, Any]:
     """Records metadata for a captured snapshot in the registry."""
     now_iso = datetime.now(timezone.utc).isoformat()
@@ -118,6 +119,7 @@ def record_snapshot(
     record: dict[str, Any] = {
         "image_id": image_id,
         "sandbox_id": sandbox_id,
+        "source_sandbox_name": source_sandbox_name,
         "name": name.strip() if name else f"snapshot-{image_id[:10]}",
         "created_at": now_iso,
         "ttl_days": ttl_days,
@@ -287,6 +289,14 @@ def capture_sandbox_snapshot(
         if target_client
         else modal.Sandbox.from_id(sandbox_id)
     )
+    source_sandbox_name = None
+    try:
+        from sandbox.lifecycle import resolve_instance_name
+
+        source_sandbox_name = resolve_instance_name(sandbox)
+    except Exception as exc:
+        logger.warning("Failed to resolve source sandbox name for %s: %s", sandbox_id, exc)
+
     sync_proc = sandbox.exec("sync")
     sync_proc.wait()
 
@@ -317,6 +327,7 @@ def capture_sandbox_snapshot(
         record_kwargs: dict[str, Any] = {
             "image_id": image_id,
             "sandbox_id": sandbox_id,
+            "source_sandbox_name": source_sandbox_name,
             "name": name,
             "ttl_days": ttl_days,
             "is_vm": is_vm,

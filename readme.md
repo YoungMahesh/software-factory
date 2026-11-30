@@ -95,6 +95,8 @@ modal-sandbox --from-snapshot <image-id> --name resumed-box
 
 Snapshots preserve files, including any credentials written to the filesystem. Treat them as sensitive. Resumption skips repository cloning and package installation, so an older snapshot does not automatically acquire new dependencies. See [snapshots](docs/architecture/snapshots.md) and [secrets](docs/architecture/secrets.md).
 
+In **Snapshots → Launch Sandbox**, the editable name starts with the recorded Source Sandbox name, without an added `resumed-` prefix. Older snapshots use a suggestion derived from their label. With T3 Code enabled, snapshot launches automatically allocate available Codex and Claude Profiles using the same rules as fresh launches; they do not reuse the Source Sandbox's claims. If no profile is available, the sandbox can still launch for manual sign-in.
+
 ## Factory Backend
 
 Set shared `WEB_UI_USERNAME` and `WEB_UI_PASSWORD`, complete factory configuration, and `RESOURCE_PLANE_SSH_*` in root `.env`. Bootstrap **Deployment Backend** on the Factory Host from a clean, committed checkout with published GHCR images:

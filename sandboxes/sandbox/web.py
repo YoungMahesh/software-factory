@@ -396,6 +396,7 @@ def api_launch_from_snapshot(image_id: str, payload: SnapshotLaunchPayload) -> L
     req = LaunchRequest(
         name=payload.name,
         from_snapshot=image_id,
+        profile=payload.profile,
         vm=payload.vm,
         memory=payload.memory,
         no_cloudflare=payload.no_cloudflare,

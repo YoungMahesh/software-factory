@@ -63,6 +63,7 @@ export type SandboxCostsResponse = z.infer<typeof SandboxCostsResponseSchema>;
 export const SnapshotSummarySchema = z.object({
   image_id: z.string(),
   sandbox_id: z.string().nullable().optional(),
+  source_sandbox_name: z.string().nullable().optional(),
   name: z.string().nullable().optional(),
   created_at: z.string().nullable().optional(),
   ttl_days: z.number().int().nullable().optional(),
