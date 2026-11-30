@@ -1,6 +1,7 @@
 """Antigravity's numeric quota API and an isolated native Hydrogen Low ping."""
 
 from datetime import timedelta
+from contextlib import nullcontext
 import json
 import os
 from pathlib import Path
@@ -16,7 +17,16 @@ MODEL = "gemini-4-hydrogen-low"
 QUOTA_ORIGINS = ("https://daily-cloudcode-pa.googleapis.com", "https://cloudcode-pa.googleapis.com")
 
 
-def configured_profiles() -> list[tuple[str, str]]:
+def configured_profiles(store=None) -> list[tuple[str, object]]:
+    if store is not None or os.environ.get("FACTORY_BACKEND_LOCAL") == "1":
+        from sandbox.antigravity import host_profiles
+        try:
+            accounts = host_profiles(store)
+        except ValueError as exc:
+            raise QuotaError(str(exc)) from None
+        if not accounts:
+            raise QuotaError("No Antigravity accounts are signed in. Open Antigravity Profiles.")
+        return accounts
     try:
         entries = json.loads(os.environ.get("ANTIGRAVITY_TOKENS", "[]"))
         if not isinstance(entries, list) or not entries:
@@ -67,11 +77,18 @@ def parse_numbers(summary: dict) -> QuotaNumbers:
 
 
 class AntigravityProfile:
-    def __init__(self, refresh_token: str):
-        self.refresh_token = refresh_token
+    def __init__(self, refresh_token):
+        self.source = refresh_token if hasattr(refresh_token, "access_token") else None
+        self.refresh_token = refresh_token if isinstance(refresh_token, str) else None
         self.token = None
 
-    def fetch_numbers(self) -> QuotaNumbers:
+    def _access_token(self):
+        if self.source:
+            try:
+                self.token = self.source.access_token()
+                return
+            except (ValueError, KeyError) as exc:
+                raise QuotaError(str(exc)) from None
         client_id = os.environ.get("ANTIGRAVITY_CLIENT_ID") or os.environ.get("GOOGLE_CLIENT_ID")
         client_secret = os.environ.get("ANTIGRAVITY_CLIENT_SECRET") or os.environ.get("GOOGLE_CLIENT_SECRET")
         if not client_id or not client_secret:
@@ -88,6 +105,10 @@ class AntigravityProfile:
                     raise ValueError
             except (httpx.HTTPError, ValueError, KeyError):
                 raise QuotaError("Antigravity OAuth token refresh failed") from None
+
+    def fetch_numbers(self) -> QuotaNumbers:
+        self._access_token()
+        with httpx.Client(timeout=15) as client:
             for origin in QUOTA_ORIGINS:
                 try:
                     response = client.post(f"{origin}/v1internal:retrieveUserQuotaSummary", json={}, headers={
@@ -107,17 +128,25 @@ class AntigravityProfile:
     def generate(self, prompt: str) -> str:
         """One tool-less Hydrogen Low completion for the Writing Model."""
         if self.token is None:
-            self.fetch_numbers()
+            self._access_token()
         return self._run_cli(prompt, "Antigravity Writing Model request failed")
 
     def _run_cli(self, prompt: str, failure: str) -> str:
+        try:
+            with self.source.runtime() if self.source else nullcontext((None, None)) as (credentials, save):
+                return self._run_with_credentials(prompt, failure, credentials, save)
+        except (ValueError, KeyError):
+            raise QuotaError("Antigravity credentials changed or require sign-in. Open Antigravity Profiles.") from None
+
+    def _run_with_credentials(self, prompt, failure, credentials, save):
         with TemporaryDirectory(prefix="quota-antigravity-") as directory:
             home = Path(directory)
             auth_dir = home / ".gemini" / "antigravity-cli"
             auth_dir.mkdir(parents=True, mode=0o700)
             auth = auth_dir / "antigravity-oauth-token"
             auth.write_text(json.dumps({"auth_method": "consumer", "token": {
-                "access_token": self.token, "refresh_token": self.refresh_token,
+                "access_token": credentials.access_token if credentials else self.token,
+                "refresh_token": credentials.refresh_token if credentials else self.refresh_token,
                 "token_type": "Bearer", "expiry": (utc_now() + timedelta(minutes=5)).isoformat(),
             }}))
             auth.chmod(0o600)
@@ -133,3 +162,9 @@ class AntigravityProfile:
                 return result.stdout.decode("utf-8", "replace")
             except (OSError, subprocess.TimeoutExpired):
                 raise QuotaError("Antigravity request could not complete within its timeout") from None
+            finally:
+                if save:
+                    try:
+                        save(json.loads(auth.read_text()))
+                    except (OSError, ValueError, KeyError, TypeError):
+                        raise QuotaError("Antigravity runtime credentials could not be saved safely. Retry or sign in again.") from None

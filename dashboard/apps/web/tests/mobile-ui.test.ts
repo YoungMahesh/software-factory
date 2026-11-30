@@ -110,6 +110,19 @@ describe("mobile-friendly Factory Dashboard UI", () => {
     expect(html).not.toContain("Refresh All");
   });
 
+  it("keeps Antigravity account management host-wide in the shell", () => {
+    const previous = mocks.pathname;
+    mocks.pathname = "/antigravity-profiles";
+    try {
+      const html = renderToStaticMarkup(createElement(DashboardShell, null, "Accounts"));
+      expect(html).toContain("nav-tab-antigravity-profiles");
+      expect(html).not.toContain("Modal Profile:");
+      expect(html).not.toContain("All Profiles");
+    } finally {
+      mocks.pathname = previous;
+    }
+  });
+
   it("renders inline Modal Profile selector and waits cleanly while profiles load on Codex and Claude Profiles", () => {
     const loadingHtml = renderWithDashboard(createElement(CodexProfilesPage), dashboardWith(false));
     expect(loadingHtml).toContain("Loading Codex Profiles");

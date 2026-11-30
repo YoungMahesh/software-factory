@@ -216,7 +216,8 @@ class SandboxLauncher:
         encrypted_ports: list[int] = []
         from sandbox._launcher_secrets import build_sandbox_secrets
 
-        sandbox_secrets = build_sandbox_secrets(dotenv_file)
+        secret_options = {"host_antigravity": True, "log_cb": self._emit_log} if req.t3 and not req.from_snapshot and os.environ.get("FACTORY_BACKEND_LOCAL") == "1" else {}
+        sandbox_secrets = build_sandbox_secrets(dotenv_file, **secret_options)
 
         target_tz = resolve_timezone(repo_root)
         env: dict[str, str | None] = {
