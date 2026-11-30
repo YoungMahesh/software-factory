@@ -33,6 +33,7 @@ class TestSnapshotRegistry(unittest.TestCase):
                 image_id="im-test1",
                 sandbox_id="sb-test1",
                 name="first-snapshot",
+                source_sandbox_name="original-sandbox-12345678",
                 ttl_days=14,
                 is_vm=False,
             )
@@ -53,6 +54,7 @@ class TestSnapshotRegistry(unittest.TestCase):
             fetched = get_snapshot("im-test1")
             self.assertIsNotNone(fetched)
             self.assertEqual(fetched["image_id"], "im-test1")
+            self.assertEqual(fetched["source_sandbox_name"], "original-sandbox-12345678")
 
             # Record second snapshot
             record_snapshot(
@@ -85,6 +87,7 @@ class TestSnapshotRegistry(unittest.TestCase):
                 image_id="im-cloud",
                 sandbox_id="sb-cloud",
                 name="cloud-snap",
+                source_sandbox_name="cloud-sandbox-12345678",
                 ttl_days=30,
                 is_vm=True,
             )
@@ -95,6 +98,7 @@ class TestSnapshotRegistry(unittest.TestCase):
             snaps = list_snapshots()
             self.assertEqual(len(snaps), 1)
             self.assertEqual(snaps[0]["image_id"], "im-cloud")
+            self.assertEqual(snaps[0]["source_sandbox_name"], "cloud-sandbox-12345678")
 
             # Get
             item = get_snapshot("im-cloud")

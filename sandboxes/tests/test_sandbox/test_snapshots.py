@@ -233,6 +233,7 @@ class TestSnapshotRunnerExecution(unittest.TestCase):
         from sandbox.snapshots import capture_sandbox_snapshot
 
         mock_sb = MagicMock()
+        mock_sb.get_tags.return_value = {"instance_name": "resumed-original-deadbeef"}
         mock_from_id.return_value = mock_sb
         mock_sync, mock_vm = MagicMock(wait=MagicMock(return_value=0)), MagicMock(wait=MagicMock(return_value=1))
         mock_sb.exec.side_effect = lambda *a, **kw: mock_sync if a and a[0] == "sync" else mock_vm
@@ -245,12 +246,30 @@ class TestSnapshotRunnerExecution(unittest.TestCase):
         mock_record.assert_called_once_with(
             image_id="im-catalog-123",
             sandbox_id="sb-999",
+            source_sandbox_name="resumed-original-deadbeef",
             name="custom-name",
             ttl_days=15,
             is_vm=False,
             profile="test-prof",
             store_name="sandbox-snapshots",
         )
+
+    @patch("sandbox.lifecycle.resolve_instance_name", side_effect=RuntimeError("metadata unavailable"))
+    @patch("modal.Sandbox.from_id")
+    def test_capture_snapshot_survives_unavailable_source_name(self, mock_from_id, mock_resolve, mock_record):
+        from sandbox.snapshots import capture_sandbox_snapshot
+
+        mock_sb = mock_from_id.return_value
+        mock_sb.exec.return_value.wait.return_value = 1
+        mock_sb.exec.return_value.stdout.read.return_value = ""
+        mock_sb.snapshot_filesystem.return_value.object_id = "im-without-source-name"
+        mock_record.return_value = {"name": "custom-label"}
+
+        result = capture_sandbox_snapshot("sb-source", name="custom-label", client=MagicMock())
+
+        self.assertEqual(result.image_id, "im-without-source-name")
+        self.assertEqual(result.name, "custom-label")
+        self.assertIsNone(mock_record.call_args.kwargs["source_sandbox_name"])
 
     @patch("modal.Sandbox.create")
     @patch("modal.App.lookup")

@@ -152,6 +152,9 @@ The factory-maintained starting filesystem shared by Standard Sandboxes and VM S
 A retained capture of a Development Sandbox's root filesystem that can seed a new sandbox, including all workspaces in that filesystem. Running processes, separately stored Builder Workspace tracking records, and persistent volumes are outside its scope.
 _Avoid_: Container backup, sandbox image
 
+**Source Sandbox**:
+The Development Sandbox from which a Filesystem Snapshot was captured. Its identity is distinct from any new Development Sandbox launched from that snapshot.
+
 **Snapshot Registry**:
 The catalog of Filesystem Snapshots and their associated sandbox metadata. Removing a catalog entry does not delete the retained image.
 

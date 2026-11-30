@@ -123,11 +123,14 @@ describe("@dashboard/types Zod contracts", () => {
     const snap = SnapshotSummarySchema.parse({
       image_id: "im-123",
       name: "snap-1",
+      source_sandbox_name: "original-sandbox-12345678",
       ttl_days: 30,
       is_vm: true,
       rootfs_bytes: 1073741824,
     });
     expect(snap.is_vm).toBe(true);
+    expect(snap.source_sandbox_name).toBe("original-sandbox-12345678");
+    expect(SnapshotSummarySchema.parse({ image_id: "im-old" }).source_sandbox_name).toBeUndefined();
     expect(snap.rootfs_bytes).toBe(1073741824);
 
     const createDefaults = CreateAppPayloadSchema.parse({ prompt: "Build CRM" });

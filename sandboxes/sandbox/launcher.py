@@ -357,7 +357,7 @@ class SandboxLauncher:
         if target_client is not None:
             sandbox_kwargs["client"] = target_client
 
-        enabled = bool(req.t3 and not req.from_snapshot)
+        enabled = bool(req.t3)
         config = {**os.environ, **creds.extra_env} if enabled else {}
         with self.sandbox_claims_fn(config, req, target_client, env, volumes, tags, self._emit_log, enabled=enabled) as claims:
             self._emit_log("🚀 Instantiating Modal Sandbox container...")
