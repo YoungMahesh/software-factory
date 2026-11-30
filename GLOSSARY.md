@@ -30,7 +30,7 @@ _Avoid_: Hosted Sandbox Control Plane, Hosted Modal Control Plane, Factory Dashb
 The backend for deploying the Factory Backend, Factory Dashboard, Resources Dashboard, and Factory Docs, with deployment progress and outcomes retained independently of the services it deploys.
 
 **Factory Dashboard**:
-The factory's primary browser interface for Builder Workspaces, Development Sandboxes, Filesystem Snapshots, the Scratchpad, Quota Refresher status, Codex Profiles, Claude Profiles, and Factory Settings, hosted at the bare App Base Domain.
+The factory's primary browser interface for Builder Workspaces, Development Sandboxes, Filesystem Snapshots, the Scratchpad, Quota Refresher status, Codex Profiles, Claude Profiles, Antigravity Profiles, and Factory Settings, hosted at the bare App Base Domain.
 _Avoid_: Sandbox Web Dashboard, Main Dashboard, Modal Sandbox Runner, runner dashboard
 
 **Builder**:
@@ -41,6 +41,9 @@ The area of the Factory Dashboard for managing the saved ChatGPT sign-in and San
 
 **Claude Profiles**:
 The area of the Factory Dashboard for managing the saved Anthropic sign-in and Sandbox Claim for each Claude Profile.
+
+**Antigravity Profiles**:
+The area of the Factory Dashboard for managing shared Antigravity Profiles and their saved Google sign-ins.
 
 **Factory Settings**:
 The area of the Factory Dashboard for the Writing Model and Default Repository, shared by all operators.
@@ -208,8 +211,11 @@ The recorded association between a Codex Profile or Claude Profile and the Devel
 _Avoid_: Profile owner, ownership
 
 **Antigravity Profile**:
-One configured Antigravity sign-in identity used by the Antigravity Provider.
+One named, reusable Google Antigravity sign-in identity used by the Antigravity Provider. It can be shared across concurrent Development Sandboxes.
 _Avoid_: Unqualified profile
+
+**Antigravity Login Attempt**:
+A bounded attempt to establish or replace one Antigravity Profile's saved Google sign-in. It retains its identity when the operator leaves and returns to the Factory Dashboard.
 
 **Writing Model**:
 The single AI model, chosen in Factory Settings, that drafts text for source-control writing and text generation in newly launched Development Sandboxes and for Issue Drafts. It has no fallback model.

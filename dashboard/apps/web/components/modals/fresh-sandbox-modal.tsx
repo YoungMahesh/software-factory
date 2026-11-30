@@ -45,18 +45,15 @@ function FreshSandboxModalContent({
   const [vm, setVm] = useState(true);
   const [memory, setMemory] = useState<number | null>(1);
   const [t3, setT3] = useState(true);
-  const [t3ConnectRequested, setT3ConnectRequested] = useState(t3ConnectDefaultEnabled(t3Connect, true));
+  const [t3ConnectChoice, setT3ConnectRequested] = useState(t3ConnectDefaultEnabled(t3Connect, true));
   const [launchOptionTouched, setLaunchOptionTouched] = useState(false);
+  const t3ConnectRequested = launchOptionTouched ? t3ConnectChoice : t3ConnectDefaultEnabled(t3Connect, t3);
   const [modalSdk, setModalSdk] = useState(true);
   const [sops, setSops] = useState(true);
   const [submitting, setSubmitting] = useState(false);
   const [logs, setLogs] = useState<string[]>([]);
 
   const logBoxRef = useRef<HTMLDivElement | null>(null);
-
-  useEffect(() => {
-    if (!launchOptionTouched) setT3ConnectRequested(t3 && t3Connect.status === "signed_in");
-  }, [t3, t3Connect.status, launchOptionTouched]);
 
   useEffect(() => {
     if (logBoxRef.current) {

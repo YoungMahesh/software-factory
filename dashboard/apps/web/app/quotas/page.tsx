@@ -77,6 +77,7 @@ export default function QuotasPage() {
       <p className="text-xs text-muted">Manual runs bypass quiet hours and automatic pause. They still require an unused five-hour window and at least 3% weekly quota.</p>
       <Link href="/codex-profiles" className="inline-block text-sm text-primary-active underline">Manage Codex sign-ins</Link>
       <Link href="/claude-profiles" className="inline-block ml-3 text-sm text-primary-active underline">Manage Claude sign-ins</Link>
+      <Link href="/antigravity-profiles" className="inline-block ml-3 text-sm text-primary-active underline">Manage Antigravity sign-ins</Link>
       <p className="text-xs text-muted">Codex A/C serve sandboxes and Claude A/C serve sandboxes. Each B profile is reserved for the refresher; profiles on the same account share quota.</p>
     </section>
     {error && <p role="alert" className="text-error rounded-lg border border-error p-3 break-words">{error} Displayed observations may be out of date.</p>}
@@ -84,7 +85,7 @@ export default function QuotasPage() {
     {state?.last_run?.error && <p role="alert" className="text-error break-words">{state.last_run.error}</p>}
     <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
       {profiles.map((profile) => <section key={`${profile.provider}:${profile.profile}`} className="border border-hairline rounded-xl bg-surface-soft p-4 space-y-4 min-w-0">
-        <div><h3 className="font-semibold">{profile.provider === "codex" ? "Codex" : profile.provider === "claude" ? "Claude" : "Antigravity"} · {profile.profile}</h3>
+        <div><h3 className="font-semibold">{profile.provider === "codex" ? "Codex" : profile.provider === "claude" ? "Claude" : "Antigravity"} · {profile.display_name || profile.profile}</h3>
           <p className="text-xs text-muted mt-1">{profile.reset_pending ? "Ping sent; reset pending" : quotaActionLabel(profile.action)}</p></div>
         {profile.error && <p role="alert" className="text-sm text-error break-words">{profile.error}</p>}
         {profile.quota ? <><WindowStatus label="Five-hour window" quota={profile.quota.five_hour} now={now} pending={profile.reset_pending} />

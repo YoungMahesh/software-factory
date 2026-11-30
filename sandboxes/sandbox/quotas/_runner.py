@@ -38,8 +38,8 @@ def _quiet_hours():
     return utc_now().astimezone(ZoneInfo("Asia/Kolkata")).hour < 6
 
 
-def _check_profile(store, run, provider, name, open_profile):
-    row = ProfileResult(provider=provider, profile=name)
+def _check_profile(store, run, provider, name, open_profile, display_name=None):
+    row = ProfileResult(provider=provider, profile=name, display_name=display_name)
     try:
         previous = next((p for p in store.get_quota_state().profiles if (p.provider, p.profile) == (provider, name)), None)
         if previous:
@@ -76,14 +76,15 @@ def execute_refresh(store, run: Run):
             run.status = "skipped_quiet_hours"
         else:
             try:
-                accounts = _antigravity.configured_profiles()
+                accounts = _antigravity.configured_profiles(store)
             except QuotaError as exc:
                 accounts = []
                 run.profiles.append(ProfileResult(provider="antigravity", profile="Configuration",
                                                    action="error", error=str(exc)))
             for name, token in accounts:
                 run.profiles.append(_check_profile(store, run, "antigravity", name,
-                    lambda token=token: nullcontext(_antigravity.AntigravityProfile(token))))
+                    lambda token=token: nullcontext(_antigravity.AntigravityProfile(token)),
+                    display_name=getattr(token, "display_name", name)))
             run.profiles.append(_check_profile(store, run, "codex", "B", lambda: _codex.open_profile(store)))
             if os.environ.get("CLAUDE_PROFILE_VOLUME_PREFIX", "").strip():
                 run.profiles.append(_check_profile(store, run, "claude", "B", lambda: _claude.open_profile(store)))

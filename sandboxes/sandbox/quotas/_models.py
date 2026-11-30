@@ -41,6 +41,7 @@ class QuotaNumbers(BaseModel):
 class ProfileResult(BaseModel):
     provider: Literal["antigravity", "codex", "claude"]
     profile: str
+    display_name: str | None = None
     checked_at: datetime | None = None
     quota: QuotaNumbers | None = None
     last_ping_at: datetime | None = None

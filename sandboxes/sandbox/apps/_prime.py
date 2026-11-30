@@ -4,6 +4,7 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 import logging
+import os
 import time
 from typing import Any, Callable, Literal
 
@@ -157,6 +158,11 @@ def acquire_sandbox_for_app(
         if time.monotonic() >= deadline:
             raise TimeoutError(f"Timed out waiting {int(wait_timeout_secs)}s for Prime Sandbox '{prime_key}'.")
         time.sleep(poll_interval_secs)
+
+    if app.provider == "antigravity" and os.environ.get("FACTORY_BACKEND_LOCAL") == "1":
+        from sandbox.antigravity import AccountService
+        if not AccountService(store).export():
+            raise ValueError("Antigravity sign-in is required. Add an account in Antigravity Profiles, then retry Builder.")
 
     record_progress(
         "launching_sandbox",

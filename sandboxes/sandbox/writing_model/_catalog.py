@@ -43,10 +43,10 @@ def _readiness(provider: str, store) -> tuple[bool, str]:
     if provider == "antigravity":
         from sandbox.quotas import _antigravity
         try:
-            count = len(_antigravity.configured_profiles())
+            count = sum(bool(getattr(source, "signed_in", True)) for _, source in _antigravity.configured_profiles(store))
         except QuotaError:
-            return False, "No Antigravity accounts are configured in ANTIGRAVITY_TOKENS"
-        return True, f"{count} Antigravity account(s) configured"
+            return False, "No usable Antigravity account; open Antigravity Profiles"
+        return (True, f"{count} Antigravity account(s) configured") if count else (False, "Antigravity sign-in required; open Antigravity Profiles")
     if provider == "opencode":
         return True, "Free OpenCode models need no credentials"
     return _profile_b_readiness(store, provider)

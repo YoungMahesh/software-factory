@@ -28,7 +28,7 @@ def store(tmp_path, monkeypatch):
 def accounts(monkeypatch):
     account = MagicMock()
     account.fetch_numbers.return_value = QuotaNumbers(five_hour=Window(remaining_pct=100), weekly=Window(remaining_pct=50))
-    monkeypatch.setattr(_runner._antigravity, "configured_profiles", lambda: [("custom", "secret")])
+    monkeypatch.setattr(_runner._antigravity, "configured_profiles", lambda store=None: [("custom", "secret")])
     monkeypatch.setattr(_runner._antigravity, "AntigravityProfile", lambda _: account)
 
     @contextmanager

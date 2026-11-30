@@ -148,12 +148,14 @@ if isinstance(parsed_tokens, list):
         if not tok:
             continue
         slug = re.sub(r"[^a-zA-Z0-9_-]", "-", name.lower().strip()).strip("-") or f"acc{idx+1}"
-        instance_id = "antigravity" if idx == 0 else f"antigravity-{slug}"
+        instance_id = (entry.get("instance_id") if isinstance(entry, dict) else None) or ("antigravity" if idx == 0 else f"antigravity-{slug}")
+        account_client_id = entry.get("client_id") if isinstance(entry, dict) else None
+        account_client_secret = entry.get("client_secret") if isinstance(entry, dict) else None
         is_primary = (idx == 0)
-        accounts.append((instance_id, name, slug, tok, is_primary))
+        accounts.append((instance_id, name, slug, tok, is_primary, account_client_id, account_client_secret))
 
 configured_antigravity = []
-for instance_id, display_name, slug, refresh_token, is_primary in accounts:
+for instance_id, display_name, slug, refresh_token, is_primary, account_client_id, account_client_secret in accounts:
     try:
 
 
@@ -177,13 +179,15 @@ for instance_id, display_name, slug, refresh_token, is_primary in accounts:
                     pass
 
         client_id = (
-            os.environ.get("ANTIGRAVITY_CLIENT_ID")
+            account_client_id
+            or os.environ.get("ANTIGRAVITY_CLIENT_ID")
             or os.environ.get("GOOGLE_CLIENT_ID")
             or existing_tok.get("client_id")
             or "dummy-client-id.apps.googleusercontent.com"
         )
         client_secret = (
-            os.environ.get("ANTIGRAVITY_CLIENT_SECRET")
+            account_client_secret
+            or os.environ.get("ANTIGRAVITY_CLIENT_SECRET")
             or os.environ.get("GOOGLE_CLIENT_SECRET")
             or existing_tok.get("client_secret")
             or "dummy-client-secret"

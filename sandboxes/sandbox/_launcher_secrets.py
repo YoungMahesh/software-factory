@@ -47,7 +47,7 @@ _SANDBOX_ENV_PASSTHROUGH_KEYS: tuple[str, ...] = (
 )
 
 
-def build_sandbox_secrets(dotenv_file: Path) -> list[modal.Secret]:
+def build_sandbox_secrets(dotenv_file: Path, *, host_antigravity: bool = False, log_cb=None) -> list[modal.Secret]:
     """Resolves Modal Secrets injected into child sandboxes while excluding host-only backend vars."""
     if dotenv_file.is_file():
         from dotenv import dotenv_values
@@ -57,11 +57,19 @@ def build_sandbox_secrets(dotenv_file: Path) -> list[modal.Secret]:
             for k, v in dotenv_values(dotenv_file).items()
             if k not in _HOST_ONLY_EXCLUDED_KEYS and v is not None
         }
-        return [modal.Secret.from_dict(filtered)] if filtered else []
+    else:
+        filtered = {
+            k: os.environ[k]
+            for k in _SANDBOX_ENV_PASSTHROUGH_KEYS
+            if k in os.environ and os.environ[k]
+        }
+    if host_antigravity and os.environ.get("FACTORY_BACKEND_LOCAL") == "1":
+        import json
+        from sandbox.antigravity import AccountService
 
-    env_dict = {
-        k: os.environ[k]
-        for k in _SANDBOX_ENV_PASSTHROUGH_KEYS
-        if k in os.environ and os.environ[k]
-    }
-    return [modal.Secret.from_dict(env_dict)] if env_dict else []
+        # Override dotenv as well as process environment, even when the store is empty.
+        accounts = AccountService().export()
+        filtered["ANTIGRAVITY_TOKENS"] = json.dumps(accounts)
+        if not accounts and log_cb:
+            log_cb("Antigravity sign-in required: sandbox creation will continue. Add an account in Antigravity Profiles or sign in manually in the sandbox.")
+    return [modal.Secret.from_dict(filtered)] if filtered else []

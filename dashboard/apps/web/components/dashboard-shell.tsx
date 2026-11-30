@@ -97,6 +97,7 @@ export function DashboardShell({
   const navItems = [
     { href: "/codex-profiles", label: "Codex Profiles", count: null, Icon: KeyRound, id: "nav-tab-codex-profiles" },
     { href: "/claude-profiles", label: "Claude Profiles", count: null, Icon: KeyRound, id: "nav-tab-claude-profiles" },
+    { href: "/antigravity-profiles", label: "Antigravity Profiles", count: null, Icon: KeyRound, id: "nav-tab-antigravity-profiles" },
     { href: "/quotas", label: "Quotas", count: null, Icon: Gauge, id: "nav-tab-quotas" },
     { href: "/", label: "Builder", count: apps.length, Icon: Zap, id: "nav-tab-builder" },
     {
@@ -213,7 +214,7 @@ export function DashboardShell({
               </nav>
             )}
 
-            <div ref={profileMenuRef} className="relative flex-1 md:flex-initial min-w-0">
+            {pathname !== "/antigravity-profiles" && <div ref={profileMenuRef} className="relative flex-1 md:flex-initial min-w-0">
               <button
                 type="button"
                 aria-haspopup="menu"
@@ -302,7 +303,7 @@ export function DashboardShell({
                   )}
                 </div>
               )}
-            </div>
+            </div>}
 
             {showServicesDrawer && (
               <div ref={servicesMenuRef} className="relative lg:hidden flex-shrink-0">

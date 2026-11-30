@@ -100,7 +100,7 @@ def test_runner_dispatches_claude_when_profile_volume_configured(monkeypatch):
     state = SimpleNamespace(active_run=run, enabled=True, profiles=[])
     store.get_quota_state.return_value = state
     store.finish_quota_run.side_effect = lambda run: run
-    monkeypatch.setattr(_runner._antigravity, "configured_profiles", lambda: [])
+    monkeypatch.setattr(_runner._antigravity, "configured_profiles", lambda store=None: [])
     quota = QuotaNumbers(five_hour=Window(remaining_pct=100), weekly=Window(remaining_pct=90))
     codex = MagicMock()
     codex.fetch_numbers.return_value = quota
