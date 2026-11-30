@@ -21,6 +21,7 @@ from sandbox.config import TIMEOUT_SECS
 from ._adapter import ProviderAdapter
 from ._backend import ModalBackend, PoolBackend
 from ._models import Scope
+from ._errors import ProfilePreviewChanged
 from ._volumes import PoolProfile
 
 PROVIDERS = ("codex", "claude")
@@ -32,8 +33,8 @@ class LocalTransport:
     def __init__(self, pool):
         self.pool = pool
 
-    def reserve(self, scope: dict, name: str, app: str, expected_prefix: str):
-        return self.pool.claim_for_sandbox(scope, name=name, app=app, expected_prefix=expected_prefix)
+    def reserve(self, scope: dict, name: str, app: str, expected_prefix: str, *, expected=None):
+        return self.pool.claim_for_sandbox(scope, name=name, app=app, expected_prefix=expected_prefix, expected=expected)
 
     def bind(self, scope: dict, label: str, name: str, app: str, sandbox_id: str) -> bool:
         return self.pool.bind_sandbox(scope, label=label, name=name, app=app, sandbox_id=sandbox_id)
@@ -61,9 +62,12 @@ class HttpTransport:
         response.raise_for_status()
         return response.json()
 
-    def reserve(self, scope: dict, name: str, app: str, expected_prefix: str):
+    def reserve(self, scope: dict, name: str, app: str, expected_prefix: str, *, expected=None):
         try:
-            return self._post("reserve", {**scope, "name": name, "app": app, "expected_prefix": expected_prefix})
+            payload = {**scope, "name": name, "app": app, "expected_prefix": expected_prefix}
+            if expected is not None:
+                payload["expected"] = expected.model_dump()
+            return self._post("reserve", payload)
         except (httpx.HTTPError, ValueError):
             raise RuntimeError(f"{self.adapter.title} profile allocation could not be confirmed; refusing an uncoordinated attachment") from None
 
@@ -108,13 +112,18 @@ class LaunchClaims:
         request, tags = self.request, self.tags
         prefix = adapter.pool_prefix(self.config.get(adapter.prefix_env, ""), request.testing)
         label = None
+        reviewed = getattr(request, "profile_preview", None)
+        expected = getattr(reviewed, adapter.name) if reviewed is not None else None
+        if expected is not None and expected.configured != bool(prefix):
+            raise ProfilePreviewChanged(f"{adapter.title} profiles changed. Review the refreshed profiles and launch again.")
         if prefix:
             self.env.update(adapter.status_access(self.config.get("MODAL_SANDBOX_ENDPOINT_URL", ""),
                                                   self.config.get(adapter.secret_env, ""),
                                                   request.profile, request.testing, TIMEOUT_SECS + 300))
             transport = self.transport_for(adapter, self.config)
             scope = Scope(profile=request.profile, testing=request.testing).model_dump()
-            selected = transport.reserve(scope, tags["instance_name"], tags["app_name"], prefix)
+            options = {"expected": expected} if expected is not None else {}
+            selected = transport.reserve(scope, tags["instance_name"], tags["app_name"], prefix, **options)
             if selected:
                 label = selected["label"]
                 self.claims.append(_Claim(adapter, transport, scope, label))  # registered first: any failure below gives it back

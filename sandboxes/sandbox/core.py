@@ -15,9 +15,11 @@ from sandbox.config import (
     DEFAULT_XFCE_PORT,
 )
 from shared.image import DEFAULT_T3_USAGE_VOLUME
+from sandbox.profile_pool import SandboxProfilesPreview
 
 
 class LaunchRequest(BaseModel):
+    profile_preview: SandboxProfilesPreview | None = None
     repo: str | None = None
     testing: bool = False
     github_branch: str = "main"

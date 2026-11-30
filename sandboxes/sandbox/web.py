@@ -39,6 +39,7 @@ from sandbox.core import (
     LaunchResponse,
     SnapshotResponse,
 )
+from sandbox.profile_pool import SandboxProfilesPreview, Scope
 from sandbox.lifecycle import get_sandboxes, terminate_sandbox
 from sandbox.profiles import get_available_profiles, get_client_for_profile
 from sandbox.provenance import resolve_host_software_factory_provenance
@@ -135,6 +136,7 @@ class SnapshotLaunchPayload(BaseModel):
 
 
 class FreshSandboxLaunchPayload(BaseModel):
+    profile_preview: SandboxProfilesPreview | None = None
     mode: str = "repo"
     repo: str | None = None
     github_branch: str = "main"
@@ -153,6 +155,21 @@ class FreshSandboxLaunchPayload(BaseModel):
     sops: bool = True
     browser: bool = False
     react_native: bool = False
+
+
+@router.get("/api/sandboxes/launch-profiles", response_model=SandboxProfilesPreview)
+def api_preview_launch_profiles(response: Response, profile: str | None = None, testing: bool = False):
+    """Preview both provider selections without reserving profiles. Never cache availability."""
+    response.headers["Cache-Control"] = "no-store"
+    try:
+        store = get_default_store()
+        scope = Scope(profile=profile, testing=testing)
+        return SandboxProfilesPreview(**{provider: store.profile_pool(provider).preview_for_sandbox(scope)
+                                         for provider in ("codex", "claude")})
+    except ValueError as exc:
+        raise HTTPException(400, str(exc)) from None
+    except Exception:
+        raise HTTPException(503, "Profile preview is unavailable. Refresh profiles before launching.") from None
 
 
 @router.get("/favicon.ico", include_in_schema=False)
@@ -221,6 +238,8 @@ def _build_fresh_launch_request(payload: FreshSandboxLaunchPayload) -> LaunchReq
         else payload.memory
     )
     return LaunchRequest(
+        profile_preview=payload.profile_preview,
+        profile=payload.profile,
         repo=payload.repo.strip() if payload.repo else None,
         testing=payload.testing,
         github_branch=payload.github_branch or "main",

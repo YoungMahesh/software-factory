@@ -70,6 +70,8 @@ The Next.js dashboard provides these App Router views:
 - **Quotas (`/quotas`)**: Provider quota observations, manual checks, and automatic Quota Refresher controls.
 - **Factory Settings (`/settings`)**: Writing Model and Default Repository, with explicit application of the Writing Model to running sandboxes.
 
+With T3 Code enabled, **Launch Fresh Sandbox** previews the next Claude and Codex Profiles for the selected Modal Profile and testing mode, including saved account metadata or a manual sign-in status. Preview reads place no Sandbox Claims. Changing scope or choosing **Refresh profiles** reloads availability; a lookup failure blocks launch until resolved. The optional `profile_preview` on `/api/sandboxes` and `/api/sandboxes/stream` fences the reviewed selection during allocation. A changed scope, volume, availability, or saved sign-in revision stops launch before a sandbox is created, releases earlier provider claims, and refreshes the form for review before retrying. Callers without a preview keep automatic allocation.
+
 Builder Workspace, Launch Request, Repository Catalog, Scratchpad Catalog, Issue Draft, and issue publication receipt state is stored in Factory Backend's SQLite database (`factory.db`). Draft edits and publication reservations use atomic SQLite transactions; uncertain GitHub creation outcomes remain reserved until verified.
 
 Each instance has a generated suffix, such as `dev-box-a1b2c3d4`, even when its Modal App is named `dev-box`. Use the displayed SSH host, port, and generated alias. Dashboard launch does not write to the browser user's local `~/.ssh/config`. The remote CLI can register those details locally:
@@ -179,6 +181,7 @@ The API retains its existing `/api/apps` routes and `app_id` fields for Builder 
 | `DELETE` | `/api/apps/{app_id}` | Basic | Delete a Builder Workspace and clean up its workspace; its sandbox keeps running |
 | `GET` | `/api/launches/{request_id}` | Basic | Poll Launch Request progress, logs, and T3 handoff URL |
 | `GET` | `/api/sandboxes` | Basic | Active sandbox discovery, each with its recorded Sandbox Features and workspace count, plus sandboxes the Builder is still booting (`booting: true`) |
+| `GET` | `/api/sandboxes/launch-profiles` | Basic | Preview Claude/Codex A/C selections and saved account metadata for `profile` and `testing`, without placing claims; responses are not cached |
 | `POST` | `/api/sandboxes` | Basic | Launch with dashboard payload (`mode`, repo/name, options) |
 | `GET` | `/api/sandboxes/costs` | Basic | Query per-sandbox accrued Modal spend with TTL caching |
 | `GET` | `/api/billing/summary` | Basic | Starter credit estimates for a Modal Profile or distinct workspaces with `profile=all` |
