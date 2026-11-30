@@ -6,9 +6,6 @@ import type { FactoryExternalLink } from "@/lib/factory-links";
 
 const mocks = vi.hoisted(() => ({
   pathname: "/codex-profiles",
-  dashboard: {
-    openFreshLaunchModal: vi.fn(),
-  },
   quotas: {
     state: null,
     error: null,
@@ -21,7 +18,6 @@ const mocks = vi.hoisted(() => ({
 }));
 
 vi.mock("next/navigation", () => ({ usePathname: () => mocks.pathname }));
-vi.mock("@/components/dashboard-provider", () => ({ useDashboard: () => mocks.dashboard }));
 vi.mock("@/components/quota-provider", () => ({ useQuotas: () => mocks.quotas }));
 
 import CodexProfilesPage from "@/app/codex-profiles/page";

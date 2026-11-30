@@ -1,24 +1,11 @@
 import { createElement } from "react";
-import { describe, expect, it, vi } from "vitest";
+import { beforeAll, describe, expect, it, vi } from "vitest";
 
-const mocks = vi.hoisted(() => {
-  const view = { drafts: [], loaded: true, busy: null, saving: false, error: "", conflict: false, current: null, fields: null };
-  return {
-    dashboard: {
-      issueEditor: {
-        subscribe: () => () => undefined,
-        snapshot: () => view,
-        start: vi.fn(async () => undefined),
-        dirty: false,
-      },
-    },
-  };
-});
-vi.mock("@/components/dashboard-provider", () => ({ useDashboard: () => mocks.dashboard }));
 vi.mock("next/navigation", () => ({ useRouter: () => ({ push: vi.fn() }) }));
 
 import ScratchpadPage from "@/app/scratchpad/page";
 import { createDashboard } from "@/lib/dashboard";
+import { IssueEditor } from "@/lib/issue-editor";
 import { renderWithDashboard } from "./support/render";
 import { IssuesSection } from "@/components/scratchpad/issues-section";
 
@@ -31,8 +18,13 @@ const catalog = {
   ],
 } as never;
 
+// A real Issue Draft editor that has loaded an empty list, as it would after the section opens.
+const issueEditor = new IssueEditor(async () => []);
+beforeAll(() => issueEditor.start());
+
 function dashboardWithDefaultRepository(default_repository: string | null) {
   return createDashboard({
+    issueEditor,
     initial: {
       factorySettings: { settings: { default_repository } as never, catalog },
       scratchpadNotes: {

@@ -1,9 +1,5 @@
 import { createElement } from "react";
-import { describe, expect, it, vi } from "vitest";
-
-vi.mock("@/components/dashboard-provider", () => ({
-  useDashboard: () => ({ openSnapshotModal: vi.fn(), openLaunchFromSnapshotModal: vi.fn() }),
-}));
+import { describe, expect, it } from "vitest";
 
 import BuilderPage from "@/app/page";
 import { createDashboard } from "@/lib/dashboard";

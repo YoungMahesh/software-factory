@@ -5,13 +5,13 @@ import Link from "next/link";
 import { ChevronDown, ChevronRight, Loader2, RefreshCw, X } from "lucide-react";
 import { FactoryAppGrid } from "@/components/builder/factory-app-grid";
 import { LaunchProgressCard } from "@/components/builder/launch-progress-card";
-import { useDashboard } from "@/components/dashboard-provider";
 import { useSearchQuery } from "@/components/search-query";
+import { useDialogs } from "@/hooks/use-dialogs";
 import { useBuilder, useFactorySettings, useInventory, useModalProfile } from "@/hooks/use-dashboard";
 import { formatCostBreakdown, formatDate, formatUsdCost } from "@/lib/format";
 
 export default function BuilderPage() {
-  const { openSnapshotModal, openLaunchFromSnapshotModal } = useDashboard();
+  const { openSnapshot, openLaunchFromSnapshot } = useDialogs();
   const {
     models,
     draft: builderDraft,
@@ -825,10 +825,10 @@ export default function BuilderPage() {
         refreshing={appsRefreshing}
         onRefresh={() => void refreshInventory("apps")}
         onOpen={(app) => void openFactoryApp(app)}
-        onSnapshot={(target) => openSnapshotModal(target)}
+        onSnapshot={(target) => openSnapshot(target)}
         onTrackProgress={(requestId) => void trackLaunch(requestId)}
         onRelaunch={(app, resume) => void relaunchFactoryApp(app, { resume })}
-        onResumeSnapshot={(target) => openLaunchFromSnapshotModal(target)}
+        onResumeSnapshot={(target) => openLaunchFromSnapshot(target)}
         onDelete={(app) => void deleteFactoryApp(app)}
       />
     </div>

@@ -1,15 +1,14 @@
 "use client";
 
 import { useEffect, useRef, useState, useSyncExternalStore } from "react";
-import { useDashboard } from "@/components/dashboard-provider";
-import { useFactorySettings, useNotify } from "@/hooks/use-dashboard";
+import { useFactorySettings, useIssueEditor, useNotify } from "@/hooks/use-dashboard";
 import { copyToClipboard, formatDate } from "@/lib/format";
 import { IssueDraftForm } from "./issue-form";
 
 const button = "rounded-lg border border-hairline px-3 py-2 text-sm font-medium disabled:opacity-40 hover:bg-surface-soft";
 
 export function IssuesSection() {
-  const { issueEditor: editor } = useDashboard();
+  const editor = useIssueEditor();
   const { catalog: repoCatalog, settings: factorySettings, refreshingRepositories, refreshRepositories } = useFactorySettings();
   const showToast = useNotify();
   const view = useSyncExternalStore(editor.subscribe, editor.snapshot, editor.snapshot);

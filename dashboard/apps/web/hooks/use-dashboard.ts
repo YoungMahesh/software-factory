@@ -37,3 +37,6 @@ export const useInventory = () => useModule(useDashboardModules().inventory);
 
 /** The Builder: the launch draft, models, and the Launch Requests it starts and follows. */
 export const useBuilder = () => useModule(useDashboardModules().builder);
+
+/** The Scratchpad Issue Draft editor (a module with its own snapshot/subscribe). */
+export const useIssueEditor = () => useDashboardModules().issueEditor;

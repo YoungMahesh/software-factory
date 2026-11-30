@@ -16,6 +16,8 @@ export interface BrowserPort {
   pendingLaunchId(): string | null;
   /** Mirror the tracked Launch Request into the URL without adding a history entry. */
   setLaunchId(id: string | null): void;
+  /** Ask the browser to warn before the page is closed while `shouldWarn()` is true. Returns a remover. */
+  guardUnload(shouldWarn: () => boolean): () => void;
 }
 
 const windowStorage: BrowserStorage = {
@@ -50,6 +52,14 @@ export const windowBrowser: BrowserPort = {
     if (id) url.searchParams.set("launch", id);
     else url.searchParams.delete("launch");
     window.history.replaceState({}, "", url.toString());
+  },
+  guardUnload(shouldWarn) {
+    if (typeof window === "undefined") return () => undefined;
+    const warn = (event: BeforeUnloadEvent) => {
+      if (shouldWarn()) event.preventDefault();
+    };
+    window.addEventListener("beforeunload", warn);
+    return () => window.removeEventListener("beforeunload", warn);
   },
 };
 

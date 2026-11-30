@@ -3,7 +3,7 @@
 import { useMemo } from "react";
 import type { SandboxCost } from "@dashboard/types";
 import { Camera, Copy, Link2, Power, RefreshCw } from "lucide-react";
-import { useDashboard } from "@/components/dashboard-provider";
+import { useDialogs } from "@/hooks/use-dialogs";
 import { useSearchQuery } from "@/components/search-query";
 import { useInventory, useNotify, useT3Connect } from "@/hooks/use-dashboard";
 import { T3ConnectAccountControls, T3ConnectSandboxControl } from "@/components/t3-connect-controls";
@@ -83,7 +83,7 @@ function SandboxCostDisplay({
 }
 
 export default function SandboxesPage() {
-  const { openSnapshotModal, openT3LinksModal } = useDashboard();
+  const { openSnapshot, openT3Links } = useDialogs();
   const {
     sandboxes,
     sandboxesRefreshing,
@@ -276,7 +276,7 @@ export default function SandboxesPage() {
               <button
                 type="button"
                 disabled={!sb.running}
-                onClick={() => openSnapshotModal(sb)}
+                onClick={() => openSnapshot(sb)}
                 className="inline-flex items-center justify-center px-3 py-2 rounded-lg bg-primary/10 hover:bg-primary/20 text-primary-active border border-primary/25 text-xs font-medium transition-colors disabled:opacity-40"
               >
                 <Camera className="w-3.5 h-3.5 mr-1.5" />
@@ -295,7 +295,7 @@ export default function SandboxesPage() {
               <button
                 type="button"
                 disabled={!sb.running}
-                onClick={() => openT3LinksModal(sb)}
+                onClick={() => openT3Links(sb)}
                 title="View or generate T3 Code pairing links"
                 className="inline-flex items-center justify-center gap-1.5 px-3 py-2 rounded-lg bg-primary/10 hover:bg-primary/20 text-primary-active border border-primary/25 text-xs font-medium transition-colors disabled:opacity-40"
               >
@@ -424,7 +424,7 @@ export default function SandboxesPage() {
                     <button
                       type="button"
                       disabled={!sb.running}
-                      onClick={() => openSnapshotModal(sb)}
+                      onClick={() => openSnapshot(sb)}
                       className="inline-flex items-center px-3 py-1.5 rounded-md bg-primary/10 hover:bg-primary/20 text-primary-active border border-primary/25 text-xs font-medium transition-colors disabled:opacity-40"
                     >
                       <Camera className="w-3.5 h-3.5 mr-1" />
@@ -448,7 +448,7 @@ export default function SandboxesPage() {
                     <button
                       type="button"
                       disabled={!sb.running}
-                      onClick={() => openT3LinksModal(sb)}
+                      onClick={() => openT3Links(sb)}
                       title="View or generate T3 Code pairing links"
                       className="inline-flex items-center px-2.5 py-1.5 rounded-md bg-primary/10 hover:bg-primary/20 text-primary-active border border-primary/25 text-xs font-medium transition-colors disabled:opacity-40"
                     >

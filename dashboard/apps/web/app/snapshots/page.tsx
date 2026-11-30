@@ -2,13 +2,13 @@
 
 import { useMemo } from "react";
 import { Copy, Play, RefreshCw, Trash2 } from "lucide-react";
-import { useDashboard } from "@/components/dashboard-provider";
+import { useDialogs } from "@/hooks/use-dialogs";
 import { useSearchQuery } from "@/components/search-query";
 import { useInventory, useNotify } from "@/hooks/use-dashboard";
 import { copyToClipboard, formatBytes, formatDate } from "@/lib/format";
 
 export default function SnapshotsPage() {
-  const { openLaunchFromSnapshotModal } = useDashboard();
+  const { openLaunchFromSnapshot } = useDialogs();
   const { snapshots, snapshotsRefreshing, refresh, deleteSnapshotRecord } = useInventory();
   const { searchQuery } = useSearchQuery();
   const showToast = useNotify();
@@ -120,7 +120,7 @@ export default function SnapshotsPage() {
             <div className="flex items-center gap-2 pt-1">
               <button
                 type="button"
-                onClick={() => openLaunchFromSnapshotModal(snap)}
+                onClick={() => openLaunchFromSnapshot(snap)}
                 className="flex-1 inline-flex items-center justify-center px-3 py-2.5 rounded-lg bg-primary hover:bg-primary-active text-on-primary text-xs font-semibold transition-colors shadow-2xs"
               >
                 <Play className="w-3.5 h-3.5 mr-1.5" />
@@ -246,7 +246,7 @@ export default function SnapshotsPage() {
                   <td className="px-6 py-4 whitespace-nowrap text-right font-sans space-x-2">
                     <button
                       type="button"
-                      onClick={() => openLaunchFromSnapshotModal(snap)}
+                      onClick={() => openLaunchFromSnapshot(snap)}
                       className="inline-flex items-center px-3 py-1.5 rounded-md bg-primary hover:bg-primary-active text-on-primary text-xs font-medium transition-colors shadow-2xs"
                     >
                       <Play className="w-3.5 h-3.5 mr-1" />

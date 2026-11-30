@@ -1,11 +1,6 @@
 import { createElement } from "react";
-import { describe, expect, it, vi } from "vitest";
+import { describe, expect, it } from "vitest";
 import type { T3ConnectView } from "@dashboard/types";
-
-const mocks = vi.hoisted(() => ({
-  dashboard: { openSnapshotModal: vi.fn(), openT3LinksModal: vi.fn() },
-}));
-vi.mock("@/components/dashboard-provider", () => ({ useDashboard: () => mocks.dashboard }));
 
 import SandboxesPage from "@/app/sandboxes/page";
 import { createDashboard } from "@/lib/dashboard";

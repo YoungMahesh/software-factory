@@ -5,6 +5,7 @@ import { createBuilder, type Builder, type BuilderState } from "./builder";
 import { createFactorySettings, type FactorySettings, type FactorySettingsState } from "./factory-settings";
 import { createFeedback, type Feedback, type FeedbackState } from "./feedback";
 import { createRoute, type Route } from "./route";
+import { IssueEditor } from "@/lib/issue-editor";
 import { createScratchpadNotes, type ScratchpadNotes, type ScratchpadNotesState } from "./scratchpad-notes";
 import { createT3Connect, type T3Connect, type T3ConnectState } from "./t3-connect";
 
@@ -20,6 +21,7 @@ export interface Dashboard {
   modalProfile: ModalProfile;
   inventory: Inventory;
   builder: Builder;
+  issueEditor: IssueEditor;
   t3Connect: T3Connect;
   factorySettings: FactorySettings;
   scratchpadNotes: ScratchpadNotes;
@@ -31,6 +33,8 @@ export interface DashboardOptions {
   /** The route the page was opened on. */
   path?: string;
   browser?: BrowserPort;
+  /** The Scratchpad Issue Draft editor; tests pass one with a fake request. */
+  issueEditor?: IssueEditor;
   /** Seed module state, for server rendering and tests. */
   initial?: {
     feedback?: Partial<FeedbackState>;
@@ -46,6 +50,7 @@ export interface DashboardOptions {
 export function createDashboard({
   path = "/",
   browser = windowBrowser,
+  issueEditor = new IssueEditor(),
   initial = {},
 }: DashboardOptions = {}): Dashboard {
   const feedback = createFeedback(initial.feedback);
@@ -78,12 +83,34 @@ export function createDashboard({
     initial.scratchpadNotes,
   );
 
+  let bootstrapped = false;
+
+  /**
+   * First load, in this order: restore the remembered Modal Profile (before anything asks for
+   * profile-scoped data), load profiles, models, Factory Settings with the Repository Catalog
+   * and the Scratchpad catalog together, start the Builder on the Default Repository, load
+   * Inventory, and finally follow a Launch Request named by `?launch=`.
+   */
+  async function bootstrap() {
+    await Promise.all([
+      modalProfile.load(),
+      builder.loadModels(),
+      factorySettings.load(),
+      scratchpadNotes.load(),
+    ]);
+    builder.preselectDefaultRepository();
+    await inventory.reload();
+    const pendingLaunch = browser.pendingLaunchId();
+    if (pendingLaunch) await builder.track(pendingLaunch);
+  }
+
   return {
     feedback,
     route,
     modalProfile,
     inventory,
     builder,
+    issueEditor,
     t3Connect,
     factorySettings,
     scratchpadNotes,
@@ -91,10 +118,17 @@ export function createDashboard({
       const stopInventory = inventory.start();
       const stopBuilder = builder.start();
       const stopT3Connect = t3Connect.start();
+      const stopUnloadGuard = browser.guardUnload(() => issueEditor.dirty);
+      if (!bootstrapped) {
+        bootstrapped = true;
+        void bootstrap();
+      }
       return () => {
         stopInventory();
         stopBuilder();
         stopT3Connect();
+        issueEditor.dispose();
+        stopUnloadGuard();
       };
     },
   };

@@ -1,7 +1,16 @@
 import { createElement, type ReactElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { DashboardContext } from "@/hooks/use-dashboard";
+import { DialogsContext, type Dialogs } from "@/hooks/use-dialogs";
 import { createDashboard, type Dashboard } from "@/lib/dashboard";
+
+/** Dialog openers that do nothing, for pages rendered outside DialogHost. */
+export const noopDialogs: Dialogs = {
+  openFreshLaunch: () => undefined,
+  openSnapshot: () => undefined,
+  openLaunchFromSnapshot: () => undefined,
+  openT3Links: () => undefined,
+};
 
 /**
  * Server-render an element inside real dashboard modules (seed them through `createDashboard`).
@@ -10,9 +19,14 @@ import { createDashboard, type Dashboard } from "@/lib/dashboard";
 export function renderWithDashboard(
   element: ReactElement,
   dashboard: Dashboard = createDashboard(),
+  dialogs: Dialogs = noopDialogs,
 ): string {
   return renderToStaticMarkup(
-    createElement(DashboardContext.Provider, { value: dashboard }, element),
+    createElement(
+      DashboardContext.Provider,
+      { value: dashboard },
+      createElement(DialogsContext.Provider, { value: dialogs }, element),
+    ),
   );
 }
 
