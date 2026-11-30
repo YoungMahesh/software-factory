@@ -8,9 +8,10 @@ export function canLaunch(draft: BuilderDraftState): boolean {
 /**
  * The Launch Request body for a draft. Free text is trimmed, blanks become null, a VM-less draft
  * carries no memory, XFCE implies a VM, and a new mobile app implies React Native. With no draft
- * profile, the selected Modal Profile applies (unless that is "all").
+ * profile, the selected Modal Profile applies (unless that is "all"). `sandboxId` is the sandbox to
+ * host the workspace; null launches a new one.
  */
-export function launchRequestBody(draft: BuilderDraftState, selectedProfile: string) {
+export function launchRequestBody(draft: BuilderDraftState, selectedProfile: string, sandboxId: string | null = null) {
   const repo = draft.repo?.trim() || null;
   const prompt = draft.prompt.trim();
   const effectiveVm = Boolean(draft.vm || draft.xfce);
@@ -42,6 +43,7 @@ export function launchRequestBody(draft: BuilderDraftState, selectedProfile: str
     xfce_port: draft.xfce_port,
     xfce_password: draft.xfce_password.trim() || null,
     profile: draft.profile || (selectedProfile !== "all" ? selectedProfile : null),
+    sandbox_id: sandboxId,
     provider: draft.provider,
     model: draft.model,
     thought_level: draft.thought_level || null,

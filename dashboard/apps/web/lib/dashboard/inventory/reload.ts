@@ -2,7 +2,7 @@ import type { Costs } from "./costs";
 import { SLICES, type Slices } from "./slices";
 import type { Core } from "./types";
 
-/** Which lists a route waits for before a reload counts as done; every other route waits for all four. */
+/** Which lists a route waits for before a reload counts as done; every other route waits for all three. */
 function primarySlices(path: string) {
   if (path.startsWith("/sandboxes")) return ["sandboxes"] as const;
   if (path.startsWith("/snapshots")) return ["snapshots"] as const;
@@ -11,7 +11,7 @@ function primarySlices(path: string) {
 
 export interface Reload {
   /**
-   * Refresh all four lists. A non-silent reload always runs and shows `loading`; a silent one is
+   * Refresh all three lists. A non-silent reload always runs and shows `loading`; a silent one is
    * skipped while another reload is in flight. Costs are fetched on non-silent reloads, profile
    * switches, and silent reloads only when the 60 s throttle has elapsed. Resolves when the
    * current route's lists have landed.
@@ -33,7 +33,7 @@ export function createReload({ store, deps }: Core, slices: Slices, costs: Costs
     }
 
     const fetches = new Map(
-      (["sandboxes", "snapshots", "apps", "primes"] as const).map((slice) => [
+      (["sandboxes", "snapshots", "apps"] as const).map((slice) => [
         slice,
         slices.fetch(slice, slices.url(slice, selected), seq),
       ]),

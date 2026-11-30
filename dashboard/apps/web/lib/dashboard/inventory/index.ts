@@ -9,15 +9,15 @@ import type { Core, InventoryDeps, InventoryState, Slice } from "./types";
 export type { InventoryDeps, InventoryState, Slice } from "./types";
 
 /**
- * What exists in the factory for the selected Modal Profile: Builder Workspaces, Prime Sandboxes,
- * Development Sandboxes, Filesystem Snapshots and sandbox costs.
+ * What exists in the factory for the selected Modal Profile: Builder Workspaces, Development
+ * Sandboxes, Filesystem Snapshots and sandbox costs.
  *
  * Callers read the snapshot and ask for intent. Everything about *how* it stays fresh is behind
  * the interface: one guard that drops anything belonging to a previous profile, one in-flight
  * guard per list, the 60-second cost throttle, and the route-scoped 5-second poll.
  */
 export interface Inventory extends Observable<InventoryState>, Mutations {
-  /** Refresh one list. Builder Workspaces and Prime Sandboxes also refresh costs. */
+  /** Refresh one list. Builder Workspaces also refresh costs. */
   refresh(slice: Slice): Promise<void>;
   /** Force-refresh sandbox costs. */
   refreshCosts(): Promise<void>;
@@ -34,8 +34,6 @@ export function createInventory(deps: InventoryDeps, initial: Partial<InventoryS
   const store = createStore<InventoryState>({
     apps: [],
     appsRefreshing: false,
-    primes: [],
-    primesRefreshing: false,
     sandboxes: [],
     sandboxesRefreshing: false,
     snapshots: [],

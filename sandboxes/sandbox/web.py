@@ -23,6 +23,7 @@ from sandbox import _outcomes
 from sandbox._auth import check_authentication
 from sandbox._host_routes import host_router
 from sandbox.apps import apps_router
+from sandbox.apps._sandbox_listing import enrich_sandbox_listing
 from sandbox.apps._store import get_default_store
 from sandbox.costs import costs_router
 from sandbox.billing import billing_router
@@ -192,7 +193,8 @@ def api_list_sandboxes(
     """Lists existing Modal sandboxes with status, instance names, and owning profiles."""
     try:
         effective_all_apps = all_apps if app_name is None else False
-        return get_sandboxes(app_name=app_name, all_apps=effective_all_apps, profile=profile)
+        running = get_sandboxes(app_name=app_name, all_apps=effective_all_apps, profile=profile)
+        return enrich_sandbox_listing(get_default_store(), running, profile=profile)
     except Exception as exc:
         logger.error("Failed to list sandboxes: %s", exc)
         raise HTTPException(status_code=status.HTTP_500_INTERNAL_SERVER_ERROR, detail=f"Failed to list sandboxes: {exc}") from exc
@@ -247,7 +249,7 @@ def api_launch_fresh_sandbox(payload: FreshSandboxLaunchPayload) -> LaunchRespon
     control plane credentials or other launch failures.
     """
     req = _build_fresh_launch_request(payload)
-    response = _outcomes.launch(req, profile=payload.profile)
+    response = _outcomes.launch(req, profile=payload.profile, origin="sandboxes")
     return auto_link_launch(response, enabled=payload.t3_connect, t3=payload.t3,
                             profile=payload.profile)
 
@@ -269,7 +271,7 @@ def api_launch_fresh_sandbox_stream(payload: FreshSandboxLaunchPayload) -> Strea
         def run_launch():
             try:
                 req = _build_fresh_launch_request(payload)
-                response = _outcomes.launch(req, profile=payload.profile, log_cb=log_cb)
+                response = _outcomes.launch(req, profile=payload.profile, log_cb=log_cb, origin="sandboxes")
                 response = auto_link_launch(response, enabled=payload.t3_connect, t3=payload.t3,
                                             profile=payload.profile, log_cb=log_cb)
                 q.put({"type": "done", "response": response.model_dump()})
@@ -367,7 +369,7 @@ def api_launch_from_snapshot(image_id: str, payload: SnapshotLaunchPayload) -> L
         modal=payload.modal,
         sops=payload.sops,
     )
-    return _outcomes.launch(req, profile=payload.profile)
+    return _outcomes.launch(req, profile=payload.profile, origin="snapshot")
 
 
 @router.get("/", response_class=HTMLResponse)

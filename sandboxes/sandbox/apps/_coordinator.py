@@ -35,15 +35,13 @@ from ._models import (
     LaunchStatusResponse,
     ModelChoice,
     OpenAppResponse,
-    PrimeSandboxView,
     build_direct_chat_url,
     build_factory_app_record,
     initial_launch_steps,
-    prime_compatibility_key_for_app,
     utc_now_iso,
 )
 from ._pipeline import RESUMABLE_STEPS, PipelineDeps, run_launch_pipeline
-from ._prime import has_sibling_repo_app, is_prime_sandbox_id, probe_sandbox_liveness
+from ._hosting import check_sandbox_choice, has_sibling_repo_app, probe_sandbox_liveness
 from ._sandbox_t3 import cleanup_app_workspace, mint_pairing_token
 from ._store import FactoryStateStore, get_default_store
 
@@ -83,8 +81,8 @@ class LaunchCoordinator:
         sandbox_from_id_fn: Callable[..., Any] | None = None,
         env: dict[str, str] | None = None,
         no_t3_persist: bool = False,
-        prime_wait_timeout_secs: float = 300.0,
-        prime_poll_interval_secs: float = 1.0,
+        sandbox_wait_timeout_secs: float = 300.0,
+        sandbox_poll_interval_secs: float = 1.0,
         resolve_bundle_fn: Callable[..., Any] | None = None,
         fetch_github_repos_fn: Callable[[str, str], list[CachedGitHubRepo]] | None = None,
     ) -> None:
@@ -97,8 +95,8 @@ class LaunchCoordinator:
         self.sandbox_from_id_fn = sandbox_from_id_fn or modal.Sandbox.from_id
         self.env = env
         self.no_t3_persist = no_t3_persist
-        self.prime_wait_timeout_secs = prime_wait_timeout_secs
-        self.prime_poll_interval_secs = prime_poll_interval_secs
+        self.sandbox_wait_timeout_secs = sandbox_wait_timeout_secs
+        self.sandbox_poll_interval_secs = sandbox_poll_interval_secs
         self.resolve_bundle_fn = resolve_bundle_fn
         self.fetch_github_repos_fn = fetch_github_repos_fn or fetch_github_org_repos
 
@@ -152,6 +150,8 @@ class LaunchCoordinator:
         app_id = f"app_{uuid.uuid4().hex[:12]}"
         request_id = f"req_{uuid.uuid4().hex[:12]}"
         app = build_factory_app_record(payload, app_id=app_id, request_id=request_id, repo_full=repo_full)
+        if app.requested_sandbox_id:
+            check_sandbox_choice(self.store, app, app.requested_sandbox_id)
         launch = LaunchRequestRecord(
             request_id=request_id,
             app_id=app_id,
@@ -172,7 +172,7 @@ class LaunchCoordinator:
         resume: bool = False,
         dispatch_fn: Callable[[str], None] | None = None,
     ) -> tuple[FactoryAppRecord, LaunchRequestRecord]:
-        """Resumes from the failed step when live, else re-scaffolds onto an active Prime Sandbox."""
+        """Resumes from the failed step when live, else re-scaffolds on the sandbox the workspace chose."""
         app = self.store.get_app(app_id)
         if app is None:
             raise AppNotFoundError(f"Factory App '{app_id}' not found.")
@@ -200,13 +200,11 @@ class LaunchCoordinator:
                 logger.warning("Best-effort workspace cleanup during relaunch failed for %s: %s", app_id, exc)
 
         request_id = f"req_{uuid.uuid4().hex[:12]}"
-        prime_key = app.prime_key or prime_compatibility_key_for_app(app)
         if resume_step is not None:
             updated_app = app.model_copy(
                 update={
                     "status": "provisioning",
                     "latest_request_id": request_id,
-                    "prime_key": prime_key,
                     "failed_step": None,
                     "last_error": None,
                 }
@@ -217,7 +215,6 @@ class LaunchCoordinator:
                 update={
                     "status": "provisioning",
                     "latest_request_id": request_id,
-                    "prime_key": prime_key,
                     "failed_step": None,
                     "workspace_ready": False,
                     "sandbox_id": None,
@@ -276,8 +273,8 @@ class LaunchCoordinator:
             get_running_sandbox=self._get_running_sandbox,
             effective_env=self._effective_env,
             no_t3_persist=self.no_t3_persist,
-            prime_wait_timeout_secs=self.prime_wait_timeout_secs,
-            prime_poll_interval_secs=self.prime_poll_interval_secs,
+            sandbox_wait_timeout_secs=self.sandbox_wait_timeout_secs,
+            sandbox_poll_interval_secs=self.sandbox_poll_interval_secs,
             resolve_bundle_fn=self.resolve_bundle_fn,
         )
         return run_launch_pipeline(deps, app, launch)
@@ -407,49 +404,6 @@ class LaunchCoordinator:
         snapshots = self._snapshot_index(profile=profile)
         return [self._to_app_view(app, snapshots, liveness_cache=liveness_cache) for app in remaining]
 
-    def list_primes_with_status(self, *, profile: str | None = None) -> list[PrimeSandboxView]:
-        """Lists tracked Prime Sandboxes enriched with live running status and hosted app counts."""
-        if hasattr(self.store, "list_apps_and_primes"):
-            apps, primes = self.store.list_apps_and_primes()
-        else:
-            primes = self.store.list_primes()
-            apps = self.store.list_apps()
-        apps_by_sb: dict[str, list[str]] = {}
-        for item in apps:
-            if item.sandbox_id:
-                apps_by_sb.setdefault(item.sandbox_id, []).append(item.app_id)
-
-        filtered_primes = [prime for prime in primes if not (profile and prime.profile != profile)]
-        probe_pairs = [
-            (prime.sandbox_id, prime.profile)
-            for prime in filtered_primes
-            if prime.status not in ("provisioning", "failed", "stopped") and prime.sandbox_id
-        ]
-        liveness_cache = self._probe_sandboxes_liveness(probe_pairs)
-
-        views: list[PrimeSandboxView] = []
-        for prime in filtered_primes:
-            if prime.status == "provisioning":
-                runtime_status: Literal["provisioning", "running", "stopped", "failed"] = "provisioning"
-            elif prime.status == "failed":
-                runtime_status = "failed"
-            elif prime.status == "stopped":
-                runtime_status = "stopped"
-            elif prime.sandbox_id and liveness_cache.get((prime.sandbox_id, prime.profile)) == "running":
-                runtime_status = "running"
-            else:
-                runtime_status = "stopped"
-            hosted = apps_by_sb.get(prime.sandbox_id or "", []) if prime.sandbox_id else []
-            views.append(
-                PrimeSandboxView(
-                    **prime.model_dump(),
-                    runtime_status=runtime_status,
-                    app_count=len(hosted),
-                    app_ids=hosted,
-                )
-            )
-        return views
-
     def open_factory_app(self, app_id: str) -> OpenAppResponse:
         """Mints a fresh short-lived pairing token for a running Factory App's T3 chat."""
         app = self.store.get_app(app_id)
@@ -472,25 +426,21 @@ class LaunchCoordinator:
         handoff_url = build_direct_chat_url(app.t3_url, app.environment_id, app.thread_id, token=token)
         return OpenAppResponse(app_id=app.app_id, handoff_url=handoff_url, chat_url=chat_url)
 
-    def delete_factory_app(self, app_id: str, *, terminate_active_sandbox: bool = False) -> bool:
-        """Deletes a Factory App record and cleans up its workspace without killing a Prime Sandbox."""
+    def delete_factory_app(self, app_id: str) -> bool:
+        """Deletes a Factory App record and cleans up its workspace; its sandbox keeps running."""
         app = self.store.get_app(app_id)
         if app is None:
             return False
         sb = self._get_running_sandbox(app.sandbox_id, app.profile) if app.sandbox_id else None
         if sb is not None:
-            is_prime = app.prime_key is not None or is_prime_sandbox_id(self.store, app.sandbox_id)
-            if terminate_active_sandbox and not is_prime:
-                self._terminate_quietly(app.sandbox_id, profile=app.profile, reason=f"delete:{app_id}")
-            else:
-                try:
-                    cleanup_app_workspace(
-                        sb,
-                        app.workspace_path or app.repo_base_path or f"/root/{app.slug}",
-                        dev_port=app.dev_port,
-                        repo_base_dir=app.repo_base_path,
-                        keep_base_repo=has_sibling_repo_app(self.store, app),
-                    )
-                except Exception as exc:
-                    logger.warning("Failed cleaning workspace /root/%s on delete: %s", app.slug, exc)
+            try:
+                cleanup_app_workspace(
+                    sb,
+                    app.workspace_path or app.repo_base_path or f"/root/{app.slug}",
+                    dev_port=app.dev_port,
+                    repo_base_dir=app.repo_base_path,
+                    keep_base_repo=has_sibling_repo_app(self.store, app),
+                )
+            except Exception as exc:
+                logger.warning("Failed cleaning workspace /root/%s on delete: %s", app.slug, exc)
         return self.store.delete_app(app_id)

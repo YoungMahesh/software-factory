@@ -48,7 +48,6 @@ afterEach(() => {
 
 describe.each([
   ["apps", "/api/apps?"],
-  ["primes", "/api/primes?"],
   ["sandboxes", "/api/sandboxes?"],
   ["snapshots", "/api/snapshots?"],
 ] as const)("%s refresh and the Modal Profile switch", (slice, prefix) => {
@@ -117,13 +116,12 @@ describe("per-list refresh", () => {
     const { inventory } = setup({ profile: "alpha beta" });
     await Promise.all([
       inventory.refresh("apps"),
-      inventory.refresh("primes"),
       inventory.refresh("sandboxes"),
       inventory.refresh("snapshots"),
     ]);
     const urls = net.calls.map((c) => c.url);
     expect(urls).toContain("/api/apps?profile=alpha%20beta");
-    expect(urls).toContain("/api/primes?profile=alpha%20beta");
+    expect(urls.some((url) => url.startsWith("/api/primes"))).toBe(false);
     expect(urls).toContain("/api/sandboxes?all_apps=true&profile=alpha%20beta");
     expect(urls).toContain("/api/snapshots?profile=alpha%20beta");
   });
@@ -186,14 +184,12 @@ describe("reload", () => {
 });
 
 describe("costs", () => {
-  it("refreshing Builder Workspaces or Prime Sandboxes also fetches costs, unforced", async () => {
+  it("refreshing Builder Workspaces also fetches costs, unforced", async () => {
     const net = backend();
     const { inventory } = setup();
     await inventory.refresh("apps");
-    await inventory.refresh("primes");
     await inventory.refresh("sandboxes");
     expect(net.matching("/api/sandboxes/costs").map((c) => c.url)).toEqual([
-      "/api/sandboxes/costs?all_apps=true&profile=all",
       "/api/sandboxes/costs?all_apps=true&profile=all",
     ]);
   });
@@ -252,8 +248,9 @@ describe("auto-refresh", () => {
 
     inventory.setAutoRefresh(true);
     await vi.advanceTimersByTimeAsync(5000);
-    expect(net.matching("/api/apps").length + net.matching("/api/primes").length).toBe(2);
-    expect(net.matching("/api/sandboxes?")).toHaveLength(0);
+    expect(net.matching("/api/apps")).toHaveLength(1);
+    expect(net.matching("/api/sandboxes?")).toHaveLength(1); // the Builder offers running sandboxes
+    expect(net.matching("/api/primes")).toHaveLength(0);
 
     route.set("/snapshots");
     await vi.advanceTimersByTimeAsync(5000);

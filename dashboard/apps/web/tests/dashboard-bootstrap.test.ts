@@ -45,7 +45,7 @@ function backend(overrides: Record<string, () => Response | Promise<Response>> =
 }
 
 const inventoryCalls = (calls: string[]) =>
-  calls.filter((u) => /^\/api\/(apps|primes|sandboxes|snapshots)(\?|$)/.test(u) || u.startsWith("/api/sandboxes/costs"));
+  calls.filter((u) => /^\/api\/(apps|sandboxes|snapshots)(\?|$)/.test(u) || u.startsWith("/api/sandboxes/costs"));
 
 afterEach(() => vi.unstubAllGlobals());
 

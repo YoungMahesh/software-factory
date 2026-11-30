@@ -1,4 +1,4 @@
-"""SQLite-backed state persistence for Factory Apps, Launches, Primes, Quotas, Codex, and Issues."""
+"""SQLite-backed state persistence for Factory Apps, Launches, Sandbox Features, Quotas, Codex, and Issues."""
 
 from __future__ import annotations
 
@@ -8,8 +8,9 @@ import threading
 from typing import Any, Callable
 
 from ._coordination import StateTransitions
+from ._feature_state import SandboxFeatureStateMixin
 from ._github_repos import RepositoryCatalogCache
-from ._models import FactoryAppRecord, LaunchRequestRecord, PrimeSandboxRecord, derive_app_slug, utc_now_iso
+from ._models import FactoryAppRecord, LaunchRequestRecord, derive_app_slug, utc_now_iso
 from ._scratchpad_cache import (
     CachedScratchpadNote,
     ScratchpadCatalogCache,
@@ -31,6 +32,7 @@ logger = logging.getLogger(__name__)
 class FactoryStateStore(
     SqlStateMixin,
     StateTransitions,
+    SandboxFeatureStateMixin,
     QuotaStateMixin,
     ProfilePoolStateMixin,
     IssueStateMixin,
@@ -177,65 +179,6 @@ class FactoryStateStore(
             self._db_put_app(conn, saved_app)
             self._db_put_launch(conn, saved_launch)
             return saved_app, saved_launch
-
-    def save_prime(self, prime: PrimeSandboxRecord) -> PrimeSandboxRecord:
-        """Persists a PrimeSandboxRecord atomically."""
-        self._validate_id(prime.prime_key)
-        with self._tx() as conn:
-            updated = prime.model_copy(update={"updated_at": utc_now_iso()})
-            self._db_put_prime(conn, updated)
-            return updated
-
-    def get_prime(self, prime_key: str, *, reload: bool = True) -> PrimeSandboxRecord | None:
-        """Loads a PrimeSandboxRecord by compatibility key, returning None if missing or invalid."""
-        del reload
-        try:
-            self._validate_id(prime_key)
-        except ValueError:
-            return None
-        with self._tx(read_only=True) as conn:
-            return self._db_get_prime(conn, prime_key)
-
-    def modify_prime(
-        self,
-        prime_key: str,
-        fn: Callable[[PrimeSandboxRecord | None], PrimeSandboxRecord | None],
-    ) -> PrimeSandboxRecord | None:
-        """Atomically transforms (or initializes) a PrimeSandboxRecord inside a write transaction."""
-        self._validate_id(prime_key)
-        with self._tx() as conn:
-            current = self._db_get_prime(conn, prime_key)
-            updated = fn(current)
-            if updated is None:
-                return None
-            if current is None or updated.updated_at == current.updated_at:
-                updated = updated.model_copy(update={"updated_at": utc_now_iso()})
-            self._db_put_prime(conn, updated)
-            return updated
-
-    def list_primes(self, *, reload: bool = True) -> list[PrimeSandboxRecord]:
-        """Lists all PrimeSandboxRecord entries ordered newest updated_at first."""
-        del reload
-        with self._tx(read_only=True) as conn:
-            rows = conn.execute("SELECT prime_key, data_json FROM primes ORDER BY updated_at DESC").fetchall()
-            items = [self._parse_model(raw, PrimeSandboxRecord, f"prime {pk}") for pk, raw in rows]
-            items.sort(key=lambda item: item.updated_at, reverse=True)
-            return items
-
-    def list_apps_and_primes(self) -> tuple[list[FactoryAppRecord], list[PrimeSandboxRecord]]:
-        """Lists FactoryAppRecord and PrimeSandboxRecord entries in a single snapshot transaction."""
-        with self._tx(read_only=True):
-            return self.list_apps(reload=False), self.list_primes(reload=False)
-
-    def delete_prime(self, prime_key: str) -> bool:
-        """Deletes a PrimeSandboxRecord by compatibility key if present."""
-        try:
-            self._validate_id(prime_key)
-        except ValueError:
-            return False
-        with self._tx() as conn:
-            cur = conn.execute("DELETE FROM primes WHERE prime_key = ?", (prime_key,))
-            return cur.rowcount > 0
 
     def get_repo_catalog(self, *, reload: bool = True) -> RepositoryCatalogCache:
         """Loads the cached GitHub repository catalog without hitting the GitHub API."""

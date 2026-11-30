@@ -17,7 +17,7 @@ function setup({
   selection = null as { repo: string; branch: string } | null,
   profile = "all",
 } = {}) {
-  const inventory = { reloadSilently: vi.fn(async () => undefined) };
+  const inventory = { reloadSilently: vi.fn(async () => undefined), snapshot: () => ({ sandboxes: [], apps: [] }) as never };
   const notify = vi.fn();
   const browser = { setLaunchId: vi.fn(), navigate: vi.fn() };
   const defaults = { selection };

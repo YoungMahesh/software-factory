@@ -46,7 +46,7 @@ export function createMutations(
       title: "Delete Factory App",
       message:
         app.runtime_status === "running"
-          ? `Delete "${app.title}" and remove its workspace from the sandbox? (Sibling apps in the Prime Sandbox keep running.)`
+          ? `Delete "${app.title}" and remove its workspace from the sandbox? (The sandbox and its other workspaces keep running.)`
           : `Delete "${app.title}" from Factory Apps?`,
       confirmLabel: "Delete",
       destructive: true,

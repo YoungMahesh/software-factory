@@ -59,4 +59,50 @@ describe("Builder page", () => {
     const sending = render({ draft: { ...initialDraft(), prompt: "go" }, submitting: true });
     expect(sending).toMatch(/id="builder-submit-btn"[\s\S]*Starting\.\.\./);
   });
+
+  describe("sandbox picker", () => {
+    const features = (patch: Record<string, unknown> = {}) => ({
+      sandbox_id: "sb-1", t3: true, vm: true, modal: true, sops: true, t3_persist: true, browser: true,
+      status: "ready", origin: "sandboxes", ...patch,
+    });
+    const sandbox = (id: string, patch: Record<string, unknown> = {}) =>
+      ({ id, name: `demo-${id}`, running: true, booting: false, workspace_count: 2, features: features({ sandbox_id: id }), ...patch }) as never;
+    const render = (initial: object) =>
+      renderWithDashboard(createElement(BuilderPage), createDashboard({ initial }));
+
+    it("offers Launch new sandbox beside the running sandboxes that cover the selection", () => {
+      const html = render({
+        inventory: { sandboxes: [sandbox("sb-1"), sandbox("sb-other", { features: null })] },
+      });
+      expect(html).toContain('id="builder-sandbox-select"');
+      expect(html).toContain("Launch new sandbox");
+      expect(html).toContain("demo-sb-1");
+      expect(html).not.toContain("demo-sb-other");
+      expect(html).not.toContain("Prime");
+    });
+
+    it("preselects the sandbox the last workspace used and summarises it read-only", () => {
+      const html = render({
+        inventory: {
+          sandboxes: [sandbox("sb-1")],
+          apps: [{ ...(app("a-1", "Todo App") as object), created_at: "2026-11-30T10:00:00+00:00", requested_sandbox_id: "sb-1" }],
+        },
+      });
+      expect(html).toMatch(/<option value="sb-1" selected/);
+      expect(html).toContain("2 workspaces share this sandbox");
+    });
+
+    it("selects Launch new sandbox, and says why, when no running sandbox covers the selection", () => {
+      const html = render({ inventory: { sandboxes: [sandbox("sb-1", { features: features({ vm: false }) })] }, builder: { draft: { ...initialDraft(), react_native: true } } });
+      expect(html).toMatch(/<option value="" selected/);
+      expect(html).toContain("No running sandbox has the selected features");
+    });
+
+    it("lists a sandbox that is still booting so a second prompt can queue behind it", () => {
+      const html = render({
+        inventory: { sandboxes: [sandbox("booting-req_1", { running: false, booting: true, workspace_count: 1, features: features({ status: "booting" }) })] },
+      });
+      expect(html).toContain("booting");
+    });
+  });
 });
