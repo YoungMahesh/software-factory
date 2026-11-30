@@ -161,21 +161,3 @@ def test_read_only_routes_bypass_maintenance_tracking_while_writes_stay_gated(tr
     assert client.get("/api/codex-admin").status_code == 200
     assert client.get("/api/scratchpad/notes/idea.md").status_code == 503
     assert client.post("/api/apps").status_code == 503
-
-
-def test_read_only_state_operations_skip_activity_tracking(tmp_path, monkeypatch):
-    from sandbox.apps import FactoryStateStore
-    from sandbox.apps._state_rpc import READ_ONLY_STATE_OPERATIONS
-
-    monkeypatch.setenv("FACTORY_MAINTENANCE_TRACKING", "1")
-    reserve_mock = Mock(return_value="tok")
-    monkeypatch.setattr(_admission, "reserve", reserve_mock)
-
-    assert {"list_apps", "list_primes", "list_apps_and_primes", "get_launch", "get_quota_state", "codex_profile_status_records"} <= READ_ONLY_STATE_OPERATIONS
-    assert "delete_apps_for_sandbox" not in READ_ONLY_STATE_OPERATIONS
-    assert "cache_scratchpad_body" not in READ_ONLY_STATE_OPERATIONS
-
-    store = FactoryStateStore(root_dir=tmp_path)
-    apps, primes = store.list_apps_and_primes()
-    assert apps == [] and primes == []
-    reserve_mock.assert_not_called()

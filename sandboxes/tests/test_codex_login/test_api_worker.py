@@ -17,7 +17,7 @@ from sandbox.web import create_app
 
 @pytest.fixture
 def api(pool, monkeypatch):
-    set_default_store(pool.client)
+    set_default_store(pool.store)
     monkeypatch.setenv("WEB_UI_USERNAME", "operator")
     monkeypatch.setenv("WEB_UI_PASSWORD", "password")
     dispatched = []
@@ -103,7 +103,7 @@ for line in sys.stdin:
 
 def test_worker_uses_structured_device_rpc_and_publishes_after_success(pool, fake_codex):
     attempt = pool.op("start", label="B")["attempt"]
-    execute_login(pool.client, {}, "B", attempt["id"])
+    execute_login(pool.store, {}, "B", attempt["id"])
     row = pool.op("status")["profiles"][1]
     assert row["attempt"]["status"] == "succeeded"
     assert row["account"] == "alice@example.test"
@@ -115,7 +115,7 @@ def test_worker_failure_is_sanitized_and_leaves_previous_signin(pool, fake_codex
     fake_codex.write_text('#!/bin/sh\necho "sensitive provider error"\nexit 1\n')
     pool.volume().files[AUTH_FILE] = b"old-session"
     attempt = pool.op("start")["attempt"]
-    execute_login(pool.client, {}, "A", attempt["id"])
+    execute_login(pool.store, {}, "A", attempt["id"])
     row = pool.op("status")["profiles"][0]
     assert row["attempt"]["status"] == "failed"
     assert "sensitive" not in json.dumps(row)
@@ -147,13 +147,13 @@ def test_cli_reserves_via_backend_and_mounts_only_reserved_volume(api, pool, mon
 def test_status_reads_avoid_locked_operation_unless_reconcile_needed(api, pool, monkeypatch):
     client, _ = api
     op_calls = []
-    real_op = pool.client.codex_profile_operation
+    real_op = pool.store.codex_profile_operation
 
     def spy_op(action, scope, **kwargs):
         op_calls.append(action)
         return real_op(action, scope, **kwargs)
 
-    monkeypatch.setattr(pool.client, "codex_profile_operation", spy_op)
+    monkeypatch.setattr(pool.store, "codex_profile_operation", spy_op)
 
     assert client.get("/api/codex-admin").status_code == 200
     assert op_calls == []

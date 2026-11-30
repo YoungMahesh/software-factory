@@ -25,8 +25,6 @@ modal-sandbox state backup --output ./factory-backup.db
 modal-sandbox state restore --input ./factory-backup.db --yes
 ```
 
-To verify SQLite `FactoryStateStore` concurrency and RPC serialization against ephemeral Modal workers without provisioning a sandbox or touching production state, run `python sandboxes/scripts/test_live_factory_state.py`.
-
 After [bootstrapping Deployment Backend](deployment-backend.md#bootstrap) on the Factory Host and publishing (or locally building) container images, run Factory Backend locally for development with:
 
 ```bash

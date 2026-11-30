@@ -6,7 +6,6 @@ from types import SimpleNamespace
 import pytest
 
 from sandbox import claude_profiles
-from sandbox.apps._state_rpc import FactoryStateClient, dispatch_state_operation
 from sandbox.apps._store import FactoryStateStore
 from sandbox.claude_login import _authority
 
@@ -60,12 +59,11 @@ def pool(tmp_path, monkeypatch):
     monkeypatch.setattr(claude_profiles.modal.Volume, "from_name", lookup)
     monkeypatch.setattr(claude_profiles, "_owner_state", lambda volume, client, **kwargs:
         ("in use", "existing-sandbox") if "/owner.json" in volume.files else ("available", None))
-    authority = FactoryStateStore(tmp_path)
-    client = FactoryStateClient(lambda op, args, kw: dispatch_state_operation(authority, op, args, kw))
+    store = FactoryStateStore(tmp_path)
     def op(action, label="A", scope=None, **kwargs):
-        return client.claude_profile_operation(action, scope or {}, label=label, **kwargs)
+        return store.claude_profile_operation(action, scope or {}, label=label, **kwargs)
     def volume(label="A", profile="one", testing=False):
         op("status", scope={"profile": profile, "testing": testing})
         env = "dev" if profile == "one" else "prod"
         return volumes[(profile, env, ("test-" if testing else "") + "claude-profiles-" + label.lower())]
-    return SimpleNamespace(op=op, client=client, store=authority, volume=volume, volumes=volumes)
+    return SimpleNamespace(op=op, store=store, volume=volume, volumes=volumes)

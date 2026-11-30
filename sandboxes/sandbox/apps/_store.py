@@ -43,10 +43,8 @@ class FactoryStateStore(
     def __init__(
         self,
         root_dir: Path | str | None = None,
-        volume: Any | None = None,
         db_path: Path | str | None = None,
     ) -> None:
-        self.volume = volume
         self._init_sqlite(root_dir=root_dir, db_path=db_path)
 
     def save_app(self, app: FactoryAppRecord) -> FactoryAppRecord:

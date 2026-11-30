@@ -21,7 +21,7 @@ from sandbox.web import create_app
 
 @pytest.fixture
 def api(pool, monkeypatch):
-    set_default_store(pool.client)
+    set_default_store(pool.store)
     monkeypatch.setenv("WEB_UI_USERNAME", "operator")
     monkeypatch.setenv("WEB_UI_PASSWORD", "password")
     with TestClient(create_app()) as client:
@@ -185,13 +185,13 @@ def test_status_reads_avoid_locked_operation_unless_reconcile_needed(api, pool, 
     import sqlite3
 
     op_calls = []
-    real_op = pool.client.claude_profile_operation
+    real_op = pool.store.claude_profile_operation
 
     def spy_op(action, scope, **kwargs):
         op_calls.append(action)
         return real_op(action, scope, **kwargs)
 
-    monkeypatch.setattr(pool.client, "claude_profile_operation", spy_op)
+    monkeypatch.setattr(pool.store, "claude_profile_operation", spy_op)
     assert api.get("/api/claude-admin").status_code == 200
     assert op_calls == []
 

@@ -7,7 +7,6 @@ from unittest.mock import MagicMock
 import pytest
 from fastapi.testclient import TestClient
 
-from sandbox.apps._state_rpc import FactoryStateClient, dispatch_state_operation
 from sandbox.apps._store import FactoryStateStore, set_default_store
 from sandbox.quotas import _runner, _routes, _state
 from sandbox.quotas._models import QuotaError, QuotaNumbers, Window
@@ -18,10 +17,10 @@ NOW = datetime(2026, 11, 27, 15, 0, tzinfo=timezone.utc)
 
 @pytest.fixture
 def store(tmp_path, monkeypatch):
-    authority = FactoryStateStore(tmp_path)
+    store = FactoryStateStore(tmp_path)
     monkeypatch.setattr(_state, "utc_now", lambda: NOW)
     monkeypatch.setattr(_runner, "utc_now", lambda: NOW)
-    return FactoryStateClient(lambda op, args, kwargs: dispatch_state_operation(authority, op, args, kwargs))
+    return store
 
 
 @pytest.fixture
