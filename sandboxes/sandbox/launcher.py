@@ -29,9 +29,7 @@ from sandbox.config import (
     CLAUDE_SUBAGENT_MODEL, DEFAULT_METRO_PORT, DEFAULT_ORG, DEFAULT_T3_PORT, DEFAULT_WEB_PORT,
     IDLE_TIMEOUT_SECS, TEST_BASELINE_REPO, TIMEOUT_SECS, resolve_factory_credentials, resolve_factory_root, resolve_timezone,
 )
-from sandbox.codex_profiles import prepare_profile
-from sandbox.claude_profiles import prepare_profile as prepare_claude_profile
-from sandbox._provider_profiles import record_owners, release_failed_launch
+from sandbox.profile_pool import sandbox_claims
 from sandbox.core import LaunchRequest, LaunchResponse, validate_launch_request
 from sandbox._sandbox_startup import sandbox_startup_args
 from sandbox.formatting import append_ssh_config, generate_ssh_config_snippet
@@ -96,8 +94,10 @@ class SandboxLauncher:
         fetch_vault_git_identity_fn: Callable[..., dict[str, str] | None] | None = None,
         resolve_vault_bundle_fn: Callable[..., VaultBundle | None] | None = None,
         log_cb: Callable[[str], None] | None = None, repo_root: Path | None = None,
+        sandbox_claims_fn: Callable[..., Any] | None = None,
     ) -> None:
         self.client = client
+        self.sandbox_claims_fn = sandbox_claims_fn or sandbox_claims
         self.build_image_fn = build_image_fn or build_sandbox_image
         self.load_pubkey_fn = load_pubkey_fn or load_ssh_pub_key
         self.append_ssh_fn = append_ssh_fn or append_ssh_config
@@ -357,15 +357,9 @@ class SandboxLauncher:
         if target_client is not None:
             sandbox_kwargs["client"] = target_client
 
-        codex, claude = None, None
-        try:
-            if req.t3 and not req.from_snapshot:
-                combined_env = {**os.environ, **creds.extra_env}
-                codex = prepare_profile(combined_env, req, target_client, env, volumes, tags)
-                claude = prepare_claude_profile(combined_env, req, target_client, env, volumes, tags)
-                for label, selected in (("Codex", codex), ("Claude", claude)):
-                    self._emit_log(f"{label} profile: {selected.label if selected else 'none (manual sign-in)'}")
-
+        enabled = bool(req.t3 and not req.from_snapshot)
+        config = {**os.environ, **creds.extra_env} if enabled else {}
+        with self.sandbox_claims_fn(config, req, target_client, env, volumes, tags, self._emit_log, enabled=enabled) as claims:
             self._emit_log("🚀 Instantiating Modal Sandbox container...")
             startup_args = sandbox_startup_args(
                 req.github_branch, REMOTE_STARTUP_SCRIPT, from_snapshot=bool(req.from_snapshot),
@@ -375,12 +369,9 @@ class SandboxLauncher:
                     *startup_args,
                     secrets=sandbox_secrets, **sandbox_kwargs,
                 )
-        except BaseException:
-            release_failed_launch((("Codex", codex), ("Claude", claude)), sandbox_name, self._emit_log)
-            raise
+            claims.bind(sandbox.object_id)
 
         self._emit_log(f"📦 Modal Sandbox container created: {sandbox.object_id}")
-        record_owners((("Codex", codex), ("Claude", claude)), sandbox_name, app_name, sandbox.object_id, self._emit_log)
         poll_val = sandbox.poll()
         if isinstance(poll_val, int) and poll_val != 0:
             err = ""
@@ -458,8 +449,8 @@ class SandboxLauncher:
             metro_url=metro_url, metro_port=req.metro_port if req.react_native else None,
             t3_url=t3_url, t3_port=req.t3_port if req.t3 else None,
             t3_pair_url=t3_pair_url, t3_qr_code=t3_qr_code, t3_ssh_host=t3_ssh_alias,
-            codex_profile=codex.label if codex else None,
-            claude_profile=claude.label if claude else None,
+            codex_profile=claims.label("codex"),
+            claude_profile=claims.label("claude"),
             t3_persist=t3_persist_enabled,
             t3_usage_volume=req.t3_usage_volume if t3_persist_enabled else None,
             xfce_url=xfce_url, xfce_port=req.xfce_port if req.xfce else None,

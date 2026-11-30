@@ -7,7 +7,6 @@ from unittest.mock import MagicMock
 import pytest
 from fastapi.testclient import TestClient
 
-from sandbox.apps._state_rpc import FactoryStateClient, dispatch_state_operation
 from sandbox.apps._store import FactoryStateStore, set_default_store
 from sandbox.quotas import _runner, _routes, _state
 from sandbox.quotas._models import QuotaError, QuotaNumbers, Window
@@ -18,10 +17,10 @@ NOW = datetime(2026, 11, 27, 15, 0, tzinfo=timezone.utc)
 
 @pytest.fixture
 def store(tmp_path, monkeypatch):
-    authority = FactoryStateStore(tmp_path)
+    store = FactoryStateStore(tmp_path)
     monkeypatch.setattr(_state, "utc_now", lambda: NOW)
     monkeypatch.setattr(_runner, "utc_now", lambda: NOW)
-    return FactoryStateClient(lambda op, args, kwargs: dispatch_state_operation(authority, op, args, kwargs))
+    return store
 
 
 @pytest.fixture
@@ -125,3 +124,27 @@ def test_api_auth_settings_dispatch_and_overlap(store, monkeypatch):
             dispatch.assert_called_once()
     finally:
         set_default_store(None)
+
+
+def test_a_provider_without_a_configured_pool_is_skipped_and_the_skip_is_logged(store, accounts, caplog):
+    """Intentional change: Codex B used to be checked unconditionally, Claude B only when configured."""
+    with caplog.at_level("INFO", logger="sandbox.quotas._runner"):
+        result = _runner.execute_refresh(store, store.claim_quota_run("check"))
+    assert {row.profile for row in result.profiles} == {"custom", "B"}
+    assert [row.provider for row in result.profiles] == ["antigravity", "codex"]
+    assert "Quota Refresher skipped Claude B: CLAUDE_PROFILE_VOLUME_PREFIX is not configured" in caplog.text
+
+
+def test_codex_b_is_skipped_and_logged_when_its_pool_is_not_configured(store, accounts, monkeypatch, caplog):
+    monkeypatch.delenv("CODEX_PROFILE_VOLUME_PREFIX")
+    with caplog.at_level("INFO", logger="sandbox.quotas._runner"):
+        result = _runner.execute_refresh(store, store.claim_quota_run("check"))
+    assert [row.provider for row in result.profiles] == ["antigravity"]
+    assert "Quota Refresher skipped Codex B: CODEX_PROFILE_VOLUME_PREFIX is not configured" in caplog.text
+
+
+def test_a_refresh_that_checks_nothing_says_why(store, monkeypatch):
+    monkeypatch.delenv("CODEX_PROFILE_VOLUME_PREFIX")
+    monkeypatch.setattr(_runner._antigravity, "configured_profiles", lambda: [])
+    result = _runner.execute_refresh(store, store.claim_quota_run("check"))
+    assert (result.last_run.status, result.last_run.error) == ("error", "No quota profiles are configured")

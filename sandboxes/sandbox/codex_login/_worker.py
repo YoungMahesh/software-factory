@@ -8,17 +8,15 @@ from ._rpc import CodexRPC, LoginStopped
 
 
 def execute_login(store, scope: dict, label: str, attempt_id: str):
-    def op(action, **params):
-        return store.codex_profile_operation(action, scope, label=label, attempt_id=attempt_id, **params)
-
-    if not op("worker_claim"):
+    hold = store.profile_pool("codex").login(scope, label, attempt_id)
+    if not hold.worker_claim():
         return
     checked, enabled = 0, True
 
     def active():
         nonlocal checked, enabled
         if time.monotonic() - checked >= 2:
-            enabled = op("poll")["status"] in {"starting", "pending"}
+            enabled = hold.poll()["status"] in {"starting", "pending"}
             checked = time.monotonic()
         return enabled
 
@@ -28,7 +26,7 @@ def execute_login(store, scope: dict, label: str, attempt_id: str):
             (home / "config.toml").write_text('cli_auth_credentials_store = "file"\n')
             with CodexRPC(home, active) as rpc:
                 device = rpc.request("account/login/start", {"type": "chatgptDeviceCode"})
-                if not op("device", verification_url=device["verificationUrl"], user_code=device["userCode"]):
+                if not hold.device(device["verificationUrl"], device["userCode"]):
                     raise LoginStopped()
                 rpc.wait_login(device["loginId"])
                 account = rpc.request("account/read", {"refreshToken": False}).get("account") or {}
@@ -37,9 +35,9 @@ def execute_login(store, scope: dict, label: str, attempt_id: str):
                     identity = None
                 # Stop Codex before reading/publishing its final credential file.
             auth = (home / "auth.json").read_bytes()
-            op("publish", auth=auth, account=identity[:320] if identity else None)
+            hold.publish(auth, identity[:320] if identity else None)
     except LoginStopped:
         return
     except Exception:
         # Provider errors and process output may contain secrets; expose a fixed message.
-        op("fail")
+        hold.fail()

@@ -7,7 +7,6 @@ import pytest
 from fastapi.testclient import TestClient
 
 from sandbox.apps import CachedGitHubRepo, RepositoryCatalogCache
-from sandbox.apps._state_rpc import FactoryStateClient, dispatch_state_operation
 from sandbox.apps._store import FactoryStateStore
 from sandbox.issues._github import IssueGitHub
 from sandbox.issues._routes import service
@@ -22,7 +21,6 @@ def setup(tmp_path, monkeypatch):
     store.save_repo_catalog(RepositoryCatalogCache(org="owner", repos=[
         CachedGitHubRepo(full_name=f"owner/{name}", owner="owner", name=name) for name in ("app", "other")
     ]))
-    remote = FactoryStateClient(lambda op, args, kwargs: dispatch_state_operation(store, op, args, kwargs))
     github = MagicMock(spec=IssueGitHub)
     github.templates.return_value = {kind: ("generic-" + kind, text) for kind, text in FALLBACKS.items()}
     github.labels.return_value = ["bug", "needs-triage"]
@@ -30,7 +28,7 @@ def setup(tmp_path, monkeypatch):
     github.reconcile.return_value = None
     refine = MagicMock(return_value=({"kind": "bug", "title": "Login fails", "body": "## Bug\nLogin fails.",
                                      "questions": ["What error appears?"]}, "primary-model"))
-    backend = IssueService(remote, "owner", github, refine)
+    backend = IssueService(store, "owner", github, refine)
     monkeypatch.setenv("WEB_UI_USERNAME", "operator")
     monkeypatch.setenv("WEB_UI_PASSWORD", "password")
     app.dependency_overrides[service] = lambda: backend

@@ -112,8 +112,7 @@ class _FakeSandbox:
 class TestLaunchCoordinator(unittest.TestCase):
     def test_execute_launch_happy_path_nextjs_with_optional_db(self):
         with tempfile.TemporaryDirectory() as tmpdir:
-            mock_volume = MagicMock()
-            store = FactoryStateStore(root_dir=Path(tmpdir), volume=mock_volume)
+            store = FactoryStateStore(root_dir=Path(tmpdir))
             fake_sb = _FakeSandbox("sb-100")
             launch_resp = LaunchResponse(
                 sandbox_id="sb-100",
@@ -152,7 +151,6 @@ class TestLaunchCoordinator(unittest.TestCase):
                 dispatch_fn=dispatched.append,
             )
             self.assertEqual(dispatched, [req.request_id])
-            commits_before = mock_volume.commit.call_count
 
             res = coord.execute_launch_request(req.request_id)
             self.assertEqual(res.request.status, "ready")
@@ -165,7 +163,6 @@ class TestLaunchCoordinator(unittest.TestCase):
             self.assertTrue(res.app.workspace_ready)
             self.assertIsNone(res.app.failed_step)
             self.assertEqual(res.app.database_name, "habit_tracker")
-            self.assertLess(mock_volume.commit.call_count - commits_before, 16)
 
             launch_req_arg = mock_launch.call_args[0][0]
             self.assertTrue(launch_req_arg.no_cloudflare)

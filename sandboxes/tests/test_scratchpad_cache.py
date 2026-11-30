@@ -1,4 +1,4 @@
-"""Tests for FactoryStateStore and FactoryStateClient Scratchpad Catalog Cache seam."""
+"""Tests for the FactoryStateStore Scratchpad Catalog Cache."""
 
 from __future__ import annotations
 
@@ -8,7 +8,6 @@ import unittest
 
 from sandbox.apps import CachedScratchpadNote, FactoryStateStore
 from sandbox.apps._scratchpad_cache import ScratchpadCatalogCache
-from sandbox.apps._state_rpc import FactoryStateClient, dispatch_state_operation
 
 
 def _raw(filename="dump.md", sha="r-1", title="Dump"):
@@ -18,7 +17,7 @@ def _raw(filename="dump.md", sha="r-1", title="Dump"):
 
 
 class TestScratchpadCatalogCacheStore(unittest.TestCase):
-    """Tests persisted Scratchpad Catalog Cache and Factory State Authority RPC parity."""
+    """Tests persisted Scratchpad Catalog Cache transitions."""
 
     def test_store_persists_raw_and_prunes_stale_bodies_on_refresh(self):
         with tempfile.TemporaryDirectory() as tmpdir:
@@ -64,17 +63,16 @@ class TestScratchpadCatalogCacheStore(unittest.TestCase):
             commit = store.record_scratchpad_commit("org/config", _raw("new.md", "n-1", "New"), "new")
             self.assertEqual(sorted(commit.bodies), ["raw/new.md"])
 
-    def test_factory_state_client_seam_handles_all_scratchpad_operations(self):
+    def test_store_handles_all_scratchpad_operations(self):
         with tempfile.TemporaryDirectory() as tmpdir:
             store = FactoryStateStore(root_dir=Path(tmpdir))
-            client = FactoryStateClient(lambda op, args, kwargs: dispatch_state_operation(store, op, args, kwargs))
 
             raw_note = _raw("log.md", "s1", "Log")
-            client.save_scratchpad_catalog("org/config", "2026-11-26T17:00:00+00:00", [raw_note])
-            client.cache_scratchpad_body("org/config", raw_note, "raw log")
-            client.record_scratchpad_commit("org/config", _raw("arch.md", "s2", "Arch"), "arch body")
+            store.save_scratchpad_catalog("org/config", "2026-11-26T17:00:00+00:00", [raw_note])
+            store.cache_scratchpad_body("org/config", raw_note, "raw log")
+            store.record_scratchpad_commit("org/config", _raw("arch.md", "s2", "Arch"), "arch body")
 
-            catalog = client.get_scratchpad_catalog()
+            catalog = store.get_scratchpad_catalog()
             self.assertEqual([n.filename for n in catalog.raw], ["arch.md", "log.md"])
             self.assertEqual(catalog.bodies["raw/log.md"].content, "raw log")
             self.assertEqual(catalog.bodies["raw/arch.md"].content, "arch body")

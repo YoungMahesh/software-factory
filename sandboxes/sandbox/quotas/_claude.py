@@ -12,10 +12,10 @@ import tempfile
 import time
 
 import httpx
-import modal
 
-from sandbox.claude_profiles import AUTH_FILE, CONFIG_FILE, REFRESHER_LABEL
+from sandbox.claude_profiles import AUTH_FILE, CONFIG_FILE
 from sandbox.claude_login._oauth import refresh_credentials
+from sandbox.profile_pool import PoolError, SavedLoginMissing
 from ._models import QuotaError, QuotaNumbers, Window
 
 USAGE_URL = "https://api.anthropic.com/api/oauth/usage"
@@ -172,47 +172,16 @@ class ClaudeQuotaProfile:
 
 @contextmanager
 def open_profile(store):
+    """Holds Claude B for the Quota Refresher, yielding a ClaudeQuotaProfile; rotated credentials are written back."""
     try:
-        claim = store.claude_profile_operation("quota_claim", {}, label=REFRESHER_LABEL)
-    except ValueError as exc:
-        raise QuotaError(str(exc)) from None
-    token = claim["token"]
-    profile = None
-    body_error = False
-    try:
-        from sandbox.profiles import get_client_for_profile
-        client = get_client_for_profile(claim["profile"]) if claim["profile"] else None
-        volume = modal.Volume.from_name(f"{claim['prefix']}-b", version=2, client=client, environment_name=claim["environment"])
-        volume.hydrate()
-        if volume.object_id != claim["volume_id"]:
-            raise QuotaError("Claude B reservation targets a different Modal workspace")
-        from sandbox import claude_profiles
-        state, _ = claude_profiles._owner_state(volume, client, environment=claim["environment"])
-        if state != "available":
-            raise QuotaError("Claude B still has an active or unknown sandbox owner; release it before refreshing")
-        creds = b"".join(volume.read_file(AUTH_FILE))
-        try:
-            config = b"".join(volume.read_file(CONFIG_FILE))
-        except (FileNotFoundError, modal.exception.NotFoundError):
-            config = None
-        profile = ClaudeQuotaProfile(creds, config)
-        yield profile
-    except (FileNotFoundError, modal.exception.NotFoundError):
-        body_error = True
-        raise QuotaError(SIGNED_OUT) from None
-    except BaseException:
-        body_error = True
-        raise
-    finally:
-        publish_error = None
-        if profile and profile.latest_creds is not None and profile.latest_creds != profile.initial_creds:
+        with store.profile_pool("claude").refresher_hold() as hold:
+            profile = ClaudeQuotaProfile(hold.files[AUTH_FILE], hold.files.get(CONFIG_FILE))
             try:
-                store.claude_profile_operation("quota_publish", {}, label=REFRESHER_LABEL, token=token, credentials=profile.latest_creds)
-            except ValueError:
-                publish_error = QuotaError("Claude B refreshed credentials could not be saved")
-        try:
-            store.claude_profile_operation("quota_release", {}, label=REFRESHER_LABEL, token=token)
-        except ValueError:
-            pass
-        if publish_error and not body_error:
-            raise publish_error
+                yield profile
+            finally:
+                if profile.latest_creds is not None:
+                    hold.rotate({AUTH_FILE: profile.latest_creds})
+    except SavedLoginMissing:
+        raise QuotaError(SIGNED_OUT) from None
+    except PoolError as exc:
+        raise QuotaError(str(exc)) from None

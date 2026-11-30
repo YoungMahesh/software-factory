@@ -207,6 +207,10 @@ A bounded attempt to establish or replace one Claude Profile's saved Anthropic s
 The recorded association between a Codex Profile or Claude Profile and the Development Sandbox using it. While held, the profile cannot be used for login or by another sandbox. It is released when the sandbox ends, or by an operator's refresh once the sandbox is verifiably gone. Login and Quota Refresher holds are separate, time-limited reservations, not Sandbox Claims.
 _Avoid_: Profile owner, ownership
 
+**Profile Pool**:
+The Profiles A, B, and C of one provider within one Modal Profile's environment, together with the holds placed on them: Sandbox Claims, and the time-limited Login Attempt and Quota Refresher reservations. A Profile has at most one such hold at a time.
+_Avoid_: Profile group, profile allocator
+
 **Antigravity Profile**:
 One configured Antigravity sign-in identity used by the Antigravity Provider.
 _Avoid_: Unqualified profile

@@ -16,8 +16,6 @@ import modal
 
 from sandbox.apps import FactoryStateStore, set_default_store, set_launch_dispatcher
 from sandbox.cli import create_parser, validate_args
-from sandbox.codex_login import _launcher as codex_launcher
-from sandbox.claude_login import _launcher as claude_launcher
 from sandbox.core import LaunchRequest, LaunchResponse, SnapshotResponse
 from sandbox.deployments import _admission
 from sandbox.main import run_remote_request, run_sandbox_launch
@@ -235,40 +233,6 @@ class TestFactoryHostServerAndRoutes(unittest.TestCase):
                 release.set()
                 thread.join(timeout=2)
                 self.assertEqual(_admission.local_tracker.admission_status()["active"], {})
-
-    def test_codex_reserve_uses_local_store_when_factory_backend_local(self):
-        req = LaunchRequest(profile="prod", testing=True)
-        with (
-            patch.dict("os.environ", {"FACTORY_BACKEND_LOCAL": "1"}),
-            patch.object(self.store, "codex_profile_operation", return_value={"label": "A"}) as op_mock,
-            patch("sandbox.codex_login._launcher.modal.is_local", return_value=True),
-            patch("sandbox.codex_login._launcher.httpx.post") as post_mock,
-        ):
-            res = codex_launcher.reserve_sandbox(
-                {"CODEX_PROFILE_VOLUME_PREFIX": "codex-prof"},
-                req,
-                {"instance_name": "sb-1", "app_name": "prime"},
-            )
-            self.assertEqual(res, {"label": "A"})
-            op_mock.assert_called_once()
-            post_mock.assert_not_called()
-
-    def test_claude_reserve_uses_local_store_when_factory_backend_local(self):
-        req = LaunchRequest(profile="prod", testing=True)
-        with (
-            patch.dict("os.environ", {"FACTORY_BACKEND_LOCAL": "1"}),
-            patch.object(self.store, "claude_profile_operation", return_value={"label": "A"}) as op_mock,
-            patch("sandbox.claude_login._launcher.modal.is_local", return_value=True),
-            patch("sandbox.claude_login._launcher.httpx.post") as post_mock,
-        ):
-            res = claude_launcher.reserve_sandbox(
-                {"CLAUDE_PROFILE_VOLUME_PREFIX": "claude-prof"},
-                req,
-                {"instance_name": "sb-1", "app_name": "prime"},
-            )
-            self.assertEqual(res, {"label": "A"})
-            op_mock.assert_called_once()
-            post_mock.assert_not_called()
 
     def test_credentials_and_secrets_collection(self):
         with tempfile.TemporaryDirectory() as tmpdir:

@@ -1,7 +1,6 @@
-"""Dashboard Codex authentication, durable profile exclusion, and fenced publication."""
+"""Dashboard Codex authentication: the Codex adapter's login flow and its operator API."""
 
-from ._authority import CodexStateMixin
 from ._routes import login_router, set_login_dispatcher
 from ._worker import execute_login
 
-__all__ = ["CodexStateMixin", "login_router", "set_login_dispatcher", "execute_login"]
+__all__ = ["login_router", "set_login_dispatcher", "execute_login"]
