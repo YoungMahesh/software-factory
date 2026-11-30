@@ -6,24 +6,17 @@ import {
   useContext,
   useEffect,
   useMemo,
-  useRef,
   useState,
   type ReactNode,
 } from "react";
-import { usePathname, useRouter } from "next/navigation";
+import { useRouter } from "next/navigation";
 import type {
   AppTemplateKind,
-  FactoryAppView,
   LaunchResponse,
   LaunchStatusResponse,
   ModelChoice,
-  PrimeSandboxView,
-  ProfileInfo,
-  SandboxCost,
-  SandboxCostsResponse,
   SandboxSummary,
   ScratchpadNoteDetailView,
-  SnapshotSummary,
 } from "@dashboard/types";
 import { FreshSandboxModal } from "@/components/modals/fresh-sandbox-modal";
 import { LaunchResultModal } from "@/components/modals/launch-result-modal";
@@ -37,9 +30,9 @@ import {
 } from "@/components/modals/snapshot-launch-modal";
 import { T3LinksModal } from "@/components/modals/t3-links-modal";
 import {
-  useConfirm,
   useDashboardModules,
   useFactorySettings,
+  useModalProfile,
   useNotify,
   useT3Connect,
 } from "@/hooks/use-dashboard";
@@ -80,8 +73,6 @@ export interface BuilderDraftState {
   thought_level: string;
 }
 
-const MODAL_PROFILE_STORAGE_KEY = "sf-dashboard:modal-profile";
-
 const DEFAULT_MODEL: ModelChoice = {
   provider: "antigravity",
   model: "gemini-4-hydrogen",
@@ -97,26 +88,7 @@ const DEFAULT_MODEL: ModelChoice = {
 };
 
 interface DashboardContextValue {
-  loading: boolean;
-  autoRefresh: boolean;
-  setAutoRefresh: (value: boolean) => void;
-  selectedProfile: string;
-  selectProfile: (profile: string) => void;
-  profiles: ProfileInfo[];
-  profilesLoaded: boolean;
-
-  apps: FactoryAppView[];
-  appsRefreshing: boolean;
-  primes: PrimeSandboxView[];
-  primesRefreshing: boolean;
   models: ModelChoice[];
-  sandboxes: SandboxSummary[];
-  sandboxesRefreshing: boolean;
-  sandboxCosts: Record<string, SandboxCost>;
-  costsLoading: boolean;
-  costsFetchedAt: string | null;
-  snapshots: SnapshotSummary[];
-  snapshotsRefreshing: boolean;
 
   builderDraft: BuilderDraftState;
   setBuilderDraft: React.Dispatch<React.SetStateAction<BuilderDraftState>>;
@@ -127,23 +99,13 @@ interface DashboardContextValue {
 
   issueEditor: IssueEditor;
 
-  refreshAll: (silent?: boolean) => Promise<void>;
-  refreshApps: () => Promise<void>;
-  refreshPrimes: () => Promise<void>;
-  refreshSandboxes: () => Promise<void>;
-  refreshSnapshots: () => Promise<void>;
-  refreshSandboxCosts: (force?: boolean) => Promise<void>;
   loadNoteIntoBuilder: (note: ScratchpadNoteDetailView) => void;
 
   submitAppPrompt: () => Promise<void>;
-  openFactoryApp: (app: FactoryAppView) => Promise<void>;
   relaunchFactoryApp: (
     app: { app_id: string },
     opts?: { resume?: boolean },
   ) => Promise<void>;
-  deleteFactoryApp: (app: FactoryAppView) => Promise<void>;
-  terminateSandbox: (sb: SandboxSummary) => Promise<void>;
-  deleteSnapshotRecord: (snap: SnapshotSummary) => Promise<void>;
 
   openFreshLaunchModal: () => void;
   openSnapshotModal: (target: SnapshotTarget) => void;
@@ -163,22 +125,7 @@ export function useDashboard(): DashboardContextValue {
 
 export function DashboardProvider({ children }: { children: ReactNode }) {
   const router = useRouter();
-  const pathname = usePathname();
-  const pathnameRef = useRef(pathname);
-  useEffect(() => {
-    pathnameRef.current = pathname;
-  }, [pathname]);
 
-  const [loading, setLoading] = useState(false);
-  const [autoRefresh, setAutoRefresh] = useState(false);
-  const [selectedProfile, setSelectedProfile] = useState("all");
-  const [profiles, setProfiles] = useState<ProfileInfo[]>([]);
-  const [profilesLoaded, setProfilesLoaded] = useState(false);
-
-  const [apps, setApps] = useState<FactoryAppView[]>([]);
-  const [appsRefreshing, setAppsRefreshing] = useState(false);
-  const [primes, setPrimes] = useState<PrimeSandboxView[]>([]);
-  const [primesRefreshing, setPrimesRefreshing] = useState(false);
   const [models, setModels] = useState<ModelChoice[]>([DEFAULT_MODEL]);
   const [issueEditor] = useState(() => new IssueEditor());
   useEffect(() => {
@@ -186,16 +133,11 @@ export function DashboardProvider({ children }: { children: ReactNode }) {
     window.addEventListener("beforeunload", beforeUnload);
     return () => { issueEditor.dispose(); window.removeEventListener("beforeunload", beforeUnload); };
   }, [issueEditor]);
-  const [sandboxes, setSandboxes] = useState<SandboxSummary[]>([]);
   const t3 = useT3Connect();
   const factorySettings = useFactorySettings();
-  const { factorySettings: settingsModule, scratchpadNotes } = useDashboardModules();
-  const [sandboxesRefreshing, setSandboxesRefreshing] = useState(false);
-  const [sandboxCosts, setSandboxCosts] = useState<Record<string, SandboxCost>>({});
-  const [costsLoading, setCostsLoading] = useState(false);
-  const [costsFetchedAt, setCostsFetchedAt] = useState<string | null>(null);
-  const [snapshots, setSnapshots] = useState<SnapshotSummary[]>([]);
-  const [snapshotsRefreshing, setSnapshotsRefreshing] = useState(false);
+  const { factorySettings: settingsModule, scratchpadNotes, modalProfile, inventory } =
+    useDashboardModules();
+  const { selected: selectedProfile, profiles } = useModalProfile();
 
   const [builderDraft, setBuilderDraft] = useState<BuilderDraftState>({
     prompt: "",
@@ -245,226 +187,17 @@ export function DashboardProvider({ children }: { children: ReactNode }) {
   }>({ result: null, logs: [] });
 
   const showToast = useNotify();
-  const confirmAction = useConfirm();
-
-  const selectedProfileRef = useRef(selectedProfile);
-  const lastCostFetchAtRef = useRef(0);
-  const costRequestSeqRef = useRef(0);
-  const refreshSeqRef = useRef(0);
-  const refreshInFlightRef = useRef(false);
-  const appsInFlightRef = useRef(false);
-  const primesInFlightRef = useRef(false);
-  const sandboxesInFlightRef = useRef(false);
-  const snapshotsInFlightRef = useRef(false);
-  useEffect(() => {
-    selectedProfileRef.current = selectedProfile;
-  }, [selectedProfile]);
-
-  const buildProfileQueries = useCallback((profile?: string) => {
-    const prof = profile ?? selectedProfileRef.current;
-    const profileParam = prof ? `profile=${encodeURIComponent(prof)}` : "";
-    const sbParams = ["all_apps=true"];
-    if (profileParam) sbParams.push(profileParam);
-    return {
-      prof,
-      sbQuery: `?${sbParams.join("&")}`,
-      snapQuery: profileParam ? `?${profileParam}` : "",
-    };
-  }, []);
-
-  const fetchSandboxCosts = useCallback(
-    async ({ profile, force = false }: { profile?: string; force?: boolean } = {}) => {
-      const prof = profile ?? selectedProfileRef.current;
-      const seq = ++costRequestSeqRef.current;
-      setCostsLoading(true);
-      try {
-        const params = new URLSearchParams({ all_apps: "true" });
-        if (prof) params.set("profile", prof);
-        if (force) params.set("refresh", "true");
-        const res = await fetch(`/api/sandboxes/costs?${params.toString()}`, {
-          cache: "no-store",
-        });
-        if (!res.ok || seq !== costRequestSeqRef.current) return;
-        const data = (await res.json()) as SandboxCostsResponse;
-        if (seq !== costRequestSeqRef.current) return;
-        setSandboxCosts(data.costs ?? {});
-        setCostsFetchedAt(data.fetched_at ?? null);
-        lastCostFetchAtRef.current = Date.now();
-      } catch (err) {
-        console.error("Failed refreshing sandbox costs:", err);
-      } finally {
-        if (seq === costRequestSeqRef.current) {
-          setCostsLoading(false);
-        }
-      }
-    },
-    [],
-  );
-
-  const refreshSandboxCosts = useCallback(
-    async (force = true) => {
-      await fetchSandboxCosts({ force });
-    },
-    [fetchSandboxCosts],
-  );
-
-  const fetchSlice = useCallback(
-    async <T,>(url: string, apply: (data: T) => void, expectedSeq = refreshSeqRef.current) => {
-      try {
-        const res = await fetch(url, { cache: "no-store" });
-        if (res.ok) {
-          const data = (await res.json()) as T;
-          if (expectedSeq === refreshSeqRef.current) apply(data);
-        }
-      } catch (err) {
-        console.error(`Failed refreshing ${url}:`, err);
-      }
-    },
-    [],
-  );
-
-  const refreshApps = useCallback(async () => {
-    if (appsInFlightRef.current) return;
-    appsInFlightRef.current = true;
-    setAppsRefreshing(true);
-    try {
-      const { prof, snapQuery } = buildProfileQueries();
-      await Promise.all([
-        fetchSlice<FactoryAppView[]>(`/api/apps${snapQuery}`, setApps),
-        fetchSandboxCosts({ profile: prof, force: false }),
-      ]);
-    } finally {
-      appsInFlightRef.current = false;
-      setAppsRefreshing(false);
-    }
-  }, [buildProfileQueries, fetchSandboxCosts, fetchSlice]);
-
-  const refreshPrimes = useCallback(async () => {
-    if (primesInFlightRef.current) return;
-    primesInFlightRef.current = true;
-    setPrimesRefreshing(true);
-    try {
-      const { prof, snapQuery } = buildProfileQueries();
-      await Promise.all([
-        fetchSlice<PrimeSandboxView[]>(`/api/primes${snapQuery}`, setPrimes),
-        fetchSandboxCosts({ profile: prof, force: false }),
-      ]);
-    } finally {
-      primesInFlightRef.current = false;
-      setPrimesRefreshing(false);
-    }
-  }, [buildProfileQueries, fetchSandboxCosts, fetchSlice]);
-
-  const refreshSandboxes = useCallback(async () => {
-    if (sandboxesInFlightRef.current) return;
-    sandboxesInFlightRef.current = true;
-    setSandboxesRefreshing(true);
-    try {
-      const { sbQuery } = buildProfileQueries();
-      await fetchSlice<SandboxSummary[]>(`/api/sandboxes${sbQuery}`, setSandboxes);
-    } finally {
-      sandboxesInFlightRef.current = false;
-      setSandboxesRefreshing(false);
-    }
-  }, [buildProfileQueries, fetchSlice]);
-
-  const refreshSnapshots = useCallback(async () => {
-    if (snapshotsInFlightRef.current) return;
-    snapshotsInFlightRef.current = true;
-    setSnapshotsRefreshing(true);
-    try {
-      const { snapQuery } = buildProfileQueries();
-      await fetchSlice<SnapshotSummary[]>(`/api/snapshots${snapQuery}`, setSnapshots);
-    } finally {
-      snapshotsInFlightRef.current = false;
-      setSnapshotsRefreshing(false);
-    }
-  }, [buildProfileQueries, fetchSlice]);
-
-  const refreshAll = useCallback(async (silent = false, profileOverride?: string) => {
-    if (silent && refreshInFlightRef.current) return;
-    const seq = ++refreshSeqRef.current;
-    refreshInFlightRef.current = true;
-    if (!silent) setLoading(true);
-    const { prof, sbQuery, snapQuery } = buildProfileQueries(profileOverride);
-    const nowMs = Date.now();
-    const shouldFetchCosts =
-      !silent || profileOverride !== undefined || nowMs - lastCostFetchAtRef.current >= 60_000;
-    if (shouldFetchCosts) {
-      void fetchSandboxCosts({
-        profile: prof,
-        force: false,
-      });
-    }
-
-    const sbPromise = fetchSlice<SandboxSummary[]>(`/api/sandboxes${sbQuery}`, setSandboxes, seq);
-    const snapPromise = fetchSlice<SnapshotSummary[]>(`/api/snapshots${snapQuery}`, setSnapshots, seq);
-    const appsPromise = fetchSlice<FactoryAppView[]>(`/api/apps${snapQuery}`, setApps, seq);
-    const primesPromise = fetchSlice<PrimeSandboxView[]>(`/api/primes${snapQuery}`, setPrimes, seq);
-
-    const activePath = pathnameRef.current || "/";
-    const primaryPromise = activePath.startsWith("/sandboxes")
-      ? sbPromise
-      : activePath.startsWith("/snapshots")
-        ? snapPromise
-        : Promise.all([sbPromise, snapPromise, appsPromise, primesPromise]);
-
-    void Promise.allSettled([sbPromise, snapPromise, appsPromise, primesPromise]).finally(() => {
-      if (seq === refreshSeqRef.current) {
-        refreshInFlightRef.current = false;
-      }
-    });
-
-    try {
-      await primaryPromise;
-    } finally {
-      if (!silent && seq === refreshSeqRef.current) {
-        setLoading(false);
-      }
-    }
-  }, [buildProfileQueries, fetchSandboxCosts, fetchSlice]);
 
   const { track: trackLaunch, dismiss: dismissActiveLaunch } = useLaunchObserver({
     onStatus: setActiveLaunch,
-    onRefresh: () => refreshAll(true),
+    onRefresh: () => inventory.reloadSilently(),
   });
 
   // Initial hydration
   useEffect(() => {
     async function init() {
-      if (typeof window !== "undefined") {
-        try {
-          const savedProfile = window.localStorage.getItem(MODAL_PROFILE_STORAGE_KEY)?.trim();
-          if (savedProfile) {
-            selectedProfileRef.current = savedProfile;
-            setSelectedProfile(savedProfile);
-          }
-        } catch {
-          // Ignore storage read errors
-        }
-      }
-
       await Promise.all([
-        fetch("/api/profiles", { cache: "no-store" })
-          .then((r) => (r.ok ? r.json() : []))
-          .then((data: ProfileInfo[]) => {
-            setProfiles(data);
-            if (
-              selectedProfileRef.current !== "all" &&
-              data.length > 0 &&
-              !data.some((p) => p.name === selectedProfileRef.current)
-            ) {
-              selectedProfileRef.current = "all";
-              setSelectedProfile("all");
-              try {
-                window.localStorage.setItem(MODAL_PROFILE_STORAGE_KEY, "all");
-              } catch {
-                // Ignore storage write errors
-              }
-            }
-          })
-          .catch((e) => console.error("Failed fetching profiles:", e))
-          .finally(() => setProfilesLoaded(true)),
+        modalProfile.load(),
         fetch("/api/models", { cache: "no-store" })
           .then((r) => (r.ok ? r.json() : []))
           .then((items: ModelChoice[]) => {
@@ -493,7 +226,7 @@ export function DashboardProvider({ children }: { children: ReactNode }) {
       if (initialSelection) {
         setBuilderDraft((prev) => (prev.repo ? prev : { ...prev, ...initialSelection }));
       }
-      await refreshAll();
+      await inventory.reload();
 
       if (typeof window !== "undefined") {
         const params = new URLSearchParams(window.location.search);
@@ -504,7 +237,7 @@ export function DashboardProvider({ children }: { children: ReactNode }) {
       }
     }
     void init();
-  }, [refreshAll, scratchpadNotes, settingsModule, trackLaunch]);
+  }, [inventory, modalProfile, scratchpadNotes, settingsModule, trackLaunch]);
 
   // Hash-route compatibility redirect
   useEffect(() => {
@@ -517,42 +250,6 @@ export function DashboardProvider({ children }: { children: ReactNode }) {
       router.replace(`/${search}`);
     }
   }, [router]);
-
-  // 5s Auto-Refresh timer (scoped to active route with overlap protection)
-  useEffect(() => {
-    if (!autoRefresh) return;
-    const timer = setInterval(() => {
-      const path = pathnameRef.current || "/";
-      if (path === "/") {
-        void refreshApps();
-        void refreshPrimes();
-      } else if (path.startsWith("/sandboxes")) {
-        void refreshSandboxes();
-        if (Date.now() - lastCostFetchAtRef.current >= 60_000) {
-          void fetchSandboxCosts({ force: false });
-        }
-      } else if (path.startsWith("/snapshots")) {
-        void refreshSnapshots();
-      }
-    }, 5000);
-    return () => clearInterval(timer);
-  }, [autoRefresh, fetchSandboxCosts, refreshApps, refreshPrimes, refreshSandboxes, refreshSnapshots]);
-
-  const selectProfile = useCallback(
-    (name: string) => {
-      selectedProfileRef.current = name;
-      setSelectedProfile(name);
-      if (typeof window !== "undefined") {
-        try {
-          window.localStorage.setItem(MODAL_PROFILE_STORAGE_KEY, name);
-        } catch {
-          // Ignore storage write errors
-        }
-      }
-      void refreshAll(false, name);
-    },
-    [refreshAll],
-  );
 
   const submitAppPrompt = useCallback(async () => {
     const hasRepo = Boolean(builderDraft.repo && builderDraft.repo.trim());
@@ -616,7 +313,7 @@ export function DashboardProvider({ children }: { children: ReactNode }) {
         branch: nextSelection?.branch ?? "",
         web_app: prev.template === "nextjs",
       }));
-      await refreshAll(true);
+      await inventory.reloadSilently();
       await trackLaunch(data.request_id);
     } catch (err) {
       showToast(
@@ -626,34 +323,7 @@ export function DashboardProvider({ children }: { children: ReactNode }) {
     } finally {
       setBuilderSubmitting(false);
     }
-  }, [builderDraft, builderSubmitting, selectedProfile, refreshAll, trackLaunch, showToast, settingsModule]);
-
-  const openFactoryApp = useCallback(
-    async (app: FactoryAppView) => {
-      try {
-        const res = await fetch(`/api/apps/${encodeURIComponent(app.app_id)}/open`, {
-          method: "POST",
-        });
-        if (!res.ok) {
-          const err = await extractApiError(res);
-          if (res.status === 409 && err.code === "sandbox_stopped") {
-            showToast("Sandbox stopped — use Relaunch or Resume Snapshot.", "error");
-            await refreshAll(true);
-            return;
-          }
-          throw new Error(err.message);
-        }
-        const data = (await res.json()) as { handoff_url: string };
-        window.location.assign(data.handoff_url);
-      } catch (err) {
-        showToast(
-          `Could not open T3 chat: ${err instanceof Error ? err.message : String(err)}`,
-          "error",
-        );
-      }
-    },
-    [refreshAll, showToast],
-  );
+  }, [builderDraft, builderSubmitting, selectedProfile, inventory, trackLaunch, showToast, settingsModule]);
 
   const relaunchFactoryApp = useCallback(
     async (app: { app_id: string }, { resume = false }: { resume?: boolean } = {}) => {
@@ -669,7 +339,7 @@ export function DashboardProvider({ children }: { children: ReactNode }) {
           throw new Error(err.message);
         }
         const data = (await res.json()) as { request_id: string };
-        await refreshAll(true);
+        await inventory.reloadSilently();
         await trackLaunch(data.request_id);
       } catch (err) {
         showToast(
@@ -678,112 +348,7 @@ export function DashboardProvider({ children }: { children: ReactNode }) {
         );
       }
     },
-    [refreshAll, trackLaunch, showToast],
-  );
-
-  const deleteFactoryApp = useCallback(
-    async (app: FactoryAppView) => {
-      const message =
-        app.runtime_status === "running"
-          ? `Delete "${app.title}" and remove its workspace from the sandbox? (Sibling apps in the Prime Sandbox keep running.)`
-          : `Delete "${app.title}" from Factory Apps?`;
-      const accepted = await confirmAction({
-        title: "Delete Factory App",
-        message,
-        confirmLabel: "Delete",
-        destructive: true,
-      });
-      if (!accepted) return;
-
-      try {
-        const res = await fetch(`/api/apps/${encodeURIComponent(app.app_id)}`, {
-          method: "DELETE",
-        });
-        if (!res.ok) {
-          const err = await extractApiError(res);
-          throw new Error(err.message);
-        }
-        showToast(`Deleted "${app.title}".`);
-        await refreshAll();
-      } catch (err) {
-        showToast(
-          `Delete failed: ${err instanceof Error ? err.message : String(err)}`,
-          "error",
-        );
-      }
-    },
-    [confirmAction, refreshAll, showToast],
-  );
-
-  const terminateSandbox = useCallback(
-    async (sb: SandboxSummary) => {
-      const targetName = sb.name ? `${sb.name} (${sb.id})` : sb.id;
-      const accepted = await confirmAction({
-        title: "Terminate Sandbox",
-        message: `Are you sure you want to terminate sandbox ${targetName}?`,
-        confirmLabel: "Terminate",
-        destructive: true,
-      });
-      if (!accepted) return;
-
-      try {
-        const profileParam = sb.profile
-          ? `?profile=${encodeURIComponent(sb.profile)}`
-          : "";
-        const res = await fetch(
-          `/api/sandboxes/${encodeURIComponent(sb.id)}/terminate${profileParam}`,
-          { method: "POST" },
-        );
-        if (!res.ok) {
-          const err = await extractApiError(res, "Termination failed");
-          throw new Error(err.message);
-        }
-        showToast(`Sandbox ${sb.id} terminated.`);
-        setSandboxCosts((prev) => {
-          if (!(sb.id in prev)) return prev;
-          const next = { ...prev };
-          delete next[sb.id];
-          return next;
-        });
-        await refreshAll();
-      } catch (err) {
-        showToast(
-          `Error terminating sandbox: ${err instanceof Error ? err.message : String(err)}`,
-          "error",
-        );
-      }
-    },
-    [confirmAction, refreshAll, showToast],
-  );
-
-  const deleteSnapshotRecord = useCallback(
-    async (snap: SnapshotSummary) => {
-      const accepted = await confirmAction({
-        title: "Remove Snapshot Record",
-        message: `Remove snapshot record ${snap.image_id} from the registry?`,
-        confirmLabel: "Remove",
-        destructive: true,
-      });
-      if (!accepted) return;
-
-      try {
-        const res = await fetch(`/api/snapshots/${encodeURIComponent(snap.image_id)}`, {
-          method: "DELETE",
-        });
-        if (!res.ok) {
-          const err = await extractApiError(res);
-          throw new Error(err.message);
-        }
-        showToast("Snapshot record removed.");
-        await refreshAll();
-      } catch (err) {
-        showToast(
-          `Error deleting snapshot record: ${err instanceof Error ? err.message : String(err)}`,
-          "error",
-        );
-      }
-    },
-    [confirmAction, refreshAll, showToast],
+    [inventory, trackLaunch, showToast],
   );
 
   const loadNoteIntoBuilder = useCallback(
@@ -798,25 +363,7 @@ export function DashboardProvider({ children }: { children: ReactNode }) {
 
   const value = useMemo<DashboardContextValue>(
     () => ({
-      loading,
-      autoRefresh,
-      setAutoRefresh,
-      selectedProfile,
-      selectProfile,
-      profiles,
-      profilesLoaded,
-      apps,
-      appsRefreshing,
-      primes,
-      primesRefreshing,
       models,
-      sandboxes,
-      sandboxesRefreshing,
-      sandboxCosts,
-      costsLoading,
-      costsFetchedAt,
-      snapshots,
-      snapshotsRefreshing,
       builderDraft,
       setBuilderDraft,
       builderSubmitting,
@@ -824,62 +371,25 @@ export function DashboardProvider({ children }: { children: ReactNode }) {
       trackLaunch,
       dismissActiveLaunch,
       issueEditor,
-      refreshAll,
-      refreshApps,
-      refreshPrimes,
-      refreshSandboxes,
-      refreshSnapshots,
-      refreshSandboxCosts,
       loadNoteIntoBuilder,
       submitAppPrompt,
-      openFactoryApp,
       relaunchFactoryApp,
-      deleteFactoryApp,
-      terminateSandbox,
-      deleteSnapshotRecord,
       openFreshLaunchModal: () => setFreshModalOpen(true),
       openSnapshotModal: (target) => setSnapshotTarget(target),
       openLaunchFromSnapshotModal: (target) => setLaunchSnapshotTarget(target),
       openT3LinksModal: (target) => setT3LinksTarget(target),
     }),
     [
-      loading,
-      autoRefresh,
-      selectedProfile,
-      selectProfile,
-      profiles,
-      profilesLoaded,
-      apps,
-      appsRefreshing,
-      primes,
-      primesRefreshing,
       models,
-      sandboxes,
-      sandboxesRefreshing,
-      sandboxCosts,
-      costsLoading,
-      costsFetchedAt,
-      snapshots,
-      snapshotsRefreshing,
       builderDraft,
       builderSubmitting,
       activeLaunch,
       trackLaunch,
       dismissActiveLaunch,
       issueEditor,
-      refreshAll,
-      refreshApps,
-      refreshPrimes,
-      refreshSandboxes,
-      refreshSnapshots,
-      refreshSandboxCosts,
       loadNoteIntoBuilder,
       submitAppPrompt,
-      openFactoryApp,
       relaunchFactoryApp,
-      deleteFactoryApp,
-      terminateSandbox,
-      deleteSnapshotRecord,
     ],
   );
 
@@ -905,7 +415,7 @@ export function DashboardProvider({ children }: { children: ReactNode }) {
         target={snapshotTarget}
         onClose={() => setSnapshotTarget(null)}
         onToast={showToast}
-        onCaptured={() => refreshAll()}
+        onCaptured={() => inventory.reload()}
       />
 
       <SnapshotLaunchModal
@@ -927,7 +437,7 @@ export function DashboardProvider({ children }: { children: ReactNode }) {
         onViewSandboxes={() => {
           setResultModalState({ result: null, logs: [] });
           router.push("/sandboxes");
-          void refreshAll();
+          void inventory.reload();
         }}
         onToast={showToast}
       />
@@ -945,11 +455,7 @@ export function DashboardProvider({ children }: { children: ReactNode }) {
         onClose={() => setT3LinksTarget(null)}
         onToast={showToast}
         onLinkGenerated={(sandboxId, url) => {
-          setSandboxes((prev) =>
-            prev.map((item) =>
-              item.id === sandboxId ? { ...item, t3_pair_url: url } : item,
-            ),
-          );
+          inventory.recordPairUrl(sandboxId, url);
           setT3LinksTarget((prev) =>
             prev && prev.id === sandboxId ? { ...prev, t3_pair_url: url } : prev,
           );

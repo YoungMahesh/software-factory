@@ -28,3 +28,9 @@ export const useFactorySettings = () => useModule(useDashboardModules().factoryS
 
 /** Raw Notes in the Scratchpad: catalog, selection, draft and their actions. */
 export const useScratchpadNotes = () => useModule(useDashboardModules().scratchpadNotes);
+
+/** The selected Modal Profile and the profile list. */
+export const useModalProfile = () => useModule(useDashboardModules().modalProfile);
+
+/** Builder Workspaces, Prime Sandboxes, Development Sandboxes, Filesystem Snapshots and costs. */
+export const useInventory = () => useModule(useDashboardModules().inventory);

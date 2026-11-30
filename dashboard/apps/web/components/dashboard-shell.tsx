@@ -25,7 +25,7 @@ import {
 import { useDashboard } from "@/components/dashboard-provider";
 import { QuotaIndicator } from "@/components/quota-indicator";
 import { SearchQueryProvider, useSearchQuery } from "@/components/search-query";
-import { useScratchpadNotes } from "@/hooks/use-dashboard";
+import { useInventory, useModalProfile, useScratchpadNotes } from "@/hooks/use-dashboard";
 import { useFactoryVersions } from "@/hooks/use-factory-versions";
 import type { FactoryExternalLink } from "@/lib/factory-links";
 
@@ -53,17 +53,9 @@ function ShellFrame({ children, externalLinks = [] }: DashboardShellProps) {
   const { searchQuery, setSearchQuery } = useSearchQuery();
   const { catalog: scratchpadCatalog } = useScratchpadNotes();
   const { version, dashboardCommit } = useFactoryVersions();
-  const {
-    autoRefresh,
-    setAutoRefresh,
-    selectedProfile,
-    selectProfile,
-    profiles,
-    apps,
-    sandboxes,
-    snapshots,
-    openFreshLaunchModal,
-  } = useDashboard();
+  const { openFreshLaunchModal } = useDashboard();
+  const { autoRefresh, setAutoRefresh, apps, sandboxes, snapshots } = useInventory();
+  const { selected: selectedProfile, select: selectProfile, profiles } = useModalProfile();
 
   const [profileMenuOpen, setProfileMenuOpen] = useState(false);
   const [servicesMenuOpen, setServicesMenuOpen] = useState(false);

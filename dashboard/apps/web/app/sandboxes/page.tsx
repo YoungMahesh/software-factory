@@ -5,7 +5,7 @@ import type { SandboxCost } from "@dashboard/types";
 import { Camera, Copy, Link2, Power, RefreshCw } from "lucide-react";
 import { useDashboard } from "@/components/dashboard-provider";
 import { useSearchQuery } from "@/components/search-query";
-import { useNotify, useT3Connect } from "@/hooks/use-dashboard";
+import { useInventory, useNotify, useT3Connect } from "@/hooks/use-dashboard";
 import { T3ConnectAccountControls, T3ConnectSandboxControl } from "@/components/t3-connect-controls";
 import { safeT3ConnectMessage } from "@/lib/t3-connect";
 import { SandboxLifespan } from "@/components/sandbox-lifespan";
@@ -83,18 +83,17 @@ function SandboxCostDisplay({
 }
 
 export default function SandboxesPage() {
+  const { openSnapshotModal, openT3LinksModal } = useDashboard();
   const {
     sandboxes,
     sandboxesRefreshing,
     sandboxCosts,
     costsLoading,
     costsFetchedAt,
-    openSnapshotModal,
-    openT3LinksModal,
     terminateSandbox,
-    refreshSandboxes,
-    refreshSandboxCosts,
-  } = useDashboard();
+    refresh,
+    refreshCosts,
+  } = useInventory();
   const {
     view: t3Connect,
     fetchError: t3ConnectFetchError,
@@ -175,7 +174,7 @@ export default function SandboxesPage() {
             <button
               type="button"
               disabled={sandboxesRefreshing}
-              onClick={() => void refreshSandboxes()}
+              onClick={() => void refresh("sandboxes")}
               className="inline-flex items-center gap-1.5 px-2.5 py-1.5 sm:py-1 rounded-lg bg-canvas hover:bg-surface-card border border-hairline text-xs font-medium text-ink transition-colors disabled:opacity-50"
             >
               <RefreshCw className={`w-3 h-3 ${sandboxesRefreshing ? "animate-spin text-primary" : ""}`} />
@@ -185,7 +184,7 @@ export default function SandboxesPage() {
               <button
                 type="button"
                 disabled={costsLoading}
-                onClick={() => void refreshSandboxCosts(true)}
+                onClick={() => void refreshCosts()}
                 className="inline-flex items-center gap-1.5 px-2.5 py-1.5 sm:py-1 rounded-lg bg-canvas hover:bg-surface-card border border-hairline text-xs font-medium text-ink transition-colors disabled:opacity-50"
               >
                 <RefreshCw className={`w-3 h-3 ${costsLoading ? "animate-spin text-primary" : ""}`} />

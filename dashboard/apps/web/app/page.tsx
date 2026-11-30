@@ -8,34 +8,34 @@ import { FactoryAppGrid } from "@/components/builder/factory-app-grid";
 import { LaunchProgressCard } from "@/components/builder/launch-progress-card";
 import { useDashboard } from "@/components/dashboard-provider";
 import { useSearchQuery } from "@/components/search-query";
-import { useFactorySettings } from "@/hooks/use-dashboard";
+import { useFactorySettings, useInventory, useModalProfile } from "@/hooks/use-dashboard";
 import { formatCostBreakdown, formatDate, formatUsdCost } from "@/lib/format";
 
 export default function BuilderPage() {
   const {
-    apps,
-    appsRefreshing,
-    primes,
-    primesRefreshing,
-    sandboxCosts,
     models,
-    profiles,
-    selectedProfile,
     builderDraft,
     setBuilderDraft,
     builderSubmitting,
     activeLaunch,
     trackLaunch,
     dismissActiveLaunch,
-    refreshApps,
-    refreshPrimes,
     submitAppPrompt,
-    openFactoryApp,
     relaunchFactoryApp,
-    deleteFactoryApp,
     openSnapshotModal,
     openLaunchFromSnapshotModal,
   } = useDashboard();
+  const {
+    apps,
+    appsRefreshing,
+    primes,
+    primesRefreshing,
+    sandboxCosts,
+    refresh: refreshInventory,
+    openFactoryApp,
+    deleteFactoryApp,
+  } = useInventory();
+  const { selected: selectedProfile, profiles } = useModalProfile();
   const {
     catalog: repoCatalog,
     refreshingRepositories: repoRefreshing,
@@ -209,7 +209,7 @@ export default function BuilderPage() {
               <button
                 type="button"
                 disabled={primesRefreshing}
-                onClick={() => void refreshPrimes()}
+                onClick={() => void refreshInventory("primes")}
                 aria-label="Refresh Prime Sandbox status"
                 title="Refresh Prime Sandbox status"
                 className="inline-flex items-center gap-1 ml-1 px-1.5 py-0.5 rounded-md bg-surface-soft hover:bg-surface-card border border-hairline text-muted hover:text-ink transition-colors disabled:opacity-50"
@@ -907,7 +907,7 @@ export default function BuilderPage() {
         apps={filteredApps}
         sandboxCosts={sandboxCosts}
         refreshing={appsRefreshing}
-        onRefresh={() => void refreshApps()}
+        onRefresh={() => void refreshInventory("apps")}
         onOpen={(app) => void openFactoryApp(app)}
         onSnapshot={(target) => openSnapshotModal(target)}
         onTrackProgress={(requestId) => void trackLaunch(requestId)}

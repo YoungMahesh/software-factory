@@ -8,7 +8,7 @@ import type {
   ProviderProfilePool,
   ProviderProfileView,
 } from "@dashboard/types";
-import { useDashboard } from "@/components/dashboard-provider";
+import { useModalProfile } from "@/hooks/use-dashboard";
 import { useSearchQuery } from "@/components/search-query";
 import { extractApiError } from "@/lib/format";
 
@@ -46,11 +46,11 @@ export function ProviderProfilesPage<TAttempt extends ProviderLoginAttemptBase>(
   Card,
 }: ProviderProfilesPageProps<TAttempt>) {
   const {
-    selectedProfile,
-    selectProfile,
+    selected: selectedProfile,
+    select: selectProfile,
     profiles,
-    profilesLoaded = true,
-  } = useDashboard();
+    loaded: profilesLoaded,
+  } = useModalProfile();
   const { searchQuery } = useSearchQuery();
   const [testing, setTesting] = useState(false);
   const activeDefaultProfile =

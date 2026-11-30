@@ -4,17 +4,12 @@ import { useMemo } from "react";
 import { Copy, Play, RefreshCw, Trash2 } from "lucide-react";
 import { useDashboard } from "@/components/dashboard-provider";
 import { useSearchQuery } from "@/components/search-query";
-import { useNotify } from "@/hooks/use-dashboard";
+import { useInventory, useNotify } from "@/hooks/use-dashboard";
 import { copyToClipboard, formatBytes, formatDate } from "@/lib/format";
 
 export default function SnapshotsPage() {
-  const {
-    snapshots,
-    snapshotsRefreshing,
-    refreshSnapshots,
-    openLaunchFromSnapshotModal,
-    deleteSnapshotRecord,
-  } = useDashboard();
+  const { openLaunchFromSnapshotModal } = useDashboard();
+  const { snapshots, snapshotsRefreshing, refresh, deleteSnapshotRecord } = useInventory();
   const { searchQuery } = useSearchQuery();
   const showToast = useNotify();
 
@@ -43,7 +38,7 @@ export default function SnapshotsPage() {
         <button
           type="button"
           disabled={snapshotsRefreshing}
-          onClick={() => void refreshSnapshots()}
+          onClick={() => void refresh("snapshots")}
           className="inline-flex items-center gap-1.5 px-2.5 py-1.5 sm:py-1 rounded-lg bg-canvas hover:bg-surface-card border border-hairline text-xs font-medium text-ink transition-colors disabled:opacity-50"
         >
           <RefreshCw className={`w-3 h-3 ${snapshotsRefreshing ? "animate-spin text-primary" : ""}`} />

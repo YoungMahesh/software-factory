@@ -1,4 +1,6 @@
 import { windowBrowser, type BrowserPort } from "./browser";
+import { createInventory, type Inventory, type InventoryState } from "./inventory";
+import { createModalProfile, type ModalProfile, type ModalProfileState } from "./modal-profile";
 import { createFactorySettings, type FactorySettings, type FactorySettingsState } from "./factory-settings";
 import { createFeedback, type Feedback, type FeedbackState } from "./feedback";
 import { createRoute, type Route } from "./route";
@@ -14,6 +16,8 @@ export type { BrowserPort } from "./browser";
 export interface Dashboard {
   feedback: Feedback;
   route: Route;
+  modalProfile: ModalProfile;
+  inventory: Inventory;
   t3Connect: T3Connect;
   factorySettings: FactorySettings;
   scratchpadNotes: ScratchpadNotes;
@@ -28,6 +32,8 @@ export interface DashboardOptions {
   /** Seed module state, for server rendering and tests. */
   initial?: {
     feedback?: Partial<FeedbackState>;
+    modalProfile?: Partial<ModalProfileState>;
+    inventory?: Partial<InventoryState>;
     t3Connect?: Partial<T3ConnectState>;
     factorySettings?: Partial<FactorySettingsState>;
     scratchpadNotes?: Partial<ScratchpadNotesState>;
@@ -36,10 +42,22 @@ export interface DashboardOptions {
 
 export function createDashboard({
   path = "/",
+  browser = windowBrowser,
   initial = {},
 }: DashboardOptions = {}): Dashboard {
   const feedback = createFeedback(initial.feedback);
   const route = createRoute(path);
+  const modalProfile = createModalProfile({ storage: browser.storage }, initial.modalProfile);
+  const inventory = createInventory(
+    {
+      profile: modalProfile,
+      route,
+      notify: feedback.notify,
+      confirm: feedback.confirm,
+      navigate: browser.navigate,
+    },
+    initial.inventory,
+  );
   const t3Connect = createT3Connect({ route, notify: feedback.notify }, initial.t3Connect);
   const factorySettings = createFactorySettings({ notify: feedback.notify }, initial.factorySettings);
   const scratchpadNotes = createScratchpadNotes(
@@ -50,12 +68,16 @@ export function createDashboard({
   return {
     feedback,
     route,
+    modalProfile,
+    inventory,
     t3Connect,
     factorySettings,
     scratchpadNotes,
     start() {
+      const stopInventory = inventory.start();
       const stopT3Connect = t3Connect.start();
       return () => {
+        stopInventory();
         stopT3Connect();
       };
     },

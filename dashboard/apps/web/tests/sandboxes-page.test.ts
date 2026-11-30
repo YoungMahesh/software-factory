@@ -3,21 +3,7 @@ import { describe, expect, it, vi } from "vitest";
 import type { T3ConnectView } from "@dashboard/types";
 
 const mocks = vi.hoisted(() => ({
-  dashboard: {
-    sandboxes: [
-      { id: "sb-1", name: "Alpha", running: true, profile: "alpha", app_name: "alpha-app" },
-      { id: "sb-2", name: "Stopped", running: false, profile: "alpha" },
-    ] as unknown[],
-    sandboxesRefreshing: false,
-    sandboxCosts: {},
-    costsLoading: false,
-    costsFetchedAt: null,
-    openSnapshotModal: vi.fn(),
-    openT3LinksModal: vi.fn(),
-    terminateSandbox: vi.fn(),
-    refreshSandboxes: vi.fn(),
-    refreshSandboxCosts: vi.fn(),
-  },
+  dashboard: { openSnapshotModal: vi.fn(), openT3LinksModal: vi.fn() },
 }));
 vi.mock("@/components/dashboard-provider", () => ({ useDashboard: () => mocks.dashboard }));
 
@@ -43,11 +29,25 @@ const signedIn: T3ConnectView = {
   ],
 };
 
+const sandboxes = [
+  { id: "sb-1", name: "Alpha", running: true, profile: "alpha", app_name: "alpha-app" },
+  { id: "sb-2", name: "Stopped", running: false, profile: "alpha" },
+] as never;
+
 describe("Sandboxes page", () => {
+  it("lists only running sandboxes from Inventory", () => {
+    const html = renderWithDashboard(
+      createElement(SandboxesPage),
+      createDashboard({ path: "/sandboxes", initial: { inventory: { sandboxes } } }),
+    );
+    expect(html).toContain("sb-1");
+    expect(html).not.toContain("sb-2");
+  });
+
   it("shows the T3 Connect account and each running sandbox's link from the module", () => {
     const html = renderWithDashboard(
       createElement(SandboxesPage),
-      createDashboard({ path: "/sandboxes", initial: { t3Connect: { view: signedIn } } }),
+      createDashboard({ path: "/sandboxes", initial: { inventory: { sandboxes }, t3Connect: { view: signedIn } } }),
     );
     expect(html).toContain("Connected as operator@example.test");
     expect(html).toContain("Link sb-1 to T3 Connect");
@@ -58,7 +58,7 @@ describe("Sandboxes page", () => {
   it("disables linking while an account action is in flight", () => {
     const html = renderWithDashboard(
       createElement(SandboxesPage),
-      createDashboard({ path: "/sandboxes", initial: { t3Connect: { view: signedIn, busy: true } } }),
+      createDashboard({ path: "/sandboxes", initial: { inventory: { sandboxes }, t3Connect: { view: signedIn, busy: true } } }),
     );
     expect(html).toMatch(/aria-label="Link sb-1 to T3 Connect"[^>]*disabled/);
   });
