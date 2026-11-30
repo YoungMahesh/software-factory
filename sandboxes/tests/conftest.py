@@ -1,6 +1,8 @@
 """Keep unit tests out of operator HTTP endpoints, provider profiles, and host SQLite state."""
 
-from unittest.mock import patch
+from contextlib import nullcontext
+from types import SimpleNamespace
+from unittest.mock import MagicMock, patch
 
 import pytest
 
@@ -32,15 +34,10 @@ def block_unmocked_http():
 
 
 @pytest.fixture(autouse=True)
-def mock_codex_profile_assignment():
-    with patch("sandbox.launcher.prepare_profile", return_value=None) as prepare:
-        yield prepare
-
-
-@pytest.fixture(autouse=True)
-def mock_claude_profile_assignment():
-    with patch("sandbox.launcher.prepare_claude_profile", return_value=None) as prepare:
-        yield prepare
+def mock_profile_claims():
+    """Launches in unit tests claim no Profiles; pool behaviour is tested through the pool itself."""
+    with patch("sandbox.launcher.sandbox_claims", side_effect=lambda *args, **kwargs: nullcontext(SimpleNamespace(bind=lambda sandbox_id: None, label=lambda provider: None))) as claims:
+        yield claims
 
 
 @pytest.fixture

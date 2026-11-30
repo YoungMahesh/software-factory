@@ -270,7 +270,9 @@ def render_wildcard_site(
             f"\t@sandbox_dashboard_cli {{\n"
             f"\t\thost {clean}\n"
             "\t\tpath /launch /snapshot /health /api/version /api/codex/profiles /api/claude/profiles "
-            "/api/codex-admin/sandbox/reserve /api/claude-admin/sandbox/reserve /api/internal/maintenance/*\n"
+            "/api/codex-admin/sandbox/reserve /api/codex-admin/sandbox/bind /api/codex-admin/sandbox/release "
+            "/api/claude-admin/sandbox/reserve /api/claude-admin/sandbox/bind /api/claude-admin/sandbox/release "
+            "/api/internal/maintenance/*\n"
             "\t}\n"
         )
         handles.append(

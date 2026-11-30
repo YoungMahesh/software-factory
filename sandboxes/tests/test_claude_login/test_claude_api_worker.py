@@ -3,19 +3,14 @@
 from __future__ import annotations
 
 import base64
-import hashlib
 import json
 from types import SimpleNamespace
-from unittest.mock import patch
-
 from fastapi.testclient import TestClient
-import modal
 import pytest
 
 from sandbox.apps._store import set_default_store
 from sandbox.claude_login import _oauth
-from sandbox.claude_profiles import AUTH_FILE, CONFIG_FILE, OWNER, prepare_profile
-from sandbox.core import LaunchRequest
+from sandbox.claude_profiles import AUTH_FILE, CONFIG_FILE
 from sandbox.web import create_app
 
 
@@ -97,7 +92,7 @@ def test_complete_login_exchanges_code_verifies_and_publishes_credentials(api, p
 
     monkeypatch.setattr(_oauth.httpx, "post", fake_post)
     attempt = api.post("/api/claude-admin/B/login", json={}).json()
-    state = pool.op("get_pkce", label="B", attempt_id=attempt["id"])["state"]
+    state = pool.hold(attempt["id"], "B").pkce()["state"]
 
     # Wrong state leaves attempt pending so operator can fix the pasted value.
     bad_state = api.post(f"/api/claude-admin/B/login/{attempt['id']}/complete", json={"code": "c#wrong"})
@@ -122,7 +117,7 @@ def test_exchange_failure_preserves_old_credentials_and_marks_failed(api, pool, 
     pool.volume().files[AUTH_FILE] = b"old-creds"
     pool.volume().files[CONFIG_FILE] = b"old-config"
     attempt = api.post("/api/claude-admin/A/login", json={}).json()
-    state = pool.op("get_pkce", label="A", attempt_id=attempt["id"])["state"]
+    state = pool.hold(attempt["id"], "A").pkce()["state"]
     monkeypatch.setattr(_oauth.httpx, "post", lambda *a, **kw: SimpleNamespace(is_success=False, json=lambda: {"error": "bad"}))
 
     resp = api.post(f"/api/claude-admin/A/login/{attempt['id']}/complete", json={"code": f"bad#{state}"})
@@ -148,82 +143,43 @@ def test_refresh_credentials_updates_tokens_and_preserves_metadata(monkeypatch):
     assert refreshed["subscriptionType"] == "max"
     assert refreshed["expiresAt"] > 0
 
+def test_status_reads_hold_the_state_lock_only_when_reconcile_is_needed(api, pool, monkeypatch):
+    held = []
+    real_open = pool.backend.open_volume
 
-def test_cli_reserves_via_backend_and_mounts_only_reserved_volume(api, pool, monkeypatch):
-    from sandbox.claude_login import _launcher
+    def watch(*args, **kwargs):
+        # Volumes are inspected from worker threads, so another thread failing to take the lock means it is held.
+        free = pool.store._lock.acquire(blocking=False)
+        if free:
+            pool.store._lock.release()
+        held.append(not free)
+        return real_open(*args, **kwargs)
 
-    class HTTP:
-        HTTPError = Exception
-
-        def post(self, url, **kwargs):
-            resp = api.post("/api/claude-admin/sandbox/reserve", json=kwargs["json"])
-            resp.raise_for_status = lambda: (_ for _ in ()).throw(Exception(resp.text)) if resp.status_code >= 400 else None
-            return resp
-
-    monkeypatch.setattr(_launcher, "httpx", HTTP())
-    config = {
-        "CLAUDE_PROFILE_VOLUME_PREFIX": "claude-profiles",
-        "MODAL_SANDBOX_ENDPOINT_URL": "https://factory.example",
-        "WEB_UI_USERNAME": "operator",
-        "WEB_UI_PASSWORD": "password",
-    }
-    pool.op("start", label="A")
-    env, volumes, tags = {}, {}, {"instance_name": "new-sandbox", "app_name": "repo"}
-    volume = pool.volume("C")
-    volume.with_mount_options = lambda **_: volume
-    selected = prepare_profile(config, LaunchRequest(repo="repo", profile="one"), "one", env, volumes, tags)
-    assert selected is not None
-    assert selected.label == "C"
-    assert env["CLAUDE_PROFILE"] == "C"
-    assert env["CLAUDE_CONFIG_DIR"] == "/root/.claude-profile"
-    assert list(volumes) == ["/root/.claude-profile"]
-    with pytest.raises(ValueError, match="unavailable"):
-        pool.op("start", label="C")
-
-
-def test_status_reads_avoid_locked_operation_unless_reconcile_needed(api, pool, monkeypatch):
-    import sqlite3
-
-    op_calls = []
-    real_op = pool.store.claude_profile_operation
-
-    def spy_op(action, scope, **kwargs):
-        op_calls.append(action)
-        return real_op(action, scope, **kwargs)
-
-    monkeypatch.setattr(pool.store, "claude_profile_operation", spy_op)
+    monkeypatch.setattr(pool.backend, "open_volume", watch)
     assert api.get("/api/claude-admin").status_code == 200
-    assert op_calls == []
+    assert held and not any(held)
 
     assert api.post("/api/claude-admin/A/login", json={}).status_code == 202
-    op_calls.clear()
+    held.clear()
     active = api.get("/api/claude-admin")
-    assert active.status_code == 200
     assert active.json()["profiles"][0]["state"] == "login"
-    assert op_calls == []
+    assert held and not any(held)
 
-    key = hashlib.sha256(pool.volume("A").object_id.encode()).hexdigest()
-    with sqlite3.connect(pool.store.db_path) as conn:
-        record = json.loads(conn.execute("SELECT data_json FROM claude_records WHERE record_key = ?", (key,)).fetchone()[0])
-        record["lease_until"] = "2020-01-01T00:00:00+00:00"
-        conn.execute(
-            "UPDATE claude_records SET lease_until = ?, data_json = ? WHERE record_key = ?",
-            ("2020-01-01T00:00:00+00:00", json.dumps(record), key),
-        )
-
-    op_calls.clear()
+    pool.backend.advance(minutes=16)  # the login lease expired: status must settle it under the lock
+    held.clear()
     reconciled = api.get("/api/claude-admin")
     assert reconciled.status_code == 200
-    assert op_calls == ["status"]
+    assert any(held)
     assert reconciled.json()["profiles"][0]["attempt"]["status"] == "expired"
+
 
 
 def test_refresh_route_clears_stale_claim_for_sandbox_profiles_only(api, pool):
     volume = pool.volume()
-    volume.files[OWNER] = json.dumps({"name": "gone", "app": "repo", "id": None}).encode()
-    with patch("modal.Sandbox.from_name", side_effect=modal.exception.NotFoundError("missing")):
-        response = api.post("/api/claude-admin/A/refresh", json={})
+    volume.files["/owner.json"] = json.dumps({"name": "gone", "app": "repo", "id": None}).encode()
+    pool.backend.sandboxes["gone"] = "absent"
+    response = api.post("/api/claude-admin/A/refresh", json={})
     assert response.status_code == 200
     assert response.json() == {"label": "A", "result": "cleared", "owner": "gone"}
-    assert OWNER not in volume.files
+    assert "/owner.json" not in volume.files
     assert api.post("/api/claude-admin/B/refresh", json={}).status_code == 409
