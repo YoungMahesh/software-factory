@@ -16,6 +16,12 @@ Next.js 16 + React 19 web dashboard and same-origin Basic-Auth BFF proxy for the
 - **API Proxy & Health**: `/api/health` provides an unauthenticated container health check (including `apps_base_domain` and `dashboard_commit` metadata for the UI); `/api/[...path]` forwards `GET`, `POST`, and `DELETE` requests to `SANDBOX_CONTROL_PLANE_URL` with Basic Auth and unbuffered SSE pass-through. Next.js middleware enforces Basic Auth against `WEB_UI_USERNAME` and `WEB_UI_PASSWORD` (returning `500` in production if unset).
 - **Standalone Deployment Console**: Production deploys from GitHub `main` to `https://<APPS_BASE_DOMAIN>` can be triggered from the standalone **Deployment Dashboard** app ([dashboard-deployer/README.md](../dashboard-deployer/README.md), hosted at `https://deploy.<APPS_BASE_DOMAIN>`).
 
+## Monthly free credits
+
+The Sandboxes page loads **Starter credit estimate** cards from `GET /api/billing/summary?profile=<name|all>` on entry and Modal Profile changes. **Refresh credits** performs another read; dashboard polling does not refresh these cards. **All Profiles** groups aliases into one card per distinct Modal Workspace and keeps workspace balances separate.
+
+Figures assume a $30 Starter monthly allowance with no promotional credits: estimated used is the API's credit deduction, and estimated remaining is $30 minus that deduction. Storage and network allowances are excluded. Missing, non-finite, positive, or over-$30 credit adjustments show unavailable. UTC month dates, usage recorded so far, last-updated time, and a Modal billing verification link accompany each card. Failed reads preserve last-good values only for the same workspace and month, clearly marked stale; fallback caches are in memory and do not survive backend/browser restarts.
+
 ## Scratchpad Issues
 
 The repository starts on the Default Repository from Factory Settings; choose another from the Repository Catalog (use **Refresh repositories** if needed), then select **New issue draft**, and describe a bug or feature. **Improve** prepares an editable title and Markdown body using the destination's bug/feature template, including Markdown templates and GitHub Issue Forms; generic templates cover repositories without a matching template. Review the rendered preview, answer follow-up questions, and Improve again as needed. You may explicitly acknowledge missing facts as unknown; those questions are included in the published body. Changing the destination, issue type, or original request requires another improvement before creation.

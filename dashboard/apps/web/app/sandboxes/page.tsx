@@ -7,6 +7,7 @@ import { useDashboard } from "@/components/dashboard-provider";
 import { T3ConnectAccountControls, T3ConnectSandboxControl } from "@/components/t3-connect-controls";
 import { safeT3ConnectMessage } from "@/lib/t3-connect";
 import { SandboxLifespan } from "@/components/sandbox-lifespan";
+import { MonthlyCredits } from "@/components/monthly-credits";
 import {
   copyToClipboard,
   formatCostBreakdown,
@@ -82,6 +83,8 @@ function SandboxCostDisplay({
 
 export default function SandboxesPage() {
   const {
+    selectedProfile,
+    profilesLoaded,
     sandboxes,
     sandboxesRefreshing,
     sandboxCosts,
@@ -130,6 +133,7 @@ export default function SandboxesPage() {
 
   return (
     <div className="space-y-4">
+      {profilesLoaded && <MonthlyCredits profile={selectedProfile} />}
       <T3ConnectAccountControls view={t3Connect} busy={t3ConnectBusy || t3ConnectBusyLinks.length > 0} loadError={t3ConnectFetchError} onLogin={() => void startT3ConnectLogin()} onCancel={() => void cancelT3ConnectLogin()} onDisconnect={() => void disconnectT3Connect()} />
       <p className="-mt-2 px-1 text-[11px] text-muted">T3 Connect has an account-wide machine limit shared across all Modal Profiles, including testing.</p>
       <div className="bg-surface-soft border border-hairline rounded-xl px-4 py-3 flex flex-col sm:flex-row sm:items-center justify-between gap-2.5 text-xs shadow-2xs">

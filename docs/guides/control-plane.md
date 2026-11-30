@@ -81,6 +81,16 @@ Set `MODAL_SANDBOX_ENDPOINT_URL` to omit `--endpoint-url`. The remote CLI authen
 
 Cloudflare application ingress requires a configured tunnel token. The enabled flag or displayed hostname alone does not mean that a tunnel was initialized. T3 has its own Modal HTTPS endpoint; see [ingress](../architecture/ingress.md).
 
+## Monthly free credits
+
+At the top of **Sandboxes**, **Starter credit estimate** shows estimated monthly credits used and remaining for the selected Modal Profile's entire Modal Workspace, including activity outside Software Factory. **All Profiles** shows one card per distinct workspace with its associated Modal Profiles; balances are never summed across workspaces.
+
+The estimates assume a $30 Starter allowance per month with no promotional credits. Used credits come from the billing summary's `Credits` deduction, and remaining credits are $30 minus that deduction. Separate storage and network allowances are excluded. Modal's public SDK does not expose a verified allowance or remaining-credit balance, so the card labels these figures as estimates and links to Modal billing. Missing, non-finite, positive, or over-$30 deductions show **Unavailable**.
+
+The card displays the UTC calendar-month dates, **Usage recorded so far**, and last-updated time. It loads once on page entry or Modal Profile change; use **Refresh credits** for subsequent updates. Sandbox auto-refresh does not refresh billing. Failed reads keep last-good values for the same workspace and month marked **Stale**; other workspaces remain usable. These failure fallbacks are in memory and do not survive backend/browser restarts.
+
+`GET /api/billing/summary?profile=<name>` uses that profile's backend-held Modal credentials. `profile=all` resolves workspace identities, groups profiles, and queries each workspace once, trying another associated profile if billing access fails. The default is the active profile. Unknown explicit profiles return `400`; individual Modal failures appear in the corresponding entry's `error` field rather than suppressing other workspaces. Each request queries Modal again. The authenticated endpoint bypasses maintenance admission as a read-only operation and does not persist billing data.
+
 ## T3 Connect
 
 The Sandboxes page manages one shared **T3 Connect Account** per Factory Host. Factory Dashboard access still uses its existing Basic Auth. Choose **Sign in**, open the verification page, and confirm the displayed code. The backend retains the login attempt across navigation and restarts; **Cancel sign-in** stops it without replacing an existing account. Re-login replaces credentials only after successful authentication to the same account. Disconnect the old account before switching accounts.
@@ -170,6 +180,7 @@ The API retains its existing `/api/apps` routes and `app_id` fields for Builder 
 | `GET` | `/api/sandboxes` | Basic | Active sandbox discovery |
 | `POST` | `/api/sandboxes` | Basic | Launch with dashboard payload (`mode`, repo/name, options) |
 | `GET` | `/api/sandboxes/costs` | Basic | Query per-sandbox accrued Modal spend with TTL caching |
+| `GET` | `/api/billing/summary` | Basic | Starter credit estimates for a Modal Profile or distinct workspaces with `profile=all` |
 | `POST` | `/api/sandboxes/stream` | Basic | Launch with SSE progress events (`log`, `done`, or `error`) |
 | `POST` | `/api/sandboxes/{sandbox_id}/terminate` | Basic | Terminate an instance |
 | `POST` | `/api/sandboxes/{sandbox_id}/snapshot` | Basic | Capture snapshot with name, TTL, timeout, and optional termination |
