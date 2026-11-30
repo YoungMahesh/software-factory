@@ -89,7 +89,7 @@ class TestSandboxWebDashboardUpdates(unittest.TestCase):
         self.assertTrue(defaults.modal)
         self.assertTrue(defaults.sops)
 
-        with patch("sandbox.web.launch_sandbox") as mock_launch:
+        with patch("sandbox.launcher.launch_sandbox") as mock_launch:
             mock_launch.return_value = (
                 MagicMock(),
                 LaunchResponse(sandbox_id="sb-novm", app_name="demo", sandbox_name="demo-1"),

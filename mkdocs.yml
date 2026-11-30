@@ -201,6 +201,7 @@ nav:
     - '0113: Factory Dashboard Claude Profile Login': adr/0113-dashboard-claude-profile-login.md
     - '0114: Factory Dashboard T3 Connect Account and Sandbox Links': adr/0114-factory-dashboard-t3-connect.md
     - '0115: Unified Writing Model and Default Repository': adr/0115-unified-writing-model-and-default-repository.md
+    - '0118: Translate Launch and Snapshot Failures in One Module': adr/0118-translate-launch-and-snapshot-failures-in-one-module.md
 - Agent Guidelines:
   - Domain Documentation: agents/domain.md
   - Issue Tracker: agents/issue-tracker.md

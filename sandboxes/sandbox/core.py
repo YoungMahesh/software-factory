@@ -5,7 +5,6 @@ from __future__ import annotations
 from pathlib import Path
 from typing import Any, Callable
 
-import modal
 from pydantic import BaseModel
 
 from sandbox.config import (
@@ -125,38 +124,3 @@ def validate_launch_request(req: LaunchRequest) -> None:
         if port in used_ports:
             raise ValueError(f"{used_ports[port]} and {flag} must differ: port exposed multiple times.")
         used_ports[port] = flag
-
-
-def capture_snapshot_core(
-    sandbox_id: str,
-    ttl_days: int = 30,
-    terminate: bool = False,
-    name: str = "",
-    profile: str | None = None,
-    client: modal.Client | None = None,
-    timeout: int = DEFAULT_SNAPSHOT_TIMEOUT,
-) -> SnapshotResponse:
-    """Flushes buffers and captures a filesystem snapshot of an active sandbox.
-
-    Deprecated adapter delegating to sandbox.snapshots.capture_sandbox_snapshot.
-    """
-    import warnings
-
-    warnings.warn(
-        "capture_snapshot_core is deprecated; use sandbox.snapshots.capture_sandbox_snapshot",
-        DeprecationWarning,
-        stacklevel=2,
-    )
-    from sandbox.snapshots import capture_sandbox_snapshot
-
-    result = capture_sandbox_snapshot(
-        sandbox_id=sandbox_id,
-        ttl_days=ttl_days,
-        terminate=terminate,
-        name=name,
-        profile=profile,
-        client=client,
-        timeout=timeout,
-        echo=False,
-    )
-    return result.to_response()
