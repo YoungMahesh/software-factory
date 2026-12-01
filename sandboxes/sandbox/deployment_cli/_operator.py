@@ -49,7 +49,8 @@ def main(argv: list[str] | None = None) -> int:
         if encoded_key:
             values["RESOURCE_PLANE_SSH_PRIVATE_KEY"] = base64.b64decode(encoded_key, validate=True).decode("utf-8")
         values["DEPLOYMENT_BACKEND_URL"] = "http://deployment-backend-api:8000"
-        identity = snapshots.put(values)
+        from sandbox.bootstrap_config import deployment_values
+        identity = snapshots.put(deployment_values(values))
         store.activate_config(identity)
         print(identity)
     elif args.command == "backup":

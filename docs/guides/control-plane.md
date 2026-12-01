@@ -82,7 +82,7 @@ modal-sandbox --remote --endpoint-url https://<control-plane-url> \
   --name dev-box --no-cloudflare
 ```
 
-Set `MODAL_SANDBOX_ENDPOINT_URL` to omit `--endpoint-url`. The remote CLI authenticates with the same `WEB_UI_USERNAME` / `WEB_UI_PASSWORD` as the dashboard.
+With `APPS_BASE_DOMAIN` configured, `--remote` derives `https://<APPS_BASE_DOMAIN>`. Contributor CLI callers may set `MODAL_SANDBOX_ENDPOINT_URL` or pass `--endpoint-url` to override it. The remote CLI authenticates with the same `WEB_UI_USERNAME` / `WEB_UI_PASSWORD` as the dashboard.
 
 Cloudflare application ingress requires a configured tunnel token. The enabled flag or displayed hostname alone does not mean that a tunnel was initialized. T3 has its own Modal HTTPS endpoint; see [ingress](../architecture/ingress.md).
 

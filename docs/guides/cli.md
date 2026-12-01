@@ -35,7 +35,7 @@ modal-sandbox [OPTIONS]
 | `--from-snapshot <img-id>` | string | `None` | Launch a fresh sandbox from an existing filesystem snapshot image ID. |
 | `--snapshot-ttl <days>` | integer | `30` | Snapshot retention period in days (used with `--snapshot`). |
 | `--terminate` | flag | `False` | Terminate the sandbox immediately after taking a snapshot. |
-| `--endpoint-url` | URL | `MODAL_SANDBOX_ENDPOINT_URL` | Factory Backend URL; only valid with `--remote`. |
+| `--endpoint-url` | URL | `https://<APPS_BASE_DOMAIN>` | Factory Backend URL; only valid with `--remote`. Contributor CLI callers can set `MODAL_SANDBOX_ENDPOINT_URL` as an override. |
 | `--snapshot-timeout` | integer | `180` | Capture timeout in seconds; only valid with `--snapshot`, must be positive. |
 | `--profile` | string | `None` | Modal Profile for launch and in-sandbox tooling. |
 | `--t3-port` | integer | `3775` | T3 server port, used with `--t3`. |

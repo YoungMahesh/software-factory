@@ -18,7 +18,7 @@ from ._sqlite_io import backup_database, backup_database_encrypted, import_json_
 _TModel = TypeVar("_TModel", bound=BaseModel)
 
 _ID_PATTERN = re.compile(r"^[A-Za-z0-9_-]+$")
-LOCAL_STATE_FALLBACK_DIR = Path.home() / ".modal" / "factory-state"
+LOCAL_STATE_FALLBACK_DIR = Path.home() / ".software-factory"
 CONTAINER_DATA_DIR = Path("/app/.data")
 
 _LOCKS_GUARD = threading.Lock()
@@ -147,6 +147,9 @@ def resolve_state_paths(
         return resolved_root, resolved_db
     if os.environ.get("FACTORY_STATE_DIR"):
         resolved_root = Path(os.environ["FACTORY_STATE_DIR"])
+        return resolved_root, resolved_root / "factory.db"
+    if os.environ.get("FACTORY_DATA_DIR"):
+        resolved_root = Path(os.environ["FACTORY_DATA_DIR"]).expanduser()
         return resolved_root, resolved_root / "factory.db"
     if CONTAINER_DATA_DIR.is_dir():
         return CONTAINER_DATA_DIR, CONTAINER_DATA_DIR / "factory.db"

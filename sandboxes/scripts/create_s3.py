@@ -56,13 +56,13 @@ def create_parser() -> argparse.ArgumentParser:
         "--domain",
         default=None,
         metavar="DOMAIN",
-        help="db-host domain or URL (defaults to DB_HOST_DOMAIN env var).",
+        help="db-host domain or URL (defaults to RESOURCE_PLANE_DOMAIN env var).",
     )
     parser.add_argument(
         "--token",
         default=None,
         metavar="TOKEN",
-        help="db-host admin authentication token (defaults to DB_HOST_ADMIN_TOKEN env var).",
+        help="db-host admin authentication token (defaults to RESOURCE_PLANE_ADMIN_TOKEN env var).",
     )
     parser.add_argument(
         "--write-env",

@@ -58,7 +58,7 @@ def create_parser() -> argparse.ArgumentParser:
         "--endpoint-url",
         default=None,
         metavar="URL",
-        help="Override endpoint URL for --remote (defaults to MODAL_SANDBOX_ENDPOINT_URL).",
+        help="Override endpoint URL for --remote (defaults to https://<APPS_BASE_DOMAIN>; contributor MODAL_SANDBOX_ENDPOINT_URL overrides it).",
     )
 
     # Filesystem Snapshot capture flags

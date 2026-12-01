@@ -258,8 +258,6 @@ def deploy_app(
         rp_domain = (
             os.environ.get("RESOURCE_PLANE_DOMAIN")
             or dotenv.get("RESOURCE_PLANE_DOMAIN")
-            or os.environ.get("DB_HOST_DOMAIN")
-            or dotenv.get("DB_HOST_DOMAIN")
             or resolve_default_resource_plane_domain(dotenv=dotenv)
         )
         stage_remote_ca_cert(vps_config, remote_dir, rp_domain, local_dir=target.local_dir)

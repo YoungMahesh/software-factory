@@ -8,6 +8,7 @@ import re
 
 import modal
 from sandbox.config import collect_control_plane_secrets_dict
+from sandbox.bootstrap_config import deployment_values
 
 APP_NAME = "sandbox-deployment-backend"
 CONFIG_KEY = "DEPLOYMENT_FACTORY_CONFIG"
@@ -15,6 +16,8 @@ PROVENANCE_KEYS = {"SOFTWARE_FACTORY_COMMIT", "SOFTWARE_FACTORY_COMMIT_SHORT", "
 
 
 def encode_configuration(values: dict[str, str]) -> dict[str, str]:
+    # Existing snapshots retain their content identities for recovery. Filter new Factory Host snapshots at
+    # write_snapshot and configuration refresh, never reinterpret an already-recorded legacy payload here.
     clean = {k: v for k, v in values.items() if k not in PROVENANCE_KEYS
              and k not in (CONFIG_KEY, "FACTORY_CONFIG_ID", "FACTORY_CONFIG_SECRET")}
     raw = json.dumps(clean, sort_keys=True, separators=(",", ":"))
@@ -52,7 +55,7 @@ def write_snapshot(values: dict[str, str]) -> str:
     """Writes a content identified config snapshot atomically for host workers."""
     from sandbox.deployment_host._snapshots import SnapshotStore
 
-    return SnapshotStore().put(values)
+    return SnapshotStore().put(deployment_values(values))
 
 
 def deployment_identity(values: dict[str, str]) -> dict[str, str]:

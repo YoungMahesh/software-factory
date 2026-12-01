@@ -177,7 +177,7 @@ def test_deploy_backend_recovers_previous_config_from_vps_and_deploy_dashboard_v
         runtime.deploy_backend(checkout_dir, prev_secret)
 
     assert "WEB_UI_USERNAME=old_user" in write_env.call_args.args[2]
-    assert "DEFAULT_TIMEZONE=UTC" in write_env.call_args.args[2]
+    assert "DEFAULT_TIMEZONE=" not in write_env.call_args.args[2]
 
     # deploy_dashboard writes full 40-char commit so /api/health matches verification check
     with (

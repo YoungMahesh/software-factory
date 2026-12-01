@@ -100,7 +100,6 @@ def test_the_domain_override_is_a_plain_exportable_setting(config):
     ("AGE_PRIVATE_KEY", "age_private_key", AGE_KEY),
     ("SOPS_AGE_KEY", "age_private_key", AGE_KEY),
     ("RESOURCE_PLANE_ADMIN_TOKEN", "resource_plane_admin_token", ADMIN_TOKEN),
-    ("DB_HOST_ADMIN_TOKEN", "resource_plane_admin_token", ADMIN_TOKEN),
     ("RESOURCE_PLANE_DOMAIN", "resource_plane_domain", "rp.example.com"),
 ])
 def test_the_environment_is_imported_once_offline_and_then_the_store_is_authoritative(config, monkeypatch, variable, name, value):

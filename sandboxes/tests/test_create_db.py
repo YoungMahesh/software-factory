@@ -50,7 +50,7 @@ class TestDbHostClient(unittest.TestCase):
         self.assertEqual(config.base_url, "https://test.domain.com")
 
     def test_resolve_db_host_config_from_env(self):
-        with patch.dict("os.environ", {"DB_HOST_DOMAIN": "env.domain.com", "DB_HOST_ADMIN_TOKEN": "envtok"}, clear=True):
+        with patch.dict("os.environ", {"RESOURCE_PLANE_DOMAIN": "env.domain.com", "RESOURCE_PLANE_ADMIN_TOKEN": "envtok"}, clear=True):
             config = resolve_db_host_config()
             self.assertEqual(config.domain, "env.domain.com")
             self.assertEqual(config.admin_token, "envtok")
@@ -62,7 +62,7 @@ class TestDbHostClient(unittest.TestCase):
             self.assertIn("Missing db-host domain", str(ctx.exception))
 
     def test_resolve_db_host_config_missing_token(self):
-        with patch.dict("os.environ", {"DB_HOST_DOMAIN": "test.com"}, clear=True):
+        with patch.dict("os.environ", {"RESOURCE_PLANE_DOMAIN": "test.com"}, clear=True):
             with self.assertRaises(ValueError) as ctx:
                 resolve_db_host_config()
             self.assertIn("Missing db-host admin token", str(ctx.exception))
