@@ -57,8 +57,6 @@ def test_antigravity_ping_uses_hydrogen_low_and_disables_updater():
 
 
 def test_http_failures_never_expose_credentials_or_response_body(monkeypatch):
-    monkeypatch.setenv("ANTIGRAVITY_CLIENT_ID", "client")
-    monkeypatch.setenv("ANTIGRAVITY_CLIENT_SECRET", "private-client-secret")
     response = httpx.Response(401, request=httpx.Request("POST", "https://oauth2.googleapis.com/token"),
                               text='{"secret":"sensitive-body"}')
     with patch.object(_antigravity.httpx.Client, "post", return_value=response):

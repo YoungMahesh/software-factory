@@ -2,6 +2,7 @@
 
 import logging
 import os
+import secrets
 from collections.abc import Callable, Mapping
 from datetime import datetime, timezone
 from typing import TypeVar
@@ -103,10 +104,15 @@ def read(store, key: Key, environ: Mapping[str, str] | None = None) -> Entry | N
     with store._tx(read_only=True) as conn:
         record = store._db_get_singleton(conn, name, Record)
     if record is not None and key.name in record.seeded:
-        return record.entries.get(key.name)
+        entry = record.entries.get(key.name)
+        if entry is not None or not key.generated:
+            return entry
 
     def transition(current: Record) -> Entry | None:
         seed(current, key, os.environ if environ is None else environ)
+        if key.generated and key.name not in current.entries:
+            # Created once, inside the same transaction as the import decision, so it is stable across restarts.
+            current.entries[key.name] = Entry(value=secrets.token_urlsafe(32))
         return current.entries.get(key.name)
 
     return modify(store, name, transition)

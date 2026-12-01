@@ -75,8 +75,6 @@ def _read_provider_profile_statuses(
     request: Request,
     *,
     label: str,
-    secret_env: str,
-    prefix_env: str,
     module_name: str,
 ) -> list[dict]:
     from importlib import import_module
@@ -86,11 +84,11 @@ def _read_provider_profile_statuses(
     try:
         if not header.startswith("Bearer "):
             raise ValueError("Missing bearer token")
-        profile = module.decode_status_access(header[7:], os.environ.get(secret_env, ""))
+        profile = module.decode_status_access(header[7:], module.ADAPTER.status_secret())
     except ValueError as exc:
         raise HTTPException(status_code=401, detail=f"Invalid {label} profile status credential") from exc
 
-    prefix = os.environ.get(prefix_env, "")
+    prefix = module.ADAPTER.prefix()
     client = get_client_for_profile(profile) if profile else None
     return [entry.status() for entry in module.list_profiles(prefix, client)]
 
@@ -100,8 +98,6 @@ def api_codex_profiles(request: Request) -> list[dict]:
     return _read_provider_profile_statuses(
         request,
         label="Codex",
-        secret_env="CODEX_STATUS_SECRET",
-        prefix_env="CODEX_PROFILE_VOLUME_PREFIX",
         module_name="sandbox.codex_profiles",
     )
 
@@ -111,8 +107,6 @@ def api_claude_profiles(request: Request) -> list[dict]:
     return _read_provider_profile_statuses(
         request,
         label="Claude",
-        secret_env="CLAUDE_STATUS_SECRET",
-        prefix_env="CLAUDE_PROFILE_VOLUME_PREFIX",
         module_name="sandbox.claude_profiles",
     )
 

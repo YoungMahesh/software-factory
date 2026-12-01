@@ -6,6 +6,7 @@ from typing import Literal
 
 from . import _validators as validators
 from ._github_verify import verify_github_token
+from ._pool_prefix import DEFAULT_PREFIXES, prefix_guard
 
 
 def _tracked_ssh_public_key() -> str | None:
@@ -21,7 +22,7 @@ def _tracked_ssh_public_key() -> str | None:
 class Key:
     name: str
     label: str
-    type: Literal["text", "email", "timezone", "domain", "ssh-public-key", "github-org", "github-token"] = "text"
+    type: Literal["text", "email", "timezone", "domain", "ssh-public-key", "volume-prefix", "github-org", "github-token"] = "text"
     secret: bool = False
     # Environment variables imported once, in order, on the first read with no stored value.
     seed_env: tuple[str, ...] = ()
@@ -34,8 +35,16 @@ class Key:
     verify: Callable[[str], None] | None = None
     # Whether a Settings Export includes it. Secrets are never exportable.
     exportable: bool = True
+    # Where the dashboard edits it: "general" is Host defaults under Settings; "providers" is Providers (Advanced).
+    section: Literal["general", "providers"] = "general"
+    # The backend creates the value on first use and no one can enter or remove it (a status secret). Always secret.
+    generated: bool = False
+    # Called with (current effective value, new value) before a change is stored; raises Rejected or Unavailable.
+    guard: Callable[[str | None, str], None] | None = None
 
     def __post_init__(self) -> None:
+        if self.generated and not self.secret:
+            object.__setattr__(self, "secret", True)
         if self.secret and self.exportable:
             object.__setattr__(self, "exportable", False)
 
@@ -66,6 +75,15 @@ REGISTRY = Registry((
     # No maintainer default: the dashboard proposes the browser's timezone until one is saved.
     Key("timezone", "Timezone", type="timezone", seed_env=("DEFAULT_TIMEZONE",), launch_env="DEFAULT_TIMEZONE", validate=validators.timezone),
     Key("tunnel_domain", "Tunnel domain", type="domain", seed_env=("MODAL_SANDBOX_TUNNEL_DOMAIN", "CLOUDFLARE_TUNNEL_DOMAIN"), launch_env="MODAL_SANDBOX_TUNNEL_DOMAIN", validate=validators.domain),
+    # Sign-in Pool prefixes (ADR 0130, decision 9). Not exportable: a prefix names the Modal Volumes of one workspace,
+    # and importing one would orphan the Sign-ins held there.
+    Key("codex_pool_prefix", "Codex Sign-in Pool prefix", type="volume-prefix", seed_env=("CODEX_PROFILE_VOLUME_PREFIX",),
+        default=DEFAULT_PREFIXES["codex"], validate=validators.volume_prefix, guard=prefix_guard("codex"), exportable=False, section="providers"),
+    Key("claude_pool_prefix", "Claude Sign-in Pool prefix", type="volume-prefix", seed_env=("CLAUDE_PROFILE_VOLUME_PREFIX",),
+        default=DEFAULT_PREFIXES["claude"], validate=validators.volume_prefix, guard=prefix_guard("claude"), exportable=False, section="providers"),
+    # Status secrets (ADR 0130, decision 7): generated on first use, an existing .env value imported once.
+    Key("codex_status_secret", "Codex status secret", secret=True, generated=True, seed_env=("CODEX_STATUS_SECRET",)),
+    Key("claude_status_secret", "Claude status secret", secret=True, generated=True, seed_env=("CLAUDE_STATUS_SECRET",)),
     # SSH_AUTHORIZED_KEY in the environment never had an effect, so nothing is imported for it.
     Key("ssh_public_key", "Sandbox SSH public key", type="ssh-public-key", launch_env="SSH_AUTHORIZED_KEY", default=_tracked_ssh_public_key, validate=validators.ssh_public_key),
     # The runtime GitHub copy of the Factory Backend (ADR 0130, decision 6); the deployment copies stay in .env.
