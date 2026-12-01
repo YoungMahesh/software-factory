@@ -216,7 +216,7 @@ The API retains its existing `/api/apps` routes and `app_id` fields for Builder 
 | `POST` | `/api/quotas/refresh` | Basic | Dispatch a cron, manual or check-only quota run; a cron tick before the Ping Interval has elapsed returns `skipped: not_due` and creates no run |
 | `PUT` | `/api/quotas/policy` | Basic | Replace the Quota Refresher settings (Ping Settings, Ping Interval, No-ping Period) and log the change |
 | `GET` | `/api/codex/profiles` | Scoped bearer credential | Codex Sign-in pool status |
-| `GET` | `/api/codex-admin` | Basic | Inspect the selected Modal Profile/environment and Codex Sign-ins, including login attempts and owners. |
+| `GET` | `/api/codex-admin` | Basic | Inspect the selected Modal Profile/environment and Codex Sign-ins, including login attempts and owners; `local_factory` is true in a Local Factory, where in-sandbox pool status has no public endpoint. |
 | `POST` | `/api/codex-admin/{label}/login` | Basic | Start or resume a device-code login for A/B/C, reserving the Sign-in until completion or expiry. |
 | `POST` | `/api/codex-admin/{label}/login/{attempt_id}/cancel` | Basic | Cancel the current attempt and fence later credential publication. |
 | `POST` | `/api/codex-admin/{label}/refresh` | Basic | For Codex Sign-in A/C, check whether the sandbox recorded on the volume still exists; clear `/owner.json` only when that sandbox is absent or terminated. Running sandboxes, fresh reservations (5-minute grace), and uncertain Modal lookups keep the claim. |
@@ -244,7 +244,7 @@ The API retains its existing `/api/apps` routes and `app_id` fields for Builder 
 | `POST` | `/api/opencode-admin/check` | Basic | Re-verify the saved OpenCode key; transient errors leave the saved Sign-in unchanged. |
 | `DELETE` | `/api/opencode-admin` | Basic | Forget the saved OpenCode key locally without revoking it at OpenCode. |
 | `GET` | `/api/host-config` | Basic | List the registered Host Configuration settings with their values and credentials with masked hints only. |
-| `PUT` | `/api/host-config/{key}` | Basic | Validate, verify (credentials), and save one value; the response carries the setting value or the credential's masked hint, never the credential. |
+| `PUT` | `/api/host-config/{key}` | Basic | Validate, verify (credentials), and save one value; the response carries the setting value or the credential's masked hint, never the credential. A Sign-in Pool prefix (`codex_pool_prefix`, `claude_pool_prefix`) is refused with a fixed message once a Sign-in or Sandbox Claim exists under the current prefix; the generated status secrets answer `404`. |
 | `DELETE` | `/api/host-config/{key}` | Basic | Remove one stored value; a restart does not re-import its environment variable. |
 | `GET` | `/api/host-config/modal-profiles` | Basic | List the stored Modal Profiles and the default one, with masked token hints only; the token secret is never returned. |
 | `POST` | `/api/host-config/modal-profiles` | Basic | Add a Modal Profile from a name, token ID, token secret, and optional environment, after Modal confirms the token without spend; nothing is stored when it does not. |

@@ -57,3 +57,10 @@ def test_the_status_endpoint_verifies_tokens_with_the_stored_secret(host, monkey
         assert ok.status_code == 200
         forged = adapter.status_access("https://factory.example.com", "another-secret", "one", 60)["CODEX_STATUS_TOKEN"]
         assert client.get("/api/codex/profiles", headers={"Authorization": f"Bearer {forged}"}).status_code == 401
+
+
+def test_the_pool_view_says_whether_this_is_a_local_factory(host, monkeypatch):
+    monkeypatch.delenv("FACTORY_LOCAL_FACTORY", raising=False)
+    assert host.pool.status({})["local_factory"] is False
+    monkeypatch.setenv("FACTORY_LOCAL_FACTORY", "1")
+    assert host.pool.status({})["local_factory"] is True

@@ -5,6 +5,7 @@ from __future__ import annotations
 from dataclasses import dataclass
 import hashlib
 import io
+import os
 from typing import Any
 
 from ._adapter import ProviderAdapter
@@ -49,7 +50,8 @@ def build_pool_view(adapter: ProviderAdapter, modal_profile, environment, prefix
             "attempt": row.attempt.model_dump(mode="json") if row.attempt else None,
         }))
     return PoolView(modal_profile=modal_profile, environment=environment,
-                    volume_prefix=prefix, profiles=views).model_dump(mode="json")
+                    volume_prefix=prefix, profiles=views,
+                    local_factory=os.environ.get("FACTORY_LOCAL_FACTORY") == "1").model_dump(mode="json")
 
 
 class PoolCore:

@@ -15,6 +15,7 @@ export function ClaudeSignInsPage() {
       loadingLabel="Loading Claude Sign-ins…"
       unavailableLabel="Claude Sign-ins unavailable"
       guidanceText="Open Anthropic’s sign-in page, authorize Claude Code, and paste the returned code#state value back here."
+      prefixSetting="claude_pool_prefix"
       Card={ClaudeSignInCard}
     />
   );

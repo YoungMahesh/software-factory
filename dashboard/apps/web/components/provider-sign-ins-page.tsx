@@ -9,6 +9,8 @@ import type {
   ProviderSignInView,
 } from "@dashboard/types";
 import { useModalProfile } from "@/hooks/use-dashboard";
+import { LocalFactoryStatusNotice } from "@/components/local-factory-status-notice";
+import { PoolPrefixSetting } from "@/components/pool-prefix-setting";
 import { useSearchQuery } from "@/components/search-query";
 import { extractApiError } from "@/lib/format";
 
@@ -31,6 +33,8 @@ interface ProviderSignInsPageProps<TAttempt extends ProviderLoginAttemptBase> {
   loadingLabel: string;
   unavailableLabel: string;
   guidanceText: string;
+  /** The Host Configuration key of this provider's Sign-in Pool prefix, edited under Advanced until a Sign-in exists. */
+  prefixSetting?: string;
   Card: ComponentType<ProviderSignInCardProps<TAttempt>>;
 }
 
@@ -43,6 +47,7 @@ export function ProviderSignInsPage<TAttempt extends ProviderLoginAttemptBase>({
   loadingLabel,
   unavailableLabel,
   guidanceText,
+  prefixSetting,
   Card,
 }: ProviderSignInsPageProps<TAttempt>) {
   const {
@@ -208,6 +213,8 @@ export function ProviderSignInsPage<TAttempt extends ProviderLoginAttemptBase>({
           </p>
         )}
         <p className="text-xs text-muted">{guidanceText}</p>
+        {pool?.local_factory && <LocalFactoryStatusNotice />}
+        {prefixSetting && <PoolPrefixSetting settingKey={prefixSetting} pool={pool} />}
       </section>
       {error?.key === scopeKey && (
         <p role="alert" className="rounded-lg border border-error p-3 text-error break-words">

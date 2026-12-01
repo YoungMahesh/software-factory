@@ -73,6 +73,8 @@ class PoolView(BaseModel):
     modal_profile: str | None
     environment: str
     volume_prefix: str
+    # True in a Local Factory, where in-sandbox pool status has no public HTTPS endpoint to call (ADR 0131, decision 6).
+    local_factory: bool = False
     profiles: list[ProfileView] = Field(default_factory=list)
 
 
