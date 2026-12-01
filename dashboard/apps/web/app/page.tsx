@@ -3,6 +3,7 @@
 import { useMemo, useState } from "react";
 import { ChevronDown, ChevronRight, Loader2, RefreshCw, X } from "lucide-react";
 import { FactoryAppGrid } from "@/components/builder/factory-app-grid";
+import { SetupChecklist } from "@/components/builder/setup-checklist";
 import { SandboxPicker } from "@/components/builder/sandbox-picker";
 import { LaunchProgressCard } from "@/components/builder/launch-progress-card";
 import { useSearchQuery } from "@/components/search-query";
@@ -107,6 +108,8 @@ export default function BuilderPage() {
 
   return (
     <div className="space-y-6 sm:space-y-8">
+      <SetupChecklist />
+
       <section className="bg-surface-soft border border-hairline rounded-2xl p-4 sm:p-6 lg:p-8 shadow-sm space-y-4 sm:space-y-5">
         <div className="space-y-2">
           <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2.5">

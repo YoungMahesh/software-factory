@@ -122,4 +122,53 @@ describe("Builder page", () => {
       expect(html).toContain("booting");
     });
   });
+
+  describe("Setup Checklist", () => {
+    const item = (key: string, patch: object = {}) => ({
+      key,
+      label: key,
+      type: "text",
+      secret: false,
+      exportable: true,
+      configured: false,
+      source: null,
+      updated_at: null,
+      value: null,
+      ...patch,
+    });
+    const render = (hostConfig: object) =>
+      renderWithDashboard(createElement(BuilderPage), createDashboard({ initial: { hostConfig } }));
+
+    it("tops the Builder with what is missing, what it affects, and where to fix it", () => {
+      const html = render({
+        status: "ready",
+        settings: [item("git_name"), item("git_email"), item("timezone", { type: "timezone" })],
+      });
+      expect(html).toContain("Setup Checklist");
+      expect(html).toContain("2 items to set up");
+      expect(html).toContain('data-checklist-item="git-identity"');
+      expect(html).toContain("Commit authorship in new sandboxes");
+      expect(html).toContain('href="/settings#settings-host-defaults"');
+      expect(html.indexOf("Setup Checklist")).toBeLessThan(html.indexOf("What do you want to build?"));
+    });
+
+    it("renders no checklist while Host Configuration loads, fails to load, or has nothing missing", () => {
+      expect(render({ status: "idle" })).not.toContain("Setup Checklist");
+      expect(render({ status: "unavailable" })).not.toContain("Setup Checklist");
+      const done = render({
+        status: "ready",
+        settings: [
+          item("git_name", { configured: true, source: "saved", value: "Ada" }),
+          item("git_email", { configured: true, source: "saved", value: "a@b.co" }),
+        ],
+      });
+      expect(done).not.toContain("Setup Checklist");
+    });
+
+    it("never stops the rest of the Builder from rendering", () => {
+      const html = render({ status: "ready", settings: [item("timezone", { type: "timezone" })] });
+      expect(html).toContain("What do you want to build?");
+      expect(html).toContain("Create App");
+    });
+  });
 });

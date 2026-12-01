@@ -35,6 +35,7 @@ function backend(overrides: Record<string, () => Response | Promise<Response>> =
     if (key) return overrides[key]();
     if (url === "/api/profiles") return Response.json([{ name: "alpha", active: true }, { name: "beta", active: false }]);
     if (url === "/api/models") return Response.json([]);
+    if (url === "/api/host-config") return Response.json({ settings: [], credentials: [] });
     if (url === "/api/settings") return Response.json({ writing_model: "m", default_repository: "sFactory0/software-factory", org: "sFactory0", updated_at: null, options: [] });
     if (url === "/api/github/repos") return Response.json({ org: "sFactory0", refreshed_at: null, repos: [{ full_name: "sFactory0/software-factory", name: "software-factory", owner: "sFactory0", private: false, default_branch: "develop" }] });
     if (url === "/api/scratchpad/notes") return Response.json({ config_repo: "c", refreshed_at: null, raw_directory: "raw", raw: [] });
@@ -75,6 +76,22 @@ describe("first load", () => {
     settings.resolve(Response.json({ writing_model: "m", default_repository: "sFactory0/software-factory", org: "sFactory0", updated_at: null, options: [] }));
     await vi.waitFor(() => expect(inventoryCalls(calls).length).toBeGreaterThan(0));
     expect(dashboard.builder.snapshot().draft).toMatchObject({ repo: "sFactory0/software-factory", branch: "develop" });
+    stop();
+  });
+
+  it("loads Host Configuration alongside, and a slow or failing answer never holds Inventory back", async () => {
+    const hostConfig = deferred<Response>();
+    const calls = backend({ "/api/host-config": () => hostConfig.promise });
+    const dashboard = createDashboard({ path: "/", browser: fakeBrowser().browser });
+    const stop = dashboard.start();
+
+    await vi.waitFor(() => expect(inventoryCalls(calls).length).toBeGreaterThan(0));
+    expect(calls.filter((u) => u === "/api/host-config")).toHaveLength(1);
+    expect(dashboard.hostConfig.snapshot().status).toBe("idle");
+
+    vi.spyOn(console, "error").mockImplementation(() => undefined);
+    hostConfig.resolve(Response.json({ detail: "down" }, { status: 503 }));
+    await vi.waitFor(() => expect(dashboard.hostConfig.snapshot().status).toBe("unavailable"));
     stop();
   });
 

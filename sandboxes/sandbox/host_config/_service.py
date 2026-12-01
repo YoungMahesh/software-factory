@@ -1,6 +1,5 @@
 """Deep interface: resolve, view, save, and remove registered values; credentials are write-only."""
 
-import os
 from collections.abc import Mapping
 
 from . import _state

@@ -1,0 +1,8 @@
+import type { ChecklistRule } from "./index";
+import { hostDefaultRules } from "./host-defaults";
+
+/**
+ * Every Setup Checklist item, in display order. A slice that adds a Connection or setting adds its
+ * rules in its own file and spreads them here.
+ */
+export const SETUP_CHECKLIST_RULES: readonly ChecklistRule[] = [...hostDefaultRules];

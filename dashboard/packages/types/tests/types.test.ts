@@ -18,6 +18,8 @@ import {
   ScratchpadDeleteResponseSchema,
   ScratchpadNoteDetailViewSchema,
   SnapshotSummarySchema,
+  HostConfigRemoveResponseSchema,
+  HostConfigViewSchema,
   T3PairingLinkEntrySchema,
 } from "../src/index";
 
@@ -248,5 +250,24 @@ describe("@dashboard/types Zod contracts", () => {
     expect(launchRepositoryName("sFactory0/software-factory", "sfactory0")).toBe("software-factory");
     expect(launchRepositoryName("other/app", "sFactory0")).toBe("other/app");
     expect(launchRepositoryName(null, "sFactory0")).toBe("");
+  });
+
+  it("parses the Host Configuration view: a setting carries its value, a Connection only a masked hint", () => {
+    const view = HostConfigViewSchema.parse({
+      settings: [
+        { key: "timezone", label: "Timezone", type: "timezone", secret: false, exportable: true, configured: false, source: null, updated_at: null, value: null },
+        { key: "ssh_public_key", label: "Sandbox SSH public key", type: "ssh-public-key", secret: false, exportable: true, configured: true, source: "default", updated_at: null, value: "ssh-ed25519 AAAA k" },
+      ],
+      credentials: [
+        { key: "github_token", label: "GitHub token", type: "text", secret: true, exportable: false, configured: true, source: "saved", updated_at: "2026-12-01T10:00:00Z", hint: "…wxyz" },
+      ],
+    });
+    expect(view.settings[1].source).toBe("default");
+    expect(view.credentials[0].hint).toBe("…wxyz");
+    expect(view.credentials[0]).not.toHaveProperty("value");
+    expect(HostConfigViewSchema.safeParse({ settings: [{ key: "x" }], credentials: [] }).success).toBe(false);
+    expect(
+      HostConfigRemoveResponseSchema.parse({ removed: false, item: view.settings[0] }).item.configured,
+    ).toBe(false);
   });
 });

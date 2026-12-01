@@ -6,7 +6,7 @@ const { proxyToControlPlane } = vi.hoisted(() => ({
 
 vi.mock("@/lib/control-plane", () => ({ proxyToControlPlane }));
 
-import { DELETE, POST, PUT } from "@/app/api/[...path]/route";
+import { DELETE, GET, POST, PUT } from "@/app/api/[...path]/route";
 
 describe("dashboard API proxy route", () => {
   it("routes PUT requests to the control plane proxy", async () => {
@@ -31,5 +31,18 @@ describe("dashboard API proxy route", () => {
     expect(proxyToControlPlane).toHaveBeenCalledWith(put, ["opencode-admin"]);
     expect(proxyToControlPlane).toHaveBeenCalledWith(check, ["opencode-admin", "check"]);
     expect(proxyToControlPlane).toHaveBeenCalledWith(remove, ["opencode-admin"]);
+  });
+
+  it("routes Host Configuration list, PUT, and DELETE requests to the control plane proxy", async () => {
+    const context = (...path: string[]) => ({ params: Promise.resolve({ path }) });
+    const list = new Request("http://localhost:3000/api/host-config");
+    const put = new Request("http://localhost:3000/api/host-config/git_name", { method: "PUT", body: JSON.stringify({ value: "Ada" }) });
+    const remove = new Request("http://localhost:3000/api/host-config/git_name", { method: "DELETE" });
+    expect((await GET(list, context("host-config"))).status).toBe(200);
+    expect((await PUT(put, context("host-config", "git_name"))).status).toBe(200);
+    expect((await DELETE(remove, context("host-config", "git_name"))).status).toBe(200);
+    expect(proxyToControlPlane).toHaveBeenCalledWith(list, ["host-config"]);
+    expect(proxyToControlPlane).toHaveBeenCalledWith(put, ["host-config", "git_name"]);
+    expect(proxyToControlPlane).toHaveBeenCalledWith(remove, ["host-config", "git_name"]);
   });
 });
