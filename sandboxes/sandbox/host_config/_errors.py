@@ -7,3 +7,11 @@ class Rejected(ValueError):
 
 class Unavailable(Exception):
     """A verify hook could not reach its service, so the value's validity is unknown."""
+
+
+class Conflict(Exception):
+    """A change was refused because of the current state (a name taken, a profile still in use); the message is fixed text."""
+
+
+class UnknownProfile(KeyError):
+    """No stored Modal Profile has this name."""

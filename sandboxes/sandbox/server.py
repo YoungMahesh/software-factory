@@ -24,7 +24,6 @@ from sandbox.apps import (
 )
 from sandbox.codex_login import execute_login, set_login_dispatcher
 from sandbox.deployments._admission import start_background
-from sandbox.profiles import get_active_profile_name, load_profiles_config
 from sandbox.quotas import execute_refresh, set_refresh_dispatcher, start_quota_scheduler
 from sandbox.web import create_app
 from sandbox.t3_connect import start_worker as start_t3_connect_worker
@@ -32,19 +31,14 @@ from sandbox.antigravity import recover_interrupted_logins
 
 
 def seed_modal_environment_from_tokens() -> None:
-    """Seeds MODAL_TOKEN_ID/MODAL_TOKEN_SECRET/MODAL_ENVIRONMENT from MODAL_TOKENS if unset."""
-    if os.environ.get("MODAL_TOKEN_ID") and os.environ.get("MODAL_TOKEN_SECRET"):
-        return
-    profiles = load_profiles_config()
-    target = get_active_profile_name()
-    creds = profiles.get(target) if target else None
-    if not creds or not creds.get("token_id") or not creds.get("token_secret"):
-        return
-    os.environ.setdefault("MODAL_TOKEN_ID", str(creds["token_id"]))
-    os.environ.setdefault("MODAL_TOKEN_SECRET", str(creds["token_secret"]))
-    env_name = creds.get("environment")
-    if env_name and not os.environ.get("MODAL_ENVIRONMENT"):
-        os.environ["MODAL_ENVIRONMENT"] = str(env_name)
+    """Make the stored default Modal Profile the process's Modal credentials, importing MODAL_TOKENS once first.
+
+    The Host Configuration store wins over any MODAL_TOKEN_ID, MODAL_TOKEN_SECRET, or MODAL_ENVIRONMENT already in the
+    environment; with no stored profile the environment is left as it is.
+    """
+    from sandbox.host_config import ModalProfiles
+
+    ModalProfiles().apply_to_environment()
 
 
 def _run_launch_request(request_id: str) -> dict[str, Any]:
@@ -67,10 +61,10 @@ def configure_host_backend(*, db_path: Path | str | None = None) -> FactoryState
     """Initializes local WAL SQLite state, Modal credentials, and in-process workers."""
     os.environ["FACTORY_BACKEND_LOCAL"] = "1"
     os.environ["FACTORY_MAINTENANCE_TRACKING"] = "1"
-    seed_modal_environment_from_tokens()
 
     store = FactoryStateStore(db_path=db_path)
     set_default_store(store)
+    seed_modal_environment_from_tokens()
     recover_interrupted_logins(store)
     set_launch_dispatcher(
         lambda request_id: start_background(_run_launch_request, "Launch Request", request_id)
