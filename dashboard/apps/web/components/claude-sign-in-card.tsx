@@ -1,16 +1,16 @@
 "use client";
 
 import { useState } from "react";
-import type { ClaudeProfileView } from "@dashboard/types";
-import { ProviderProfileCardFrame } from "@/components/provider-profile-card";
+import type { ClaudeSignInView } from "@dashboard/types";
+import { ProviderSignInCardFrame } from "@/components/provider-sign-in-card";
 
-export function ClaudeProfileCard({
+export function ClaudeSignInCard({
   row,
   busy,
   now,
   act,
 }: {
-  row: ClaudeProfileView;
+  row: ClaudeSignInView;
   busy: boolean;
   now: number;
   act: (path: string, extraBody?: Record<string, unknown>) => Promise<unknown>;
@@ -23,7 +23,7 @@ export function ClaudeProfileCard({
   const code = codeState.attemptId === attemptId ? codeState.value : "";
 
   return (
-    <ProviderProfileCardFrame
+    <ProviderSignInCardFrame
       providerLabel="Claude"
       savingLabel="Saving Anthropic sign-in…"
       row={row}

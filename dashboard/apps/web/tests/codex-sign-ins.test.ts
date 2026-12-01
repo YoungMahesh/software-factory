@@ -1,24 +1,24 @@
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
-import type { CodexProfileView } from "@dashboard/types";
-import { CodexProfileCard } from "@/components/codex-profile-card";
+import type { CodexSignInView } from "@dashboard/types";
+import { CodexSignInCard } from "@/components/codex-sign-in-card";
 
-const base: CodexProfileView = {
+const base: CodexSignInView = {
   profile: "A", role: "sandbox", saved_login: true, state: "available", owner: null,
   account: "alice@example.test", last_login_at: null, attempt: null,
 };
-const render = (row: CodexProfileView) => renderToStaticMarkup(createElement(CodexProfileCard, {
+const render = (row: CodexSignInView) => renderToStaticMarkup(createElement(CodexSignInCard, {
   row, now: Date.parse("2026-11-28T12:00:00Z"), busy: false, act: async () => {},
 }));
 
-describe("Codex profile login", () => {
-  it("blocks login while a sandbox or refresher owns the profile", () => {
+describe("Codex Sign-in login", () => {
+  it("blocks login while a sandbox or refresher owns the Sign-in", () => {
     for (const state of ["in use", "quota refresher", "unknown"]) {
       const html = render({ ...base, state, owner: "repo-sandbox" });
       expect(html).toContain("repo-sandbox");
       expect(html).toContain("disabled");
-      expect(html).toContain("until this profile is free");
+      expect(html).toContain("until this sign-in is free");
     }
   });
 
@@ -27,7 +27,7 @@ describe("Codex profile login", () => {
     expect(html).toContain("Reserved by a launch");
     expect(html).toContain("Clearable after");
     expect(html).not.toContain("In use by");
-    expect(html).toContain("until this profile is free");
+    expect(html).toContain("until this sign-in is free");
   });
 
   it("renders a resumable sign-in code with copy button, expiry, and cancellation", () => {
@@ -70,8 +70,8 @@ describe("Codex profile login", () => {
   });
 });
 
-describe("Codex profile claim refresh", () => {
-  it("offers the refresh control on sandbox profiles A and C only", () => {
+describe("Codex Sign-in claim refresh", () => {
+  it("offers the refresh control on sandbox Sign-ins A and C only", () => {
     for (const profile of ["A", "C"] as const) {
       const html = render({ ...base, profile, role: "sandbox" });
       expect(html).toContain(`aria-label="Refresh sandbox claim for ${profile}"`);
@@ -81,7 +81,7 @@ describe("Codex profile claim refresh", () => {
     expect(refresher).not.toContain("Refresh claim");
   });
 
-  it("follows the profile role reported by the API instead of the profile letter", () => {
+  it("follows the Sign-in role reported by the API instead of the Sign-in letter", () => {
     expect(render({ ...base, profile: "C", role: "quota refresher" })).not.toContain("Refresh claim");
     expect(render({ ...base, profile: "B", role: "sandbox" })).toContain("Refresh claim");
   });
@@ -100,7 +100,7 @@ describe("Codex profile claim refresh", () => {
     expect(reserving).toContain("a launch that is still starting is protected for five minutes");
   });
 
-  it("keeps the refresh control available while another sandbox claims the profile", () => {
+  it("keeps the refresh control available while another sandbox claims the Sign-in", () => {
     const html = render({ ...base, state: "unknown", owner: "vanished-sandbox" });
     expect(html).toContain("vanished-sandbox");
     expect(html).toContain("Refresh sandbox claim for A");

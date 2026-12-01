@@ -3,7 +3,8 @@ export interface QuotaWindow {
   reset_at: string | null;
 }
 
-export interface QuotaProfile {
+/** Quota observation of one provider Sign-in. `profile` is the wire name for its slot letter or name. */
+export interface QuotaSignIn {
   provider: "antigravity" | "codex" | "claude";
   profile: string;
   display_name?: string | null;
@@ -21,7 +22,7 @@ export interface QuotaRun {
   started_at: string;
   finished_at: string | null;
   status: string;
-  profiles: QuotaProfile[];
+  profiles: QuotaSignIn[];
   error: string | null;
 }
 
@@ -29,7 +30,7 @@ export interface QuotaState {
   enabled: boolean;
   active_run: QuotaRun | null;
   last_run: QuotaRun | null;
-  profiles: QuotaProfile[];
+  profiles: QuotaSignIn[];
   history: QuotaRun[];
   history_page: number;
   history_page_size: number;

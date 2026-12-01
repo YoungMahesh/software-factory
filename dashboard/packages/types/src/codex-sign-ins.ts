@@ -1,9 +1,9 @@
 import type {
   ProviderLoginAttemptBase,
   ProviderLoginStatus,
-  ProviderProfilePool,
-  ProviderProfileView,
-} from "./provider-profiles";
+  ProviderSignInPool,
+  ProviderSignInView,
+} from "./provider-sign-ins";
 
 export type CodexLoginStatus = ProviderLoginStatus;
 
@@ -12,5 +12,5 @@ export interface CodexLoginAttempt extends ProviderLoginAttemptBase {
   user_code: string | null;
 }
 
-export type CodexProfileView = ProviderProfileView<CodexLoginAttempt>;
-export type CodexProfilePool = ProviderProfilePool<CodexLoginAttempt>;
+export type CodexSignInView = ProviderSignInView<CodexLoginAttempt>;
+export type CodexSignInPool = ProviderSignInPool<CodexLoginAttempt>;

@@ -1,9 +1,9 @@
 import type {
   ProviderLoginAttemptBase,
   ProviderLoginStatus,
-  ProviderProfilePool,
-  ProviderProfileView,
-} from "./provider-profiles";
+  ProviderSignInPool,
+  ProviderSignInView,
+} from "./provider-sign-ins";
 
 export type ClaudeLoginStatus = ProviderLoginStatus;
 
@@ -11,5 +11,5 @@ export interface ClaudeLoginAttempt extends ProviderLoginAttemptBase {
   authorization_url: string | null;
 }
 
-export type ClaudeProfileView = ProviderProfileView<ClaudeLoginAttempt>;
-export type ClaudeProfilePool = ProviderProfilePool<ClaudeLoginAttempt>;
+export type ClaudeSignInView = ProviderSignInView<ClaudeLoginAttempt>;
+export type ClaudeSignInPool = ProviderSignInPool<ClaudeLoginAttempt>;

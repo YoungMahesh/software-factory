@@ -7,7 +7,7 @@ import { formatDate } from "@/lib/format";
 export function QuotaIndicator() {
   const { state, error } = useQuotas();
   const run = state?.last_run;
-  const failed = error || state?.profiles.some((profile) => profile.error) || run?.status === "error" || run?.status === "partial";
+  const failed = error || state?.profiles.some((signIn) => signIn.error) || run?.status === "error" || run?.status === "partial";
   const numbers = state?.profiles.flatMap((p) => p.quota ? [p.quota.five_hour.remaining_pct] : []) ?? [];
   const fullLabel = error
     ? "Quotas unavailable"

@@ -18,7 +18,7 @@ Software Factory combines development environments, persistent application resou
 - [Object Storage recovery](guides/storage-recovery.md): retry interrupted provisioning and deletion safely.
 - [Factory Backend and dashboard](guides/control-plane.md): deploy the Factory Backend and Next.js dashboard, and use the REST API.
 - [Deployment Backend operations](guides/deployment-backend.md): bootstrap, upgrade, back up, and recover the independent deployment controller.
-- [AI tooling](guides/ai-tooling.md): configure T3 Code providers and Codex, Claude, and Antigravity Profiles.
+- [AI tooling](guides/ai-tooling.md): configure T3 Code providers and Codex, Claude, and Antigravity Sign-ins.
 
 ## Reference
 

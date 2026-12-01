@@ -25,9 +25,9 @@ Modal documents [Secrets as environment injection](https://modal.com/docs/guide/
 | Antigravity and OpenCode provider credentials | Provider configuration and authentication files; Antigravity credentials may be preserved in filesystem snapshots |
 | Modal Profiles with `--modal` | `/root/.modal.toml`, populated from `MODAL_TOKENS` |
 | Age key | Can enter the sandbox through factory injection. Normal startup removes temporary SOPS state and unsets `AGE_PRIVATE_KEY`; `--sops` deliberately retains it in configuration and shell files |
-| Codex saved login | With an assigned Codex Profile, a dedicated Modal Volume mounted at `/root/.codex-profile`; otherwise local sandbox state |
-| Claude saved login | With an assigned Claude Profile, a dedicated Modal Volume mounted at `/root/.claude-profile` (`CLAUDE_CONFIG_DIR`); otherwise local sandbox state |
-| Antigravity saved login | Authoritative account identity and reusable OAuth credentials in the Factory Host's private `factory.db` and its backups. Fresh hosted T3 sandboxes receive runtime credential copies; accounts have no exclusive Modal Volume. Dashboard responses contain metadata and login-attempt status, not reusable tokens |
+| Codex saved login | With an assigned Codex Sign-in, a dedicated Modal Volume mounted at `/root/.codex-profile`; otherwise local sandbox state |
+| Claude saved login | With an assigned Claude Sign-in, a dedicated Modal Volume mounted at `/root/.claude-profile` (`CLAUDE_CONFIG_DIR`); otherwise local sandbox state |
+| Antigravity saved login | Authoritative account identity and reusable OAuth credentials in the Factory Host's private `factory.db` and its backups. Fresh hosted T3 sandboxes receive runtime credential copies; Antigravity Sign-ins have no exclusive Modal Volume. Dashboard responses contain metadata and login-attempt status, not reusable tokens |
 | T3 history and transcripts | Copied between local state and the `t3code-usage-v1` volume mounted at `/root/.t3-storage` when persistence is enabled |
 | T3 Connect account OAuth credentials | Factory Host's `factory.db` and its backups; not copied into sandboxes or returned to the browser |
 | T3 Connect sandbox credential | Only that sandbox's scoped environment credential and managed connector configuration, stored by its T3 Code Server |

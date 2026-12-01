@@ -5,7 +5,8 @@ import type { FactoryAppView, ProfileInfo } from "@dashboard/types";
 import type { FactoryExternalLink } from "@/lib/factory-links";
 
 const mocks = vi.hoisted(() => ({
-  pathname: "/codex-profiles",
+  pathname: "/providers",
+  search: "provider=codex",
   quotas: {
     state: null,
     error: null,
@@ -17,11 +18,14 @@ const mocks = vi.hoisted(() => ({
   },
 }));
 
-vi.mock("next/navigation", () => ({ usePathname: () => mocks.pathname }));
+vi.mock("next/navigation", () => ({
+  usePathname: () => mocks.pathname,
+  useSearchParams: () => new URLSearchParams(mocks.search),
+  useRouter: () => ({ replace: vi.fn(), push: vi.fn() }),
+}));
 vi.mock("@/components/quota-provider", () => ({ useQuotas: () => mocks.quotas }));
 
-import CodexProfilesPage from "@/app/codex-profiles/page";
-import ClaudeProfilesPage from "@/app/claude-profiles/page";
+import ProvidersRoute from "@/app/providers/page";
 import { FactoryAppGrid } from "@/components/builder/factory-app-grid";
 import { DashboardShell } from "@/components/dashboard-shell";
 import { createDashboard } from "@/lib/dashboard";
@@ -75,8 +79,9 @@ const baseApp: FactoryAppView = {
 };
 
 describe("mobile-friendly Factory Dashboard UI", () => {
-  it("renders labeled Modal Profile switcher, Services drawer, and 9 tabs without header Refresh", () => {
-    mocks.pathname = "/codex-profiles";
+  it("renders labeled Modal Profile switcher, Services drawer, and 7 tabs without header Refresh", () => {
+    mocks.pathname = "/providers";
+    mocks.search = "provider=codex";
     const Shell = DashboardShell as unknown as ComponentType<{
       externalLinks?: FactoryExternalLink[];
       children?: ReactNode;
@@ -96,8 +101,8 @@ describe("mobile-friendly Factory Dashboard UI", () => {
     expect(html).toContain("Modal Profile:");
     expect(html).toContain("All Profiles");
     expect(html).toContain("Services");
-    expect(html).toContain("Codex Profiles");
-    expect(html).toContain("Claude Profiles");
+    expect(html).toContain("Providers");
+    expect(html).toContain("nav-tab-providers");
     expect(html).toContain("Quotas");
     expect(html).toContain("Builder");
     expect(html).toContain("Sandboxes");
@@ -108,36 +113,68 @@ describe("mobile-friendly Factory Dashboard UI", () => {
     expect(html).toContain("overflow-x-clip");
     expect(html).not.toContain("overflow-x-hidden");
     expect(html).not.toContain("Refresh All");
+    expect(html.match(/id="nav-tab-/g)).toHaveLength(7);
   });
 
-  it("keeps Antigravity account management host-wide in the shell", () => {
-    const previous = mocks.pathname;
-    mocks.pathname = "/antigravity-profiles";
-    try {
-      const html = renderWithDashboard(createElement(DashboardShell, null, "Accounts"), dashboardWith(true));
-      expect(html).toContain("nav-tab-antigravity-profiles");
-      expect(html).not.toContain("Modal Profile:");
-      expect(html).not.toContain("All Profiles");
-    } finally {
-      mocks.pathname = previous;
+  it("shows one Providers nav item in place of the three per-provider Profiles items", () => {
+    const html = renderWithDashboard(createElement(DashboardShell, null, "Body"), dashboardWith(true));
+    expect(html).toMatch(/id="nav-tab-providers"[^>]*href="\/providers"/);
+    for (const retired of ["Codex Profiles", "Claude Profiles", "Antigravity Profiles", "nav-tab-codex-profiles",
+      "nav-tab-claude-profiles", "nav-tab-antigravity-profiles", "/codex-profiles", "/claude-profiles", "/antigravity-profiles"]) {
+      expect(html).not.toContain(retired);
     }
   });
 
-  it("renders inline Modal Profile selector and waits cleanly while profiles load on Codex and Claude Profiles", () => {
-    const loadingHtml = renderWithDashboard(createElement(CodexProfilesPage), dashboardWith(false));
-    expect(loadingHtml).toContain("Loading Codex Profiles");
-    expect(loadingHtml).not.toContain("Choose one Modal Profile");
-    const claudeLoadingHtml = renderWithDashboard(createElement(ClaudeProfilesPage), dashboardWith(false));
-    expect(claudeLoadingHtml).toContain("Loading Claude Profiles");
+  it("keeps the Providers nav item highlighted for every provider query", () => {
+    for (const search of ["", "provider=claude", "provider=antigravity", "provider=unknown&x=1"]) {
+      mocks.pathname = "/providers";
+      mocks.search = search;
+      const html = renderWithDashboard(createElement(DashboardShell, null, "Body"), dashboardWith(true));
+      expect(html).toMatch(/id="nav-tab-providers"[^>]*class="[^"]*bg-primary text-on-primary/);
+      expect(html).not.toMatch(/id="nav-tab-quotas"[^>]*class="[^"]*bg-primary text-on-primary/);
+    }
+  });
 
-    const readyHtml = renderWithDashboard(createElement(CodexProfilesPage), dashboardWith(true));
+  it("hides the header Modal Profile selector only while Providers shows the host-wide Antigravity tab", () => {
+    const shell = () => renderWithDashboard(createElement(DashboardShell, null, "Body"), dashboardWith(true));
+    const cases: [string, string, boolean][] = [
+      ["/providers", "provider=antigravity", false],
+      ["/providers", "provider=codex", true],
+      ["/providers", "provider=claude", true],
+      ["/providers", "", true],
+      ["/providers", "provider=unknown", true],
+      ["/sandboxes", "provider=antigravity", true],
+      ["/quotas", "", true],
+    ];
+    for (const [pathname, search, shown] of cases) {
+      mocks.pathname = pathname;
+      mocks.search = search;
+      const html = shell();
+      expect(html.includes("Modal Profile:"), `${pathname}?${search}`).toBe(shown);
+      expect(html.includes("All Profiles"), `${pathname}?${search}`).toBe(shown);
+    }
+  });
+
+  it("renders inline Modal Profile selector and waits cleanly while profiles load on the Codex and Claude tabs", () => {
+    const providers = (provider: string, loaded: boolean) => {
+      mocks.pathname = "/providers";
+      mocks.search = `provider=${provider}`;
+      return renderWithDashboard(createElement(ProvidersRoute), dashboardWith(loaded));
+    };
+    const loadingHtml = providers("codex", false);
+    expect(loadingHtml).toContain("Loading Codex Sign-ins");
+    expect(loadingHtml).not.toContain("Choose one Modal Profile");
+    const claudeLoadingHtml = providers("claude", false);
+    expect(claudeLoadingHtml).toContain("Loading Claude Sign-ins");
+
+    const readyHtml = providers("codex", true);
     expect(readyHtml).toContain('id="codex-modal-profile"');
     expect(readyHtml).toContain('<option value="beta" selected="">beta (active)</option>');
     expect(readyHtml).toContain("Refresh");
     expect(readyHtml).not.toContain("Choose one Modal Profile");
     expect(readyHtml).not.toContain("Testing volumes");
 
-    const claudeReadyHtml = renderWithDashboard(createElement(ClaudeProfilesPage), dashboardWith(true));
+    const claudeReadyHtml = providers("claude", true);
     expect(claudeReadyHtml).toContain('id="claude-modal-profile"');
     expect(claudeReadyHtml).toContain('for="claude-modal-profile"');
     expect(claudeReadyHtml).toContain('<option value="beta" selected="">beta (active)</option>');

@@ -8,7 +8,7 @@ export const AntigravityAttemptSchema = z.object({
   error: z.string().nullable(),
 });
 
-export const AntigravityAccountSchema = z.object({
+export const AntigravitySignInSchema = z.object({
   id: z.string(),
   name: z.string(),
   instance_id: z.string(),
@@ -18,5 +18,6 @@ export const AntigravityAccountSchema = z.object({
   attempt: AntigravityAttemptSchema.nullable(),
 });
 
-export const AntigravityAccountsSchema = z.object({ accounts: z.array(AntigravityAccountSchema) });
-export type AntigravityAccount = z.infer<typeof AntigravityAccountSchema>;
+/** `accounts` is the wire name for the saved Antigravity Sign-ins. */
+export const AntigravitySignInsSchema = z.object({ accounts: z.array(AntigravitySignInSchema) });
+export type AntigravitySignIn = z.infer<typeof AntigravitySignInSchema>;

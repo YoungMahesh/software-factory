@@ -210,6 +210,7 @@ nav:
     - '0122: Provider Egress Through a Preferred Android Gateway': adr/0122-provider-egress-through-preferred-android-gateway.md
     - '0123: Scratchpad Issue Selection and the Work on Issues Template': adr/0123-scratchpad-issue-selection-and-work-on-issues-template.md
     - '0124: Remove Testing Credential Volumes': adr/0124-remove-test-credential-volumes.md
+    - '0125: Merge Provider Sign-ins into One Providers Section': adr/0125-merge-provider-sign-ins-into-providers.md
 - Agent Guidelines:
   - Domain Documentation: agents/domain.md
   - Issue Tracker: agents/issue-tracker.md

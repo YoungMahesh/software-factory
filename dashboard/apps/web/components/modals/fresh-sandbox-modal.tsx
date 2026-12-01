@@ -5,8 +5,8 @@ import type { LaunchResponse, ProfileInfo } from "@dashboard/types";
 import { Box, Code2, Loader2, Plus, X } from "lucide-react";
 import { consumeSseStream, copyToClipboard, extractApiError } from "@/lib/format";
 import { resolveT3ConnectLaunchRequest, t3ConnectDefaultEnabled, type T3ConnectView } from "@/lib/t3-connect";
-import { createProfilePreviewObserver, emptyProfilePreview, reviewedProfilePreview } from "@/lib/launch-profile-preview";
-import { LaunchProfilePreview } from "./launch-profile-preview";
+import { createSignInPreviewObserver, emptySignInPreview, reviewedSignInPreview } from "@/lib/launch-sign-in-preview";
+import { LaunchSignInPreview } from "./launch-sign-in-preview";
 
 export interface FreshSandboxModalProps {
   open: boolean;
@@ -54,14 +54,14 @@ function FreshSandboxModalContent({
   const [sops, setSops] = useState(true);
   const [submitting, setSubmitting] = useState(false);
   const [logs, setLogs] = useState<string[]>([]);
-  const [profileView, setProfileView] = useState(emptyProfilePreview);
-  const [profileObserver] = useState(() => createProfilePreviewObserver((...args) => fetch(...args), setProfileView));
-  const reviewedProfiles = reviewedProfilePreview(profileView, profile);
+  const [signInView, setSignInView] = useState(emptySignInPreview);
+  const [signInObserver] = useState(() => createSignInPreviewObserver((...args) => fetch(...args), setSignInView));
+  const reviewedSignIns = reviewedSignInPreview(signInView, profile);
 
   useEffect(() => {
-    void profileObserver.load(profile, t3);
-    return () => profileObserver.cancel();
-  }, [profileObserver, profile, t3]);
+    void signInObserver.load(profile, t3);
+    return () => signInObserver.cancel();
+  }, [signInObserver, profile, t3]);
 
   const logBoxRef = useRef<HTMLDivElement | null>(null);
 
@@ -72,7 +72,7 @@ function FreshSandboxModalContent({
   }, [logs]);
 
   async function handleLaunch() {
-    if (submitting || (t3 && !reviewedProfiles)) return;
+    if (submitting || (t3 && !reviewedSignIns)) return;
     if (mode === "repo" && !repo.trim()) {
       onToast("Target repository is required in repository mode.", "error");
       return;
@@ -91,7 +91,7 @@ function FreshSandboxModalContent({
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
-          profile_preview: t3 ? reviewedProfiles : undefined,
+          profile_preview: t3 ? reviewedSignIns : undefined,
           mode,
           repo: mode === "repo" ? repo.trim() : null,
           github_branch: githubBranch.trim() || "main",
@@ -134,7 +134,7 @@ function FreshSandboxModalContent({
       const msg = err instanceof Error ? err.message : String(err);
       streamLogs.push(`❌ ${msg}`);
       setLogs([...streamLogs]);
-      await profileObserver.load(profile, t3);
+      await signInObserver.load(profile, t3);
     } finally {
       setSubmitting(false);
     }
@@ -374,8 +374,8 @@ function FreshSandboxModalContent({
             </div>
           </div>
 
-          {t3 && <LaunchProfilePreview view={profileView} profile={profile}
-            disabled={submitting} onRefresh={() => void profileObserver.load(profile, t3)} />}
+          {t3 && <LaunchSignInPreview view={signInView} profile={profile}
+            disabled={submitting} onRefresh={() => void signInObserver.load(profile, t3)} />}
 
           {(logs.length > 0 || submitting) && (
             <div className="space-y-1.5 pt-1">
@@ -437,7 +437,7 @@ function FreshSandboxModalContent({
           </button>
           <button
             type="button"
-            disabled={submitting || (t3 && !reviewedProfiles)}
+            disabled={submitting || (t3 && !reviewedSignIns)}
             onClick={() => void handleLaunch()}
             className="w-full sm:w-auto inline-flex items-center justify-center px-4 py-2.5 sm:py-2 rounded-lg bg-primary hover:bg-primary-active text-sm font-medium text-on-primary shadow-sm disabled:opacity-50"
           >
