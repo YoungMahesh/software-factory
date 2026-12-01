@@ -200,3 +200,37 @@ def test_the_local_cli_keeps_modal_tokens_and_the_modal_toml(profiles, monkeypat
     toml = tmp_path / "modal.toml"
     toml.write_text('[toml-profile]\ntoken_id = "t"\ntoken_secret = "s"\nactive = true\n')
     assert set(profile_config.load_profiles_config(toml)) == {"toml-profile"}
+
+
+# -- launches ---------------------------------------------------------------------------------------------------
+
+def test_a_host_launch_hands_the_stored_profiles_to_the_sandbox_as_modal_tokens(host):
+    from sandbox.host_config import apply_to_secrets
+    host.add("work", ID, SECRET, "dev")
+    host.add("play", OTHER_ID, OTHER_SECRET)
+    host.set_default("play")
+    secrets = {"MODAL_TOKENS": "stale-from-dotenv"}
+    apply_to_secrets(secrets)
+    assert json.loads(secrets["MODAL_TOKENS"]) == [
+        {"name": "work", "token_id": ID, "token_secret": SECRET, "environment": "dev"},
+        {"name": "play", "token_id": OTHER_ID, "token_secret": OTHER_SECRET, "environment": "main", "active": True},
+    ]
+    # The sandbox reads it back with the same parser the local CLI uses.
+    parsed = profile_config.parse_modal_tokens_data(secrets["MODAL_TOKENS"])
+    assert set(parsed) == {"work", "play"} and parsed["play"]["active"] is True
+
+
+def test_a_host_launch_with_no_stored_profile_drops_a_stale_modal_tokens(host):
+    from sandbox.host_config import apply_to_secrets
+    secrets = {"MODAL_TOKENS": "stale-from-dotenv"}
+    apply_to_secrets(secrets)
+    assert "MODAL_TOKENS" not in secrets
+
+
+def test_modal_tooling_on_a_host_needs_a_stored_profile_not_the_environment(host, monkeypatch):
+    from sandbox.host_config import modal_tokens
+    host.overview()  # the first read decided the import: nothing was set then
+    monkeypatch.setenv("MODAL_TOKENS", tokens(("stale", THIRD_ID, THIRD_SECRET, "main", True)))
+    assert modal_tokens() is None
+    host.add("work", ID, SECRET)
+    assert modal_tokens() is not None

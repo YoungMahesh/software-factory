@@ -151,7 +151,10 @@ class SandboxLauncher:
 
         if req.modal:
             from sandbox.profiles import parse_modal_tokens_env
-            if not parse_modal_tokens_env():
+            if host_config.on_factory_host():
+                if not host_config.modal_tokens():
+                    raise ValueError("Modal development tooling (--modal) requires a Modal Profile in Factory Settings.")
+            elif not parse_modal_tokens_env():
                 raise ValueError("Modal development tooling (--modal) requires valid MODAL_TOKENS in environment or .env.")
 
         if clean_repo:
