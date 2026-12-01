@@ -233,6 +233,8 @@ describe("@dashboard/types Zod contracts", () => {
         { id: "claude-haiku", provider: "claudeAgent", model: "claude-haiku-5-5", label: "Claude", issues_ready: false, issues_detail: "B signed out" },
       ],
     });
+    expect(settings.issue_improvement_prompt).toBe("");
+    expect(settings.issue_improvement_default).toBe("");
     expect(settings.options[0].issues_ready).toBe(true);
     expect(settings.options[1].issues_detail).toBe("B signed out");
     expect(settings.updated_at).toBeNull();

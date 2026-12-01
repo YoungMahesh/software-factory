@@ -46,7 +46,7 @@ The area of the Factory Dashboard for managing the saved Anthropic sign-in and S
 The area of the Factory Dashboard for managing shared Antigravity Profiles and their saved Google sign-ins.
 
 **Factory Settings**:
-The area of the Factory Dashboard for the Writing Model, Default Repository, and Work on Issues Template, shared by all operators.
+The area of the Factory Dashboard for the Writing Model, Default Repository, Work on Issues Template, and Issue Improvement Prompt, shared by all operators.
 _Avoid_: Preferences, Config page
 
 **Modal Sandbox CLI**:
@@ -329,6 +329,10 @@ A Scratchpad note saved verbatim without AI refinement.
 
 **Issue Draft**:
 An unpublished bug report or feature request prepared in the Scratchpad for user review before becoming a GitHub issue.
+
+**Issue Improvement Prompt**:
+The operator-editable instructions, kept in Factory Settings, that the Writing Model follows when **Improve** refines an Issue Draft. One prompt serves every repository and issue type. It governs the content and style of the improved issue, such as what to ask and what to omit; the structure of the model's reply is not part of it.
+_Avoid_: Improve Prompt, Issue Template
 
 **Work on Issues Template**:
 The operator-editable instructions, kept in Factory Settings, that become a Builder prompt for working on the published GitHub issues chosen in the Scratchpad. The operator reviews and launches that prompt in the Builder like any other.

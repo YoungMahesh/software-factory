@@ -8,7 +8,7 @@ import re
 from sandbox.quotas._models import QuotaError
 from shared.writing_model import ENTRIES
 
-from ._errors import WritingModelUnavailable
+from ._errors import INVALID_DRAFT, WritingModelUnavailable
 from ._opencode import run_opencode
 
 MAX_PROMPT_CHARS = 32_000
@@ -65,20 +65,20 @@ def parse_json_object(text: str) -> dict:
     except json.JSONDecodeError:
         start, end = cleaned.find("{"), cleaned.rfind("}")
         if start == -1 or end <= start:
-            raise ValueError("The AI returned an invalid issue draft") from None
+            raise ValueError(INVALID_DRAFT) from None
         try:
             payload = json.loads(cleaned[start:end + 1])
         except json.JSONDecodeError:
-            raise ValueError("The AI returned an invalid issue draft") from None
+            raise ValueError(INVALID_DRAFT) from None
     if not isinstance(payload, dict):
-        raise ValueError("The AI returned an invalid issue draft")
+        raise ValueError(INVALID_DRAFT)
     return payload
 
 
 def run_writing_json(prompt: str, *, store) -> tuple[dict, str]:
     """One structured completion on the Writing Model, with no fallback to another model."""
     if len(prompt) > MAX_PROMPT_CHARS:
-        raise ValueError(f"Draft, answers, and template exceed the {MAX_PROMPT_CHARS}-character AI input limit.")
+        raise ValueError(f"Draft, answers, templates and the Issue Improvement Prompt exceed the {MAX_PROMPT_CHARS}-character AI input limit.")
     entry_id = store.get_factory_settings().writing_model
     entry = ENTRIES[entry_id]
     try:

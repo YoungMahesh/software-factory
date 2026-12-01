@@ -180,6 +180,11 @@ function creationDisabled(html: string) {
   return /<button[^>]*\sdisabled=""[^>]*>Create GitHub issue<\/button>/.test(html);
 }
 describe("Issue review form", () => {
+  it("points to the Issue Improvement Prompt in Factory Settings next to Improve", () => {
+    for (const record of [{ ...base, improved: false }, base]) {
+      expect(render(record)).toMatch(/<a[^>]*href="\/settings#settings-issue-improvement"[^>]*>[^<]*improvement prompt[^<]*<\/a>/i);
+    }
+  });
   it("requires improvement, target review, and explicit acknowledgment of unknown facts", () => {
     expect(creationDisabled(render({ ...base, improved: false }))).toBe(true);
     expect(creationDisabled(render(base, { repo: "owner/other" }))).toBe(true);
