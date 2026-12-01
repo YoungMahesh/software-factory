@@ -9,7 +9,7 @@ Docker network at `deployment-backend-api:8000` and on host loopback at
 
 Use the existing `RESOURCE_PLANE_SSH_HOST`, `RESOURCE_PLANE_SSH_USER`,
 `RESOURCE_PLANE_SSH_PORT`, and `RESOURCE_PLANE_SSH_KEY` settings in the root
-Factory Environment Configuration. Then run `modal-sandbox infra
+Bootstrap Configuration. Then run `modal-sandbox infra
 deployment-backend bootstrap`. Bootstrap installs Compose files and writes a
 mode 0600 `.env` using the root shared Basic Auth credentials and verified,
 pinned images. Keep job execution disabled until configuration snapshots and

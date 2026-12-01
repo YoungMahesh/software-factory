@@ -215,6 +215,9 @@ nav:
     - '0127: Configurable Quota Refresher Settings': adr/0127-configurable-quota-refresher-settings.md
     - '0128: Editable Issue Improvement Prompt': adr/0128-editable-issue-improvement-prompt.md
     - '0129: Removing a Builder Workspace Settles Its Thread': adr/0129-removing-a-builder-workspace-settles-its-thread.md
+    - '0130: Host Configuration in the Factory Dashboard': adr/0130-host-configuration-in-the-factory-dashboard.md
+    - '0131: Local Factory': adr/0131-local-factory.md
+    - '0132: Settings Export and Credentials Transfer': adr/0132-settings-export-and-credentials-transfer.md
 - Agent Guidelines:
   - Domain Documentation: agents/domain.md
   - Issue Tracker: agents/issue-tracker.md
