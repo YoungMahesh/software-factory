@@ -56,12 +56,12 @@ function FreshSandboxModalContent({
   const [logs, setLogs] = useState<string[]>([]);
   const [profileView, setProfileView] = useState(emptyProfilePreview);
   const [profileObserver] = useState(() => createProfilePreviewObserver((...args) => fetch(...args), setProfileView));
-  const reviewedProfiles = reviewedProfilePreview(profileView, profile, testing);
+  const reviewedProfiles = reviewedProfilePreview(profileView, profile);
 
   useEffect(() => {
-    void profileObserver.load(profile, testing, t3);
+    void profileObserver.load(profile, t3);
     return () => profileObserver.cancel();
-  }, [profileObserver, profile, testing, t3]);
+  }, [profileObserver, profile, t3]);
 
   const logBoxRef = useRef<HTMLDivElement | null>(null);
 
@@ -134,7 +134,7 @@ function FreshSandboxModalContent({
       const msg = err instanceof Error ? err.message : String(err);
       streamLogs.push(`❌ ${msg}`);
       setLogs([...streamLogs]);
-      await profileObserver.load(profile, testing, t3);
+      await profileObserver.load(profile, t3);
     } finally {
       setSubmitting(false);
     }
@@ -374,8 +374,8 @@ function FreshSandboxModalContent({
             </div>
           </div>
 
-          {t3 && <LaunchProfilePreview view={profileView} profile={profile} testing={testing}
-            disabled={submitting} onRefresh={() => void profileObserver.load(profile, testing, t3)} />}
+          {t3 && <LaunchProfilePreview view={profileView} profile={profile}
+            disabled={submitting} onRefresh={() => void profileObserver.load(profile, t3)} />}
 
           {(logs.length > 0 || submitting) && (
             <div className="space-y-1.5 pt-1">

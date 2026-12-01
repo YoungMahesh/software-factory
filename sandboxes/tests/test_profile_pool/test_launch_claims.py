@@ -43,9 +43,9 @@ def local(store, transport=LocalTransport):
     return lambda adapter, config: transport(store.profile_pool(adapter.name))
 
 
-def claims(both, *, config=None, transport_for=None, enabled=True, env=None, volumes=None, tags=None):
+def claims(both, *, config=None, transport_for=None, enabled=True, env=None, volumes=None, tags=None, testing=False):
     return sandbox_claims(
-        both.config if config is None else config, SimpleNamespace(testing=False, profile="one"), "one",
+        both.config if config is None else config, SimpleNamespace(testing=testing, profile="one"), "one",
         {} if env is None else env, {} if volumes is None else volumes, dict(TAGS) if tags is None else tags,
         both.log.append, enabled=enabled, backend=both.backend, transport_for=transport_for or local(both.store),
     )
@@ -70,6 +70,17 @@ def test_claims_mount_only_the_claimed_volumes_and_bind_the_created_sandbox(both
     for provider in ("codex", "claude"):
         assert owner_of(both, provider) == {"name": "new-sandbox", "app": "repo", "id": "sb-1"}
     assert "Codex profile: A" in both.log and "Claude profile: A" in both.log
+
+
+def test_a_testing_mode_launch_claims_the_production_pool(both):
+    volumes = {}
+    with claims(both, volumes=volumes, testing=True) as held:
+        held.bind("sb-1")
+    assert {key[2] for key in both.backend.volumes} == {f"{prefix}-{label}" for prefix in ("profiles", "claude-profiles")
+                                                        for label in "abc"}
+    for provider in ("codex", "claude"):
+        assert owner_of(both, provider) == {"name": "new-sandbox", "app": "repo", "id": "sb-1"}
+    assert both.backend.volumes[("one", "dev", "claude-profiles-a")].mounts == [{"sub_path": "/claude-home"}]
 
 
 def test_a_launch_attaches_a_free_profile_when_another_is_being_logged_in(both):
@@ -328,8 +339,7 @@ def test_every_claim_endpoint_needs_the_operator_login_and_refuses_what_the_pool
     monkeypatch.setenv("WEB_UI_PASSWORD", "password")
     base = f"/api/{provider}-admin/sandbox"
     bodies = {
-        "reserve": {"name": "x", "app": "repo", "expected_prefix": both.store.profile_pool(provider).adapter.pool_prefix(
-            both.config[f"{provider.upper()}_PROFILE_VOLUME_PREFIX"], False)},
+        "reserve": {"name": "x", "app": "repo", "expected_prefix": both.config[f"{provider.upper()}_PROFILE_VOLUME_PREFIX"]},
         "bind": {"label": "A", "name": "x", "app": "repo", "sandbox_id": "sb"},
         "release": {"label": "A", "name": "x"},
     }

@@ -72,12 +72,11 @@ def test_success_is_persisted_with_identity_but_without_credentials_in_state(poo
     assert b"new-access" not in pool.store.db_path.read_bytes()
 
 
-def test_workspace_environment_and_testing_scopes_are_independent(pool):
-    ids = {pool.begin(scope=scope)["attempt"]["id"] for scope in (
-        {"profile": "one"}, {"profile": "two"}, {"profile": "one", "testing": True})}
-    assert len(ids) == 3
+def test_workspace_and_environment_scopes_are_independent(pool):
+    ids = {pool.begin(scope=scope)["attempt"]["id"] for scope in ({"profile": "one"}, {"profile": "two"})}
+    assert len(ids) == 2
     assert {key[1] for key in pool.volumes} == {"dev", "prod"}
-    assert any(key[2] == "test-profiles-a" for key in pool.volumes)
+    assert not any(key[2].startswith("test-") for key in pool.volumes)
     with pytest.raises(ValueError, match="Choose"):
         pool.begin(scope={"profile": "all"})
 

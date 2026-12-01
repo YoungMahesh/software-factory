@@ -30,7 +30,7 @@ class Completion(Scope):
 
 @login_router.post("/{label}/login/{attempt_id}/complete")
 def complete_login(label: str, attempt_id: str, body: Completion):
-    scope = Scope(profile=body.profile, testing=body.testing)
+    scope = Scope(profile=body.profile)
     pkce = _login(scope, label, attempt_id, lambda hold: hold.pkce())
     try:
         code = parse_submitted_code(body.code, pkce["state"])

@@ -45,11 +45,10 @@ def test_a_concurrent_launch_rejects_stale_review_without_claiming_another_profi
     assert OWNER not in pool.volume("C").files
 
 
-@pytest.mark.parametrize("scope", [{"profile": "two"}, {"testing": True}])
-def test_scope_changes_require_another_review(pool, scope):
+def test_scope_changes_require_another_review(pool):
     preview = pool.pool.preview_for_sandbox({})
     with pytest.raises(ProfilePreviewChanged, match="Review"):
-        pool.pool.claim_for_sandbox(scope, name="new", app="app", expected=preview)
+        pool.pool.claim_for_sandbox({"profile": "two"}, name="new", app="app", expected=preview)
     assert all(OWNER not in volume.files for volume in pool.volumes.values())
 
 

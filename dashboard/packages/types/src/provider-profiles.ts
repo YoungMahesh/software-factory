@@ -33,7 +33,6 @@ export interface ProviderProfileView<TAttempt extends ProviderLoginAttemptBase =
 export interface ProviderProfilePool<TAttempt extends ProviderLoginAttemptBase = ProviderLoginAttemptBase> {
   modal_profile: string | null;
   environment: string;
-  testing: boolean;
   volume_prefix: string;
   profiles: ProviderProfileView<TAttempt>[];
 }

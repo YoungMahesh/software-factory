@@ -1,13 +1,12 @@
 import { type ProfilePreviewView, profilePreviewScope } from "@/lib/launch-profile-preview";
 
-export function LaunchProfilePreview({ view, profile, testing, onRefresh, disabled }: {
+export function LaunchProfilePreview({ view, profile, onRefresh, disabled }: {
   view: ProfilePreviewView;
   profile: string;
-  testing: boolean;
   onRefresh: () => void;
   disabled: boolean;
 }) {
-  const current = view.scope === profilePreviewScope(profile, testing);
+  const current = view.scope === profilePreviewScope(profile);
   const loading = !current || view.loading;
   return <section aria-label="Claude and Codex profiles" className="rounded-xl border border-hairline bg-surface-soft p-3 space-y-2 text-xs">
     <div className="flex items-center justify-between gap-2">

@@ -18,7 +18,7 @@ class ClaimVerbs(PoolCore):
     def _sandbox_selection(self, target: Scope, expected_prefix: str | None = None
                            ) -> tuple[SandboxProfilePreview, Snapshot | None, PoolProfile | None]:
         snapshot, slot = None, None
-        prefix = self.adapter.pool_prefix(os.environ.get(self.adapter.prefix_env, ""), target.testing)
+        prefix = os.environ.get(self.adapter.prefix_env, "")
         if expected_prefix is not None and expected_prefix != prefix:
             raise ValueError(f"{self.adapter.title} profile prefix differs from the Factory Backend configuration")
         if self.configured:
@@ -34,7 +34,7 @@ class ClaimVerbs(PoolCore):
         saved_login = bool(profile and profile.saved_login)
         account = slot.row.account if saved_login else None
         # Bind review to scope, selected volume and the saved sign-in's revision, never its secrets.
-        identity = [self.adapter.name, modal_profile, environment, target.testing, prefix,
+        identity = [self.adapter.name, modal_profile, environment, prefix,
                     profile.volume.object_id if profile else None, saved_login, account,
                     str(slot.row.last_login_at) if slot else None]
         preview = SandboxProfilePreview(

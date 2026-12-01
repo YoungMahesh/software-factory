@@ -114,7 +114,7 @@ class RefresherVerbs(PoolCore):
             raise
         except ValueError as exc:
             raise ProfileUnavailable(str(exc)) from None
-        token, scope = claim["token"], {"profile": claim["profile"], "testing": False}
+        token, scope = claim["token"], {"profile": claim["profile"]}
         hold, body_failed, publish_error = None, False, None
         try:
             hold = RefresherHold(self._read_refresher_files(claim))

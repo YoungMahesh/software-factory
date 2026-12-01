@@ -82,14 +82,11 @@ def test_success_persists_account_without_leaking_tokens_in_state(pool):
     assert b"new-acc" not in pool.store.db_path.read_bytes()
 
 
-def test_workspace_environment_and_testing_scopes_are_independent(pool):
-    ids = {
-        pool.begin(scope=scope)["attempt"]["id"]
-        for scope in ({"profile": "one"}, {"profile": "two"}, {"profile": "one", "testing": True})
-    }
-    assert len(ids) == 3
+def test_workspace_and_environment_scopes_are_independent(pool):
+    ids = {pool.begin(scope=scope)["attempt"]["id"] for scope in ({"profile": "one"}, {"profile": "two"})}
+    assert len(ids) == 2
     assert {k[1] for k in pool.volumes} == {"dev", "prod"}
-    assert any(k[2] == "test-claude-profiles-a" for k in pool.volumes)
+    assert not any(k[2].startswith("test-") for k in pool.volumes)
     with pytest.raises(ValueError, match="Choose"):
         pool.begin(scope={"profile": "all"})
 

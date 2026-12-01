@@ -16,14 +16,10 @@ ADAPTER = ProviderAdapter(
 )
 
 
-# web.py serves the sandbox-facing status endpoint through these three names.
+# web.py serves the sandbox-facing status endpoint through these two names.
 def list_profiles(prefix: str, client=None, *, create: bool = False, environment: str | None = None) -> list[PoolProfile]:
     return inspect_profiles(ADAPTER, ModalBackend(), prefix, client, create=create, environment=environment)
 
 
-def pool_prefix(prefix: str, testing: bool) -> str:
-    return ADAPTER.pool_prefix(prefix, testing)
-
-
-def decode_status_access(token: str, secret: str) -> tuple[str | None, bool]:
+def decode_status_access(token: str, secret: str) -> str | None:
     return ADAPTER.decode_status_access(token, secret)

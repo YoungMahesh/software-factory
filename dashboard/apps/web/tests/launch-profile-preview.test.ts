@@ -19,8 +19,8 @@ function deferred<T>() {
 describe("launch profile preview", () => {
   it("shows both provider labels, saved account, and manual sign-in", () => {
     const html = renderToStaticMarkup(createElement(LaunchProfilePreview, {
-      view: { scope: profilePreviewScope("one", false), loading: false, preview, error: "" },
-      profile: "one", testing: false, disabled: false, onRefresh: vi.fn(),
+      view: { scope: profilePreviewScope("one"), loading: false, preview, error: "" },
+      profile: "one", disabled: false, onRefresh: vi.fn(),
     }));
     expect(html).toContain("Claude · Profile A");
     expect(html).toContain("person@example.com");
@@ -30,10 +30,10 @@ describe("launch profile preview", () => {
 
   it("distinguishes exhausted pools from unconfigured pools", () => {
     const html = renderToStaticMarkup(createElement(LaunchProfilePreview, {
-      view: { scope: profilePreviewScope("one", false), loading: false, error: "", preview: {
+      view: { scope: profilePreviewScope("one"), loading: false, error: "", preview: {
         claude: { ...preview.claude, label: null, saved_login: false, account: null },
         codex: { ...preview.codex, label: null, configured: false },
-      } }, profile: "one", testing: false, disabled: false, onRefresh: vi.fn(),
+      } }, profile: "one", disabled: false, onRefresh: vi.fn(),
     }));
     expect(html).toContain("No available profile");
     expect(html).toContain("No profile pool configured");
@@ -44,16 +44,16 @@ describe("launch profile preview", () => {
     const pending = deferred<Response>();
     const request = vi.fn<typeof fetch>().mockResolvedValueOnce(response(preview)).mockReturnValueOnce(pending.promise);
     const observer = createProfilePreviewObserver(request, (next) => { view = next; });
-    await observer.load("one", true, true);
-    const reviewed = reviewedProfilePreview(view, "one", true);
+    await observer.load("one", true);
+    const reviewed = reviewedProfilePreview(view, "one");
     expect(FreshSandboxLaunchPayloadSchema.parse({ profile_preview: reviewed }).profile_preview).toEqual(preview);
-    expect(request.mock.calls[0][0]).toContain("testing=true&profile=one");
+    expect(request.mock.calls[0][0]).toBe("/api/sandboxes/launch-profiles?profile=one");
     expect(request.mock.calls[0][1]?.cache).toBe("no-store");
-    const refresh = observer.load("one", true, true);
-    expect(reviewedProfilePreview(view, "one", true)).toBeNull();
+    const refresh = observer.load("one", true);
+    expect(reviewedProfilePreview(view, "one")).toBeNull();
     pending.resolve(response(preview));
     await refresh;
-    expect(reviewedProfilePreview(view, "one", true)).toEqual(preview);
+    expect(reviewedProfilePreview(view, "one")).toEqual(preview);
   });
 
   it("ignores late scope responses and blocks old selections before the next effect runs", async () => {
@@ -61,15 +61,14 @@ describe("launch profile preview", () => {
     const pending = deferred<Response>();
     const request = vi.fn<typeof fetch>().mockReturnValueOnce(pending.promise).mockResolvedValueOnce(response(preview));
     const observer = createProfilePreviewObserver(request, (next) => { view = next; });
-    const oldLoad = observer.load("one", false, true);
+    const oldLoad = observer.load("one", true);
     const oldSignal = request.mock.calls[0][1]?.signal;
-    await observer.load("two", true, true);
+    await observer.load("two", true);
     pending.resolve(response({ ...preview, codex: { ...preview.codex, label: "A" } }));
     await oldLoad;
     expect(oldSignal?.aborted).toBe(true);
-    expect(reviewedProfilePreview(view, "two", true)).toEqual(preview);
-    expect(reviewedProfilePreview(view, "one", false)).toBeNull();
-    expect(reviewedProfilePreview(view, "two", false)).toBeNull();
+    expect(reviewedProfilePreview(view, "two")).toEqual(preview);
+    expect(reviewedProfilePreview(view, "one")).toBeNull();
   });
 
   it("blocks launch on errors, supports retry, and does not read when T3 is disabled", async () => {
@@ -77,16 +76,16 @@ describe("launch profile preview", () => {
     const request = vi.fn<typeof fetch>().mockResolvedValueOnce(new Response('{"detail":"Unavailable"}', { status: 503 }))
       .mockResolvedValueOnce(response(preview));
     const observer = createProfilePreviewObserver(request, (next) => { view = next; });
-    await observer.load("one", false, true);
-    expect(reviewedProfilePreview(view, "one", false)).toBeNull();
+    await observer.load("one", true);
+    expect(reviewedProfilePreview(view, "one")).toBeNull();
     expect(view.error).toContain("Unavailable");
     const html = renderToStaticMarkup(createElement(LaunchProfilePreview, {
-      view, profile: "one", testing: false, disabled: false, onRefresh: vi.fn(),
+      view, profile: "one", disabled: false, onRefresh: vi.fn(),
     }));
     expect(html).toContain('role="alert"');
-    await observer.load("one", false, true);
-    expect(reviewedProfilePreview(view, "one", false)).toEqual(preview);
-    await observer.load("one", false, false);
+    await observer.load("one", true);
+    expect(reviewedProfilePreview(view, "one")).toEqual(preview);
+    await observer.load("one", false);
     expect(request).toHaveBeenCalledTimes(2);
     expect(view.preview).toBeNull();
   });
@@ -96,12 +95,12 @@ describe("launch profile preview", () => {
     const pending = deferred<Response>();
     const request = vi.fn<typeof fetch>().mockReturnValueOnce(pending.promise).mockResolvedValueOnce(response({}));
     const observer = createProfilePreviewObserver(request, publish);
-    const loading = observer.load("one", false, true);
+    const loading = observer.load("one", true);
     observer.cancel();
     pending.resolve(response(preview));
     await loading;
     expect(publish).toHaveBeenCalledTimes(1);
-    await observer.load("one", false, true);
+    await observer.load("one", true);
     expect(publish.mock.lastCall?.[0].preview).toBeNull();
     expect(publish.mock.lastCall?.[0].error).not.toBe("");
   });

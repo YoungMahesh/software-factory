@@ -65,12 +65,12 @@ The Next.js dashboard provides these App Router views:
 - **Sandboxes (`/sandboxes`)**: Active sandbox discovery across Modal Apps and Modal Profiles, with each sandbox's Sandbox Features and workspace count, live lifespan progress bars based on each sandbox's recorded timeout (22 hours for new Factory launches), per-sandbox accrued Modal cost estimates (`GET /api/sandboxes/costs`), **T3Code Pairing Links** modal (`GET/POST /api/sandboxes/{sandbox_id}/t3-links`), SSE streaming launch modal (`vm=True`, `memory=1` default), terminate actions, and Filesystem Snapshot capture.
 - **Snapshots (`/snapshots`)**: Persistent snapshot registry listing with capture-time apparent **Rootfs Size** (`df`), snapshot resume modal, and registry record deletion.
 - **Scratchpad (`/scratchpad`)**: **Issues** (the default view) for shared, auto-saved Issue Drafts with editable AI refinement and explicit publication to a selected repository, plus **Raw** (`config/raw/` verbatim capture) notes backed by the Scratchpad Catalog. Issues uses the single Writing Model (no fallback). Its **Open on GitHub** view lists a repository's open issues five at a time; **Open in Builder** fills the Builder with the Work on Issues Template for the selected issues, to review and launch there (ADR 0123). Legacy Idea Note files remain in the Central Config Store but are no longer shown. See the [Issues workflow](https://github.com/YoungMahesh/software-factory/blob/main/dashboard/README.md#scratchpad-issues).
-- **Codex Profiles (`/codex-profiles`)** and **Claude Profiles (`/claude-profiles`)**: Saved sign-ins, profile reservations, and Sandbox Claim refresh for the selected Modal Profile and testing pool.
+- **Codex Profiles (`/codex-profiles`)** and **Claude Profiles (`/claude-profiles`)**: Saved sign-ins, profile reservations, and Sandbox Claim refresh for the selected Modal Profile.
 - **Antigravity Profiles (`/antigravity-profiles`)**: Shared Google account sign-in, re-login, rename, and removal across Modal Profiles. See [provider account setup](ai-tooling.md#antigravity-profiles).
 - **Quotas (`/quotas`)**: Provider quota observations, manual checks, and automatic Quota Refresher controls.
 - **Factory Settings (`/settings`)**: Writing Model, Default Repository, and Work on Issues Template, with explicit application of the Writing Model to running sandboxes.
 
-With T3 Code enabled, **Launch Fresh Sandbox** previews the next Claude and Codex Profiles for the selected Modal Profile and testing mode, including saved account metadata or a manual sign-in status. Preview reads place no Sandbox Claims. Changing scope or choosing **Refresh profiles** reloads availability; a lookup failure blocks launch until resolved. The optional `profile_preview` on `/api/sandboxes` and `/api/sandboxes/stream` fences the reviewed selection during allocation. A changed scope, volume, availability, or saved sign-in revision stops launch before a sandbox is created, releases earlier provider claims, and refreshes the form for review before retrying. Callers without a preview keep automatic allocation.
+With T3 Code enabled, **Launch Fresh Sandbox** previews the next Claude and Codex Profiles for the selected Modal Profile, including saved account metadata or a manual sign-in status. Preview reads place no Sandbox Claims. Changing scope or choosing **Refresh profiles** reloads availability; a lookup failure blocks launch until resolved. The optional `profile_preview` on `/api/sandboxes` and `/api/sandboxes/stream` fences the reviewed selection during allocation. A changed scope, volume, availability, or saved sign-in revision stops launch before a sandbox is created, releases earlier provider claims, and refreshes the form for review before retrying. Callers without a preview keep automatic allocation.
 
 Builder Workspace, Launch Request, Repository Catalog, Scratchpad Catalog, Issue Draft, and issue publication receipt state is stored in Factory Backend's SQLite database (`factory.db`). Draft edits and publication reservations use atomic SQLite transactions; uncertain GitHub creation outcomes remain reserved until verified.
 
@@ -182,7 +182,7 @@ The API retains its existing `/api/apps` routes and `app_id` fields for Builder 
 | `DELETE` | `/api/apps/{app_id}` | Basic | Delete a Builder Workspace and clean up its workspace; its sandbox keeps running |
 | `GET` | `/api/launches/{request_id}` | Basic | Poll Launch Request progress, logs, and T3 handoff URL |
 | `GET` | `/api/sandboxes` | Basic | Active sandbox discovery, each with its recorded Sandbox Features and workspace count, plus sandboxes the Builder is still booting (`booting: true`) |
-| `GET` | `/api/sandboxes/launch-profiles` | Basic | Preview Claude/Codex A/C selections and saved account metadata for `profile` and `testing`, without placing claims; responses are not cached |
+| `GET` | `/api/sandboxes/launch-profiles` | Basic | Preview Claude/Codex A/C selections and saved account metadata for `profile`, without placing claims; responses are not cached |
 | `POST` | `/api/sandboxes` | Basic | Launch with dashboard payload (`mode`, repo/name, options) |
 | `GET` | `/api/sandboxes/costs` | Basic | Query per-sandbox accrued Modal spend with TTL caching |
 | `GET` | `/api/billing/summary` | Basic | Starter credit estimates for a Modal Profile or distinct workspaces with `profile=all` |
@@ -212,7 +212,7 @@ The API retains its existing `/api/apps` routes and `app_id` fields for Builder 
 | `POST` | `/api/quotas/refresh` | Basic | Dispatch a cron, manual or check-only quota run |
 | `POST` | `/api/quotas/settings` | Basic | Enable or pause automatic quota refresher runs |
 | `GET` | `/api/codex/profiles` | Scoped bearer credential | Codex Profile pool status |
-| `GET` | `/api/codex-admin` | Basic | Inspect the selected Modal Profile/environment and production or testing Codex Profiles, including login attempts and owners. |
+| `GET` | `/api/codex-admin` | Basic | Inspect the selected Modal Profile/environment and Codex Profiles, including login attempts and owners. |
 | `POST` | `/api/codex-admin/{label}/login` | Basic | Start or resume a device-code login for A/B/C, reserving the profile until completion or expiry. |
 | `POST` | `/api/codex-admin/{label}/login/{attempt_id}/cancel` | Basic | Cancel the current attempt and fence later credential publication. |
 | `POST` | `/api/codex-admin/{label}/refresh` | Basic | For Codex Profile A/C, check whether the sandbox recorded on the volume still exists; clear `/owner.json` only when that sandbox is absent or terminated. Running sandboxes, fresh reservations (5-minute grace), and uncertain Modal lookups keep the claim. |
@@ -220,7 +220,7 @@ The API retains its existing `/api/apps` routes and `app_id` fields for Builder 
 | `POST` | `/api/codex-admin/sandbox/bind` | Basic | Record the created sandbox's ID on a CLI launch's Sandbox Claim; refused when the claim is no longer that launch's. |
 | `POST` | `/api/codex-admin/sandbox/release` | Basic | Give back a CLI launch's Sandbox Claim when its sandbox was never created; never clears another launch's claim or a sandbox that may exist. |
 | `GET` | `/api/claude/profiles` | Scoped bearer credential | Claude Profile pool status |
-| `GET` | `/api/claude-admin` | Basic | Inspect the selected Modal Profile/environment and production or testing Claude Profiles, including login attempts and owners. |
+| `GET` | `/api/claude-admin` | Basic | Inspect the selected Modal Profile/environment and Claude Profiles, including login attempts and owners. |
 | `POST` | `/api/claude-admin/{label}/login` | Basic | Start or resume an OAuth PKCE login for Claude Profile A/B/C, reserving the profile until completion or expiry. |
 | `POST` | `/api/claude-admin/{label}/login/{attempt_id}/complete` | Basic | Verify submitted `code#state`, exchange OAuth tokens, and write Claude credentials to the reserved profile volume. |
 | `POST` | `/api/claude-admin/{label}/login/{attempt_id}/cancel` | Basic | Cancel the current Claude login attempt and fence later credential publication. |
