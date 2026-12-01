@@ -25,7 +25,7 @@ from sandbox.apps import (
 from sandbox.codex_login import execute_login, set_login_dispatcher
 from sandbox.deployments._admission import start_background
 from sandbox.profiles import get_active_profile_name, load_profiles_config
-from sandbox.quotas import execute_refresh, set_refresh_dispatcher
+from sandbox.quotas import execute_refresh, set_refresh_dispatcher, start_quota_scheduler
 from sandbox.web import create_app
 from sandbox.t3_connect import start_worker as start_t3_connect_worker
 from sandbox.antigravity import recover_interrupted_logins
@@ -55,6 +55,10 @@ def _run_quota_refresh(run: Any) -> dict[str, Any]:
     return execute_refresh(get_default_store(), run).model_dump(mode="json")
 
 
+def _dispatch_quota_refresh(run: Any):
+    return start_background(_run_quota_refresh, "Quota refresh", run)
+
+
 def _run_codex_login(scope: dict, label: str, attempt_id: str) -> None:
     execute_login(get_default_store(), scope, label, attempt_id)
 
@@ -71,9 +75,7 @@ def configure_host_backend(*, db_path: Path | str | None = None) -> FactoryState
     set_launch_dispatcher(
         lambda request_id: start_background(_run_launch_request, "Launch Request", request_id)
     )
-    set_refresh_dispatcher(
-        lambda run: start_background(_run_quota_refresh, "Quota refresh", run)
-    )
+    set_refresh_dispatcher(_dispatch_quota_refresh)
     set_login_dispatcher(
         lambda scope, label, attempt_id: start_background(
             _run_codex_login, "Codex profile login", scope, label, attempt_id
@@ -89,10 +91,12 @@ def create_server_app(*, db_path: Path | str | None = None) -> FastAPI:
     async def _lifespan(_app: FastAPI):
         store = configure_host_backend(db_path=db_path)
         stop_connect = start_t3_connect_worker(store)
+        stop_quota_timer = start_quota_scheduler(store, _dispatch_quota_refresh)
         try:
             yield
         finally:
             import asyncio
+            await asyncio.to_thread(stop_quota_timer)
             await asyncio.to_thread(stop_connect)
 
     return create_app(lifespan=_lifespan)
