@@ -4,6 +4,7 @@ import { createModalProfile, type ModalProfile, type ModalProfileState } from ".
 import { createBuilder, type Builder, type BuilderState } from "./builder";
 import { createFactorySettings, type FactorySettings, type FactorySettingsState } from "./factory-settings";
 import { createHostConfig, type HostConfig, type HostConfigState } from "./host-config";
+import { createSettingsTransfer, type DownloadPort, type SettingsTransfer, type SettingsTransferState } from "./settings-transfer";
 import { createFeedback, type Feedback, type FeedbackState } from "./feedback";
 import { createRoute, type Route } from "./route";
 import { IssueEditor } from "@/lib/issue-editor";
@@ -28,6 +29,8 @@ export interface Dashboard {
   factorySettings: FactorySettings;
   /** Host Configuration: git identity, timezone, tunnel domain, SSH public key; also feeds the Setup Checklist. */
   hostConfig: HostConfig;
+  /** Settings Export and import (ADR 0132). */
+  settingsTransfer: SettingsTransfer;
   scratchpadNotes: ScratchpadNotes;
   openIssues: OpenIssues;
   /** Begin route-scoped behaviour and first-load fetching. Returns a function that stops it. */
@@ -44,6 +47,8 @@ export interface DashboardOptions {
   openIssuesRequest?: OpenIssuesRequest;
   /** The browser's IANA timezone, proposed until one is saved; tests pass a fake. */
   timezone?: () => string | null;
+  /** Saves an exported file for the operator; tests pass a fake. */
+  download?: DownloadPort;
   /** Seed module state, for server rendering and tests. */
   initial?: {
     feedback?: Partial<FeedbackState>;
@@ -53,6 +58,7 @@ export interface DashboardOptions {
     t3Connect?: Partial<T3ConnectState>;
     factorySettings?: Partial<FactorySettingsState>;
     hostConfig?: Partial<HostConfigState>;
+    settingsTransfer?: Partial<SettingsTransferState>;
     scratchpadNotes?: Partial<ScratchpadNotesState>;
     openIssues?: Partial<OpenIssuesState>;
   };
@@ -64,6 +70,7 @@ export function createDashboard({
   issueEditor = new IssueEditor(),
   openIssuesRequest,
   timezone,
+  download,
   initial = {},
 }: DashboardOptions = {}): Dashboard {
   const feedback = createFeedback(initial.feedback);
@@ -82,6 +89,7 @@ export function createDashboard({
   const t3Connect = createT3Connect({ route, notify: feedback.notify }, initial.t3Connect);
   const factorySettings = createFactorySettings({ notify: feedback.notify }, initial.factorySettings);
   const hostConfig = createHostConfig({ notify: feedback.notify, timezone }, initial.hostConfig);
+  const settingsTransfer = createSettingsTransfer({ notify: feedback.notify, download }, initial.settingsTransfer);
   const builder = createBuilder(
     {
       inventory,
@@ -135,6 +143,7 @@ export function createDashboard({
     t3Connect,
     factorySettings,
     hostConfig,
+    settingsTransfer,
     scratchpadNotes,
     openIssues,
     start() {
