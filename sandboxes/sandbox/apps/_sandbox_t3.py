@@ -251,6 +251,7 @@ def provision_optional_database(
         env.get("RESOURCE_PLANE_DOMAIN")
         or resolve_default_resource_plane_domain(dotenv=env, allow_environ=False)
     )
+    rp_token = env.get("RESOURCE_PLANE_ADMIN_TOKEN")
     if not (rp_domain and rp_token):
         return None
 
