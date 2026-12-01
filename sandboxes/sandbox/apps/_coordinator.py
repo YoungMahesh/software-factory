@@ -116,9 +116,9 @@ class LaunchCoordinator:
         from sandbox.opencode import is_available as opencode_available
         if opencode_available(env, self.store):
             models.append(ModelChoice(provider="opencode", model="default", label="OpenCode · Default"))
-        if env.get("CODEX_PROFILE_VOLUME_PREFIX"):
+        if host_config.pool_prefix("codex", env):
             models.append(ModelChoice(provider="codex", model="gpt-5.4", label="Codex · Default"))
-        if env.get("CLAUDE_PROFILE_VOLUME_PREFIX"):
+        if host_config.pool_prefix("claude", env):
             models.append(ModelChoice(provider="claudeAgent", model="claude-opus-5-5", label="Claude Code · Default"))
         return models
 

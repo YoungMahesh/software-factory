@@ -5,7 +5,6 @@ from __future__ import annotations
 from datetime import timedelta
 import hashlib
 import json
-import os
 from typing import Any
 
 from ._core import PoolCore, Snapshot
@@ -18,7 +17,7 @@ class ClaimVerbs(PoolCore):
     def _sandbox_selection(self, target: Scope, expected_prefix: str | None = None
                            ) -> tuple[SandboxProfilePreview, Snapshot | None, PoolProfile | None]:
         snapshot, slot = None, None
-        prefix = os.environ.get(self.adapter.prefix_env, "")
+        prefix = self.adapter.prefix()
         if expected_prefix is not None and expected_prefix != prefix:
             raise ValueError(f"{self.adapter.title} profile prefix differs from the Factory Backend configuration")
         if self.configured:

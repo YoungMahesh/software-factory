@@ -110,7 +110,7 @@ class LaunchClaims:
 
     def _acquire(self, adapter: ProviderAdapter) -> None:
         request, tags = self.request, self.tags
-        prefix = self.config.get(adapter.prefix_env, "")
+        prefix = adapter.prefix(self.config)
         label = None
         reviewed = getattr(request, "profile_preview", None)
         expected = getattr(reviewed, adapter.name) if reviewed is not None else None
@@ -118,7 +118,7 @@ class LaunchClaims:
             raise ProfilePreviewChanged(f"{adapter.title} profiles changed. Review the refreshed profiles and launch again.")
         if prefix:
             self.env.update(adapter.status_access(self.config.get("MODAL_SANDBOX_ENDPOINT_URL", ""),
-                                                  self.config.get(adapter.secret_env, ""),
+                                                  adapter.status_secret(self.config),
                                                   request.profile, TIMEOUT_SECS + 300))
             transport = self.transport_for(adapter, self.config)
             scope = Scope(profile=request.profile).model_dump()

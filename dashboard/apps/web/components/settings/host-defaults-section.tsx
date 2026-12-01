@@ -149,7 +149,9 @@ export function HostDefaultsSection() {
       )}
       {status === "ready" && (
         <ul className="space-y-5" aria-label="Host defaults">
-          {settings.filter((item) => !CONNECTION_SETTING_KEYS.includes(item.key)).map((item) => (
+          {settings
+            .filter((item) => (item.section ?? "general") === "general" && !CONNECTION_SETTING_KEYS.includes(item.key))
+            .map((item) => (
             <SettingRow key={item.key} item={item} />
           ))}
         </ul>
