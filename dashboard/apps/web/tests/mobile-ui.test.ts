@@ -126,7 +126,7 @@ describe("mobile-friendly Factory Dashboard UI", () => {
   });
 
   it("keeps the Providers nav item highlighted for every provider query", () => {
-    for (const search of ["", "provider=claude", "provider=antigravity", "provider=unknown&x=1"]) {
+    for (const search of ["", "provider=claude", "provider=antigravity", "provider=opencode", "provider=unknown&x=1"]) {
       mocks.pathname = "/providers";
       mocks.search = search;
       const html = renderWithDashboard(createElement(DashboardShell, null, "Body"), dashboardWith(true));
@@ -135,15 +135,17 @@ describe("mobile-friendly Factory Dashboard UI", () => {
     }
   });
 
-  it("hides the header Modal Profile selector only while Providers shows the host-wide Antigravity tab", () => {
+  it("hides the header Modal Profile selector only while Providers shows a host-wide Antigravity or OpenCode tab", () => {
     const shell = () => renderWithDashboard(createElement(DashboardShell, null, "Body"), dashboardWith(true));
     const cases: [string, string, boolean][] = [
       ["/providers", "provider=antigravity", false],
+      ["/providers", "provider=opencode", false],
       ["/providers", "provider=codex", true],
       ["/providers", "provider=claude", true],
       ["/providers", "", true],
       ["/providers", "provider=unknown", true],
       ["/sandboxes", "provider=antigravity", true],
+      ["/sandboxes", "provider=opencode", true],
       ["/quotas", "", true],
     ];
     for (const [pathname, search, shown] of cases) {

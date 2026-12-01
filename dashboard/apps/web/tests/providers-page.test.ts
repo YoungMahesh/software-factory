@@ -24,23 +24,25 @@ const render = (search: string) => {
   return renderWithDashboard(createElement(ProvidersRoute), dashboard());
 };
 
-const HEADINGS = { codex: "Codex Sign-ins", claude: "Claude Sign-ins", antigravity: "Antigravity Sign-ins" } as const;
+const HEADINGS = { codex: "Codex Sign-ins", claude: "Claude Sign-ins", antigravity: "Antigravity Sign-ins", opencode: "OpenCode Sign-in" } as const;
 
 beforeEach(() => nav.replace.mockClear());
 
 describe("Providers tab registry", () => {
-  it("lists Codex, Claude, and Antigravity with Codex as the default and only Antigravity host-wide", () => {
+  it("lists Codex, Claude, Antigravity, and OpenCode with Codex as the default and the last two host-wide", () => {
     expect(PROVIDER_TABS.map((tab) => [tab.id, tab.label, tab.hostWide])).toEqual([
       ["codex", "Codex", false],
       ["claude", "Claude", false],
       ["antigravity", "Antigravity", true],
+      ["opencode", "OpenCode", true],
     ]);
   });
 
   it("selects by the provider query and falls back to Codex for a missing or unknown value", () => {
-    for (const id of ["codex", "claude", "antigravity"]) expect(resolveProviderTab(id).id).toBe(id);
-    for (const value of [null, undefined, "", "unknown", "CODEX", "opencode"]) expect(resolveProviderTab(value).id).toBe("codex");
+    for (const id of ["codex", "claude", "antigravity", "opencode"]) expect(resolveProviderTab(id).id).toBe(id);
+    for (const value of [null, undefined, "", "unknown", "CODEX", "OpenCode"]) expect(resolveProviderTab(value).id).toBe("codex");
     expect(providerTabHref("claude")).toBe("/providers?provider=claude");
+    expect(providerTabHref("opencode")).toBe("/providers?provider=opencode");
   });
 });
 
@@ -51,10 +53,11 @@ describe("Providers page", () => {
     expect(html).toContain(">Providers</h1>");
     expect(html).toContain('role="tablist"');
     expect(html).toContain('role="tabpanel"');
-    expect(html.match(/role="tab"/g)).toHaveLength(3);
+    expect(html.match(/role="tab"/g)).toHaveLength(4);
     expect(html).toMatch(/id="provider-tab-claude"[^>]*aria-selected="true"/);
     expect(html).toMatch(/id="provider-tab-codex"[^>]*aria-selected="false"/);
     expect(html).toMatch(/id="provider-tab-antigravity"[^>]*aria-selected="false"/);
+    expect(html).toMatch(/id="provider-tab-opencode"[^>]*aria-selected="false"/);
     expect(html).toContain('aria-labelledby="provider-tab-claude"');
     expect(html).toMatch(/id="provider-tab-claude"[^>]*tabindex="0"/);
     expect(html).toMatch(/id="provider-tab-codex"[^>]*tabindex="-1"/);
@@ -74,6 +77,7 @@ describe("Providers page", () => {
     expect(html).toMatch(/id="provider-tab-codex"[^>]*aria-selected="true"/);
     expect(html).not.toContain("Claude Sign-ins</h2>");
     expect(html).not.toContain("Antigravity Sign-ins</h2>");
+    expect(html).not.toContain("OpenCode Sign-in</h2>");
   });
 
   it("keeps today's Codex and Claude behavior: inline Modal Profile selector, destination, A/B/C cards, Refresh", () => {
@@ -91,6 +95,13 @@ describe("Providers page", () => {
     expect(html).not.toContain("<select");
   });
 
+  it("keeps the host-wide OpenCode tab free of Modal Profile controls", () => {
+    const html = render("provider=opencode");
+    expect(html).toMatch(/id="provider-tab-opencode"[^>]*aria-selected="true"/);
+    expect(html).toContain("Save sign-in");
+    expect(html).not.toContain("modal-profile");
+    expect(html).not.toContain("<select");
+  });
 });
 
 /** The component functions use no React hooks of their own, so their element trees can be read without a DOM. */
@@ -108,23 +119,24 @@ describe("Providers tab switching", () => {
     const onSelect = list.props.onSelect as (id: string) => void;
     onSelect("codex");
     expect(nav.replace).not.toHaveBeenCalled();
-    onSelect("antigravity");
-    expect(nav.replace).toHaveBeenCalledExactlyOnceWith("/providers?provider=antigravity", { scroll: false });
+    onSelect("opencode");
+    expect(nav.replace).toHaveBeenCalledExactlyOnceWith("/providers?provider=opencode", { scroll: false });
   });
 
   it("selects a tab on click and moves with arrow, Home, and End keys wrapping at both ends", () => {
     const onSelect = vi.fn();
     const list = ProviderTabList({ activeId: "codex", onSelect });
     const tabs = findAll(list, (element) => element.props.role === "tab");
-    expect(tabs.map((tab) => tab.props.id)).toEqual(["provider-tab-codex", "provider-tab-claude", "provider-tab-antigravity"]);
+    expect(tabs.map((tab) => tab.props.id)).toEqual(["provider-tab-codex", "provider-tab-claude", "provider-tab-antigravity", "provider-tab-opencode"]);
     (tabs[1].props.onClick as () => void)();
     expect(onSelect).toHaveBeenLastCalledWith("claude");
 
     expect(nextProviderTabId("codex", "ArrowRight")).toBe("claude");
-    expect(nextProviderTabId("antigravity", "ArrowRight")).toBe("codex");
-    expect(nextProviderTabId("codex", "ArrowLeft")).toBe("antigravity");
+    expect(nextProviderTabId("antigravity", "ArrowRight")).toBe("opencode");
+    expect(nextProviderTabId("opencode", "ArrowRight")).toBe("codex");
+    expect(nextProviderTabId("codex", "ArrowLeft")).toBe("opencode");
     expect(nextProviderTabId("claude", "Home")).toBe("codex");
-    expect(nextProviderTabId("claude", "End")).toBe("antigravity");
+    expect(nextProviderTabId("claude", "End")).toBe("opencode");
     expect(nextProviderTabId("claude", "Enter")).toBeNull();
 
     const focus = vi.fn();

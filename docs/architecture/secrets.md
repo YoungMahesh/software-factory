@@ -28,6 +28,7 @@ Modal documents [Secrets as environment injection](https://modal.com/docs/guide/
 | Codex saved login | With an assigned Codex Sign-in, a dedicated Modal Volume mounted at `/root/.codex-profile`; otherwise local sandbox state |
 | Claude saved login | With an assigned Claude Sign-in, a dedicated Modal Volume mounted at `/root/.claude-profile` (`CLAUDE_CONFIG_DIR`); otherwise local sandbox state |
 | Antigravity saved login | Authoritative account identity and reusable OAuth credentials in the Factory Host's private `factory.db` and its backups. Fresh hosted T3 sandboxes receive runtime credential copies; Antigravity Sign-ins have no exclusive Modal Volume. Dashboard responses contain metadata and login-attempt status, not reusable tokens |
+| OpenCode saved key | The host-wide OpenCode Go API key in the Factory Host's private `factory.db` and its backups, seeded once from `OPENCODE_GO_API_KEY`. Fresh hosted T3 launches receive it as `OPENCODE_GO_API_KEY`; OpenCode Sign-in has no exclusive Modal Volume. Dashboard responses contain only a masked hint and status, never the key |
 | T3 history and transcripts | Copied between local state and the `t3code-usage-v1` volume mounted at `/root/.t3-storage` when persistence is enabled |
 | T3 Connect account OAuth credentials | Factory Host's `factory.db` and its backups; not copied into sandboxes or returned to the browser |
 | T3 Connect sandbox credential | Only that sandbox's scoped environment credential and managed connector configuration, stored by its T3 Code Server |

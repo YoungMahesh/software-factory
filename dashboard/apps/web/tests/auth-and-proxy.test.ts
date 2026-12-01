@@ -166,6 +166,42 @@ describe("Control Plane BFF proxy", () => {
     expect(capturedBody).toBe(body);
   });
 
+  it("forwards OpenCode Sign-in PUT, check, and DELETE requests with server-side auth and the upstream status", async () => {
+    const env = {
+      SANDBOX_CONTROL_PLANE_URL: "https://ws.modal.run",
+      WEB_UI_USERNAME: "operator",
+      WEB_UI_PASSWORD: "secret",
+    } as unknown as NodeJS.ProcessEnv;
+    const seen: { url: string; method: string; auth: string | null; body: string }[] = [];
+    const fetchImpl: typeof fetch = async (input, init) => {
+      const request = new Request(String(input), init);
+      seen.push({ url: request.url, method: request.method, auth: request.headers.get("authorization"), body: await request.text() });
+      return Response.json({ detail: "No active OpenCode Go subscription." }, { status: 409 });
+    };
+    const key = JSON.stringify({ key: "sk-test-key" });
+    const calls: [string, string[], string?][] = [
+      ["PUT", ["opencode-admin"], key],
+      ["POST", ["opencode-admin", "check"]],
+      ["DELETE", ["opencode-admin"]],
+    ];
+    for (const [method, path, body] of calls) {
+      const res = await proxyToControlPlane(
+        new Request(`http://localhost:3000/api/${path.join("/")}`, { method, headers: { "Content-Type": "application/json" }, body }),
+        path,
+        { env, fetchImpl },
+      );
+      expect(res.status).toBe(409);
+      expect(res.headers.get("cache-control")).toBe("no-store");
+      expect(await res.json()).toEqual({ detail: "No active OpenCode Go subscription." });
+    }
+    expect(seen.map(({ method, url, body }) => [method, url, body])).toEqual([
+      ["PUT", "https://ws.modal.run/api/opencode-admin", key],
+      ["POST", "https://ws.modal.run/api/opencode-admin/check", ""],
+      ["DELETE", "https://ws.modal.run/api/opencode-admin", ""],
+    ]);
+    for (const { auth } of seen) expect(auth).toBe(`Basic ${Buffer.from("operator:secret").toString("base64")}`);
+  });
+
   it("streams text/event-stream responses unbuffered", async () => {
     const encoder = new TextEncoder();
     const stream = new ReadableStream({
