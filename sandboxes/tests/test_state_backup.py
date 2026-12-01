@@ -1,0 +1,131 @@
+"""`modal-sandbox state backup` and `restore`: 0600 at creation, an encrypted form, and the plain form still works."""
+
+import os
+import stat
+
+import pytest
+
+from sandbox import age_passphrase as age
+from sandbox.apps import FactoryAppRecord, FactoryStateStore
+from sandbox.state_cli import PLAIN_BACKUP_WARNING, PASSPHRASE_ENV, main
+from test_credentials_transfer.ct_support import AGE_AVAILABLE, age_decrypt
+
+PASSPHRASE = "correct horse battery staple"
+
+
+@pytest.fixture
+def db(tmp_path):
+    store = FactoryStateStore(db_path=tmp_path / "data" / "factory.db")
+    store.save_app(FactoryAppRecord(app_id="app_1", slug="one", title="One", prompt="p"))
+    return store
+
+
+def mode(path) -> int:
+    return stat.S_IMODE(os.stat(path).st_mode)
+
+
+def test_a_plain_backup_is_0600_and_warns_that_it_holds_credentials(db, tmp_path, capsys):
+    out = tmp_path / "backups" / "factory.db"
+    old = os.umask(0o000)  # a permissive umask must not widen the file
+    try:
+        assert main(["backup", "--db-path", str(db.db_path), "--output", str(out)]) == 0
+    finally:
+        os.umask(old)
+    assert mode(out) == 0o600
+    assert PLAIN_BACKUP_WARNING in capsys.readouterr().err
+    assert out.read_bytes().startswith(b"SQLite format 3")
+
+
+def test_the_backup_is_never_created_wider_than_0600(db, tmp_path, monkeypatch):
+    seen = []
+    real_connect = __import__("sqlite3").connect
+
+    def spy(path, *args, **kwargs):
+        if str(path).endswith(tuple(f".tmp.{os.getpid()}.{t}" for t in ())) or ".tmp." in str(path):
+            seen.append(mode(path))
+        return real_connect(path, *args, **kwargs)
+
+    monkeypatch.setattr("sandbox.apps._sqlite_io.sqlite3.connect", spy)
+    old = os.umask(0o000)
+    try:
+        db.backup_to(tmp_path / "b.db")
+    finally:
+        os.umask(old)
+    assert seen and set(seen) == {0o600}  # already 0600 when SQLite first opens it, so no chmod-after window
+
+
+def test_overwriting_a_wide_backup_leaves_a_0600_file(db, tmp_path):
+    out = tmp_path / "factory.db"
+    out.write_bytes(b"old")
+    out.chmod(0o644)
+    assert main(["backup", "--db-path", str(db.db_path), "--output", str(out)]) == 0
+    assert mode(out) == 0o600
+
+
+def test_an_encrypted_backup_round_trips_and_leaves_no_plaintext(db, tmp_path, capsys):
+    key = tmp_path / "pass.txt"
+    key.write_text(PASSPHRASE + "\n")
+    out = tmp_path / "factory.db.age"
+    assert main(["backup", "--db-path", str(db.db_path), "--output", str(out), "--passphrase-file", str(key)]) == 0
+    assert mode(out) == 0o600 and age.looks_encrypted(out.read_bytes()) and b"SQLite format" not in out.read_bytes()
+    assert PLAIN_BACKUP_WARNING not in capsys.readouterr().err
+    assert sorted(p.name for p in tmp_path.iterdir() if p.name.startswith("factory.db")) == ["factory.db.age"]
+    db.delete_app("app_1")
+    assert db.get_app("app_1") is None
+    assert main(["restore", "--db-path", str(db.db_path), "--input", str(out), "--passphrase-file", str(key), "--yes"]) == 0
+    assert db.get_app("app_1") is not None
+
+
+def test_the_passphrase_may_come_from_the_environment(db, tmp_path, monkeypatch):
+    monkeypatch.setenv(PASSPHRASE_ENV, PASSPHRASE)
+    out = tmp_path / "e.age"
+    assert main(["backup", "--db-path", str(db.db_path), "--output", str(out), "--encrypt"]) == 0
+    assert main(["restore", "--db-path", str(db.db_path), "--input", str(out), "--yes"]) == 0
+
+
+def test_the_passphrase_may_be_prompted_for_twice(db, tmp_path, monkeypatch):
+    answers = iter([PASSPHRASE, PASSPHRASE])
+    monkeypatch.delenv(PASSPHRASE_ENV, raising=False)
+    monkeypatch.setattr("getpass.getpass", lambda prompt="": next(answers))
+    assert main(["backup", "--db-path", str(db.db_path), "--output", str(tmp_path / "p.age"), "--encrypt"]) == 0
+    mismatched = iter([PASSPHRASE, PASSPHRASE + "x"])
+    monkeypatch.setattr("getpass.getpass", lambda prompt="": next(mismatched))
+    with pytest.raises(SystemExit):
+        main(["backup", "--db-path", str(db.db_path), "--output", str(tmp_path / "q.age"), "--encrypt"])
+    assert not (tmp_path / "q.age").exists()
+
+
+def test_a_short_passphrase_writes_nothing(db, tmp_path, monkeypatch):
+    monkeypatch.setenv(PASSPHRASE_ENV, "short")
+    out = tmp_path / "s.age"
+    with pytest.raises(SystemExit):
+        main(["backup", "--db-path", str(db.db_path), "--output", str(out), "--encrypt"])
+    assert not out.exists()
+
+
+def test_a_wrong_passphrase_restores_nothing(db, tmp_path, monkeypatch):
+    monkeypatch.setenv(PASSPHRASE_ENV, PASSPHRASE)
+    out = tmp_path / "w.age"
+    main(["backup", "--db-path", str(db.db_path), "--output", str(out), "--encrypt"])
+    db.delete_app("app_1")
+    monkeypatch.setenv(PASSPHRASE_ENV, "another passphrase here")
+    with pytest.raises(SystemExit):
+        main(["restore", "--db-path", str(db.db_path), "--input", str(out), "--yes"])
+    assert db.get_app("app_1") is None
+
+
+def test_the_plain_restore_still_works(db, tmp_path):
+    out = tmp_path / "plain.db"
+    main(["backup", "--db-path", str(db.db_path), "--output", str(out)])
+    db.delete_app("app_1")
+    assert main(["restore", "--db-path", str(db.db_path), "--input", str(out), "--yes"]) == 0
+    assert db.get_app("app_1") is not None
+
+
+@pytest.mark.skipif(not AGE_AVAILABLE, reason="the age command is not installed")
+def test_the_encrypted_backup_opens_with_the_age_command_as_a_database(db, tmp_path, monkeypatch):
+    monkeypatch.setenv(PASSPHRASE_ENV, PASSPHRASE)
+    out = tmp_path / "x.age"
+    main(["backup", "--db-path", str(db.db_path), "--output", str(out), "--encrypt"])
+    assert age_decrypt(out, PASSPHRASE, tmp_path / "x.db") == 0
+    assert (tmp_path / "x.db").read_bytes().startswith(b"SQLite format 3")
