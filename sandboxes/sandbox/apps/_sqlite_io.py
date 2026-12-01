@@ -256,6 +256,10 @@ def backup_database_encrypted(db_path: Path, dest_path: Path | str, passphrase: 
             src.backup(snapshot)
             _verify_sqlite_integrity(snapshot, Path(db_path))
             plain = snapshot.serialize()
+            # SQLite's backup preserves the source WAL header even in :memory:. A deserialized in-memory
+            # database cannot open WAL sidecars, so mark this complete snapshot as rollback-journal format.
+            # Bytes 18 and 19 are SQLite's file-format read/write versions (1 = rollback, 2 = WAL).
+            plain = plain[:18] + b"\x01\x01" + plain[20:]
         finally:
             snapshot.close()
     finally:
