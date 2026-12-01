@@ -4,9 +4,19 @@
   "private": true,
   "description": "Software Factory: Modal Cloud Sandboxes and Resource Plane",
   "scripts": {
-    "dev": "pnpm --filter @repo/web dev",
+    "dev": "node scripts/dev.mjs",
+    "dev:resources": "pnpm --filter @repo/web dev",
     "build": "pnpm -r run build",
     "test": "pnpm -r run test",
+    "test:dev": "node --test scripts/dev/*.test.mjs",
     "lint": "pnpm -r run lint"
-  }
+  },
+  "devDependencies": {
+    "@anthropic-ai/claude-code": "2.1.332",
+    "@openai/codex": "0.171.0"
+  },
+  "engines": {
+    "node": ">=20.0.0"
+  },
+  "packageManager": "pnpm@10.31.0"
 }
