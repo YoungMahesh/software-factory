@@ -14,6 +14,7 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
 
+from sandbox import host_config
 from sandbox.app_scaffolder._template import CloudWiringOptions
 from sandbox.caddy_wildcard._rendering import resolve_default_resource_plane_domain
 from sandbox.config import resolve_factory_credentials, resolve_factory_root
@@ -280,19 +281,22 @@ def wire_cloud_resources(
     extra_env = creds.extra_env
     gh_token = os.environ.get("GH_TOKEN") or creds.gh_token or resolve_gh_token()
     default_org = os.environ.get("GH_ORG_NAME") or creds.gh_org_name
+    # On a Factory Host or Local Factory the saved Resource Plane access is authoritative; a CLI run reads the environment.
     rp_domain = (
-        os.environ.get("RESOURCE_PLANE_DOMAIN")
-        or extra_env.get("RESOURCE_PLANE_DOMAIN")
-        or os.environ.get("DB_HOST_DOMAIN")
-        or extra_env.get("DB_HOST_DOMAIN")
+        host_config.resource_plane_domain(lambda: (
+            os.environ.get("RESOURCE_PLANE_DOMAIN")
+            or extra_env.get("RESOURCE_PLANE_DOMAIN")
+            or os.environ.get("DB_HOST_DOMAIN")
+            or extra_env.get("DB_HOST_DOMAIN")
+        ))
         or resolve_default_resource_plane_domain(dotenv=extra_env)
     )
-    rp_token = (
+    rp_token = host_config.resource_plane_token(lambda: (
         os.environ.get("RESOURCE_PLANE_ADMIN_TOKEN")
         or extra_env.get("RESOURCE_PLANE_ADMIN_TOKEN")
         or os.environ.get("DB_HOST_ADMIN_TOKEN")
         or extra_env.get("DB_HOST_ADMIN_TOKEN")
-    )
+    ))
 
     result = CloudWiringResult()
     owner = options.org_name or default_org

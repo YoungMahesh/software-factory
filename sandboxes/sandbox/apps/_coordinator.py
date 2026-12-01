@@ -106,8 +106,8 @@ class LaunchCoordinator:
         if self.env is not None:
             return dict(self.env)
         creds = resolve_factory_credentials(mutate_environ=False)
-        # On a Factory Host the saved GitHub token and organization replace any environment copy.
-        return host_config.overlay_github({**creds.extra_env, **os.environ})
+        # On a Factory Host the saved GitHub access, configuration-store key, and Resource Plane access replace any environment copy.
+        return host_config.overlay_connections(host_config.overlay_github({**creds.extra_env, **os.environ}))
 
     def list_available_models(self) -> list[ModelChoice]:
         """Returns advertised builder model choices based on factory configuration."""

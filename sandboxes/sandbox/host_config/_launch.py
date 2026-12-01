@@ -2,11 +2,21 @@
 
 import json
 import os
-from collections.abc import Callable
+from collections.abc import Callable, MutableMapping
 
 from ._modal_model import DEFAULT_ENVIRONMENT
 from ._modal_profiles import ModalProfiles
 from ._service import HostConfig
+
+
+# Names the code also read for the Connections of ``_connections``; a host ignores them, so a removed value stays removed.
+_STALE_ALIASES = ("CF_TOKEN", "SOPS_AGE_KEY", "DB_HOST_ADMIN_TOKEN", "RESOURCE_PLANE_TOKEN", "DB_HOST_TOKEN", "DB_HOST_DOMAIN", "RESOURCE_PLANE_URL", "DB_HOST_URL")
+
+
+def drop_stale_aliases(env: MutableMapping[str, str]) -> MutableMapping[str, str]:
+    for alias in _STALE_ALIASES:
+        env.pop(alias, None)
+    return env
 
 
 def on_factory_host() -> bool:
@@ -68,3 +78,9 @@ def apply_to_secrets(filtered: dict[str, str]) -> None:
             filtered[variable] = value
         else:
             filtered.pop(variable, None)
+    # A host that has a Resource Plane token reaches the Resource Plane at its derived domain unless one is saved.
+    if filtered.get("RESOURCE_PLANE_ADMIN_TOKEN") and not filtered.get("RESOURCE_PLANE_DOMAIN"):
+        derived = HostConfig().registry.get("resource_plane_domain").derived
+        if derived and (domain := derived()):
+            filtered["RESOURCE_PLANE_DOMAIN"] = domain
+    drop_stale_aliases(filtered)

@@ -42,3 +42,4 @@ export function ensureDataDir(dir) {
 export const dbPath = (dir) => path.join(dir, "factory.db");
 export const loginPath = (dir) => path.join(dir, "login.json");
 export const toolsBinDir = (dir) => path.join(dir, "bin");
+export const toolsReportPath = (dir) => path.join(dir, "tools.json");

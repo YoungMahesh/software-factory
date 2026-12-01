@@ -5,6 +5,7 @@ from dataclasses import dataclass, field
 from typing import Literal
 
 from . import _validators as validators
+from . import _connection_validators as connection_validators
 from ._github_verify import verify_github_token
 
 
@@ -17,11 +18,21 @@ def _tracked_ssh_public_key() -> str | None:
         return None
 
 
+def derived_resource_plane_domain() -> str | None:
+    """``resources.<APPS_BASE_DOMAIN>`` from the bootstrap environment, or ``None`` without an App Base Domain."""
+    from sandbox.caddy_wildcard._rendering import resolve_default_resource_plane_domain
+
+    return resolve_default_resource_plane_domain()
+
+
 @dataclass(frozen=True)
 class Key:
     name: str
     label: str
-    type: Literal["text", "email", "timezone", "domain", "ssh-public-key", "github-org", "github-token"] = "text"
+    type: Literal[
+        "text", "email", "timezone", "domain", "ssh-public-key", "github-org", "github-token",
+        "tunnel-token", "age-private-key", "resource-plane-token", "resource-plane-domain",
+    ] = "text"
     secret: bool = False
     # Environment variables imported once, in order, on the first read with no stored value.
     seed_env: tuple[str, ...] = ()
@@ -29,6 +40,9 @@ class Key:
     launch_env: str | None = None
     # Used when nothing is stored; a callable lets the tracked-file fallback be read lazily.
     default: str | Callable[[], str | None] | None = None
+    # What consumers fall back to when nothing is stored, without it being stored or launched: an environment
+    # value equal to it is not imported as an override (the value only matters once it differs).
+    derived: Callable[[], str | None] | None = None
     validate: Callable[[str], str] = validators.text
     # Checks a value against its service before it is stored; raises Rejected or Unavailable.
     verify: Callable[[str], None] | None = None
@@ -71,4 +85,10 @@ REGISTRY = Registry((
     # The runtime GitHub copy of the Factory Backend (ADR 0130, decision 6); the deployment copies stay in .env.
     Key("gh_org_name", "GitHub organization", type="github-org", seed_env=("GH_ORG_NAME", "GH_ORG"), launch_env="GH_ORG_NAME", validate=validators.github_org),
     Key("gh_token", "GitHub token", type="github-token", secret=True, seed_env=("GH_TOKEN", "GITHUB_TOKEN"), launch_env="GH_TOKEN", validate=validators.github_token, verify=verify_github_token),
+    # Connections without a cheap read-only check: shape is validated locally and nothing is verified over the network.
+    Key("tunnel_token", "Cloudflare tunnel token", type="tunnel-token", secret=True, seed_env=("CLOUDFLARE_TUNNEL_TOKEN",), launch_env="CLOUDFLARE_TUNNEL_TOKEN", validate=connection_validators.tunnel_token),
+    Key("age_private_key", "Configuration-store decryption key", type="age-private-key", secret=True, seed_env=("AGE_PRIVATE_KEY", "SOPS_AGE_KEY"), launch_env="AGE_PRIVATE_KEY", validate=connection_validators.age_private_key),
+    Key("resource_plane_admin_token", "Resource Plane admin token", type="resource-plane-token", secret=True, seed_env=("RESOURCE_PLANE_ADMIN_TOKEN", "DB_HOST_ADMIN_TOKEN"), launch_env="RESOURCE_PLANE_ADMIN_TOKEN", validate=connection_validators.admin_token),
+    # An optional override; without one the Resource Plane is resources.<APPS_BASE_DOMAIN>, derived where it is used.
+    Key("resource_plane_domain", "Resource Plane domain", type="resource-plane-domain", seed_env=("RESOURCE_PLANE_DOMAIN", "DB_HOST_DOMAIN"), launch_env="RESOURCE_PLANE_DOMAIN", validate=validators.domain, derived=derived_resource_plane_domain),
 ))

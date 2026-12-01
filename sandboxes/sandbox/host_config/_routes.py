@@ -7,6 +7,7 @@ from pydantic import BaseModel
 
 from ._errors import Rejected, Unavailable
 from ._service import HostConfig
+from ._tools import read_tools_report
 from ._validators import MAX_VALUE_LENGTH
 
 _NO_STORE = {"Cache-Control": "no-store"}
@@ -45,6 +46,12 @@ class ValueBody(BaseModel):
 @router.get("")
 def list_values():
     return _call("view_all")
+
+
+@router.get("/tools")
+def tools_report():
+    """Which provider CLIs the Local Factory found at startup; ``available`` is false on a Factory Host."""
+    return read_tools_report()
 
 
 @router.put("/{key}")
