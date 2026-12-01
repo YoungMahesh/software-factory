@@ -5,6 +5,7 @@ import { createBuilder, type Builder, type BuilderState } from "./builder";
 import { createFactorySettings, type FactorySettings, type FactorySettingsState } from "./factory-settings";
 import { createConnections, type Connections, type ModalProfilesState } from "./connections";
 import { createHostConfig, type HostConfig, type HostConfigState } from "./host-config";
+import { createSettingsTransfer, type DownloadPort, type SettingsTransfer, type SettingsTransferState } from "./settings-transfer";
 import { createFeedback, type Feedback, type FeedbackState } from "./feedback";
 import { createRoute, type Route } from "./route";
 import { IssueEditor } from "@/lib/issue-editor";
@@ -31,6 +32,8 @@ export interface Dashboard {
   hostConfig: HostConfig;
   /** Stored Modal Profiles (the Connections section); also feeds the Setup Checklist. */
   connections: Connections;
+  /** Settings Export and import (ADR 0132). */
+  settingsTransfer: SettingsTransfer;
   scratchpadNotes: ScratchpadNotes;
   openIssues: OpenIssues;
   /** Begin route-scoped behaviour and first-load fetching. Returns a function that stops it. */
@@ -47,6 +50,8 @@ export interface DashboardOptions {
   openIssuesRequest?: OpenIssuesRequest;
   /** The browser's IANA timezone, proposed until one is saved; tests pass a fake. */
   timezone?: () => string | null;
+  /** Saves an exported file for the operator; tests pass a fake. */
+  download?: DownloadPort;
   /** Seed module state, for server rendering and tests. */
   initial?: {
     feedback?: Partial<FeedbackState>;
@@ -57,6 +62,7 @@ export interface DashboardOptions {
     factorySettings?: Partial<FactorySettingsState>;
     hostConfig?: Partial<HostConfigState>;
     connections?: Partial<ModalProfilesState>;
+    settingsTransfer?: Partial<SettingsTransferState>;
     scratchpadNotes?: Partial<ScratchpadNotesState>;
     openIssues?: Partial<OpenIssuesState>;
   };
@@ -68,6 +74,7 @@ export function createDashboard({
   issueEditor = new IssueEditor(),
   openIssuesRequest,
   timezone,
+  download,
   initial = {},
 }: DashboardOptions = {}): Dashboard {
   const feedback = createFeedback(initial.feedback);
@@ -90,6 +97,7 @@ export function createDashboard({
     { notify: feedback.notify, confirm: feedback.confirm, reloadSelector: modalProfile.load },
     initial.connections,
   );
+  const settingsTransfer = createSettingsTransfer({ notify: feedback.notify, download }, initial.settingsTransfer);
   const builder = createBuilder(
     {
       inventory,
@@ -145,6 +153,7 @@ export function createDashboard({
     factorySettings,
     hostConfig,
     connections,
+    settingsTransfer,
     scratchpadNotes,
     openIssues,
     start() {

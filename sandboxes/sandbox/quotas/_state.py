@@ -32,10 +32,11 @@ class QuotaStateMixin:
         with self._tx(read_only=True) as conn:
             return _prune_history(self._db_get_singleton(conn, "quotas", QuotaState) or QuotaState())
 
-    def set_quota_policy(self, policy: QuotaPolicy) -> QuotaState:
+    def set_quota_policy(self, policy: QuotaPolicy, *, change_summary: str | None = None) -> QuotaState:
+        """Save the policy; ``change_summary`` replaces the generated change-log text (a Settings Import uses it)."""
         with self._tx() as conn:
             state = _prune_history(self._db_get_singleton(conn, "quotas", QuotaState) or QuotaState())
-            summary = describe_policy_change(state.policy, policy)
+            summary = change_summary or describe_policy_change(state.policy, policy)
             if summary:
                 change = RefresherSettingChange(changed_at=utc_now(), summary=summary)
                 state.settings_history = [change, *state.settings_history][:10]

@@ -125,7 +125,7 @@ describe("Factory Settings sections", () => {
     expect(html).toContain('id="settings-quota-refresher"');
   });
 
-  it("keeps Provider Sign-ins on Providers and shows a not-yet-available Backup and Transfer", () => {
+  it("keeps Provider Sign-ins on Providers and a Credentials Transfer that does not exist yet", () => {
     const html = render(freshHost());
     expect(html).toContain('href="/providers"');
     expect(html).toMatch(/id="settings-backup-transfer"[\s\S]*Coming soon/);

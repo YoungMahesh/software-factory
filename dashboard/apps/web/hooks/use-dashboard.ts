@@ -31,6 +31,8 @@ export const useHostConfig = () => useModule(useDashboardModules().hostConfig);
 
 /** The stored Modal Profiles of Connections, with add, replace token, default and remove actions. */
 export const useConnections = () => useModule(useDashboardModules().connections);
+/** Settings Export and import: export download, file preview, section selection and apply. */
+export const useSettingsTransfer = () => useModule(useDashboardModules().settingsTransfer);
 
 /** Open GitHub issues listed in the Scratchpad, their selection, and the Builder handoff. */
 export const useOpenIssues = () => useModule(useDashboardModules().openIssues);
