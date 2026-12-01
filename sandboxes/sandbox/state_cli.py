@@ -3,19 +3,28 @@
 from __future__ import annotations
 
 import argparse
+import getpass
 import os
 from pathlib import Path
+import sys
 import tempfile
 from typing import Any, Sequence
 
 import modal
 
 from sandbox.apps._sqlite import resolve_state_paths
+from sandbox.age_passphrase import NotDecryptable
+from sandbox.apps._sqlite_io import is_encrypted_backup
 from sandbox.apps._store import FactoryStateStore
 from sandbox.profiles import get_client_for_profile
 
 LEGACY_STATE_VOLUME_NAME = "factory-state-v1"
 DEFAULT_HOST_DB_PATH = Path("/opt/sandbox-dashboard/.data/factory.db")
+PASSPHRASE_ENV = "FACTORY_BACKUP_PASSPHRASE"
+PLAIN_BACKUP_WARNING = (
+    "Warning: this backup is not encrypted. It contains every credential in the Factory Backend store (Modal tokens, the "
+    "GitHub token, Sign-ins, Builder Workspace passwords). Keep it private, or write it with --encrypt."
+)
 
 
 def _open_volume(volume_name: str, *, profile: str | None = None) -> modal.Volume:
@@ -58,6 +67,29 @@ def _default_db_path(explicit: str | None) -> Path:
     return resolve_state_paths()[1]
 
 
+def _passphrase(args: argparse.Namespace, *, confirm: bool) -> str:
+    """The passphrase from ``--passphrase-file``, else ``$FACTORY_BACKUP_PASSPHRASE``, else a hidden prompt.
+
+    It is never taken from the command line itself, where any user on the machine could read it in the process list.
+    """
+    if args.passphrase_file:
+        text = Path(args.passphrase_file).read_text(encoding="utf-8")
+        return text[:-1] if text.endswith("\n") else text
+    if os.environ.get(PASSPHRASE_ENV):
+        return os.environ[PASSPHRASE_ENV]
+    entered = getpass.getpass("Backup passphrase: ")
+    if confirm and getpass.getpass("Repeat the passphrase: ") != entered:
+        raise ValueError("The passphrases do not match.")
+    return entered
+
+
+def _passphrase_options(command: argparse.ArgumentParser) -> None:
+    command.add_argument(
+        "--passphrase-file", default=None,
+        help=f"File holding the passphrase. Without it the passphrase comes from ${PASSPHRASE_ENV}, else a hidden prompt.",
+    )
+
+
 def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(
         prog="modal-sandbox state",
@@ -77,11 +109,18 @@ def build_parser() -> argparse.ArgumentParser:
 
     bak = sub.add_parser("backup", help="Write an online integrity-checked SQLite hot backup.")
     bak.add_argument("--db-path", default=None, help="Source SQLite factory.db path.")
-    bak.add_argument("--output", required=True, help="Destination backup SQLite file path.")
+    bak.add_argument("--output", required=True, help="Destination backup file path (written with mode 0600).")
+    bak.add_argument(
+        "--encrypt", action="store_true",
+        help="Encrypt the backup with a passphrase, in the age format (also opened by the standard `age -d`). "
+             "Implied by --passphrase-file.",
+    )
+    _passphrase_options(bak)
 
     rst = sub.add_parser("restore", help="Verify and restore a SQLite backup into factory.db.")
     rst.add_argument("--db-path", default=None, help="Destination SQLite factory.db path.")
-    rst.add_argument("--input", required=True, help="Backup SQLite file path to restore.")
+    rst.add_argument("--input", required=True, help="Backup file to restore: a plain SQLite backup or an encrypted one.")
+    _passphrase_options(rst)
     rst.add_argument("--yes", action="store_true", help="Confirm overwriting destination factory.db.")
 
     return parser
@@ -107,14 +146,27 @@ def main(argv: Sequence[str] | None = None) -> int:
         return 0
 
     if args.command == "backup":
-        out = store.backup_to(args.output)
-        print(f"Backup written and integrity-checked: {out}")
+        encrypt = args.encrypt or bool(args.passphrase_file)
+        try:
+            passphrase = _passphrase(args, confirm=not args.passphrase_file) if encrypt else None
+            out = store.backup_to(args.output, passphrase)
+        except (ValueError, OSError, NotDecryptable) as exc:
+            parser.error(str(exc))
+        if encrypt:
+            print(f"Encrypted backup written and integrity-checked: {out} (mode 0600)")
+        else:
+            print(f"Backup written and integrity-checked: {out} (mode 0600)")
+            print(PLAIN_BACKUP_WARNING, file=sys.stderr)
         return 0
 
     if args.command == "restore":
         if not args.yes:
             parser.error(f"Pass --yes to confirm restoring '{args.input}' over '{db_path}'.")
-        store.restore_from(args.input)
+        try:
+            passphrase = _passphrase(args, confirm=False) if is_encrypted_backup(args.input) else None
+            store.restore_from(args.input, passphrase)
+        except (ValueError, OSError, NotDecryptable) as exc:
+            parser.error(str(exc))
         print(f"Restored and integrity-checked: {db_path}")
         return 0
 

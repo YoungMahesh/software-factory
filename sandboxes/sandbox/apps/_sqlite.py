@@ -13,7 +13,7 @@ from typing import Any, Iterator, TypeVar
 from pydantic import BaseModel
 
 from ._models import FactoryAppRecord, LaunchRequestRecord, utc_now_iso
-from ._sqlite_io import backup_database, import_json_directory, restore_database
+from ._sqlite_io import backup_database, backup_database_encrypted, import_json_directory, restore_database
 
 _TModel = TypeVar("_TModel", bound=BaseModel)
 
@@ -269,12 +269,15 @@ class SqlStateMixin:
     def import_json_directory(self, src_dir: Path | str) -> dict[str, int]:
         return import_json_directory(self, src_dir)
 
-    def backup_to(self, dest_path: Path | str) -> Path:
+    def backup_to(self, dest_path: Path | str, passphrase: str | None = None) -> Path:
+        """A 0600 backup file; with a passphrase it is an age file, otherwise plain SQLite holding every credential."""
         with self._lock:
-            return backup_database(self.db_path, dest_path)
+            if passphrase is None:
+                return backup_database(self.db_path, dest_path)
+            return backup_database_encrypted(self.db_path, dest_path, passphrase)
 
-    def restore_from(self, src_path: Path | str) -> None:
-        restore_database(self, src_path)
+    def restore_from(self, src_path: Path | str, passphrase: str | None = None) -> None:
+        restore_database(self, src_path, passphrase)
 
     def _db_get_app(self, conn: sqlite3.Connection, app_id: str) -> FactoryAppRecord | None:
         row = conn.execute("SELECT data_json FROM apps WHERE app_id = ?", (app_id,)).fetchone()

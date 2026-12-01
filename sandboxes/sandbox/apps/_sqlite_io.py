@@ -195,12 +195,34 @@ def _verify_sqlite_integrity(conn: sqlite3.Connection, path: Path) -> None:
         raise RuntimeError(f"SQLite integrity_check failed for {path}: {row[0] if row else 'unknown'}")
 
 
+def _create_private(path: Path) -> None:
+    """Create an empty file that only its owner can read, with that mode from the first moment it exists."""
+    os.close(os.open(path, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600))
+
+
+def _write_private(target: Path, data: bytes) -> None:
+    """Write ``data`` to ``target`` through a 0600 temporary file, so the target is never half-written or readable."""
+    tmp_path = target.with_name(f"{target.name}.tmp.{os.getpid()}.{threading.get_ident()}")
+    try:
+        _create_private(tmp_path)
+        with open(tmp_path, "wb") as handle:
+            handle.write(data)
+        os.replace(tmp_path, target)
+    except Exception:
+        tmp_path.unlink(missing_ok=True)
+        raise
+
+
 def backup_database(db_path: Path, dest_path: Path | str) -> Path:
-    """Creates a consistent online hot backup of db_path using SQLite backup API."""
+    """Creates a consistent online hot backup of db_path using SQLite backup API.
+
+    The backup holds every credential in the store, so the file is created with mode 0600 and never has a wider one.
+    """
     target = Path(dest_path)
     target.parent.mkdir(parents=True, exist_ok=True)
     tmp_path = target.with_name(f"{target.name}.tmp.{os.getpid()}.{threading.get_ident()}")
     try:
+        _create_private(tmp_path)
         src = sqlite3.connect(db_path, timeout=10.0)
         try:
             src.execute("PRAGMA busy_timeout = 10000")
@@ -219,14 +241,66 @@ def backup_database(db_path: Path, dest_path: Path | str) -> Path:
     return target
 
 
-def restore_database(store: SqlStateMixin, src_path: Path | str) -> None:
-    """Verifies a SQLite backup file and atomically restores it into store.db_path."""
+def backup_database_encrypted(db_path: Path, dest_path: Path | str, passphrase: str) -> Path:
+    """The same backup as an age file for ``passphrase``. The plaintext database stays in memory, never on disk."""
+    from sandbox.age_passphrase import check_passphrase, encrypt
+
+    check_passphrase(passphrase)
+    target = Path(dest_path)
+    target.parent.mkdir(parents=True, exist_ok=True)
+    src = sqlite3.connect(db_path, timeout=10.0)
+    try:
+        src.execute("PRAGMA busy_timeout = 10000")
+        snapshot = sqlite3.connect(":memory:")
+        try:
+            src.backup(snapshot)
+            _verify_sqlite_integrity(snapshot, Path(db_path))
+            plain = snapshot.serialize()
+        finally:
+            snapshot.close()
+    finally:
+        src.close()
+    _write_private(target, encrypt(bytes(plain), passphrase))
+    return target
+
+
+def is_encrypted_backup(path: Path | str) -> bool:
+    """True when the file is a passphrase-encrypted backup rather than a plain SQLite database."""
+    from sandbox.age_passphrase import looks_encrypted
+
+    source = Path(path)
+    if not source.is_file():
+        return False
+    with open(source, "rb") as handle:
+        return looks_encrypted(handle.read(64))
+
+
+def _open_backup(source: Path, passphrase: str | None) -> sqlite3.Connection:
+    """A connection to the backup: the file itself, or an in-memory copy of an encrypted file after decrypting it."""
+    if not is_encrypted_backup(source):
+        return sqlite3.connect(source, timeout=10.0)
+    from sandbox.age_passphrase import NotDecryptable, decrypt
+
+    if not passphrase:
+        raise NotDecryptable("This backup is encrypted. Provide its passphrase.")
+    plain = decrypt(source.read_bytes(), passphrase)
+    conn = sqlite3.connect(":memory:")
+    try:
+        conn.deserialize(plain)
+    except sqlite3.Error:
+        conn.close()
+        raise NotDecryptable("The file could not be decrypted. Check the passphrase and that the file is intact.") from None
+    return conn
+
+
+def restore_database(store: SqlStateMixin, src_path: Path | str, passphrase: str | None = None) -> None:
+    """Verifies a SQLite backup file, plain or encrypted, and atomically restores it into store.db_path."""
     source = Path(src_path)
     if not source.is_file():
         raise FileNotFoundError(f"Backup file not found: {source}")
 
     with store._lock:
-        src = sqlite3.connect(source, timeout=10.0)
+        src = _open_backup(source, passphrase)
         try:
             _verify_sqlite_integrity(src, source)
             store.db_path.parent.mkdir(parents=True, exist_ok=True)
@@ -244,6 +318,8 @@ def restore_database(store: SqlStateMixin, src_path: Path | str) -> None:
 
 __all__ = [
     "backup_database",
+    "backup_database_encrypted",
+    "is_encrypted_backup",
     "import_json_directory",
     "restore_database",
 ]
