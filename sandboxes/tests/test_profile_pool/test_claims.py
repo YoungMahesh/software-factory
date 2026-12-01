@@ -254,15 +254,18 @@ def test_refresh_recovers_a_claim_with_an_invalid_sandbox_id(pool):
 
 # -- status ------------------------------------------------------------------------------------------------------
 @pytest.mark.parametrize("record, state", [
-    (owner(reserved_at=reserved_at(1)), "reserving"),
-    (owner(reserved_at=reserved_at(4)), "reserving"),
-    (owner(reserved_at=reserved_at(6)), "stale"),
+    (owner(minutes_ago=1), "reserving"),
+    (owner(minutes_ago=4), "reserving"),
+    (owner(minutes_ago=6), "stale"),
     (owner(), "stale"),
-    (owner(id="sb-gone", reserved_at=reserved_at(1)), "stale"),
-    (owner(reserved_at=reserved_at(-10)), "reserving"),
+    (owner(id="sb-gone", minutes_ago=1), "stale"),
+    (owner(minutes_ago=-10), "reserving"),
 ], ids=["new", "just-inside-grace", "just-past-grace", "legacy-without-stamp", "recorded-id-no-longer-exists",
         "stamped-in-the-future-by-clock-skew"])
 def test_a_claim_whose_sandbox_is_missing_is_reserving_or_stale(pool, record, state):
+    record = dict(record)
+    if "minutes_ago" in record:
+        record["reserved_at"] = reserved_at(record.pop("minutes_ago"))
     pool.write_owner(pool.volume(), record)
     pool.backend.sandboxes["ghost"] = ABSENT
     row = pool.status()["profiles"][0]
