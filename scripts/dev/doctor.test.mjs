@@ -1,6 +1,10 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { blockingFailures, checkNode, checkPython, checkSops, checkVersioned, findExecutable, formatReport, isWsl, runDoctor } from "./doctor.mjs";
+import fs from "node:fs";
+import os from "node:os";
+import path from "node:path";
+import { blockingFailures, checkNode, checkPython, checkSops, checkVersioned, findExecutable, formatReport, isWsl, runDoctor, writeToolsReport } from "./doctor.mjs";
+import { toolsReportPath } from "./data-dir.mjs";
 import { atLeast, compareVersions, parseVersion } from "./versions.mjs";
 
 test("parseVersion reads the version out of real --version outputs", () => {
@@ -107,4 +111,23 @@ test("formatReport groups by tier and shows hints only for problems", () => {
   assert.match(text, /detected/);
   assert.match(text, /\[MISS\] antigravity/);
   assert.doesNotMatch(text, /Install git/);
+});
+
+test("writeToolsReport saves each tool atomically for the Factory Backend and reports a failure instead of throwing", () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "doctor-report-"));
+  try {
+    const results = [
+      { name: "python", tier: "required", status: "ok", detail: "3.12.1" },
+      { name: "opencode", tier: "detected", status: "missing", detail: "not installed", hint: "Install it.", extra: "dropped" },
+    ];
+    assert.equal(writeToolsReport(dir, results, new Date("2026-12-01T10:00:00Z")), true);
+    const saved = JSON.parse(fs.readFileSync(toolsReportPath(dir), "utf8"));
+    assert.equal(saved.generated_at, "2026-12-01T10:00:00.000Z");
+    assert.deepEqual(saved.tools[1], { name: "opencode", tier: "detected", status: "missing", detail: "not installed", hint: "Install it." });
+    assert.equal(saved.tools[0].hint, undefined);
+    assert.deepEqual(fs.readdirSync(dir), ["tools.json"]);
+    assert.equal(writeToolsReport(path.join(dir, "does", "not", "exist"), results), false);
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
 });

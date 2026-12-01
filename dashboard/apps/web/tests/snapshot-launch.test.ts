@@ -1,10 +1,10 @@
 import { createElement } from "react";
-import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it, vi } from "vitest";
 import {
   SnapshotLaunchModal,
   type SnapshotLaunchTarget,
 } from "@/components/modals/snapshot-launch-modal";
+import { renderWithDashboard } from "./support/render";
 
 describe("snapshot launch name", () => {
   it.each([
@@ -20,7 +20,7 @@ describe("snapshot launch name", () => {
   ] satisfies [Partial<SnapshotLaunchTarget>, string][])(
     "prefills an editable name from %j",
     (metadata, expected) => {
-      const html = renderToStaticMarkup(createElement(SnapshotLaunchModal, {
+      const html = renderWithDashboard(createElement(SnapshotLaunchModal, {
         target: { image_id: "im-1234567890", ...metadata },
         profiles: [], selectedProfile: "all",
         onClose: vi.fn(), onToast: vi.fn(), onLaunched: vi.fn(),

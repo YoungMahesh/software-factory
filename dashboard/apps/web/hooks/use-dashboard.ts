@@ -31,6 +31,10 @@ export const useHostConfig = () => useModule(useDashboardModules().hostConfig);
 
 /** The stored Modal Profiles of Connections, with add, replace token, default and remove actions. */
 export const useConnections = () => useModule(useDashboardModules().connections);
+
+/** The Local Factory's startup tool report, for the Setup Checklist. */
+export const useToolsReport = () => useModule(useDashboardModules().toolsReport);
+
 /** Settings Export and import: export download, file preview, section selection and apply. */
 export const useSettingsTransfer = () => useModule(useDashboardModules().settingsTransfer);
 

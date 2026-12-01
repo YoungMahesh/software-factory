@@ -375,6 +375,7 @@ function FreshSandboxModalContent({
                 <span>SOPS</span>
               </label>
             </div>
+            <BlockedNotice featureId="central-config-store" />
           </div>
 
           {t3 && <LaunchSignInPreview view={signInView} profile={profile}

@@ -46,6 +46,12 @@ describe("dashboard API proxy route", () => {
     expect(proxyToControlPlane).toHaveBeenCalledWith(remove, ["host-config", "git_name"]);
   });
 
+  it("routes the Local Factory tool report request to the control plane proxy", async () => {
+    const tools = new Request("http://localhost:3000/api/host-config/tools");
+    expect((await GET(tools, { params: Promise.resolve({ path: ["host-config", "tools"] }) })).status).toBe(200);
+    expect(proxyToControlPlane).toHaveBeenCalledWith(tools, ["host-config", "tools"]);
+  });
+
   it("routes Modal Profile add, replace token, set default, and remove requests to the control plane proxy", async () => {
     const context = (...path: string[]) => ({ params: Promise.resolve({ path }) });
     const base = "http://localhost:3000/api/host-config/modal-profiles";
