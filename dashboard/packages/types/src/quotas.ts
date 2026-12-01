@@ -1,3 +1,31 @@
+import { z } from "zod";
+
+/** The providers whose Quota Pings can be switched on or off, in display order. */
+export const QUOTA_PING_PROVIDERS = ["codex", "claude", "antigravity", "opencode"] as const;
+export type QuotaPingProvider = (typeof QUOTA_PING_PROVIDERS)[number];
+
+/**
+ * The Quota Refresher's settings, as the Factory Backend stores them. `interval_minutes` is how
+ * often scheduled runs happen; `no_ping` is the daily window (HH:MM, may wrap midnight) in which
+ * scheduled runs still check quotas but send no pings.
+ */
+export const QuotaPolicySchema = z.object({
+  ping: z.object({
+    antigravity: z.boolean(),
+    codex: z.boolean(),
+    claude: z.boolean(),
+    opencode: z.boolean(),
+  }),
+  interval_minutes: z.number().int(),
+  no_ping: z.object({
+    enabled: z.boolean(),
+    start: z.string(),
+    end: z.string(),
+    timezone: z.string(),
+  }),
+});
+export type QuotaPolicy = z.infer<typeof QuotaPolicySchema>;
+
 export interface QuotaWindow {
   remaining_pct: number;
   reset_at: string | null;
@@ -26,8 +54,17 @@ export interface QuotaRun {
   error: string | null;
 }
 
+/** One saved change of the Quota Refresher settings; `summary` says what changed. */
+export interface QuotaSettingChange {
+  changed_at: string;
+  summary: string;
+}
+
 export interface QuotaState {
-  enabled: boolean;
+  policy: QuotaPolicy;
+  /** When the last scheduled run was claimed, and when the next one is due; null before the first. */
+  last_scheduled_at: string | null;
+  next_scheduled_at: string | null;
   active_run: QuotaRun | null;
   last_run: QuotaRun | null;
   profiles: QuotaSignIn[];
@@ -35,5 +72,5 @@ export interface QuotaState {
   history_page: number;
   history_page_size: number;
   history_total: number;
-  settings_history: { changed_at: string; enabled: boolean }[];
+  settings_history: QuotaSettingChange[];
 }

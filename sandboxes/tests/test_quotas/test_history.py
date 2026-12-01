@@ -20,17 +20,17 @@ def history(tmp_path, monkeypatch):
         moment = NOW - timedelta(hours=hours)
         monkeypatch.setattr(_state, "utc_now", lambda: moment)
         run = store.claim_quota_run("cron")
-        run.status = "skipped_paused"
+        run.status = "ok"
         run.finished_at = moment
         store.finish_quota_run(run)
     monkeypatch.setattr(_state, "utc_now", lambda: NOW)
     return store
 
 
-def test_retains_every_run_within_72_hours_including_boundary_and_skips(history):
+def test_retains_every_run_within_72_hours_including_boundary(history):
     state = history.get_quota_state()
     assert len(state.history) == 46
-    assert all(run.status == "skipped_paused" for run in state.history)
+    assert all(run.status == "ok" for run in state.history)
     assert state.history[-1].started_at == NOW - timedelta(hours=72)
     with history._tx(read_only=True) as conn:
         from sandbox.quotas._models import QuotaState
@@ -72,8 +72,8 @@ def test_api_pages_20_runs_and_never_returns_full_history(history, monkeypatch):
             assert {r["id"] for r in first["history"]}.isdisjoint(r["id"] for r in second["history"])
             assert client.get("/api/quotas?page=999").json()["history_page"] == 3
             assert client.get("/api/quotas?page=0").status_code == 422
-            settings = client.post("/api/quotas/settings", json={"enabled": False}).json()
-            assert len(settings["history"]) == 20
-            assert settings["enabled"] is False
+            saved = client.put("/api/quotas/policy", json={**first["policy"], "interval_minutes": 60}).json()
+            assert len(saved["history"]) == 20
+            assert saved["policy"]["interval_minutes"] == 60
     finally:
         set_default_store(None)

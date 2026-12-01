@@ -1,15 +1,30 @@
 """VPS wall-clock scheduler; provider credentials stay on Factory Backend."""
 
 import base64
+import json
 import os
 import time
 import urllib.error
 import urllib.request
 
 
+TICK_SECONDS = 300  # The Factory Backend decides whether a tick is due; this only wakes it.
+
+
 class NoRedirect(urllib.request.HTTPRedirectHandler):
     def redirect_request(self, req, fp, code, msg, headers, newurl):
         return None
+
+
+def seconds_until_next_tick(now: float) -> float:
+    return max(1, TICK_SECONDS - now % TICK_SECONDS)
+
+
+def is_not_due(body: bytes) -> bool:
+    try:
+        return json.loads(body).get("skipped") == "not_due"
+    except (ValueError, AttributeError):
+        return False
 
 
 def refresh() -> None:
@@ -25,7 +40,10 @@ def refresh() -> None:
     )
     try:
         with urllib.request.build_opener(NoRedirect()).open(request, timeout=60) as response:
-            print(f"Quota refresher dispatched: HTTP {response.status}", flush=True)
+            status, body = response.status, response.read()
+        if status == 200 and is_not_due(body):
+            return  # Most ticks are early for the configured interval; stay quiet about them.
+        print(f"Quota refresher dispatched: HTTP {status}", flush=True)
     except urllib.error.HTTPError as exc:
         print(f"Quota refresher dispatch rejected: HTTP {exc.code}", flush=True)
     except (urllib.error.URLError, TimeoutError):
@@ -34,5 +52,5 @@ def refresh() -> None:
 
 if __name__ == "__main__":
     while True:
-        time.sleep(max(1, 1800 - time.time() % 1800))
+        time.sleep(seconds_until_next_tick(time.time()))
         refresh()

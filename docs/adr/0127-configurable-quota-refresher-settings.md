@@ -1,0 +1,36 @@
+# Configurable Quota Refresher Settings
+
+**Status**: Accepted and implemented in this branch. Supersedes three fixed behaviours of [ADR 0104](0104-quota-refresher-and-vps-cron.md): the 30-minute cadence, the hard-coded 00:00–06:00 `Asia/Kolkata` quiet hours, and the master automatic pause switch. The body of ADR 0104 is unchanged.
+
+The operator now controls the Quota Refresher from **Factory Settings** instead of living with fixed behaviour. Each of the four Providers has its own **Ping Setting**, one **Ping Interval** sets how often Scheduled Refresher Runs occur, and one **No-ping Period** names a daily window in which scheduled runs observe quotas but send no Quota Pings. The `quota-cron` sidecar stays a dumb five-minute tick, and the Factory Backend decides whether a tick is due. The master Automatic Refresher switch is retired.
+
+## Decisions
+
+- **Four Ping Settings.** `antigravity`, `codex`, `claude`, and `opencode` each have a boolean that decides whether the Quota Refresher may send Quota Pings for that Provider's Sign-ins. The settings govern pings only. Quota observation, the free quota check, keeps running for every Provider on every run.
+- **One global Ping Interval.** 5 to 360 minutes in steps of 5, default 30. Intervals must be multiples of 5 because the `quota-cron` sidecar ticks every five minutes; any other value is rejected with 422 rather than rounded. The sidecar now wakes every five minutes at wall-clock multiples of five and posts `{"source":"cron"}`. The Factory Backend treats a tick as due when no scheduled run has ever been claimed, or when at least the interval minus a 90-second jitter tolerance has passed since the last claimed scheduled run. A tick that is not due answers `200 {"skipped":"not_due","next_due_at":...}` and claims nothing, so it creates no run and no history entry. The quota state records `last_scheduled_at` explicitly; only a claimed scheduled run moves it. Manual and check-only runs do not depend on the interval and do not move it.
+- **One global No-ping Period.** `{enabled, start, end, timezone}` with `HH:MM` times and an IANA timezone, defaulting to enabled, `00:00`–`06:00`, `Asia/Kolkata`. It may wrap midnight (for example `22:00`–`06:00`); `start` equal to `end` is invalid while it is enabled. It is evaluated as the local wall-clock time of day in the chosen timezone, so daylight saving changes cannot shift it by an hour. Inside the period a scheduled run still observes quotas and records each row as `no_ping_period`; the run as a whole is no longer skipped, so new runs never end as `skipped_quiet_hours`.
+- **Manual runs bypass only the No-ping Period.** **Run Refresher Now** ignores the No-ping Period, as it ignored quiet hours, but it honors each Provider's Ping Setting along with the unused five-hour window, the weekly guard, Sign-in ownership checks, and duplicate suppression. A Provider whose Ping Setting is off records `ping_disabled` and sends nothing, even on a manual run. As defence in depth, the durable ping reservation also checks the Provider's Ping Setting transactionally with the state, and it does not block a manual run during the No-ping Period.
+- **The weekly guard stays fixed at 3%.** It is not a setting.
+- **Settings live in the quota state.** The Ping Settings, Ping Interval, and No-ping Period are stored as `policy` in the same quota state record the runner already reads transactionally, saved with `PUT /api/quotas/policy`. `GET /api/quotas` returns the policy together with `last_scheduled_at` and `next_scheduled_at`. The log of the last 10 setting changes is kept, and each entry now carries a short text summary such as "Codex pings off; interval 60 min". `POST /api/quotas/settings` and the `enabled` field are removed.
+- **Migration of stored state.** A stored quota record with no `policy` and `enabled: false` starts with all four Ping Settings off, which preserves a paused refresher. Any other record, including one without the old field, starts with all four on. Old persisted JSON, including old audit entries, still loads; unknown legacy keys are ignored and legacy entries are shown as a summary such as "Automatic Refresher turned off".
+
+## Context
+
+ADR 0104 fixed the schedule: the sidecar fired at minute 00 and 30, the runner hard-coded quiet hours of 00:00–06:00 `Asia/Kolkata`, and a single switch paused all scheduled runs. Quiet hours skipped the whole scheduled run, so quotas were not even observed overnight, although a free check spends nothing. One switch could not tell one Provider from another, so the operator could not stop spending Codex allowance while keeping Claude refreshed. OpenCode quota pings arrive in the next change and spend real allowance, which makes a per-Provider off switch necessary before they exist rather than after.
+
+## Considered Options
+
+- **Make the sidecar read the interval and sleep accordingly.** Rejected. The sidecar holds no state. Teaching it the schedule would split the decision between two places and make an interval change depend on a sidecar redeploy. A fixed five-minute tick with a due check in the backend keeps the sidecar dumb.
+- **Keep one master switch alongside the per-Provider switches.** Rejected. Two layers of "pings off" make it unclear which one is stopping a ping. Turning every Ping Setting off gives the same result without a second concept.
+- **Apply the toggles only to scheduled runs.** Rejected. A manual run should not spend allowance the operator has turned off for that Provider. Only the No-ping Period is bypassed, because the operator asking for a run now is an explicit request to act at that moment.
+- **A separate interval for each Provider.** Rejected as not requested. One interval keeps scheduling and the history small, and the per-Provider need is already met by the Ping Settings.
+
+## Consequences
+
+- History stays small. Five-minute ticks that are not due claim nothing, so the run history and the 72-hour retention of ADR 0104 do not fill with tick records.
+- The `quota-cron` sidecar image must be rebuilt and redeployed together with the Factory Backend and Factory Dashboard. An old sidecar that ticks every 30 minutes still works against the new backend, but it limits scheduled runs to that cadence, so an interval below 30 minutes takes no effect until it is redeployed.
+- Changing the Ping Interval takes effect at the next five-minute tick. A shorter interval does not start a run immediately, and the schedule measures from the last claimed scheduled run, not from the time of the change.
+- The No-ping Period is applied per run, so quota readings keep arriving in the Quotas tab overnight, where quiet hours previously skipped them along with the pings.
+- The OpenCode Ping Setting exists before OpenCode pings do, so it has no effect until the next change adds OpenCode quota rows.
+- An older Factory Dashboard that still calls `POST /api/quotas/settings` receives `404` or `405`, and one that reads `enabled` finds it absent. Deploy the backend and dashboard together.
+- A refresher that was paused before the upgrade comes back with all four Ping Settings off, so the operator must turn the wanted Providers on again; nothing starts pinging by accident.

@@ -212,6 +212,7 @@ nav:
     - '0124: Remove Testing Credential Volumes': adr/0124-remove-test-credential-volumes.md
     - '0125: Merge Provider Sign-ins into One Providers Section': adr/0125-merge-provider-sign-ins-into-providers.md
     - '0126: Factory Dashboard OpenCode Sign-in': adr/0126-factory-dashboard-opencode-sign-in.md
+    - '0127: Configurable Quota Refresher Settings': adr/0127-configurable-quota-refresher-settings.md
 - Agent Guidelines:
   - Domain Documentation: agents/domain.md
   - Issue Tracker: agents/issue-tracker.md

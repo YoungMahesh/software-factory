@@ -4,7 +4,6 @@ from contextlib import nullcontext
 from datetime import timedelta
 import logging
 from time import sleep
-from zoneinfo import ZoneInfo
 
 from . import _antigravity, _claude, _codex
 from ._models import ProfileResult, QuotaError, Run, ping_skip_reason, utc_now
@@ -35,21 +34,27 @@ def _observe_ping(store, run, account, row):
         store.record_quota_observation(run.id, row)
 
 
-def _quiet_hours():
-    return utc_now().astimezone(ZoneInfo("Asia/Kolkata")).hour < 6
+def _no_ping_reason(run, policy, provider, quota):
+    """Why this row may not ping, or None when it may. Manual runs bypass only the no-ping period."""
+    if run.source == "check":
+        return "check_only"
+    if not policy.ping_allowed(provider):
+        return "ping_disabled"
+    if run.source == "cron" and policy.no_ping.contains(utc_now()):
+        return "no_ping_period"
+    return ping_skip_reason(quota)
 
 
 def _check_profile(store, run, provider, name, open_profile, display_name=None):
     row = ProfileResult(provider=provider, profile=name, display_name=display_name)
     try:
-        previous = next((p for p in store.get_quota_state().profiles if (p.provider, p.profile) == (provider, name)), None)
+        state = store.get_quota_state()
+        previous = next((p for p in state.profiles if (p.provider, p.profile) == (provider, name)), None)
         if previous:
             row.reset_pending = previous.reset_pending
         with open_profile() as account:
             _observe(account, row)
-            reason = "check_only" if run.source == "check" else ping_skip_reason(row.quota)
-            if run.source == "cron" and _quiet_hours():
-                reason = "quiet_hours"
+            reason = _no_ping_reason(run, state.policy, provider, row.quota)
             if reason:
                 row.action = reason
             elif not store.reserve_quota_ping(run.id, provider, name):
@@ -71,31 +76,26 @@ def execute_refresh(store, run: Run):
         state = store.get_quota_state()
         if not state.active_run or state.active_run.id != run.id:
             return state
-        if run.source == "cron" and not state.enabled:
-            run.status = "skipped_paused"
-        elif run.source == "cron" and _quiet_hours():
-            run.status = "skipped_quiet_hours"
-        else:
-            try:
-                accounts = _antigravity.configured_profiles(store)
-            except QuotaError as exc:
-                accounts = []
-                run.profiles.append(ProfileResult(provider="antigravity", profile="Configuration",
-                                                   action="error", error=str(exc)))
-            for name, token in accounts:
-                run.profiles.append(_check_profile(store, run, "antigravity", name,
-                    lambda token=token: nullcontext(_antigravity.AntigravityProfile(token)),
-                    display_name=getattr(token, "display_name", name)))
-            for provider, module in (("codex", _codex), ("claude", _claude)):
-                pool = store.profile_pool(provider)
-                if pool.configured:
-                    run.profiles.append(_check_profile(store, run, provider, "B", lambda module=module: module.open_profile(store)))
-                else:
-                    logger.info("Quota Refresher skipped %s B: %s is not configured", pool.adapter.title, pool.adapter.prefix_env)
-            errors = sum(row.error is not None for row in run.profiles)
-            run.status = "error" if errors == len(run.profiles) else "partial" if errors else "ok"
-            if not run.profiles:
-                run.error = "No quota profiles are configured"
+        try:
+            accounts = _antigravity.configured_profiles(store)
+        except QuotaError as exc:
+            accounts = []
+            run.profiles.append(ProfileResult(provider="antigravity", profile="Configuration",
+                                               action="error", error=str(exc)))
+        for name, token in accounts:
+            run.profiles.append(_check_profile(store, run, "antigravity", name,
+                lambda token=token: nullcontext(_antigravity.AntigravityProfile(token)),
+                display_name=getattr(token, "display_name", name)))
+        for provider, module in (("codex", _codex), ("claude", _claude)):
+            pool = store.profile_pool(provider)
+            if pool.configured:
+                run.profiles.append(_check_profile(store, run, provider, "B", lambda module=module: module.open_profile(store)))
+            else:
+                logger.info("Quota Refresher skipped %s B: %s is not configured", pool.adapter.title, pool.adapter.prefix_env)
+        errors = sum(row.error is not None for row in run.profiles)
+        run.status = "error" if errors == len(run.profiles) else "partial" if errors else "ok"
+        if not run.profiles:
+            run.error = "No quota profiles are configured"
     except Exception as exc:
         run.status = "error"
         run.error = f"Quota refresher failed ({type(exc).__name__})"
