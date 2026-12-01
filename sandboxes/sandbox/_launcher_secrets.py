@@ -27,8 +27,6 @@ _SANDBOX_ENV_PASSTHROUGH_KEYS: tuple[str, ...] = (
     "CLOUDFLARE_TUNNEL_TOKEN",
     "SSH_AUTHORIZED_KEY",
     "OPENCODE_GO_API_KEY",
-    "ANTIGRAVITY_CLIENT_ID",
-    "ANTIGRAVITY_CLIENT_SECRET",
     "ANTIGRAVITY_TOKENS",
     "AGE_PRIVATE_KEY",
     "SOPS_AGE_KEY",
@@ -88,4 +86,14 @@ def build_sandbox_secrets(dotenv_file: Path, *, host_antigravity: bool = False, 
             filtered.pop("OPENCODE_GO_API_KEY", None)
             if log_cb:
                 log_cb("OpenCode sign-in required: sandbox creation will continue. Add an OpenCode Sign-in in Providers or set the key manually in the sandbox.")
+    if filtered.get("ANTIGRAVITY_TOKENS"):
+        # The sandbox's startup script reads the CLI's client from its own environment. It comes from the repository
+        # constants, never from the operator's environment or .env (ADR 0130, decision 10).
+        from shared.antigravity_client import ANTIGRAVITY_CLIENT_ID, ANTIGRAVITY_CLIENT_SECRET
+
+        filtered["ANTIGRAVITY_CLIENT_ID"] = ANTIGRAVITY_CLIENT_ID
+        filtered["ANTIGRAVITY_CLIENT_SECRET"] = ANTIGRAVITY_CLIENT_SECRET
+    else:
+        filtered.pop("ANTIGRAVITY_CLIENT_ID", None)
+        filtered.pop("ANTIGRAVITY_CLIENT_SECRET", None)
     return [modal.Secret.from_dict(filtered)] if filtered else []

@@ -53,8 +53,6 @@ class AccountService:
     def begin(self, account_id: str, *, dispatch=None) -> dict:
         binary = _native.cli_path()
         client_id, secret = _state.oauth_client()
-        if not client_id or not secret:
-            raise ValueError("Configure ANTIGRAVITY_CLIENT_ID and ANTIGRAVITY_CLIENT_SECRET on the Factory Host before signing in.")
         existing = _state.account(_state.read(self.store), account_id)
         if existing.imported and not existing.subject:
             # Bind imported identities before allowing replacement of their credentials.

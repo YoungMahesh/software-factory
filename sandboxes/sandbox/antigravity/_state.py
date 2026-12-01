@@ -5,15 +5,16 @@ import os
 import re
 import uuid
 
+from shared.antigravity_client import ANTIGRAVITY_CLIENT_ID, ANTIGRAVITY_CLIENT_SECRET
+
 from ._models import Account, Credentials, State, now
 
 KEY = "antigravity_accounts"
 
 
 def oauth_client() -> tuple[str, str]:
-    client_id = os.environ.get("ANTIGRAVITY_CLIENT_ID") or os.environ.get("GOOGLE_CLIENT_ID", "")
-    secret = os.environ.get("ANTIGRAVITY_CLIENT_SECRET") or os.environ.get("GOOGLE_CLIENT_SECRET", "")
-    return client_id, secret
+    """The pinned Antigravity CLI's published OAuth client; no operator input (ADR 0130, decision 10)."""
+    return ANTIGRAVITY_CLIENT_ID, ANTIGRAVITY_CLIENT_SECRET
 
 
 def slug(name: str) -> str:

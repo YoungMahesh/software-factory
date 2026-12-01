@@ -11,6 +11,8 @@ from tempfile import TemporaryDirectory
 import httpx
 from pydantic import ValidationError
 
+from shared.antigravity_client import ANTIGRAVITY_CLIENT_ID, ANTIGRAVITY_CLIENT_SECRET
+
 from ._models import QuotaError, QuotaNumbers, Window, utc_now
 
 MODEL = "gemini-4-hydrogen-low"
@@ -89,10 +91,7 @@ class AntigravityProfile:
                 return
             except (ValueError, KeyError) as exc:
                 raise QuotaError(str(exc)) from None
-        client_id = os.environ.get("ANTIGRAVITY_CLIENT_ID") or os.environ.get("GOOGLE_CLIENT_ID")
-        client_secret = os.environ.get("ANTIGRAVITY_CLIENT_SECRET") or os.environ.get("GOOGLE_CLIENT_SECRET")
-        if not client_id or not client_secret:
-            raise QuotaError("Antigravity OAuth client credentials are not configured")
+        client_id, client_secret = ANTIGRAVITY_CLIENT_ID, ANTIGRAVITY_CLIENT_SECRET
         with httpx.Client(timeout=15) as client:
             try:
                 response = client.post("https://oauth2.googleapis.com/token", data={
