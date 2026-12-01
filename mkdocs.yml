@@ -209,7 +209,11 @@ nav:
     - '0121: Explicit Sandbox Selection Replaces Prime Sandbox': adr/0121-explicit-sandbox-selection-replaces-prime-sandbox.md
     - '0122: Provider Egress Through a Preferred Android Gateway': adr/0122-provider-egress-through-preferred-android-gateway.md
     - '0123: Scratchpad Issue Selection and the Work on Issues Template': adr/0123-scratchpad-issue-selection-and-work-on-issues-template.md
-    - '0124: Editable Issue Improvement Prompt': adr/0124-editable-issue-improvement-prompt.md
+    - '0124: Remove Testing Credential Volumes': adr/0124-remove-test-credential-volumes.md
+    - '0125: Merge Provider Sign-ins into One Providers Section': adr/0125-merge-provider-sign-ins-into-providers.md
+    - '0126: Factory Dashboard OpenCode Sign-in': adr/0126-factory-dashboard-opencode-sign-in.md
+    - '0127: Configurable Quota Refresher Settings': adr/0127-configurable-quota-refresher-settings.md
+    - '0128: Editable Issue Improvement Prompt': adr/0128-editable-issue-improvement-prompt.md
 - Agent Guidelines:
   - Domain Documentation: agents/domain.md
   - Issue Tracker: agents/issue-tracker.md

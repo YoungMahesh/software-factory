@@ -103,10 +103,10 @@ class Harness:
         self.provider, self.store, self.backend, self.prefix = provider, store, backend, prefix
         self.pool = store.profile_pool(provider)
 
-    def volume(self, label="A", profile="one", testing=False):
-        self.pool.status({"profile": profile, "testing": testing})  # creates the pool's volumes
+    def volume(self, label="A", profile="one"):
+        self.pool.status({"profile": profile})  # creates the pool's volumes
         environment = self.backend.profiles[profile]
-        return self.backend.volumes[(profile, environment, ("test-" if testing else "") + f"{self.prefix}-{label.lower()}")]
+        return self.backend.volumes[(profile, environment, f"{self.prefix}-{label.lower()}")]
 
     def begin(self, label="A", scope=None):
         return self.pool.begin_login(scope or {}, label)

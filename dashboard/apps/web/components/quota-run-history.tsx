@@ -2,12 +2,18 @@
 
 import type { QuotaState } from "@dashboard/types";
 import { formatDate } from "@/lib/format";
+import { QUOTA_PROVIDER_LABELS } from "@/lib/quota-policy";
 
 export function quotaActionLabel(action: string): string {
   const labels: Record<string, string> = {
+    no_ping_period: "No-ping period",
+    ping_disabled: "Pings off for this provider",
+    // Runs recorded before the Quota Refresher had settings (paused switch, fixed quiet hours).
     skipped_paused: "Skipped: automatic refresher paused",
     skipped_quiet_hours: "Skipped: quiet hours (00:00–06:00 IST)",
+    quiet_hours: "Skipped: quiet hours (00:00–06:00 IST)",
     weekly_below_3_percent: "Skipped: weekly quota below 3%",
+    monthly_below_3_percent: "Monthly allowance below 3%",
     window_already_started: "Skipped: five-hour window already active",
     recent_ping_attempt_or_paused: "Skipped: recent ping attempt or refresher paused",
     check_only: "Quota checked; no ping sent",
@@ -43,12 +49,12 @@ export function QuotaRunHistory({ state, loading, onPageChange }: {
         <p className={`font-medium break-words ${item.status === "error" || item.status === "partial" ? "text-error" : "text-ink"}`}>{quotaActionLabel(item.status)}</p>
         {item.error && <p className="text-error break-words">{item.error}</p>}
         <div className="space-y-3">
-          {item.profiles.map((profile) => <div key={`${profile.provider}:${profile.profile}`} className="border-t border-hairline pt-2 space-y-1">
-            <p className="font-medium capitalize">{profile.provider} · {profile.profile}</p>
-            <p className={`text-xs break-words ${profile.error ? "text-error" : "text-muted"}`}>
-              {profile.error ?? (profile.reset_pending ? "Ping sent; reset pending" : quotaActionLabel(profile.action))}
+          {item.profiles.map((signIn) => <div key={`${signIn.provider}:${signIn.profile}`} className="border-t border-hairline pt-2 space-y-1">
+            <p className="font-medium">{QUOTA_PROVIDER_LABELS[signIn.provider] ?? signIn.provider} · {signIn.profile}</p>
+            <p className={`text-xs break-words ${signIn.error ? "text-error" : "text-muted"}`}>
+              {signIn.error ?? (signIn.reset_pending ? "Ping sent; reset pending" : quotaActionLabel(signIn.action))}
             </p>
-            {profile.quota && <p className="text-xs text-muted">Five-hour {profile.quota.five_hour.remaining_pct.toFixed(1)}% · Weekly {profile.quota.weekly.remaining_pct.toFixed(1)}%</p>}
+            {signIn.quota && <p className="text-xs text-muted">Five-hour {signIn.quota.five_hour.remaining_pct.toFixed(1)}% · Weekly {signIn.quota.weekly.remaining_pct.toFixed(1)}%{signIn.quota.monthly ? ` · Monthly ${signIn.quota.monthly.remaining_pct.toFixed(1)}%` : ""}</p>}
           </div>)}
         </div>
       </article>)}

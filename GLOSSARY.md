@@ -30,23 +30,17 @@ _Avoid_: Hosted Sandbox Control Plane, Hosted Modal Control Plane, Factory Dashb
 The backend for deploying the Factory Backend, Factory Dashboard, Resources Dashboard, and Factory Docs, with deployment progress and outcomes retained independently of the services it deploys.
 
 **Factory Dashboard**:
-The factory's primary browser interface for Builder Workspaces, Development Sandboxes, Filesystem Snapshots, the Scratchpad, Quota Refresher status, Codex Profiles, Claude Profiles, Antigravity Profiles, and Factory Settings, hosted at the bare App Base Domain.
+The factory's primary browser interface for Builder Workspaces, Development Sandboxes, Filesystem Snapshots, the Scratchpad, Quota Refresher status, Providers, and Factory Settings, hosted at the bare App Base Domain.
 _Avoid_: Sandbox Web Dashboard, Main Dashboard, Modal Sandbox Runner, runner dashboard
 
 **Builder**:
 The area of the Factory Dashboard for creating and opening Builder Workspaces, where the operator selects a running Development Sandbox with the required Sandbox Features or launches a new one.
 
-**Codex Profiles**:
-The area of the Factory Dashboard for managing the saved ChatGPT sign-in and Sandbox Claim for each Codex Profile.
-
-**Claude Profiles**:
-The area of the Factory Dashboard for managing the saved Anthropic sign-in and Sandbox Claim for each Claude Profile.
-
-**Antigravity Profiles**:
-The area of the Factory Dashboard for managing shared Antigravity Profiles and their saved Google sign-ins.
+**Providers**:
+The area of the Factory Dashboard for managing the saved Sign-ins of each Provider (Codex, Claude, Antigravity, and OpenCode) and, for Codex and Claude, their Sandbox Claims.
 
 **Factory Settings**:
-The area of the Factory Dashboard for the Writing Model, Default Repository, Work on Issues Template, and Issue Improvement Prompt, shared by all operators.
+The area of the Factory Dashboard for the Writing Model, Default Repository, Work on Issues Template, Issue Improvement Prompt, and Quota Refresher settings (the Ping Settings, Ping Interval, and No-ping Period), shared by all operators.
 _Avoid_: Preferences, Config page
 
 **Modal Sandbox CLI**:
@@ -165,7 +159,7 @@ The catalog of Filesystem Snapshots and their associated sandbox metadata. Remov
 **T3 Code Persistent Storage Volume**:
 Persistent storage for T3 Code conversation history and usage records, retained independently of a Development Sandbox's lifetime.
 
-### Agents, access, and profiles
+### Agents, access, and sign-ins
 
 **T3 Code Server**:
 The sandbox service for coding-agent conversations, source workspaces, and browser or desktop access to those conversations.
@@ -196,44 +190,67 @@ An access link authorizing a browser or desktop app to connect to a sandbox's T3
 A named credential configuration used to select Modal access for factory operations.
 _Avoid_: Unqualified profile, multi-profile configuration
 
-**Codex Profile**:
-One reusable ChatGPT sign-in session for the Codex Provider. Multiple profiles can belong to the same ChatGPT account, and each profile has a dedicated usage role. Profiles belonging to the same account share its quota.
-_Avoid_: Unqualified profile, Codex Credential Profile
+**Provider Account**:
+The external identity (a ChatGPT account, an Anthropic subscription, or a Google account) that a Sign-in authenticates. Several Sign-ins can belong to one Provider Account and then share its quota.
+_Avoid_: Unqualified account
 
-**Codex Login Attempt**:
-A bounded attempt to establish or replace one Codex Profile's saved ChatGPT sign-in. It retains its identity when the operator leaves and returns to the Factory Dashboard.
-
-**Claude Profile**:
-One reusable Anthropic sign-in session for the Claude Provider. Multiple profiles can belong to the same Claude subscription, and each profile has a dedicated usage role. Profiles belonging to the same account share its quota.
-_Avoid_: Unqualified profile, Claude Credential Profile
-
-**Claude Login Attempt**:
-A bounded attempt to establish or replace one Claude Profile's saved Anthropic sign-in through in-dashboard OAuth code submission. It retains its identity when the operator leaves and returns to the Factory Dashboard.
-
-**Sandbox Claim**:
-The recorded association between a Codex Profile or Claude Profile and the Development Sandbox using it. While held, the profile cannot be used for login or by another sandbox. It is released when the sandbox ends, or by an operator's refresh once the sandbox is verifiably gone. Login and Quota Refresher holds are separate, time-limited reservations, not Sandbox Claims.
-_Avoid_: Profile owner, ownership
-
-**Profile Pool**:
-The Profiles A, B, and C of one provider within one Modal Profile's environment, together with the holds placed on them: Sandbox Claims, and the time-limited Login Attempt and Quota Refresher reservations. A Profile has at most one such hold at a time.
-_Avoid_: Profile group, profile allocator
-
-**Antigravity Profile**:
-One named, reusable Google Antigravity sign-in identity used by the Antigravity Provider. It can be shared across concurrent Development Sandboxes.
+**Sign-in**:
+One saved credential for a Provider that sandboxes and factory operations can use, such as a Codex, Claude, Antigravity, or OpenCode Sign-in.
 _Avoid_: Unqualified profile
 
+**Codex Sign-in**:
+One reusable ChatGPT sign-in session for the Codex Provider. Multiple Codex Sign-ins can belong to the same Provider Account, and each has a dedicated usage role. Sign-ins belonging to the same Provider Account share its quota.
+_Avoid_: Codex Profile, Codex Credential Profile, Unqualified profile
+
+**Codex Login Attempt**:
+A bounded attempt to establish or replace one Codex Sign-in's saved ChatGPT login. It retains its identity when the operator leaves and returns to the Factory Dashboard.
+
+**Claude Sign-in**:
+One reusable Anthropic sign-in session for the Claude Provider. Multiple Claude Sign-ins can belong to the same Provider Account, and each has a dedicated usage role. Sign-ins belonging to the same Provider Account share its quota.
+_Avoid_: Claude Profile, Claude Credential Profile, Unqualified profile
+
+**Claude Login Attempt**:
+A bounded attempt to establish or replace one Claude Sign-in's saved Anthropic login through in-dashboard OAuth code submission. It retains its identity when the operator leaves and returns to the Factory Dashboard.
+
+**Sandbox Claim**:
+The recorded association between a Codex Sign-in or Claude Sign-in and the Development Sandbox using it. While held, the Sign-in cannot be used for login or by another sandbox. It is released when the sandbox ends, or by an operator's refresh once the sandbox is verifiably gone. Login and Quota Refresher holds are separate, time-limited reservations, not Sandbox Claims.
+_Avoid_: Sign-in owner, ownership
+
+**Sign-in Pool**:
+The Sign-ins A, B, and C of one Provider within one Modal Profile's environment, together with the holds placed on them: Sandbox Claims, and the time-limited Login Attempt and Quota Refresher reservations. A Sign-in has at most one such hold at a time. Antigravity and OpenCode Sign-ins are outside it.
+_Avoid_: Profile Pool, Profile group, profile allocator
+
+**Antigravity Sign-in**:
+One named, reusable Google sign-in session for the Antigravity Provider, shared across the whole Factory Host and its concurrent Development Sandboxes.
+_Avoid_: Antigravity Profile, Unqualified profile
+
 **Antigravity Login Attempt**:
-A bounded attempt to establish or replace one Antigravity Profile's saved Google sign-in. It retains its identity when the operator leaves and returns to the Factory Dashboard.
+A bounded attempt to establish or replace one Antigravity Sign-in's saved Google login. It retains its identity when the operator leaves and returns to the Factory Dashboard.
+
+**OpenCode Sign-in**:
+The single saved OpenCode Go API key used by the OpenCode Provider. Unlike the other Sign-ins, it is a saved API key rather than a browser login. It is host-wide, shared by concurrent Development Sandboxes and the Quota Refresher on one allowance, and has no Sandbox Claim.
+_Avoid_: OpenCode Profile, Unqualified profile
 
 **Writing Model**:
 The single AI model, chosen in Factory Settings, that drafts text for source-control writing and text generation in newly launched Development Sandboxes and for Issue Drafts. It has no fallback model.
 _Avoid_: Text Generation Model, Source Control Writer Model (these remain only as T3 Code setting names), Fallback Model
 
 **Quota Refresher**:
-The factory capability that checks provider quota windows and starts eligible unused windows with a minimal request.
+The factory capability that checks provider quota windows on a schedule and, for each Provider whose Ping Setting is on, starts eligible unused windows with a Quota Ping. The operator can also run it on demand.
 
-**Automatic Refresher**:
-The scheduled operation of the Quota Refresher. It can be enabled or paused independently of operator-triggered runs.
+**Scheduled Refresher Run**:
+A Quota Refresher run that occurs by itself every Ping Interval, as opposed to a run the operator triggers.
+_Avoid_: Automatic Refresher
+
+**Ping Interval**:
+How often Scheduled Refresher Runs occur. It is one setting for all Providers.
+
+**No-ping Period**:
+A daily period, in a chosen timezone, in which Scheduled Refresher Runs still observe quotas but send no Quota Pings. Runs the operator triggers are not held back by it.
+_Avoid_: Quiet hours
+
+**Ping Setting**:
+A per-Provider switch deciding whether the Quota Refresher may send Quota Pings for that Provider's Sign-ins. Quota observation continues when it is off.
 
 **Quota Ping**:
 A minimal provider request made by the Quota Refresher to start an eligible unused quota window. A successful request does not itself confirm the window's reset time.

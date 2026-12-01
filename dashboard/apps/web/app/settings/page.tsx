@@ -4,6 +4,7 @@ import { useMemo, useState } from "react";
 import type { ApplyWritingModelResult } from "@dashboard/types";
 import { Loader2, RefreshCw } from "lucide-react";
 import { IssueImprovementSection } from "@/components/settings/issue-improvement-section";
+import { QuotaRefresherSection } from "@/components/settings/quota-refresher-section";
 import { WorkOnIssuesSection } from "@/components/settings/work-on-issues-section";
 import { useFactorySettings } from "@/hooks/use-dashboard";
 import { formatDate } from "@/lib/format";
@@ -255,6 +256,8 @@ export default function SettingsPage() {
           )}
         </>
       )}
+
+      <QuotaRefresherSection />
     </div>
   );
 }

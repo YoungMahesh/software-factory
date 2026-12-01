@@ -46,7 +46,7 @@ def test_preview_is_authenticated_scoped_and_does_not_claim_profiles(environment
     assert environment.client.get("/api/sandboxes/launch-profiles").status_code == 401
     authenticate(environment)
     one = preview(environment, profile="one")
-    two = preview(environment, profile="two", testing=True)
+    two = preview(environment, profile="two")
     assert one != two
     assert one["codex"]["label"] == two["claude"]["label"] == "A"
     assert all(OWNER not in volume.files for volume in environment.backend.volumes.values())
@@ -66,7 +66,7 @@ def test_preview_outage_is_actionable_and_does_not_leak_details(environment, mon
 @pytest.mark.parametrize("path", ["/api/sandboxes", "/api/sandboxes/stream"])
 def test_review_and_modal_scope_reach_the_launch_request(environment, monkeypatch, path):
     authenticate(environment)
-    reviewed = preview(environment, profile="two", testing=True)
+    reviewed = preview(environment, profile="two")
     launch = MagicMock(return_value=(MagicMock(), LaunchResponse(sandbox_id="sb", app_name="app", sandbox_name="box")))
     monkeypatch.setattr("sandbox.launcher.launch_sandbox", launch)
     monkeypatch.setattr("sandbox.profiles.get_client_for_profile", lambda profile: profile)

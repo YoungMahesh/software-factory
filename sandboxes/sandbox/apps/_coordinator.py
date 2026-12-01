@@ -110,7 +110,8 @@ class LaunchCoordinator:
         """Returns advertised builder model choices based on factory configuration."""
         models = list(DEFAULT_ANTIGRAVITY_MODELS)
         env = self._effective_env()
-        if env.get("OPENCODE_GO_API_KEY"):
+        from sandbox.opencode import is_available as opencode_available
+        if opencode_available(env, self.store):
             models.append(ModelChoice(provider="opencode", model="default", label="OpenCode · Default"))
         if env.get("CODEX_PROFILE_VOLUME_PREFIX"):
             models.append(ModelChoice(provider="codex", model="gpt-5.4", label="Codex · Default"))

@@ -1,4 +1,4 @@
-"""Factory Settings record: Writing Model, Default Repository and the editable Scratchpad texts (ADR 0123, 0124)."""
+"""Factory Settings record: Writing Model, Default Repository and the editable Scratchpad texts (ADR 0123, 0128)."""
 
 from __future__ import annotations
 
@@ -32,7 +32,7 @@ When every issue has been handled, push this branch and open one pull request. I
 Finish with a short summary that lists each issue as done or skipped, with the reason for every skipped issue.
 """
 
-# The built-in Issue Improvement Prompt (ADR 0124): the editorial guidance Improve gives the Writing
+# The built-in Issue Improvement Prompt (ADR 0128): the editorial guidance Improve gives the Writing
 # Model. The untrusted-input rule and the JSON reply contract are fixed in code and appended after it.
 DEFAULT_ISSUE_IMPROVEMENT_PROMPT = """You edit bug reports and feature requests for GitHub.
 

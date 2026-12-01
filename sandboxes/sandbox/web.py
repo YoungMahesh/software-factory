@@ -50,6 +50,7 @@ from sandbox.writing_model import settings_router
 from sandbox.codex_login import login_router
 from sandbox.claude_login import login_router as claude_login_router
 from sandbox.antigravity import router as antigravity_router
+from sandbox.opencode import router as opencode_router
 from sandbox.t3_pairing import t3_pairing_router
 from sandbox.t3_connect import create_router as create_t3_connect_router, auto_link_launch
 from sandbox.snapshots import (
@@ -82,11 +83,11 @@ def _read_provider_profile_statuses(
     try:
         if not header.startswith("Bearer "):
             raise ValueError("Missing bearer token")
-        profile, testing = module.decode_status_access(header[7:], os.environ.get(secret_env, ""))
+        profile = module.decode_status_access(header[7:], os.environ.get(secret_env, ""))
     except ValueError as exc:
         raise HTTPException(status_code=401, detail=f"Invalid {label} profile status credential") from exc
 
-    prefix = module.pool_prefix(os.environ.get(prefix_env, ""), testing)
+    prefix = os.environ.get(prefix_env, "")
     client = get_client_for_profile(profile) if profile else None
     return [entry.status() for entry in module.list_profiles(prefix, client)]
 
@@ -158,12 +159,12 @@ class FreshSandboxLaunchPayload(BaseModel):
 
 
 @router.get("/api/sandboxes/launch-profiles", response_model=SandboxProfilesPreview)
-def api_preview_launch_profiles(response: Response, profile: str | None = None, testing: bool = False):
+def api_preview_launch_profiles(response: Response, profile: str | None = None):
     """Preview both provider selections without reserving profiles. Never cache availability."""
     response.headers["Cache-Control"] = "no-store"
     try:
         store = get_default_store()
-        scope = Scope(profile=profile, testing=testing)
+        scope = Scope(profile=profile)
         return SandboxProfilesPreview(**{provider: store.profile_pool(provider).preview_for_sandbox(scope)
                                          for provider in ("codex", "claude")})
     except ValueError as exc:
@@ -410,6 +411,7 @@ router.include_router(settings_router)
 router.include_router(login_router)
 router.include_router(claude_login_router)
 router.include_router(antigravity_router)
+router.include_router(opencode_router)
 router.include_router(scratchpad_router)
 router.include_router(issue_router)
 router.include_router(t3_pairing_router)

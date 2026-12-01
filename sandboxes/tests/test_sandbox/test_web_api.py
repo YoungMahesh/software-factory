@@ -407,7 +407,7 @@ class TestWebAPI(unittest.TestCase):
         self.assertIn("Factory Backend API", response.text)
 
         shell_src = (Path(__file__).resolve().parents[3] / "dashboard" / "apps" / "web" / "components" / "dashboard-shell.tsx").read_text(encoding="utf-8")
-        for label in ("Factory Dashboard", "Sandboxes", "Snapshots", "Scratchpad"):
+        for label in ("Factory Dashboard", "Providers", "Sandboxes", "Snapshots", "Scratchpad"):
             self.assertIn(label, shell_src)
 
     def test_index_page_contains_updated_launch_defaults(self):

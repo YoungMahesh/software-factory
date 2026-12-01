@@ -47,7 +47,7 @@ _SANDBOX_ENV_PASSTHROUGH_KEYS: tuple[str, ...] = (
 )
 
 
-def build_sandbox_secrets(dotenv_file: Path, *, host_antigravity: bool = False, log_cb=None) -> list[modal.Secret]:
+def build_sandbox_secrets(dotenv_file: Path, *, host_antigravity: bool = False, host_opencode: bool = False, log_cb=None) -> list[modal.Secret]:
     """Resolves Modal Secrets injected into child sandboxes while excluding host-only backend vars."""
     if dotenv_file.is_file():
         from dotenv import dotenv_values
@@ -72,4 +72,15 @@ def build_sandbox_secrets(dotenv_file: Path, *, host_antigravity: bool = False, 
         filtered["ANTIGRAVITY_TOKENS"] = json.dumps(accounts)
         if not accounts and log_cb:
             log_cb("Antigravity sign-in required: sandbox creation will continue. Add an account in Antigravity Profiles or sign in manually in the sandbox.")
+    if host_opencode and os.environ.get("FACTORY_BACKEND_LOCAL") == "1":
+        from sandbox.opencode import SignInService
+
+        # The host sign-in overrides dotenv and process environment; an empty store removes a stale key.
+        key = SignInService().export()
+        if key:
+            filtered["OPENCODE_GO_API_KEY"] = key
+        else:
+            filtered.pop("OPENCODE_GO_API_KEY", None)
+            if log_cb:
+                log_cb("OpenCode sign-in required: sandbox creation will continue. Add an OpenCode Sign-in in Providers or set the key manually in the sandbox.")
     return [modal.Secret.from_dict(filtered)] if filtered else []

@@ -60,7 +60,9 @@ def test_selected_scope_and_busy_owner_are_enforced_by_api(api, pool):
     assert client.post("/api/codex-admin/A/login", json={}).status_code == 409
     assert client.post("/api/codex-admin/A/login", json={"profile": "two"}).status_code == 202
     assert client.get("/api/codex-admin?profile=all").status_code == 400
-    assert client.post("/api/codex-admin/A/login", json={"testing": True}).status_code == 202
+    assert "testing" not in client.get("/api/codex-admin").json()
+    # `testing` no longer selects another pool: the same busy production Profile A refuses the login.
+    assert client.post("/api/codex-admin/A/login", json={"testing": True}).status_code == 409
 
 
 @pytest.fixture

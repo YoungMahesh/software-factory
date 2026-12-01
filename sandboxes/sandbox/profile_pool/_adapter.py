@@ -64,13 +64,10 @@ class ProviderAdapter:
             if not isinstance(content, bytes) or len(content) > MAX_FILE_BYTES:
                 raise ValueError(f"Invalid {self.title} {noun} file")
 
-    def pool_prefix(self, prefix: str, testing: bool) -> str:
-        return f"test-{prefix}" if prefix and testing else prefix
+    def status_access(self, endpoint: str, secret: str, profile: str | None, ttl: int) -> dict[str, str]:
+        return status_token(endpoint, self.status_path, secret, profile, ttl, self.name)
 
-    def status_access(self, endpoint: str, secret: str, profile: str | None, testing: bool, ttl: int) -> dict[str, str]:
-        return status_token(endpoint, self.status_path, secret, profile, testing, ttl, self.name)
-
-    def decode_status_access(self, token: str, secret: str) -> tuple[str | None, bool]:
+    def decode_status_access(self, token: str, secret: str) -> str | None:
         return decode_status_token(token, secret, self.title)
 
     def attach(self, profile: Any, env: dict, volumes: dict, tags: dict) -> None:

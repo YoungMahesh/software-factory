@@ -9,6 +9,7 @@ from sandbox.quotas._models import QuotaError
 from shared.writing_model import DEFAULT_ENTRY, ENTRIES
 
 # The environment variable that makes each provider available on this Factory Backend.
+# OpenCode is the exception on the Factory Host: its saved OpenCode Sign-in decides, and the variable is the fallback.
 _GATES = {
     "antigravity": None,
     "codex": "CODEX_PROFILE_VOLUME_PREFIX",
@@ -52,11 +53,20 @@ def _readiness(provider: str, store) -> tuple[bool, str]:
     return _profile_b_readiness(store, provider)
 
 
+def _offered(provider: str, env: Mapping[str, str], store) -> bool:
+    gate = _GATES[provider]
+    if gate is None:
+        return True
+    if provider == "opencode":
+        from sandbox.opencode import is_available
+        return is_available(env, store)
+    return bool(env.get(gate))
+
+
 def writing_model_options(env: Mapping[str, str], store, selected: str = DEFAULT_ENTRY) -> list[WritingModelOption]:
     options = []
     for entry_id, entry in ENTRIES.items():
-        gate = _GATES[entry["provider"]]
-        offered = gate is None or bool(env.get(gate))
+        offered = _offered(entry["provider"], env, store)
         if not offered and entry_id != selected:
             continue
         ready, detail = _readiness(entry["provider"], store) if offered else (False, "Not configured on this Factory Backend")

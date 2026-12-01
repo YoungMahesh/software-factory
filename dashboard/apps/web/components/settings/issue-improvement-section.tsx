@@ -6,7 +6,7 @@ const field =
   "w-full bg-canvas border border-hairline focus:border-primary rounded-lg px-3 py-2.5 sm:py-2 text-base sm:text-sm text-ink focus:outline-none";
 
 /**
- * The shared Issue Improvement Prompt (ADR 0124). Saved with the rest of Factory Settings and read
+ * The shared Issue Improvement Prompt (ADR 0128). Saved with the rest of Factory Settings and read
  * each time Improve runs on an Issue Draft; the reply format and the untrusted-input rule are fixed
  * in the Factory Backend and not offered here.
  */

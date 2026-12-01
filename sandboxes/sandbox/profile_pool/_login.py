@@ -68,8 +68,10 @@ class LoginHold:
             attempt_id = store._validate_id(self.attempt_id)
             with store._tx(read_only=True) as conn:
                 index = store._db_get_profile_attempt(conn, attempt_id, pool.adapter.name)
-            effective = Scope(profile=target.profile or pool.backend.active_profile(), testing=target.testing)
-            if not index or index.scope != effective.model_dump() or (self.label and index.label != self.label):
+            effective = Scope(profile=target.profile or pool.backend.active_profile())
+            # Attempts indexed before testing volumes were removed carry testing=False; a testing=True one is stale.
+            stored = {key: value for key, value in index.scope.items() if (key, value) != ("testing", False)} if index else None
+            if not index or stored != effective.model_dump() or (self.label and index.label != self.label):
                 raise self._stale()
             key = store._validate_id(index.record_key)
             row = pool._record(key)
@@ -151,7 +153,7 @@ class LoginVerbs(PoolCore):
             current = self.backend.now()
             row.attempt = flow.new_attempt(row, id=uuid4().hex, started_at=current, expires_at=current + LOGIN_LEASE)
             row.lease, row.lease_until = LOGIN_PREFIX + row.attempt.id, row.attempt.expires_at
-            index = AttemptIndex(record_key=slot.key, scope=Scope(profile=snapshot.modal_profile, testing=target.testing).model_dump(), label=label)
+            index = AttemptIndex(record_key=slot.key, scope=Scope(profile=snapshot.modal_profile).model_dump(), label=label)
             self._save(slot.key, row, index)
             return {"attempt": row.attempt.model_dump(mode="json"), "dispatch": flow.dispatches}
 

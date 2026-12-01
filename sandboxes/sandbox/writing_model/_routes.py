@@ -23,7 +23,7 @@ class SettingsUpdate(BaseModel):
     default_repository: str | None = Field(default=None, max_length=150)
     # Omitted keeps the saved template, so older clients cannot erase it.
     work_on_issues_template: str | None = Field(default=None, max_length=WORK_ON_ISSUES_MAX_LENGTH)
-    # Omitted keeps the saved Issue Improvement Prompt (ADR 0124).
+    # Omitted keeps the saved Issue Improvement Prompt (ADR 0128).
     issue_improvement_prompt: str | None = Field(default=None, max_length=ISSUE_IMPROVEMENT_PROMPT_MAX_LENGTH)
 
 

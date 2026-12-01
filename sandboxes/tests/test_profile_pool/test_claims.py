@@ -22,6 +22,29 @@ def claimed(pool, name="ghost"):
     return pool.volume()
 
 
+# -- one pool per provider -------------------------------------------------------------------------------------
+def test_status_is_one_pool_with_no_testing_scope(pool):
+    view = pool.pool.status({})
+    assert "testing" not in view
+    assert view["volume_prefix"] == pool.prefix
+    assert pool.pool.status({"testing": True}) == view  # an old caller's testing flag is ignored
+    assert not any(key[2].startswith("test-") for key in pool.backend.volumes)
+
+
+@pytest.mark.parametrize(("testing", "stale"), [(False, False), (True, True)])
+def test_login_attempts_indexed_with_a_testing_scope_stay_current_only_for_production(pool, testing, stale):
+    attempt = pool.begin("A")["attempt"]
+    with pool.store._tx() as conn:
+        index = pool.store._db_get_profile_attempt(conn, attempt["id"], pool.provider)
+        index.scope = {**index.scope, "testing": testing}
+        pool.store._db_put_profile_attempt(conn, attempt["id"], index, pool.provider)
+    if stale:
+        with pytest.raises(ValueError, match="no longer current"):
+            pool.hold(attempt["id"]).poll()
+    else:
+        assert pool.hold(attempt["id"]).poll()["id"] == attempt["id"]
+
+
 # -- granting a Profile ----------------------------------------------------------------------------------------
 def test_claim_prefers_a_saved_login_and_records_the_launch_on_the_volume(pool):
     adapter = pool.pool.adapter

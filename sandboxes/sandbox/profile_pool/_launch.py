@@ -110,7 +110,7 @@ class LaunchClaims:
 
     def _acquire(self, adapter: ProviderAdapter) -> None:
         request, tags = self.request, self.tags
-        prefix = adapter.pool_prefix(self.config.get(adapter.prefix_env, ""), request.testing)
+        prefix = self.config.get(adapter.prefix_env, "")
         label = None
         reviewed = getattr(request, "profile_preview", None)
         expected = getattr(reviewed, adapter.name) if reviewed is not None else None
@@ -119,9 +119,9 @@ class LaunchClaims:
         if prefix:
             self.env.update(adapter.status_access(self.config.get("MODAL_SANDBOX_ENDPOINT_URL", ""),
                                                   self.config.get(adapter.secret_env, ""),
-                                                  request.profile, request.testing, TIMEOUT_SECS + 300))
+                                                  request.profile, TIMEOUT_SECS + 300))
             transport = self.transport_for(adapter, self.config)
-            scope = Scope(profile=request.profile, testing=request.testing).model_dump()
+            scope = Scope(profile=request.profile).model_dump()
             options = {"expected": expected} if expected is not None else {}
             selected = transport.reserve(scope, tags["instance_name"], tags["app_name"], prefix, **options)
             if selected:

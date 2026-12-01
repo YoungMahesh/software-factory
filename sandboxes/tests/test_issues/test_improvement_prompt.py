@@ -1,4 +1,4 @@
-"""Improve follows the Issue Improvement Prompt from Factory Settings and cleans nothing itself (ADR 0124)."""
+"""Improve follows the Issue Improvement Prompt from Factory Settings and cleans nothing itself (ADR 0128)."""
 
 import json
 

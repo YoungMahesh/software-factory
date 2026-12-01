@@ -1,4 +1,4 @@
-"""Issue Improvement Prompt in Factory Settings (ADR 0124): default, edits, reset and validation."""
+"""Issue Improvement Prompt in Factory Settings (ADR 0128): default, edits, reset and validation."""
 
 import base64
 
