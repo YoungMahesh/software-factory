@@ -47,11 +47,33 @@ modal-sandbox --help
 
 `requirements.txt` installs the package with `dev` and `docs` extras, including pytest and Zensical. For just the runtime CLI, use `python -m pip install -e .`.
 
-If you plan to run `create-app`, the Factory Dashboard (`dashboard/`), the Deployment Dashboard (`dashboard-deployer/`), or the Resource Plane (`resource-plane/`) locally, also install **Node.js 20+** and **pnpm 10.31.0**, then install workspace dependencies from the repository root:
+If you plan to run `create-app`, the Factory Dashboard (`dashboard/`), the Deployment Dashboard (`dashboard-deployer/`), or the Resource Plane (`resource-plane/`) locally, also install **Node.js 20+** and **pnpm 10.31.0**, then install workspace dependencies from the repository root (this also provisions the pinned `codex` and `claude-code` packages):
 
 ```bash
 pnpm install
 ```
+
+## Local development
+
+Run the whole factory on your own machine as a **Local Factory**: the Factory Dashboard, the Factory Backend, and a local SQLite database. Development Sandboxes still launch on Modal, and the VPS **Factory Host** stays the way to run the factory always-on. You need **Python 3.11+**, **Node.js 20+**, **pnpm 10.31.0**, and **Git**; no `.env` is needed.
+
+```bash
+git clone https://github.com/YoungMahesh/software-factory.git
+cd software-factory
+pnpm install
+pnpm run dev
+```
+
+`pnpm run dev` checks your tools (the *doctor* report), creates `.venv` and installs the backend (skipped while `pyproject.toml` is unchanged), starts the Factory Backend on `127.0.0.1:8000` and the Factory Dashboard on `127.0.0.1:3000` (the next free port when one is taken), waits for `/health`, and prints the dashboard URL and login. Press `Ctrl+C` to stop both. Configure Modal, GitHub, and Provider Sign-ins in the browser.
+
+- **Data directory**: `~/.software-factory/` (mode `0700`), or `FACTORY_DATA_DIR`. It holds `factory.db`, the generated login (`login.json`, mode `0600`), and downloaded tools. It must be outside the repository, and git worktrees share it.
+- **Login**: a random Basic Auth pair is generated on first run and reused afterwards. Set `WEB_UI_USERNAME` and `WEB_UI_PASSWORD` to use your own.
+- **Ports**: `FACTORY_BACKEND_PORT` and `FACTORY_DASHBOARD_PORT` pin the ports. The backend binds to loopback only.
+- **Tools**: *required* are Python 3.11+, Node, and `git`. `codex` and `claude-code` are pinned workspace dev dependencies installed by `pnpm install`, and `sops` is downloaded into the data directory with a checksum. `antigravity` (Linux x64 only) and `opencode` are detected; when missing, the report says how to install them and their features stay gated.
+- **Platforms**: Linux x64, macOS, and WSL2. Native Windows is not supported.
+- **Limits**: the in-sandbox `codexprofile` and `claudeprofile` status commands need a public HTTPS backend URL, so a Local Factory reports that pool status needs a public endpoint. Deploying a Factory Host from the dashboard is not available locally.
+
+`pnpm run dev -- --doctor` prints the report and exits, and `pnpm run dev -- --no-reload` starts the backend without auto-reload. `pnpm run dev:resources` starts the Resource Plane console, which `pnpm run dev` ran before the Local Factory. `pnpm run test:dev` runs the runner's unit tests.
 
 ## Launch a sandbox
 
@@ -131,11 +153,13 @@ Deployment Dashboard shows the live Factory Dashboard commit beside the latest `
 
 The [deployment guide](docs/guides/deployment-backend.md) gives bootstrap, independent upgrades, encrypted backup/restore, migration from the legacy Modal controller, and explicit recovery for interrupted jobs. Deployment history and snapshots move together; execution stays disabled during import and restore. Recovery from a Factory Host outage uses SSH or the VPS provider's console.
 
-You can run the Factory Backend (`FACTORY_BACKEND_LOCAL=1 uvicorn sandbox.server:app --host 127.0.0.1 --port 8000` from `sandboxes/`), Next.js **Factory Dashboard** (`dashboard/`), and standalone **Deployment Dashboard** (`dashboard-deployer/`) locally (set `SANDBOX_CONTROL_PLANE_URL`, `DEPLOYMENT_BACKEND_URL`, `APPS_BASE_DOMAIN`, `WEB_UI_USERNAME`, and `WEB_UI_PASSWORD` in `.env` or the app's `.env`) or deploy both stacks to the VPS once `RESOURCE_PLANE_SSH_HOST`, `RESOURCE_PLANE_SSH_KEY`, `APPS_BASE_DOMAIN`, and a Cloudflare DNS-01 token (`CLOUDFLARE_DNS_API_TOKEN` or `CLOUDFLARE_API_TOKEN`) are configured:
+You can run the Factory Backend and Next.js **Factory Dashboard** together with `pnpm run dev` (see [Local development](#local-development)), or run the standalone **Deployment Dashboard** (`dashboard-deployer/`) locally (set `SANDBOX_CONTROL_PLANE_URL`, `DEPLOYMENT_BACKEND_URL`, `APPS_BASE_DOMAIN`, `WEB_UI_USERNAME`, and `WEB_UI_PASSWORD` in `.env` or the app's `.env`) or deploy both stacks to the VPS once `RESOURCE_PLANE_SSH_HOST`, `RESOURCE_PLANE_SSH_KEY`, `APPS_BASE_DOMAIN`, and a Cloudflare DNS-01 token (`CLOUDFLARE_DNS_API_TOKEN` or `CLOUDFLARE_API_TOKEN`) are configured:
 
 ```bash
-# Local dashboard development servers
-pnpm --dir dashboard dev
+# Local Factory: Factory Backend and Factory Dashboard
+pnpm run dev
+
+# Local Deployment Dashboard
 pnpm --dir dashboard-deployer dev
 
 # Deploy Factory Backend and Factory Dashboard to /opt/sandbox-dashboard (https://<APPS_BASE_DOMAIN>)

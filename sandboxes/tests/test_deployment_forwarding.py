@@ -47,3 +47,22 @@ def test_forwarding_rejects_invalid_paths_before_transport(path):
             forward_deployment(path)
     assert error.value.status_code == 400
     request.assert_not_called()
+
+
+def test_local_factory_without_deployment_backend_says_no_factory_host(monkeypatch):
+    monkeypatch.setenv("FACTORY_LOCAL_FACTORY", "1")
+    monkeypatch.delenv("DEPLOYMENT_BACKEND_URL")
+    with patch("sandbox._deployment_forwarding.httpx.request") as request:
+        with pytest.raises(HTTPException) as error:
+            forward_deployment("/api/dashboard/deploy", method="POST")
+    assert error.value.status_code == 503
+    assert "No Factory Host configured" in error.value.detail
+    request.assert_not_called()
+
+
+def test_local_factory_with_a_configured_deployment_backend_still_forwards(monkeypatch):
+    monkeypatch.setenv("FACTORY_LOCAL_FACTORY", "1")
+    response = Mock(is_success=True, json=lambda: {"deploy": None})
+    with patch("sandbox._deployment_forwarding.httpx.request", return_value=response) as request:
+        assert forward_deployment("/api/dashboard/deploy") == {"deploy": None}
+    request.assert_called_once()

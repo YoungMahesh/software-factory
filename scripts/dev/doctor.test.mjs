@@ -1,0 +1,110 @@
+import assert from "node:assert/strict";
+import test from "node:test";
+import { blockingFailures, checkNode, checkPython, checkSops, checkVersioned, findExecutable, formatReport, isWsl, runDoctor } from "./doctor.mjs";
+import { atLeast, compareVersions, parseVersion } from "./versions.mjs";
+
+test("parseVersion reads the version out of real --version outputs", () => {
+  assert.equal(parseVersion("codex-cli 0.171.0\n"), "0.171.0");
+  assert.equal(parseVersion("2.1.332 (Claude Code)"), "2.1.332");
+  assert.equal(parseVersion("git version 2.43.0"), "2.43.0");
+  assert.equal(parseVersion("Python 3.12.15"), "3.12.15");
+  assert.equal(parseVersion("v24.22.3"), "24.22.3");
+  assert.equal(parseVersion("2.4"), "2.4.0");
+  assert.equal(parseVersion("no version here"), null);
+  assert.equal(parseVersion(undefined), null);
+});
+
+test("version comparison is numeric, not lexical", () => {
+  assert.equal(compareVersions("3.9.0", "3.11.0"), -1);
+  assert.equal(compareVersions("3.11", "3.11.0"), 0);
+  assert.ok(atLeast("3.12.1", "3.11"));
+  assert.ok(!atLeast("3.10.14", "3.11"));
+});
+
+test("checkVersioned: ok, pinned mismatch, missing", () => {
+  const exec = (output, ok = true) => () => ({ ok, output });
+  assert.deepEqual(checkVersioned({ name: "codex", tier: "provisioned", command: "c", exec: exec("codex-cli 0.171.0"), pinned: "0.171.0" }).status, "ok");
+  const drift = checkVersioned({ name: "codex", tier: "provisioned", command: "c", exec: exec("codex-cli 0.150.0"), pinned: "0.171.0" });
+  assert.equal(drift.status, "warn");
+  assert.match(drift.detail, /pinned 0\.171\.0/);
+  const missing = checkVersioned({ name: "git", tier: "required", command: "git", exec: exec("", false), hint: "Install git." });
+  assert.equal(missing.status, "missing");
+  assert.equal(missing.hint, "Install git.");
+  assert.equal(checkVersioned({ name: "x", tier: "required", command: "x", exec: exec("hello") }).status, "warn");
+});
+
+test("checkPython and checkNode flag versions below the minimum", () => {
+  assert.equal(checkPython({ command: "python3", version: "3.12.1" }).status, "ok");
+  const none = checkPython(null, [{ command: "python3", version: "3.10.12" }]);
+  assert.equal(none.status, "missing");
+  assert.match(none.detail, /python3 3\.10\.12/);
+  assert.equal(checkNode("20.11.0").status, "ok");
+  assert.equal(checkNode("18.19.0").status, "missing");
+});
+
+test("checkSops maps each download outcome", () => {
+  assert.equal(checkSops({ status: "present", detail: "v3.13.3, checksum verified" }).status, "ok");
+  assert.match(checkSops({ status: "downloaded", detail: "v3.13.3, checksum verified" }).detail, /downloaded/);
+  assert.equal(checkSops({ status: "failed", detail: "offline" }).status, "warn");
+  assert.equal(checkSops({ status: "unsupported", detail: "no build" }).status, "warn");
+});
+
+test("findExecutable returns the first match in PATH order", () => {
+  const exists = (file) => file === "/b/tool" || file === "/c/tool";
+  assert.equal(findExecutable("tool", ["/a", "/b", "/c"], exists), "/b/tool");
+  assert.equal(findExecutable("tool", ["/a"], exists), null);
+});
+
+test("isWsl reads the kernel release", () => {
+  assert.equal(isWsl("linux", "5.15.167.4-microsoft-standard-WSL2"), true);
+  assert.equal(isWsl("linux", "6.8.0-generic"), false);
+  assert.equal(isWsl("darwin", "microsoft"), false);
+});
+
+const base = (overrides = {}) => ({
+  python: { found: { command: "python3", version: "3.12.1" }, tooOld: [] },
+  sops: { status: "present", detail: "v3.13.3, checksum verified" },
+  repoRoot: "/nonexistent-repo",
+  dirs: [],
+  pinned: { "@openai/codex": "0.171.0", "@anthropic-ai/claude-code": "2.1.332" },
+  platform: "linux",
+  arch: "x64",
+  exec: (command) => ({ ok: true, output: command.includes("claude") ? "2.1.332 (Claude Code)" : command.includes("codex") ? "codex-cli 0.171.0" : "tool 1.0.0" }),
+  home: "/nonexistent-home",
+  ...overrides,
+});
+
+test("runDoctor gates detected tools and passes required ones", () => {
+  const results = runDoctor(base());
+  const by = Object.fromEntries(results.map((r) => [r.name, r]));
+  assert.equal(by.python.tier, "required");
+  assert.equal(by.codex.tier, "provisioned");
+  assert.equal(by.sops.tier, "provisioned");
+  assert.equal(by.antigravity.tier, "detected");
+  assert.equal(by.antigravity.status, "missing");
+  assert.match(by.antigravity.hint, /sandboxes\/Dockerfile/);
+  assert.match(by.opencode.hint, /opencode\.ai/);
+  assert.deepEqual(blockingFailures(results), []);
+});
+
+test("antigravity is unsupported off linux x64", () => {
+  for (const [platform, arch] of [["darwin", "arm64"], ["linux", "arm64"]]) {
+    const r = runDoctor(base({ platform, arch })).find((x) => x.name === "antigravity");
+    assert.equal(r.status, "unsupported");
+  }
+});
+
+test("a missing required tool blocks; a missing provisioned or detected tool does not", () => {
+  const results = runDoctor(base({ python: { found: null, tooOld: [] }, exec: () => ({ ok: false, output: "" }) }));
+  assert.deepEqual(blockingFailures(results).map((r) => r.name).sort(), ["git", "python"]);
+  assert.equal(results.find((r) => r.name === "codex").status, "missing");
+});
+
+test("formatReport groups by tier and shows hints only for problems", () => {
+  const text = formatReport(runDoctor(base()));
+  assert.match(text, /required\n\s+\[ok {2}\] python/);
+  assert.match(text, /provisioned/);
+  assert.match(text, /detected/);
+  assert.match(text, /\[MISS\] antigravity/);
+  assert.doesNotMatch(text, /Install git/);
+});

@@ -12,10 +12,20 @@ def uses_host_deployment_backend() -> bool:
     return os.environ.get("FACTORY_BACKEND_LOCAL") == "1" and os.environ.get("DEPLOYMENT_BACKEND_MODE") != "1"
 
 
+def is_unconfigured_local_factory() -> bool:
+    """A Local Factory (`pnpm run dev`, ADR 0131) with no Deployment Backend to forward to."""
+    return os.environ.get("FACTORY_LOCAL_FACTORY") == "1" and not os.environ.get("DEPLOYMENT_BACKEND_URL")
+
+
 def forward_deployment(path: str, *, method: str = "GET", payload=None):
     """Preserves public deployment routes without exposing a remote state RPC."""
     if not re.fullmatch(r"/api/(dashboard|resources|docs)/deploy(?:/[A-Za-z0-9_-]+(?:/retry)?)?", path):
         raise HTTPException(400, "Invalid deployment path")
+    if is_unconfigured_local_factory():
+        raise HTTPException(
+            503,
+            "No Factory Host configured. A Local Factory does not deploy; bootstrap a Factory Host with the CLI to deploy.",
+        )
     origin = os.environ.get("DEPLOYMENT_BACKEND_URL", "http://deployment-backend-api:8000").rstrip("/")
     parsed = urlparse(origin)
     if parsed.scheme not in ("http", "https") or not parsed.netloc or parsed.path or parsed.query or parsed.fragment:

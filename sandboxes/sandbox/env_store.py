@@ -45,7 +45,13 @@ def serialize_env_dict(env_dict: dict[str, str]) -> str:
     lines: list[str] = []
     for k, v in env_dict.items():
         if any(c in v for c in (" ", "\t", "\n", "#", "'", '"')):
-            val = f"'{v}'" if "'" not in v else (f'"{v}"' if '"' not in v else f"'{v.replace('\'', '\'\\\'\'')}'")
+            if "'" not in v:
+                val = f"'{v}'"
+            elif '"' not in v:
+                val = f'"{v}"'
+            else:
+                # Python 3.11 forbids a backslash inside an f-string expression.
+                val = "'" + v.replace("'", "'\\''") + "'"
             lines.append(f"{k}={val}")
         else:
             lines.append(f"{k}={v}")

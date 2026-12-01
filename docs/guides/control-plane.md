@@ -25,13 +25,15 @@ modal-sandbox state backup --output ./factory-backup.db
 modal-sandbox state restore --input ./factory-backup.db --yes
 ```
 
-After [bootstrapping Deployment Backend](deployment-backend.md#bootstrap) on the Factory Host and publishing (or locally building) container images, run Factory Backend locally for development with:
+To run the Factory Backend and Factory Dashboard on your own machine, use `pnpm run dev` from the repository root (a **Local Factory**; see [Local development](https://github.com/YoungMahesh/software-factory#local-development)). It starts `uvicorn sandbox.server:app` bound to `127.0.0.1` with `FACTORY_BACKEND_LOCAL=1`, a state database in `~/.software-factory/` (`FACTORY_DATA_DIR`), and a generated login. To run only the backend by hand:
 
 ```bash
 FACTORY_BACKEND_LOCAL=1 uvicorn sandbox.server:app --host 127.0.0.1 --port 8000 --workers 1
 ```
 
-Or deploy the production VPS stack (`/opt/sandbox-dashboard`: `factory-backend` and `web`) using prebuilt `:sha-<commit>` GHCR images from `.github/workflows/images.yml` (default) or local source builds (`--local-build`):
+After [bootstrapping Deployment Backend](deployment-backend.md#bootstrap) on the Factory Host and publishing (or locally building) container images, deploy the production stack as follows.
+
+Deploy the production VPS stack (`/opt/sandbox-dashboard`: `factory-backend` and `web`) using prebuilt `:sha-<commit>` GHCR images from `.github/workflows/images.yml` (default) or local source builds (`--local-build`):
 
 Deployment Backend must be bootstrapped before automated **Deployment Dashboard** upgrades run. Its private HTTP interface, worker containers, and dedicated SQLite database are independent of Factory Backend's database and upgrade lifecycle. See [Deployment Backend setup](deployment-backend.md). Deployment Dashboard connects directly to Deployment Backend over the private Docker network, so polling, Resources Dashboard deployments, and Factory Docs deployments remain available during Factory Backend maintenance.
 

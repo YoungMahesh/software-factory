@@ -195,6 +195,26 @@ ghclone my-service
 
 ---
 
+## Local Factory runner (`pnpm run dev`)
+
+Run from the repository root after `pnpm install`. It starts a **Local Factory**: the Factory Backend (`uvicorn sandbox.server:app`, `FACTORY_BACKEND_LOCAL=1`, bound to `127.0.0.1`) and the Factory Dashboard (`next dev`), then prints the dashboard URL and a generated login. It needs Python 3.11+, Node.js 20+, and Git; it creates `.venv` and installs the backend again only when `pyproject.toml` changes.
+
+```bash
+pnpm run dev                        # start the Local Factory
+pnpm run dev -- --doctor            # print the tool report and exit
+pnpm run dev -- --no-reload         # start the backend without auto-reload
+pnpm run dev:resources              # start the Resource Plane console instead
+pnpm run test:dev                   # run the runner's unit tests
+```
+
+| Variable | Effect |
+| :--- | :--- |
+| `FACTORY_DATA_DIR` | Data directory for `factory.db`, the generated login (`login.json`, `0600`), and downloaded tools. Default `~/.software-factory/` (`0700`); it must be outside the repository |
+| `WEB_UI_USERNAME`, `WEB_UI_PASSWORD` | Override the generated Basic Auth login for both the browser and the dashboard-to-backend link |
+| `FACTORY_BACKEND_PORT`, `FACTORY_DASHBOARD_PORT` | Pin the ports (defaults `8000` and `3000`; without a pin, the next free port is used) |
+
+The doctor report lists *required* tools (Python 3.11+, Node, `git`), *provisioned* tools (`codex` and `claude-code` from the pinned workspace dev dependencies, and `sops` downloaded into the data directory with a SHA-256 check), and *detected* tools (`antigravity`, Linux x64 only, and `opencode`) whose features stay gated until they are found. Linux x64, macOS, and WSL2 are supported; native Windows is not. See [Local development](https://github.com/YoungMahesh/software-factory#local-development).
+
 ## Factory State Migration & Backup (`modal-sandbox state`)
 
 Manages the host-local SQLite state database (`factory.db`, defaulting to `/opt/sandbox-dashboard/.data/factory.db` on the Factory Host when that directory exists, otherwise `resolve_state_paths()`):

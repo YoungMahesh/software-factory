@@ -6,3 +6,7 @@ packages:
   - "dashboard/packages/*"
   - "dashboard/apps/*"
   - "dashboard-deployer"
+
+# claude-code's postinstall copies the platform binary into place.
+onlyBuiltDependencies:
+  - "@anthropic-ai/claude-code"
