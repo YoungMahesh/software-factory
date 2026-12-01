@@ -44,14 +44,31 @@ describe("quota observations and errors", () => {
     expect(page).toContain("95.0% remaining");
     expect(page).toContain("Claude · B");
     expect(page).toContain("Manage Claude sign-ins");
+    expect(page).toContain("Codex: Sign-in B · Claude: Sign-in B");
+    expect(page).not.toMatch(/profile B/i);
     expect(page).toContain('role="progressbar"');
     expect(page).toContain("Weekly quota unavailable");
-    expect(page).toContain("Codex A/C serve sandboxes");
+    expect(page).toContain("Codex and Claude Sign-ins A and C serve sandboxes");
     expect(page).toContain("Refresh");
     expect(page).toContain("Check Quotas");
     expect(page).toContain("Run Refresher Now");
     expect(page).toContain("Every 30 minutes");
     expect(page).not.toContain("Turned off");
+  });
+
+  it("deep-links each provider's sign-ins on the Providers page", () => {
+    context.error = null;
+    context.state = null;
+    const page = renderToStaticMarkup(createElement(QuotasPage));
+    expect(page).toContain('href="/providers?provider=codex"');
+    expect(page).toContain(">Manage Codex sign-ins<");
+    expect(page).toContain('href="/providers?provider=claude"');
+    expect(page).toContain(">Manage Claude sign-ins<");
+    expect(page).toContain('href="/providers?provider=antigravity"');
+    expect(page).toContain(">Manage Antigravity sign-ins<");
+    for (const retired of ["/codex-profiles", "/claude-profiles", "/antigravity-profiles"]) {
+      expect(page).not.toContain(retired);
+    }
   });
 
   it("explains pause next to an accessible toggle and shows the separate setting audit", () => {

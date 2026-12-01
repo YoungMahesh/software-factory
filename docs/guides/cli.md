@@ -88,7 +88,7 @@ modal-sandbox --from-snapshot im-9876543210 --name resumed-dev
 
 ---
 
-## In-Sandbox Claude Profile Utility
+## In-Sandbox Claude Sign-in Utility
 
 New `--t3` images include `claudeprofile`:
 
@@ -98,7 +98,7 @@ claudeprofile login
 claudeprofile status
 ```
 
-`current` prints the attached A/C profile, or `none`. `login` runs Claude Code sign-in and saves it on the attached profile volume; without a profile, sign-in stays local to the sandbox. `status` reports local authentication and, when `CLAUDE_STATUS_SECRET` and the HTTPS `MODAL_SANDBOX_ENDPOINT_URL` are configured, read-only pool status. Profile B is reserved for quota refresh. See [Claude Profiles](ai-tooling.md#claude-profiles) for dashboard login and coordinated allocation.
+`current` prints the attached A/C Sign-in, or `none`. `login` runs Claude Code sign-in and saves it on the attached Sign-in volume; without a Sign-in, sign-in stays local to the sandbox. `status` reports local authentication and, when `CLAUDE_STATUS_SECRET` and the HTTPS `MODAL_SANDBOX_ENDPOINT_URL` are configured, read-only pool status. Sign-in B is reserved for quota refresh. See [Claude Sign-ins](ai-tooling.md#claude-sign-ins) for dashboard login and coordinated allocation.
 
 ## Central Config Store CLI Utilities (`config/env/`)
 

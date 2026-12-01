@@ -15,7 +15,7 @@ There is no implicit dashboard username. Missing credentials stop deployment/sta
 
 Configure provider tokens, `MODAL_TOKENS`, vault decryption, and ingress credentials for the capabilities you intend to expose. `--modal` inside child sandboxes requires valid `MODAL_TOKENS`. The launcher's SSH public key comes from the staged `shared/ssh-key.pub`; operators must provide users with its matching private key separately. See [setup](../getting-started/prerequisites.md) and [environment variables](../reference/environment.md).
 
-Builder Workspace, Launch Request, Sandbox Features, Snapshot registry cache, Repository Catalog, Scratchpad Catalog, Issue Draft, Quota, Codex Profile and Claude Profile reservation, and maintenance-gate state is coordinated by `FactoryStateStore` against a host-local WAL SQLite database (`/opt/sandbox-dashboard/.data/factory.db` on the Factory Host) using `BEGIN IMMEDIATE` write transactions and an in-process lock inside a single-worker uvicorn container (`uvicorn sandbox.server:app --workers 1`). Never place SQLite on a distributed Modal Volume. See [ADR 0111](../adr/0111-factory-host-backend-and-sqlite-state.md).
+Builder Workspace, Launch Request, Sandbox Features, Snapshot registry cache, Repository Catalog, Scratchpad Catalog, Issue Draft, Quota, Codex Sign-in and Claude Sign-in reservation, and maintenance-gate state is coordinated by `FactoryStateStore` against a host-local WAL SQLite database (`/opt/sandbox-dashboard/.data/factory.db` on the Factory Host) using `BEGIN IMMEDIATE` write transactions and an in-process lock inside a single-worker uvicorn container (`uvicorn sandbox.server:app --workers 1`). Never place SQLite on a distributed Modal Volume. See [ADR 0111](../adr/0111-factory-host-backend-and-sqlite-state.md).
 
 If upgrading from the retired `factory-state-v1` Modal Volume, export/import records idempotently into SQLite before starting the host container, or use online SQLite hot backups:
 
@@ -65,12 +65,11 @@ The Next.js dashboard provides these App Router views:
 - **Sandboxes (`/sandboxes`)**: Active sandbox discovery across Modal Apps and Modal Profiles, with each sandbox's Sandbox Features and workspace count, live lifespan progress bars based on each sandbox's recorded timeout (22 hours for new Factory launches), per-sandbox accrued Modal cost estimates (`GET /api/sandboxes/costs`), **T3Code Pairing Links** modal (`GET/POST /api/sandboxes/{sandbox_id}/t3-links`), SSE streaming launch modal (`vm=True`, `memory=1` default), terminate actions, and Filesystem Snapshot capture.
 - **Snapshots (`/snapshots`)**: Persistent snapshot registry listing with capture-time apparent **Rootfs Size** (`df`), snapshot resume modal, and registry record deletion.
 - **Scratchpad (`/scratchpad`)**: **Issues** (the default view) for shared, auto-saved Issue Drafts with editable AI refinement and explicit publication to a selected repository, plus **Raw** (`config/raw/` verbatim capture) notes backed by the Scratchpad Catalog. Issues uses the single Writing Model (no fallback). Its **Open on GitHub** view lists a repository's open issues five at a time; **Open in Builder** fills the Builder with the Work on Issues Template for the selected issues, to review and launch there (ADR 0123). Legacy Idea Note files remain in the Central Config Store but are no longer shown. See the [Issues workflow](https://github.com/YoungMahesh/software-factory/blob/main/dashboard/README.md#scratchpad-issues).
-- **Codex Profiles (`/codex-profiles`)** and **Claude Profiles (`/claude-profiles`)**: Saved sign-ins, profile reservations, and Sandbox Claim refresh for the selected Modal Profile.
-- **Antigravity Profiles (`/antigravity-profiles`)**: Shared Google account sign-in, re-login, rename, and removal across Modal Profiles. See [provider account setup](ai-tooling.md#antigravity-profiles).
+- **Providers (`/providers?provider=codex|claude|antigravity`)**: One page with a tab per Provider, selected by the `provider` query (default `codex`). The Codex and Claude tabs manage saved Sign-ins, Sign-in reservations, and Sandbox Claim refresh for the selected Modal Profile; the Antigravity tab manages shared Google Sign-ins (sign-in, re-login, rename, and removal) across Modal Profiles. The old `/codex-profiles`, `/claude-profiles`, and `/antigravity-profiles` routes were removed without redirects. See [provider Sign-in setup](ai-tooling.md#provider-sign-ins) and [ADR 0125](../adr/0125-merge-provider-sign-ins-into-providers.md).
 - **Quotas (`/quotas`)**: Provider quota observations, manual checks, and automatic Quota Refresher controls.
 - **Factory Settings (`/settings`)**: Writing Model, Default Repository, and Work on Issues Template, with explicit application of the Writing Model to running sandboxes.
 
-With T3 Code enabled, **Launch Fresh Sandbox** previews the next Claude and Codex Profiles for the selected Modal Profile, including saved account metadata or a manual sign-in status. Preview reads place no Sandbox Claims. Changing scope or choosing **Refresh profiles** reloads availability; a lookup failure blocks launch until resolved. The optional `profile_preview` on `/api/sandboxes` and `/api/sandboxes/stream` fences the reviewed selection during allocation. A changed scope, volume, availability, or saved sign-in revision stops launch before a sandbox is created, releases earlier provider claims, and refreshes the form for review before retrying. Callers without a preview keep automatic allocation.
+With T3 Code enabled, **Launch Fresh Sandbox** previews the next Claude and Codex Sign-ins for the selected Modal Profile, including Provider Account metadata or a manual sign-in status. Preview reads place no Sandbox Claims. Changing scope or choosing **Refresh sign-ins** reloads availability; a lookup failure blocks launch until resolved. The optional `profile_preview` on `/api/sandboxes` and `/api/sandboxes/stream` fences the reviewed selection during allocation. A changed scope, volume, availability, or saved sign-in revision stops launch before a sandbox is created, releases earlier provider claims, and refreshes the form for review before retrying. Callers without a preview keep automatic allocation.
 
 Builder Workspace, Launch Request, Repository Catalog, Scratchpad Catalog, Issue Draft, and issue publication receipt state is stored in Factory Backend's SQLite database (`factory.db`). Draft edits and publication reservations use atomic SQLite transactions; uncertain GitHub creation outcomes remain reserved until verified.
 
@@ -141,7 +140,7 @@ A Filesystem Snapshot covers the whole sandbox's root filesystem, including all 
 
 ## API routes
 
-Codex Profile administration uses the existing operator Basic authentication. It is separate from the sandbox-scoped Bearer status route. See [Codex Profiles](ai-tooling.md#codex-profiles) for sign-in, reservations, and rollout requirements.
+Codex Sign-in administration uses the existing operator Basic authentication. It is separate from the sandbox-scoped Bearer status route. See [Codex Sign-ins](ai-tooling.md#codex-sign-ins) for sign-in, reservations, and rollout requirements.
 
 The API retains its existing `/api/apps` routes and `app_id` fields for Builder Workspaces. The implementation model is still named `FactoryAppRecord`; its `project_id` identifies the T3 Project. The Resources API's `projectId` identifies a Resource Plane Project. These literal identifiers are useful when reading payloads or code.
 
@@ -182,7 +181,7 @@ The API retains its existing `/api/apps` routes and `app_id` fields for Builder 
 | `DELETE` | `/api/apps/{app_id}` | Basic | Delete a Builder Workspace and clean up its workspace; its sandbox keeps running |
 | `GET` | `/api/launches/{request_id}` | Basic | Poll Launch Request progress, logs, and T3 handoff URL |
 | `GET` | `/api/sandboxes` | Basic | Active sandbox discovery, each with its recorded Sandbox Features and workspace count, plus sandboxes the Builder is still booting (`booting: true`) |
-| `GET` | `/api/sandboxes/launch-profiles` | Basic | Preview Claude/Codex A/C selections and saved account metadata for `profile`, without placing claims; responses are not cached |
+| `GET` | `/api/sandboxes/launch-profiles` | Basic | Preview Claude/Codex A/C selections and Provider Account metadata for `profile`, without placing claims; responses are not cached |
 | `POST` | `/api/sandboxes` | Basic | Launch with dashboard payload (`mode`, repo/name, options) |
 | `GET` | `/api/sandboxes/costs` | Basic | Query per-sandbox accrued Modal spend with TTL caching |
 | `GET` | `/api/billing/summary` | Basic | Starter credit estimates for a Modal Profile or distinct workspaces with `profile=all` |
@@ -211,27 +210,27 @@ The API retains its existing `/api/apps` routes and `app_id` fields for Builder 
 | `GET` | `/api/quotas` | Basic | Cached numeric provider quotas, enable state, active run and history |
 | `POST` | `/api/quotas/refresh` | Basic | Dispatch a cron, manual or check-only quota run |
 | `POST` | `/api/quotas/settings` | Basic | Enable or pause automatic quota refresher runs |
-| `GET` | `/api/codex/profiles` | Scoped bearer credential | Codex Profile pool status |
-| `GET` | `/api/codex-admin` | Basic | Inspect the selected Modal Profile/environment and Codex Profiles, including login attempts and owners. |
-| `POST` | `/api/codex-admin/{label}/login` | Basic | Start or resume a device-code login for A/B/C, reserving the profile until completion or expiry. |
+| `GET` | `/api/codex/profiles` | Scoped bearer credential | Codex Sign-in pool status |
+| `GET` | `/api/codex-admin` | Basic | Inspect the selected Modal Profile/environment and Codex Sign-ins, including login attempts and owners. |
+| `POST` | `/api/codex-admin/{label}/login` | Basic | Start or resume a device-code login for A/B/C, reserving the Sign-in until completion or expiry. |
 | `POST` | `/api/codex-admin/{label}/login/{attempt_id}/cancel` | Basic | Cancel the current attempt and fence later credential publication. |
-| `POST` | `/api/codex-admin/{label}/refresh` | Basic | For Codex Profile A/C, check whether the sandbox recorded on the volume still exists; clear `/owner.json` only when that sandbox is absent or terminated. Running sandboxes, fresh reservations (5-minute grace), and uncertain Modal lookups keep the claim. |
-| `POST` | `/api/codex-admin/sandbox/reserve` | Basic | Atomically reserve an available A/C profile for an authenticated CLI launch. |
+| `POST` | `/api/codex-admin/{label}/refresh` | Basic | For Codex Sign-in A/C, check whether the sandbox recorded on the volume still exists; clear `/owner.json` only when that sandbox is absent or terminated. Running sandboxes, fresh reservations (5-minute grace), and uncertain Modal lookups keep the claim. |
+| `POST` | `/api/codex-admin/sandbox/reserve` | Basic | Atomically reserve an available A/C Sign-in for an authenticated CLI launch. |
 | `POST` | `/api/codex-admin/sandbox/bind` | Basic | Record the created sandbox's ID on a CLI launch's Sandbox Claim; refused when the claim is no longer that launch's. |
 | `POST` | `/api/codex-admin/sandbox/release` | Basic | Give back a CLI launch's Sandbox Claim when its sandbox was never created; never clears another launch's claim or a sandbox that may exist. |
-| `GET` | `/api/claude/profiles` | Scoped bearer credential | Claude Profile pool status |
-| `GET` | `/api/claude-admin` | Basic | Inspect the selected Modal Profile/environment and Claude Profiles, including login attempts and owners. |
-| `POST` | `/api/claude-admin/{label}/login` | Basic | Start or resume an OAuth PKCE login for Claude Profile A/B/C, reserving the profile until completion or expiry. |
-| `POST` | `/api/claude-admin/{label}/login/{attempt_id}/complete` | Basic | Verify submitted `code#state`, exchange OAuth tokens, and write Claude credentials to the reserved profile volume. |
+| `GET` | `/api/claude/profiles` | Scoped bearer credential | Claude Sign-in pool status |
+| `GET` | `/api/claude-admin` | Basic | Inspect the selected Modal Profile/environment and Claude Sign-ins, including login attempts and owners. |
+| `POST` | `/api/claude-admin/{label}/login` | Basic | Start or resume an OAuth PKCE login for Claude Sign-in A/B/C, reserving the Sign-in until completion or expiry. |
+| `POST` | `/api/claude-admin/{label}/login/{attempt_id}/complete` | Basic | Verify submitted `code#state`, exchange OAuth tokens, and write Claude credentials to the reserved Sign-in volume. |
 | `POST` | `/api/claude-admin/{label}/login/{attempt_id}/cancel` | Basic | Cancel the current Claude login attempt and fence later credential publication. |
-| `POST` | `/api/claude-admin/{label}/refresh` | Basic | For Claude Profile A/C, check whether the sandbox recorded on the volume still exists; clear `/owner.json` only when that sandbox is absent or terminated. Running sandboxes, fresh reservations (5-minute grace), and uncertain Modal lookups keep the claim. |
-| `POST` | `/api/claude-admin/sandbox/reserve` | Basic | Atomically reserve an available Claude A/C profile for an authenticated CLI launch. |
+| `POST` | `/api/claude-admin/{label}/refresh` | Basic | For Claude Sign-in A/C, check whether the sandbox recorded on the volume still exists; clear `/owner.json` only when that sandbox is absent or terminated. Running sandboxes, fresh reservations (5-minute grace), and uncertain Modal lookups keep the claim. |
+| `POST` | `/api/claude-admin/sandbox/reserve` | Basic | Atomically reserve an available Claude A/C Sign-in for an authenticated CLI launch. |
 | `POST` | `/api/claude-admin/sandbox/bind` | Basic | Record the created sandbox's ID on a CLI launch's Claude Sandbox Claim; refused when the claim is no longer that launch's. |
 | `POST` | `/api/claude-admin/sandbox/release` | Basic | Give back a CLI launch's Claude Sandbox Claim when its sandbox was never created; never clears another launch's claim or a sandbox that may exist. |
-| `GET` | `/api/antigravity-admin` | Basic | Read host-wide named Antigravity accounts and login attempts; reusable credentials are omitted. |
-| `POST` | `/api/antigravity-admin` | Basic | Add an account entry with a unique display name and stable provider identity. |
-| `POST` | `/api/antigravity-admin/{account_id}/rename` | Basic | Rename an account without changing its provider ID or quota cooldown key. |
-| `DELETE` | `/api/antigravity-admin/{account_id}` | Basic | Forget an account locally and fence pending publication, without globally revoking Google authorization. |
+| `GET` | `/api/antigravity-admin` | Basic | Read host-wide named Antigravity Sign-ins and login attempts; reusable credentials are omitted. |
+| `POST` | `/api/antigravity-admin` | Basic | Add an Antigravity Sign-in with a unique display name and stable provider identity. |
+| `POST` | `/api/antigravity-admin/{account_id}/rename` | Basic | Rename a Sign-in without changing its provider ID or quota cooldown key. |
+| `DELETE` | `/api/antigravity-admin/{account_id}` | Basic | Forget a Sign-in locally and fence pending publication, without globally revoking Google authorization. |
 | `POST` | `/api/antigravity-admin/{account_id}/login` | Basic | Start an isolated native Google PKCE login lasting at most 15 minutes. |
 | `POST` | `/api/antigravity-admin/{account_id}/login/{attempt_id}/complete` | Basic | Submit an authorization code or callback URL to the native worker; save only verified credentials for the expected Google identity. |
 | `POST` | `/api/antigravity-admin/{account_id}/login/{attempt_id}/cancel` | Basic | Cancel the pending attempt while preserving the prior saved sign-in. |
@@ -242,7 +241,7 @@ The source request models and FastAPI `/openapi.json` schema provide field-level
 
 ## Quota Refresher
 
-The authenticated `/quotas` dashboard page shows numeric five-hour/weekly remaining quotas, reset countdowns, last check/ping timestamps, per-profile errors, and a responsive card grid of all runs from the past 72 hours, fetched 20 at a time. A header indicator links to the page. The feature monitors the host's saved **Antigravity Profiles**, **Codex B only**, and **Claude B only** (when `CLAUDE_PROFILE_VOLUME_PREFIX` is configured); A/C are reserved for sandbox launches. Antigravity entries import once from `ANTIGRAVITY_TOKENS`, after which the host account store is authoritative.
+The authenticated `/quotas` dashboard page shows numeric five-hour/weekly remaining quotas, reset countdowns, last check/ping timestamps, per-Sign-in errors, and a responsive card grid of all runs from the past 72 hours, fetched 20 at a time. A header indicator links to the page. The feature monitors the host's saved **Antigravity Sign-ins**, **Codex B only**, and **Claude B only** (when `CLAUDE_PROFILE_VOLUME_PREFIX` is configured); A/C are reserved for sandbox launches. Antigravity entries import once from `ANTIGRAVITY_TOKENS`, after which the host store of Sign-ins is authoritative.
 
 Deploying the dashboard also starts the `quota-cron` sidecar from `dashboard/quota-cron/` in `/opt/sandbox-dashboard`. It dispatches `POST /api/quotas/refresh` with `{"source":"cron"}` to `http://factory-backend:8000` every 30 minutes at UTC minute 00/30 using the existing Basic credentials. Provider tokens remain inside the Factory Backend host container. The webhook returns 202 after claiming a durable SQLite run and starting an in-process background quota refresh thread with native provider CLIs (`codex`, `claude`, `antigravity`). It does not launch a Development Sandbox. Concurrent requests return 409.
 
@@ -254,7 +253,7 @@ Deploying the dashboard also starts the `quota-cron` sidecar from `dashboard/quo
 
 Pages are numbered from 1; out-of-range pages clamp to the last available page. GET remains read-only and hides history older than 72 hours; scheduled run updates also delete it from storage. Settings responses likewise return at most 20 history records. Each actual enable/pause change appends its UTC `changed_at` and resulting `enabled` value to a separate 10-entry audit, with no invented entries for changes before logging was introduced.
 
-All three routes require Basic Auth. `check` is quota-read-only; manual refresh bypasses quiet hours and automatic pause. Both ping sources enforce the weekly/unused-window guards, profile-B ownership checks, and durable duplicate suppression. A successful ping may have `reset_pending: true` until the provider supplies a reset time. Bounded follow-up reads publish progress without sending another ping or clearing its cooldown. Failures never replace missing numbers with guesses. See [AI tooling](ai-tooling.md#quota-refresher) for eligibility and [ADR 0104](../adr/0104-quota-refresher-and-vps-cron.md) / [ADR 0111](../adr/0111-factory-host-backend-and-sqlite-state.md) for rollout details.
+All three routes require Basic Auth. `check` is quota-read-only; manual refresh bypasses quiet hours and automatic pause. Both ping sources enforce the weekly/unused-window guards, Sign-in B ownership checks, and durable duplicate suppression. A successful ping may have `reset_pending: true` until the provider supplies a reset time. Bounded follow-up reads publish progress without sending another ping or clearing its cooldown. Failures never replace missing numbers with guesses. See [AI tooling](ai-tooling.md#quota-refresher) for eligibility and [ADR 0104](../adr/0104-quota-refresher-and-vps-cron.md) / [ADR 0111](../adr/0111-factory-host-backend-and-sqlite-state.md) for rollout details.
 
 ## Credentials, snapshots, and service lifecycle
 

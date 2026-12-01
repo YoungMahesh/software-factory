@@ -22,6 +22,7 @@ import {
   X,
   Zap,
 } from "lucide-react";
+import { ModalProfileScope } from "@/components/provider-tabs";
 import { QuotaIndicator } from "@/components/quota-indicator";
 import { SearchQueryProvider, useSearchQuery } from "@/components/search-query";
 import { useInventory, useModalProfile, useScratchpadNotes } from "@/hooks/use-dashboard";
@@ -95,9 +96,7 @@ function ShellFrame({ children, externalLinks = [] }: DashboardShellProps) {
     scratchpadCatalog.raw?.length ?? 0;
 
   const navItems = [
-    { href: "/codex-profiles", label: "Codex Profiles", count: null, Icon: KeyRound, id: "nav-tab-codex-profiles" },
-    { href: "/claude-profiles", label: "Claude Profiles", count: null, Icon: KeyRound, id: "nav-tab-claude-profiles" },
-    { href: "/antigravity-profiles", label: "Antigravity Profiles", count: null, Icon: KeyRound, id: "nav-tab-antigravity-profiles" },
+    { href: "/providers", label: "Providers", count: null, Icon: KeyRound, id: "nav-tab-providers" },
     { href: "/quotas", label: "Quotas", count: null, Icon: Gauge, id: "nav-tab-quotas" },
     { href: "/", label: "Builder", count: apps.length, Icon: Zap, id: "nav-tab-builder" },
     {
@@ -214,7 +213,7 @@ function ShellFrame({ children, externalLinks = [] }: DashboardShellProps) {
               </nav>
             )}
 
-            {pathname !== "/antigravity-profiles" && <div ref={profileMenuRef} className="relative flex-1 md:flex-initial min-w-0">
+            <ModalProfileScope><div ref={profileMenuRef} className="relative flex-1 md:flex-initial min-w-0">
               <button
                 type="button"
                 aria-haspopup="menu"
@@ -303,7 +302,7 @@ function ShellFrame({ children, externalLinks = [] }: DashboardShellProps) {
                   )}
                 </div>
               )}
-            </div>}
+            </div></ModalProfileScope>
 
             {showServicesDrawer && (
               <div ref={servicesMenuRef} className="relative lg:hidden flex-shrink-0">

@@ -17,7 +17,8 @@ export interface ProviderLoginAttemptBase {
   error: string | null;
 }
 
-export interface ProviderProfileView<TAttempt extends ProviderLoginAttemptBase = ProviderLoginAttemptBase> {
+/** One saved provider login (Sign-in A, B or C). `profile` is the wire name for the slot letter. */
+export interface ProviderSignInView<TAttempt extends ProviderLoginAttemptBase = ProviderLoginAttemptBase> {
   profile: "A" | "B" | "C";
   role: string;
   saved_login: boolean;
@@ -30,9 +31,10 @@ export interface ProviderProfileView<TAttempt extends ProviderLoginAttemptBase =
   attempt: TAttempt | null;
 }
 
-export interface ProviderProfilePool<TAttempt extends ProviderLoginAttemptBase = ProviderLoginAttemptBase> {
+/** The A/B/C Sign-in Pool of one provider in one Modal Profile. `profiles` is the wire name for its Sign-ins. */
+export interface ProviderSignInPool<TAttempt extends ProviderLoginAttemptBase = ProviderLoginAttemptBase> {
   modal_profile: string | null;
   environment: string;
   volume_prefix: string;
-  profiles: ProviderProfileView<TAttempt>[];
+  profiles: ProviderSignInView<TAttempt>[];
 }

@@ -1,18 +1,18 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
-import type { CodexProfileView } from "@dashboard/types";
+import type { CodexSignInView } from "@dashboard/types";
 import { Check, Copy } from "lucide-react";
-import { ProviderProfileCardFrame } from "@/components/provider-profile-card";
+import { ProviderSignInCardFrame } from "@/components/provider-sign-in-card";
 import { copyToClipboard } from "@/lib/format";
 
-export function CodexProfileCard({
+export function CodexSignInCard({
   row,
   busy,
   now,
   act,
 }: {
-  row: CodexProfileView;
+  row: CodexSignInView;
   busy: boolean;
   now: number;
   act: (path: string) => Promise<unknown>;
@@ -41,7 +41,7 @@ export function CodexProfileCard({
   }
 
   return (
-    <ProviderProfileCardFrame
+    <ProviderSignInCardFrame
       providerLabel="Codex"
       savingLabel="Saving ChatGPT sign-in…"
       row={row}

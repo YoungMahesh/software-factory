@@ -43,12 +43,12 @@ export function QuotaRunHistory({ state, loading, onPageChange }: {
         <p className={`font-medium break-words ${item.status === "error" || item.status === "partial" ? "text-error" : "text-ink"}`}>{quotaActionLabel(item.status)}</p>
         {item.error && <p className="text-error break-words">{item.error}</p>}
         <div className="space-y-3">
-          {item.profiles.map((profile) => <div key={`${profile.provider}:${profile.profile}`} className="border-t border-hairline pt-2 space-y-1">
-            <p className="font-medium capitalize">{profile.provider} · {profile.profile}</p>
-            <p className={`text-xs break-words ${profile.error ? "text-error" : "text-muted"}`}>
-              {profile.error ?? (profile.reset_pending ? "Ping sent; reset pending" : quotaActionLabel(profile.action))}
+          {item.profiles.map((signIn) => <div key={`${signIn.provider}:${signIn.profile}`} className="border-t border-hairline pt-2 space-y-1">
+            <p className="font-medium capitalize">{signIn.provider} · {signIn.profile}</p>
+            <p className={`text-xs break-words ${signIn.error ? "text-error" : "text-muted"}`}>
+              {signIn.error ?? (signIn.reset_pending ? "Ping sent; reset pending" : quotaActionLabel(signIn.action))}
             </p>
-            {profile.quota && <p className="text-xs text-muted">Five-hour {profile.quota.five_hour.remaining_pct.toFixed(1)}% · Weekly {profile.quota.weekly.remaining_pct.toFixed(1)}%</p>}
+            {signIn.quota && <p className="text-xs text-muted">Five-hour {signIn.quota.five_hour.remaining_pct.toFixed(1)}% · Weekly {signIn.quota.weekly.remaining_pct.toFixed(1)}%</p>}
           </div>)}
         </div>
       </article>)}

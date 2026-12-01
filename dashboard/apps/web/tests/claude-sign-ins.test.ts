@@ -1,11 +1,11 @@
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
-import type { ClaudeProfileView } from "@dashboard/types";
-import { ClaudeProfileCard } from "@/components/claude-profile-card";
-import { ownerRefreshMessage } from "@/components/provider-profile-card";
+import type { ClaudeSignInView } from "@dashboard/types";
+import { ClaudeSignInCard } from "@/components/claude-sign-in-card";
+import { ownerRefreshMessage } from "@/components/provider-sign-in-card";
 
-const base: ClaudeProfileView = {
+const base: ClaudeSignInView = {
   profile: "A",
   role: "sandbox",
   saved_login: true,
@@ -16,9 +16,9 @@ const base: ClaudeProfileView = {
   attempt: null,
 };
 
-const render = (row: ClaudeProfileView) =>
+const render = (row: ClaudeSignInView) =>
   renderToStaticMarkup(
-    createElement(ClaudeProfileCard, {
+    createElement(ClaudeSignInCard, {
       row,
       now: Date.parse("2026-11-28T12:00:00Z"),
       busy: false,
@@ -26,13 +26,13 @@ const render = (row: ClaudeProfileView) =>
     }),
   );
 
-describe("Claude profile login", () => {
-  it("blocks login while a sandbox or refresher owns the profile", () => {
+describe("Claude Sign-in login", () => {
+  it("blocks login while a sandbox or refresher owns the Sign-in", () => {
     for (const state of ["in use", "quota refresher", "unknown"]) {
       const html = render({ ...base, state, owner: "repo-sandbox" });
       expect(html).toContain("repo-sandbox");
       expect(html).toContain("disabled");
-      expect(html).toContain("until this profile is free");
+      expect(html).toContain("until this sign-in is free");
     }
   });
 
@@ -53,7 +53,7 @@ describe("Claude profile login", () => {
     expect(reserving).toContain("Clearable after");
     expect(reserving).toContain("can be cleared once the time above passes");
     expect(reserving).not.toContain("In use by");
-    expect(reserving).toContain("until this profile is free");
+    expect(reserving).toContain("until this sign-in is free");
 
     const unverified = render({ ...base, state: "unknown", owner: "live-sandbox" });
     expect(unverified).toContain("Recorded owner");
@@ -130,8 +130,8 @@ describe("Claude profile login", () => {
   });
 });
 
-describe("Claude profile claim refresh", () => {
-  it("offers the refresh control on sandbox profiles A and C only", () => {
+describe("Claude Sign-in claim refresh", () => {
+  it("offers the refresh control on sandbox Sign-ins A and C only", () => {
     for (const profile of ["A", "C"] as const) {
       const html = render({ ...base, profile, role: "sandbox" });
       expect(html).toContain(`aria-label="Refresh sandbox claim for ${profile}"`);

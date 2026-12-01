@@ -5,24 +5,24 @@ import Link from "next/link";
 import { RefreshCw } from "lucide-react";
 import type {
   ProviderLoginAttemptBase,
-  ProviderProfilePool,
-  ProviderProfileView,
+  ProviderSignInPool,
+  ProviderSignInView,
 } from "@dashboard/types";
 import { useModalProfile } from "@/hooks/use-dashboard";
 import { useSearchQuery } from "@/components/search-query";
 import { extractApiError } from "@/lib/format";
 
 // Resolves to the parsed response body on success and false on failure.
-export type ProfileActionFn = (path: string, extraBody?: Record<string, unknown>) => Promise<unknown>;
+export type SignInActionFn = (path: string, extraBody?: Record<string, unknown>) => Promise<unknown>;
 
-export interface ProviderProfileCardProps<TAttempt extends ProviderLoginAttemptBase> {
-  row: ProviderProfileView<TAttempt>;
+export interface ProviderSignInCardProps<TAttempt extends ProviderLoginAttemptBase> {
+  row: ProviderSignInView<TAttempt>;
   busy: boolean;
   now: number;
-  act: ProfileActionFn;
+  act: SignInActionFn;
 }
 
-interface ProviderProfilesPageProps<TAttempt extends ProviderLoginAttemptBase> {
+interface ProviderSignInsPageProps<TAttempt extends ProviderLoginAttemptBase> {
   title: string;
   subtitle: string;
   apiBase: string;
@@ -31,10 +31,10 @@ interface ProviderProfilesPageProps<TAttempt extends ProviderLoginAttemptBase> {
   loadingLabel: string;
   unavailableLabel: string;
   guidanceText: string;
-  Card: ComponentType<ProviderProfileCardProps<TAttempt>>;
+  Card: ComponentType<ProviderSignInCardProps<TAttempt>>;
 }
 
-export function ProviderProfilesPage<TAttempt extends ProviderLoginAttemptBase>({
+export function ProviderSignInsPage<TAttempt extends ProviderLoginAttemptBase>({
   title,
   subtitle,
   apiBase,
@@ -44,7 +44,7 @@ export function ProviderProfilesPage<TAttempt extends ProviderLoginAttemptBase>(
   unavailableLabel,
   guidanceText,
   Card,
-}: ProviderProfilesPageProps<TAttempt>) {
+}: ProviderSignInsPageProps<TAttempt>) {
   const {
     selected: selectedProfile,
     select: selectProfile,
@@ -63,7 +63,7 @@ export function ProviderProfilesPage<TAttempt extends ProviderLoginAttemptBase>(
   const inFlightKeyRef = useRef<string | null>(null);
   const [result, setResult] = useState<{
     key: string;
-    pool: ProviderProfilePool<TAttempt>;
+    pool: ProviderSignInPool<TAttempt>;
   } | null>(null);
   const [error, setError] = useState<{ key: string; message: string } | null>(null);
   const [busy, setBusy] = useState<string | null>(null);
@@ -82,7 +82,7 @@ export function ProviderProfilesPage<TAttempt extends ProviderLoginAttemptBase>(
       try {
         const response = await fetch(`${apiBase}${query}`, { cache: "no-store", signal });
         if (!response.ok) throw new Error((await extractApiError(response)).message);
-        const data: ProviderProfilePool<TAttempt> = await response.json();
+        const data: ProviderSignInPool<TAttempt> = await response.json();
         if (!signal?.aborted && currentKey.current === scopeKey) {
           setResult({ key: scopeKey, pool: data });
           setError(null);
@@ -118,7 +118,7 @@ export function ProviderProfilesPage<TAttempt extends ProviderLoginAttemptBase>(
     };
   }, [load, scopeKey]);
 
-  const act: ProfileActionFn = useCallback(
+  const act: SignInActionFn = useCallback(
     async (path, extraBody) => {
       if (!pool || !ready) return false;
       setBusy(scopeKey);
@@ -154,7 +154,7 @@ export function ProviderProfilesPage<TAttempt extends ProviderLoginAttemptBase>(
       <section className="rounded-xl border border-hairline bg-surface-soft p-4 sm:p-5 space-y-3">
         <div className="flex flex-wrap items-start justify-between gap-4">
           <div className="min-w-0">
-            <h1 className="text-xl font-semibold">{title}</h1>
+            <h2 className="text-xl font-semibold">{title}</h2>
             <p className="text-sm text-muted mt-1">{subtitle}</p>
           </div>
           <div className="flex flex-wrap items-center gap-3 w-full sm:w-auto">
@@ -224,7 +224,7 @@ export function ProviderProfilesPage<TAttempt extends ProviderLoginAttemptBase>(
           .filter(
             (row) =>
               !query ||
-              `${searchPrefix} ${row.profile} ${row.role} ${row.account ?? ""}`
+              `${searchPrefix} sign-in ${row.profile} ${row.role} ${row.account ?? ""}`
                 .toLowerCase()
                 .includes(query),
           )

@@ -4,6 +4,7 @@ import { useEffect, useState } from "react";
 import Link from "next/link";
 import { RefreshCw } from "lucide-react";
 import type { QuotaWindow } from "@dashboard/types";
+import { PROVIDER_TABS, providerTabHref } from "@/components/provider-tabs";
 import { useQuotas } from "@/components/quota-provider";
 import { useSearchQuery } from "@/components/search-query";
 import { QuotaRunHistory, quotaActionLabel } from "@/components/quota-run-history";
@@ -41,7 +42,7 @@ export default function QuotasPage() {
   const overdue = !!active && now - Date.parse(active.started_at) >= 12 * 60 * 1000;
   const disabled = busy || (!!active && !overdue);
   const query = searchQuery.toLowerCase().trim();
-  const profiles = state?.profiles.filter((p) => !query || `${p.provider} ${p.profile}`.toLowerCase().includes(query)) ?? [];
+  const signIns = state?.profiles.filter((p) => !query || `${p.provider} ${p.profile}`.toLowerCase().includes(query)) ?? [];
 
   return <div className="space-y-6">
     <section className="rounded-xl border border-hairline bg-surface-soft p-4 sm:p-6 space-y-4">
@@ -59,7 +60,7 @@ export default function QuotasPage() {
           </button>
         </div>
         <p className="text-sm text-muted">{!state ? "Loading schedule…" : state.enabled ? "Every 30 minutes" : "Turned off"} · Quiet hours 00:00–06:00 IST · Weekly guard 3%</p>
-        <p className="text-sm text-muted">Antigravity: Gemini 4 Hydrogen Low · Codex: profile B · Claude: profile B</p>
+        <p className="text-sm text-muted">Antigravity: Gemini 4 Hydrogen Low · Codex: Sign-in B · Claude: Sign-in B</p>
       </div>
       {state?.enabled === false && <p role="status" className="rounded-lg border border-hairline bg-surface-card p-3 text-sm">
         <strong>Automatic refresher paused — scheduled pings are disabled.</strong> Turn on Automatic Refresher to resume. Manual runs still work.
@@ -72,26 +73,26 @@ export default function QuotasPage() {
         </button>
         <button type="button" disabled={disabled || !state} onClick={() => void run("check")} className="w-full sm:w-auto px-3 py-2.5 sm:py-2 border border-hairline rounded-lg text-sm disabled:opacity-50">Check Quotas</button>
         <button type="button" disabled={disabled || !state} onClick={() => void run("manual")} className="w-full sm:w-auto px-3 py-2.5 sm:py-2 bg-primary text-on-primary rounded-lg text-sm disabled:opacity-50">Run Refresher Now</button>
-        {active && <span role="status" className="text-sm self-center text-muted">{overdue ? "Previous run did not finish. You can retry." : "Checking profiles…"}</span>}
+        {active && <span role="status" className="text-sm self-center text-muted">{overdue ? "Previous run did not finish. You can retry." : "Checking sign-ins…"}</span>}
       </div>
       <p className="text-xs text-muted">Manual runs bypass quiet hours and automatic pause. They still require an unused five-hour window and at least 3% weekly quota.</p>
-      <Link href="/codex-profiles" className="inline-block text-sm text-primary-active underline">Manage Codex sign-ins</Link>
-      <Link href="/claude-profiles" className="inline-block ml-3 text-sm text-primary-active underline">Manage Claude sign-ins</Link>
-      <Link href="/antigravity-profiles" className="inline-block ml-3 text-sm text-primary-active underline">Manage Antigravity sign-ins</Link>
-      <p className="text-xs text-muted">Codex A/C serve sandboxes and Claude A/C serve sandboxes. Each B profile is reserved for the refresher; profiles on the same account share quota.</p>
+      <div className="flex flex-wrap gap-x-3 gap-y-1">
+        {PROVIDER_TABS.map((tab) => <Link key={tab.id} href={providerTabHref(tab.id)} className="inline-block text-sm text-primary-active underline">Manage {tab.label} sign-ins</Link>)}
+      </div>
+      <p className="text-xs text-muted">Codex and Claude Sign-ins A and C serve sandboxes. Each Sign-in B is reserved for the refresher; Sign-ins on the same Provider Account share quota.</p>
     </section>
     {error && <p role="alert" className="text-error rounded-lg border border-error p-3 break-words">{error} Displayed observations may be out of date.</p>}
     {!state && !error && <p role="status" className="text-muted">Loading quota status…</p>}
     {state?.last_run?.error && <p role="alert" className="text-error break-words">{state.last_run.error}</p>}
     <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-      {profiles.map((profile) => <section key={`${profile.provider}:${profile.profile}`} className="border border-hairline rounded-xl bg-surface-soft p-4 space-y-4 min-w-0">
-        <div><h3 className="font-semibold">{profile.provider === "codex" ? "Codex" : profile.provider === "claude" ? "Claude" : "Antigravity"} · {profile.display_name || profile.profile}</h3>
-          <p className="text-xs text-muted mt-1">{profile.reset_pending ? "Ping sent; reset pending" : quotaActionLabel(profile.action)}</p></div>
-        {profile.error && <p role="alert" className="text-sm text-error break-words">{profile.error}</p>}
-        {profile.quota ? <><WindowStatus label="Five-hour window" quota={profile.quota.five_hour} now={now} pending={profile.reset_pending} />
-          <WindowStatus label="Weekly window" quota={profile.quota.weekly} now={now} /></> : <p className="text-sm text-muted">Quota numbers unavailable</p>}
-        <div className="text-xs text-muted space-y-1"><p>Quota checked: {profile.checked_at ? formatDate(profile.checked_at) : "Never"}</p>
-          <p>Last dummy message: {profile.last_ping_at ? formatDate(profile.last_ping_at) : "Never"}</p></div>
+      {signIns.map((signIn) => <section key={`${signIn.provider}:${signIn.profile}`} className="border border-hairline rounded-xl bg-surface-soft p-4 space-y-4 min-w-0">
+        <div><h3 className="font-semibold">{signIn.provider === "codex" ? "Codex" : signIn.provider === "claude" ? "Claude" : "Antigravity"} · {signIn.display_name || signIn.profile}</h3>
+          <p className="text-xs text-muted mt-1">{signIn.reset_pending ? "Ping sent; reset pending" : quotaActionLabel(signIn.action)}</p></div>
+        {signIn.error && <p role="alert" className="text-sm text-error break-words">{signIn.error}</p>}
+        {signIn.quota ? <><WindowStatus label="Five-hour window" quota={signIn.quota.five_hour} now={now} pending={signIn.reset_pending} />
+          <WindowStatus label="Weekly window" quota={signIn.quota.weekly} now={now} /></> : <p className="text-sm text-muted">Quota numbers unavailable</p>}
+        <div className="text-xs text-muted space-y-1"><p>Quota checked: {signIn.checked_at ? formatDate(signIn.checked_at) : "Never"}</p>
+          <p>Last dummy message: {signIn.last_ping_at ? formatDate(signIn.last_ping_at) : "Never"}</p></div>
       </section>)}
     </div>
     {state && state.profiles.length === 0 && <p className="text-muted">No quota observations yet. Choose Check Quotas to fetch the current numbers.</p>}

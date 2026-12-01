@@ -41,18 +41,18 @@ Select service flags needed by the restored workspace and review the resulting c
 
 In the Factory Dashboard's snapshot launch form, the editable name defaults to the recorded Source Sandbox name. Older snapshots without that metadata use the snapshot label with a trailing `snapshot` suffix removed, or part of the image ID when no useful label exists. The form adds no `resumed-` prefix and preserves that text when it is part of the saved name. The launcher still adds its normal unique instance suffix to the submitted name.
 
-With T3 Code enabled, fresh and snapshot launches both allocate available Codex and Claude Profiles from their configured pools. Each launch gets its own Sandbox Claims and mounted profile volumes; claims are not inherited from the Source Sandbox. An unavailable or unconfigured pool leaves that provider available for manual sign-in. Reservation or volume validation failures fail the launch with the usual claim cleanup. Profile attachment does not install provider tools missing from an older image.
+With T3 Code enabled, fresh and snapshot launches both allocate available Codex and Claude Sign-ins from their configured Sign-in Pools. Each launch gets its own Sandbox Claims and mounted Sign-in volumes; claims are not inherited from the Source Sandbox. An unavailable or unconfigured pool leaves that provider available for manual sign-in. Reservation or volume validation failures fail the launch with the usual claim cleanup. Sign-in attachment does not install provider tools missing from an older image.
 
 ## Persistent volumes
 
 | Data | Storage |
 | :--- | :--- |
 | T3 history, provider transcripts, and usage caches | `t3code-usage-v1` mounted at `/root/.t3-storage`; startup hydrates supported local files and runs a synchronization daemon |
-| Codex saved authentication | Assigned Codex Profile volume mounted at `/root/.codex-profile`, configured independently from T3 history |
-| Claude saved authentication | Assigned Claude Profile volume mounted at `/root/.claude-profile` (`CLAUDE_CONFIG_DIR`), configured independently from T3 history |
+| Codex saved authentication | Assigned Codex Sign-in volume mounted at `/root/.codex-profile`, configured independently from T3 history |
+| Claude saved authentication | Assigned Claude Sign-in volume mounted at `/root/.claude-profile` (`CLAUDE_CONFIG_DIR`), configured independently from T3 history |
 | Gradle cache and wrapper | `gradle-caches` at `/root/.gradle/caches` and `gradle-wrapper` at `/root/.gradle/wrapper` with `--react-native` |
 
-T3 persistence is enabled with `--t3` by default. Set `--t3-usage-volume <name>` to choose the history volume, or `--no-t3-persist` to disable history synchronization. This volume is not a backup of arbitrary repository files or worktrees. Preserve source changes in Git or a filesystem snapshot. Codex Profile assignment has its own configuration; see [AI tooling](../guides/ai-tooling.md).
+T3 persistence is enabled with `--t3` by default. Set `--t3-usage-volume <name>` to choose the history volume, or `--no-t3-persist` to disable history synchronization. This volume is not a backup of arbitrary repository files or worktrees. Preserve source changes in Git or a filesystem snapshot. Codex Sign-in assignment has its own configuration; see [AI tooling](../guides/ai-tooling.md).
 
 ## Credential handling
 
