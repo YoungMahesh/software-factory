@@ -6,6 +6,8 @@ import { Box, Code2, Loader2, Plus, X } from "lucide-react";
 import { consumeSseStream, copyToClipboard, extractApiError } from "@/lib/format";
 import { resolveT3ConnectLaunchRequest, t3ConnectDefaultEnabled, type T3ConnectView } from "@/lib/t3-connect";
 import { createSignInPreviewObserver, emptySignInPreview, reviewedSignInPreview } from "@/lib/launch-sign-in-preview";
+import { BlockedNotice } from "@/components/blocked-notice";
+import { useBlockedReason } from "@/hooks/use-setup-checklist";
 import { LaunchSignInPreview } from "./launch-sign-in-preview";
 
 export interface FreshSandboxModalProps {
@@ -34,6 +36,7 @@ function FreshSandboxModalContent({
   t3Connect,
   defaultRepository = "",
 }: FreshSandboxModalProps) {
+  const launchBlocked = useBlockedReason("launch-sandbox") !== null;
   const activeProf = profiles.find((p) => p.active)?.name || profiles[0]?.name || "";
   const defaultProfile = selectedProfile !== "all" ? selectedProfile : activeProf;
 
@@ -426,6 +429,8 @@ function FreshSandboxModalContent({
           )}
         </fieldset>
 
+        <BlockedNotice featureId="launch-sandbox" className="pt-2" />
+
         <div className="flex flex-col-reverse sm:flex-row sm:items-center justify-end gap-2 sm:gap-3 pt-3 sm:pt-4 border-t border-hairline flex-shrink-0">
           <button
             type="button"
@@ -437,7 +442,7 @@ function FreshSandboxModalContent({
           </button>
           <button
             type="button"
-            disabled={submitting || (t3 && !reviewedSignIns)}
+            disabled={submitting || launchBlocked || (t3 && !reviewedSignIns)}
             onClick={() => void handleLaunch()}
             className="w-full sm:w-auto inline-flex items-center justify-center px-4 py-2.5 sm:py-2 rounded-lg bg-primary hover:bg-primary-active text-sm font-medium text-on-primary shadow-sm disabled:opacity-50"
           >

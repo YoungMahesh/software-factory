@@ -13,3 +13,4 @@ export * from "./t3-connect";
 export * from "./antigravity";
 export * from "./opencode-sign-in";
 export * from "./host-config";
+export * from "./modal-profiles";

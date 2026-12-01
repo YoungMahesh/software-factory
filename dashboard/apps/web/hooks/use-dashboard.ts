@@ -29,6 +29,9 @@ export const useFactorySettings = () => useModule(useDashboardModules().factoryS
 /** Host Configuration (git identity, timezone, tunnel domain, SSH public key), with save and remove actions. */
 export const useHostConfig = () => useModule(useDashboardModules().hostConfig);
 
+/** The stored Modal Profiles of Connections, with add, replace token, default and remove actions. */
+export const useConnections = () => useModule(useDashboardModules().connections);
+
 /** Open GitHub issues listed in the Scratchpad, their selection, and the Builder handoff. */
 export const useOpenIssues = () => useModule(useDashboardModules().openIssues);
 
