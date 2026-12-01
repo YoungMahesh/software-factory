@@ -28,7 +28,7 @@ def dotenv(tmp_path):
     path = tmp_path / ".env"
     path.write_text(
         "DEFAULT_GIT_NAME=Old Dotenv\nDEFAULT_TIMEZONE=Asia/Tokyo\nMODAL_SANDBOX_TUNNEL_DOMAIN=old.example.com\n"
-        "SSH_AUTHORIZED_KEY=old-dotenv-key\nGH_ORG_NAME=acme\nTEST_TOKEN=old-dotenv-token\n"
+        "SSH_AUTHORIZED_KEY=old-dotenv-key\nUNRELATED_SETTING=kept\nTEST_TOKEN=old-dotenv-token\n"
     )
     return path
 
@@ -48,7 +48,7 @@ def test_host_launch_secrets_use_store_values_over_dotenv_and_environment(host, 
     data = secrets(dotenv, host_config=True)
     assert data["DEFAULT_GIT_NAME"] == "Ada" and data["DEFAULT_TIMEZONE"] == "Europe/Berlin"
     assert data["MODAL_SANDBOX_TUNNEL_DOMAIN"] == "new.example.com" and data["SSH_AUTHORIZED_KEY"] == ED25519
-    assert data["TEST_TOKEN"] == SECRET and data["GH_ORG_NAME"] == "acme"  # unrelated keys pass through
+    assert data["TEST_TOKEN"] == SECRET and data["UNRELATED_SETTING"] == "kept"  # unrelated keys pass through
     missing = dotenv.with_name("absent.env")  # no dotenv: the process-environment passthrough is overridden too
     assert secrets(missing, host_config=True)["DEFAULT_GIT_NAME"] == "Ada"
 

@@ -262,10 +262,9 @@ class TestSandboxLauncher(unittest.TestCase):
         req = LaunchRequest(repo="bare-repo")
 
         with patch.dict(os.environ, {"GH_TOKEN": "dummy", "GH_ORG_NAME": ""}, clear=False):
-            with patch("sandbox.launcher.DEFAULT_ORG", ""):
-                with self.assertRaises(ValueError) as ctx:
-                    launcher.launch(req)
-                self.assertIn("has no owner prefix and GH_ORG_NAME is not set", str(ctx.exception))
+            with self.assertRaises(ValueError) as ctx:
+                launcher.launch(req)
+            self.assertIn("has no owner prefix and GH_ORG_NAME is not set", str(ctx.exception))
 
     @patch("modal.Sandbox.create")
     @patch("modal.App.lookup")

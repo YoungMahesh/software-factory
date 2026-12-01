@@ -27,7 +27,7 @@ from sandbox.env_store import (
 from sandbox import host_config
 from sandbox.provenance import resolve_host_git_identity, resolve_host_software_factory_provenance
 from sandbox.config import (
-    CLAUDE_SUBAGENT_MODEL, DEFAULT_METRO_PORT, DEFAULT_ORG, DEFAULT_T3_PORT, DEFAULT_WEB_PORT,
+    CLAUDE_SUBAGENT_MODEL, DEFAULT_METRO_PORT, DEFAULT_T3_PORT, DEFAULT_WEB_PORT,
     IDLE_TIMEOUT_SECS, TEST_BASELINE_REPO, TIMEOUT_SECS, resolve_factory_credentials, resolve_factory_root, resolve_timezone,
 )
 from sandbox.profile_pool import sandbox_claims
@@ -147,7 +147,8 @@ class SandboxLauncher:
         testing_baseline = False
 
         creds = resolve_factory_credentials(repo_root=repo_root, mutate_environ=True)
-        has_gh_token = bool(creds.gh_token or os.environ.get("GH_TOKEN"))
+        on_host = host_config.on_factory_host()
+        has_gh_token = bool(host_config.github_token()) if on_host else bool(creds.gh_token or os.environ.get("GH_TOKEN"))
 
         if req.modal:
             from sandbox.profiles import parse_modal_tokens_env
@@ -160,16 +161,17 @@ class SandboxLauncher:
         if clean_repo:
             if not has_gh_token:
                 raise FileNotFoundError(
-                    f"GitHub credentials (GH_TOKEN) not found in environment or {repo_root / '.env'}."
+                    "GitHub is not connected: add a GitHub token in Factory Settings > Connections." if on_host
+                    else f"GitHub credentials (GH_TOKEN) not found in environment or {repo_root / '.env'}."
                 )
-            default_org = os.environ.get("GH_ORG_NAME") or DEFAULT_ORG
+            default_org = (host_config.github_org() if on_host else os.environ.get("GH_ORG_NAME")) or ""
             if "/" in clean_repo:
                 org_name, raw_repo = clean_repo.split("/", 1)
             else:
                 if not default_org:
                     raise ValueError(
                         f"Target repository '{clean_repo}' has no owner prefix and GH_ORG_NAME is not set. "
-                        f"Specify owner/repo (e.g. owner/{clean_repo}) or set GH_ORG_NAME."
+                        f"Specify owner/repo (e.g. owner/{clean_repo}) or set the GitHub organization in Factory Settings."
                     )
                 org_name, raw_repo = default_org, clean_repo
 

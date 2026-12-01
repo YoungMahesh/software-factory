@@ -5,6 +5,7 @@ from dataclasses import dataclass, field
 from typing import Literal
 
 from . import _validators as validators
+from ._github_verify import verify_github_token
 
 
 def _tracked_ssh_public_key() -> str | None:
@@ -20,7 +21,7 @@ def _tracked_ssh_public_key() -> str | None:
 class Key:
     name: str
     label: str
-    type: Literal["text", "email", "timezone", "domain", "ssh-public-key"] = "text"
+    type: Literal["text", "email", "timezone", "domain", "ssh-public-key", "github-org", "github-token"] = "text"
     secret: bool = False
     # Environment variables imported once, in order, on the first read with no stored value.
     seed_env: tuple[str, ...] = ()
@@ -67,4 +68,7 @@ REGISTRY = Registry((
     Key("tunnel_domain", "Tunnel domain", type="domain", seed_env=("MODAL_SANDBOX_TUNNEL_DOMAIN", "CLOUDFLARE_TUNNEL_DOMAIN"), launch_env="MODAL_SANDBOX_TUNNEL_DOMAIN", validate=validators.domain),
     # SSH_AUTHORIZED_KEY in the environment never had an effect, so nothing is imported for it.
     Key("ssh_public_key", "Sandbox SSH public key", type="ssh-public-key", launch_env="SSH_AUTHORIZED_KEY", default=_tracked_ssh_public_key, validate=validators.ssh_public_key),
+    # The runtime GitHub copy of the Factory Backend (ADR 0130, decision 6); the deployment copies stay in .env.
+    Key("gh_org_name", "GitHub organization", type="github-org", seed_env=("GH_ORG_NAME", "GH_ORG"), launch_env="GH_ORG_NAME", validate=validators.github_org),
+    Key("gh_token", "GitHub token", type="github-token", secret=True, seed_env=("GH_TOKEN", "GITHUB_TOKEN"), launch_env="GH_TOKEN", validate=validators.github_token, verify=verify_github_token),
 ))
