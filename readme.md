@@ -64,7 +64,7 @@ pnpm install
 pnpm run dev
 ```
 
-`pnpm run dev` checks your tools (the *doctor* report), creates `.venv` and installs the backend (skipped while `pyproject.toml` is unchanged), starts the Factory Backend on `127.0.0.1:8000` and the Factory Dashboard on `127.0.0.1:3000` (the next free port when one is taken), waits for `/health`, and prints the dashboard URL and login. Press `Ctrl+C` to stop both. Configure Modal, GitHub, and Provider Sign-ins in the browser.
+`pnpm run dev` checks your tools (the *doctor* report), creates `.venv` and installs the backend (skipped while `pyproject.toml` is unchanged), starts the Factory Backend on `127.0.0.1:8000` and the Factory Dashboard on `127.0.0.1:3000` (the next free port when one is taken), waits for `/health`, and prints the dashboard URL and login. Press `Ctrl+C` to stop both. Configure Modal, GitHub, and Provider Sign-ins in the browser. The Setup Checklist there lists any provider CLI the doctor could not find and what it blocks.
 
 - **Data directory**: `~/.software-factory/` (mode `0700`), or `FACTORY_DATA_DIR`. It holds `factory.db`, the generated login (`login.json`, mode `0600`), and downloaded tools. It must be outside the repository, and git worktrees share it.
 - **Login**: a random Basic Auth pair is generated on first run and reused afterwards. Set `WEB_UI_USERNAME` and `WEB_UI_PASSWORD` to use your own.
