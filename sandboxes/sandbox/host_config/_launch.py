@@ -1,8 +1,11 @@
 """Launch paths on a Factory Host or Local Factory read the store; local CLI launches keep the environment."""
 
+import json
 import os
 from collections.abc import Callable
 
+from ._modal_model import DEFAULT_ENVIRONMENT
+from ._modal_profiles import ModalProfiles
 from ._service import HostConfig
 
 
@@ -42,8 +45,24 @@ def tunnel_domain(fallback: Callable[[], str]) -> str:
     return HostConfig().resolve("tunnel_domain") or ""
 
 
+def modal_tokens() -> str | None:
+    """The stored Modal Profiles as the MODAL_TOKENS JSON a sandbox reads, or ``None`` when there are none."""
+    entries = ModalProfiles().entries()
+    if not entries:
+        return None
+    return json.dumps([
+        {"name": entry.name, "token_id": entry.token_id, "token_secret": entry.token_secret,
+         "environment": entry.environment or DEFAULT_ENVIRONMENT, **({"active": True} if entry.default else {})}
+        for entry in entries
+    ])
+
+
 def apply_to_secrets(filtered: dict[str, str]) -> None:
     """Override the environment-derived launch secrets with the store, even when a value is unset."""
+    if tokens := modal_tokens():
+        filtered["MODAL_TOKENS"] = tokens
+    else:
+        filtered.pop("MODAL_TOKENS", None)
     for variable, value in HostConfig().launch_env().items():
         if value:
             filtered[variable] = value

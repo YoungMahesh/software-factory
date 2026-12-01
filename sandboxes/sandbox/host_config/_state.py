@@ -29,12 +29,30 @@ class Entry(BaseModel):
     updated_at: str = Field(default_factory=now_iso)
 
 
+class ModalProfileEntry(BaseModel):
+    """One stored Modal Profile; repr=False keeps its token out of tracebacks and accidental log lines."""
+
+    name: str
+    token_id: str = Field(repr=False)
+    token_secret: str = Field(repr=False)
+    environment: str | None = None
+    default: bool = False
+    imported: bool = False
+    updated_at: str = Field(default_factory=now_iso)
+
+
 class Record(BaseModel):
-    """``seeded`` lists the keys whose import-once decision is made, so a removal is never undone."""
+    """``seeded`` lists the keys whose import-once decision is made, so a removal is never undone.
+
+    ``modal_profiles`` (the credentials record only) holds the Modal Profiles; ``modal_seeded`` is the same
+    import-once decision for the MODAL_TOKENS variable.
+    """
 
     model_config = ConfigDict(extra="ignore")
     seeded: list[str] = Field(default_factory=list)
     entries: dict[str, Entry] = Field(default_factory=dict)
+    modal_seeded: bool = False
+    modal_profiles: list[ModalProfileEntry] = Field(default_factory=list)
 
 
 def record_name(key: Key) -> str:

@@ -1,7 +1,9 @@
 """Modal multi-profile configuration and client management.
 
-Discovers configured workspace profiles from MODAL_TOKENS in environment or ~/.modal.toml,
-and supplies authenticated modal.Client instances scoped to specific profiles.
+Discovers configured workspace profiles and supplies authenticated modal.Client instances scoped to them.
+
+On a Factory Host or Local Factory the profiles are the Modal Profiles of the Host Configuration store
+(MODAL_TOKENS is imported into it once). Local CLI launches read MODAL_TOKENS in the environment or ~/.modal.toml.
 """
 
 from __future__ import annotations
@@ -85,9 +87,31 @@ def parse_modal_tokens_env() -> dict[str, dict[str, Any]]:
     return parse_modal_tokens_data(os.environ.get("MODAL_TOKENS", ""))
 
 
+def _stored_profiles() -> dict[str, dict[str, Any]] | None:
+    """The Host Configuration's Modal Profiles in this module's shape, or ``None`` off a Factory Host."""
+    from sandbox.host_config import ModalProfiles, on_factory_host
+
+    if not on_factory_host():
+        return None
+    profiles: dict[str, dict[str, Any]] = {}
+    for entry in ModalProfiles().entries():
+        profiles[entry.name] = {
+            "token_id": entry.token_id,
+            "token_secret": entry.token_secret,
+            "environment": entry.environment or "main",
+        }
+        if entry.default:
+            profiles[entry.name]["active"] = True
+    return profiles
+
+
 def load_profiles_config(config_path: Path | str | None = None) -> dict[str, dict[str, Any]]:
-    """Loads and parses profiles from MODAL_TOKENS env or modal configuration file."""
+    """Loads profiles from the host store, else from MODAL_TOKENS env or the modal configuration file."""
     if config_path is None:
+        stored = _stored_profiles()
+        if stored is not None:
+            # The store is authoritative on a host: a stale environment never adds or overrides a profile.
+            return stored
         env_profiles = parse_modal_tokens_env()
         if env_profiles:
             return env_profiles
@@ -109,6 +133,11 @@ def load_profiles_config(config_path: Path | str | None = None) -> dict[str, dic
 
 def get_active_profile_name(config_path: Path | str | None = None) -> str | None:
     """Determines the active profile name from environment or loaded profiles."""
+    stored = _stored_profiles() if config_path is None else None
+    if stored:
+        # The default profile saved on a host wins over a MODAL_PROFILE left in the environment.
+        return next((name for name, data in stored.items() if data.get("active") is True), next(iter(stored)))
+
     env_profile = os.environ.get("MODAL_PROFILE")
     if env_profile:
         return env_profile

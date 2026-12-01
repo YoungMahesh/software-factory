@@ -35,3 +35,31 @@ def registry(verify, monkeypatch):
 def config(tmp_path, registry):
     return HostConfig(FactoryStateStore(tmp_path))
 
+
+
+@pytest.fixture
+def modal_env(monkeypatch):
+    """No Modal variable from the machine reaches a test, and nothing a test sets outlives it."""
+    for variable in ("MODAL_TOKENS", "MODAL_TOKEN_ID", "MODAL_TOKEN_SECRET", "MODAL_ENVIRONMENT", "MODAL_PROFILE",
+                     "CODEX_PROFILE_VOLUME_PREFIX", "CLAUDE_PROFILE_VOLUME_PREFIX"):
+        # setenv first, so that the teardown also removes a value the code under test sets.
+        monkeypatch.setenv(variable, "")
+        monkeypatch.delenv(variable)
+
+
+@pytest.fixture
+def verifier():
+    from modal_profile_support import FakeVerifier
+    return FakeVerifier()
+
+
+@pytest.fixture
+def probe():
+    from modal_profile_support import FakeProbe
+    return FakeProbe()
+
+
+@pytest.fixture
+def profiles(tmp_path, modal_env, verifier, probe):
+    from sandbox.host_config import ModalProfiles
+    return ModalProfiles(FactoryStateStore(tmp_path), verifier=verifier, probe=probe, environ={})

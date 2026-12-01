@@ -243,6 +243,11 @@ The API retains its existing `/api/apps` routes and `app_id` fields for Builder 
 | `GET` | `/api/host-config` | Basic | List the registered Host Configuration settings with their values and credentials with masked hints only. |
 | `PUT` | `/api/host-config/{key}` | Basic | Validate, verify (credentials), and save one value; the response carries the setting value or the credential's masked hint, never the credential. |
 | `DELETE` | `/api/host-config/{key}` | Basic | Remove one stored value; a restart does not re-import its environment variable. |
+| `GET` | `/api/host-config/modal-profiles` | Basic | List the stored Modal Profiles and the default one, with masked token hints only; the token secret is never returned. |
+| `POST` | `/api/host-config/modal-profiles` | Basic | Add a Modal Profile from a name, token ID, token secret, and optional environment, after Modal confirms the token without spend; nothing is stored when it does not. |
+| `PUT` | `/api/host-config/modal-profiles/{name}/token` | Basic | Replace a profile's token ID and secret after Modal confirms them; the name and environment never change. |
+| `PUT` | `/api/host-config/modal-profiles/{name}/default` | Basic | Make one profile the default; exactly one profile is the default. |
+| `DELETE` | `/api/host-config/modal-profiles/{name}` | Basic | Remove a profile unless it is the default of several, or a running sandbox, Builder Workspace, or Sandbox Claim uses it; the error says which. |
 
 For headless calls, `/launch` accepts `repo` or standalone `name`, plus the launch fields defined in `sandboxes/sandbox/core.py`. That module's `LaunchRequest` is sandbox launch configuration; the tracked Builder provisioning attempt is represented by `LaunchRequestRecord`. The dashboard `/api/sandboxes` payload adds a `mode` (`repo` or `standalone`) and supports its own subset of launch fields. `/snapshot` takes `sandbox_id`, optional `ttl_days` (30), `timeout` (180 seconds), and `terminate` (false).
 
