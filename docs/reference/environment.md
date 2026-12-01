@@ -39,7 +39,7 @@ On a Factory Host (and a Local Factory, `FACTORY_BACKEND_LOCAL=1`) the Factory B
 | `FACTORY_BACKEND_LOCAL` | Set to `1` inside the `factory-backend` host container to dispatch Launch, Quota Refresher, and Sign-in operations in-process |
 | `FACTORY_STATE_DIR`, `FACTORY_STATE_DB_PATH` | Override directory and SQLite `factory.db` path for `FactoryStateStore` (Docker default `/opt/sandbox-dashboard/.data/factory.db`, local fallback `~/.modal/factory-state/factory.db`) |
 | `GHCR_TOKEN`, `GHCR_USERNAME`, `GHCR_OWNER`, `GHCR_REPO` | Optional GitHub Container Registry credentials/coordinates (`GH_TOKEN` fallback) for pulling prebuilt `:sha-<commit>` images on the VPS (and triggering `.github/workflows/images.yml` when `GH_TOKEN` has Actions write access) |
-| `FACTORY_BACKEND_IMAGE`, `DASHBOARD_WEB_IMAGE`, `QUOTA_CRON_IMAGE`, `DEPLOYER_WEB_IMAGE`, `RESOURCES_WEB_IMAGE` | Pinned GHCR image URIs written into `/opt/*/.env` during pull-mode deployments |
+| `FACTORY_BACKEND_IMAGE`, `DASHBOARD_WEB_IMAGE`, `DEPLOYER_WEB_IMAGE`, `RESOURCES_WEB_IMAGE` | Pinned GHCR image URIs written into `/opt/*/.env` during pull-mode deployments |
 
 Pool-wide Codex and Claude status also require an HTTPS `MODAL_SANDBOX_ENDPOINT_URL`. Child sandboxes receive scoped status access rather than the signing secrets. See [Codex Sign-ins](../guides/ai-tooling.md#codex-sign-ins) and [Claude Sign-ins](../guides/ai-tooling.md#claude-sign-ins).
 

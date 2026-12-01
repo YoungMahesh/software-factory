@@ -3,7 +3,7 @@ import { extractApiError, formatDate } from "@/lib/format";
 
 export const MIN_INTERVAL_MINUTES = 5;
 export const MAX_INTERVAL_MINUTES = 360;
-/** The quota-cron sidecar ticks every 5 minutes, so only multiples of this step are meaningful. */
+/** The in-process Quota Refresher timer ticks every 5 minutes, so only multiples of this step are meaningful. */
 export const INTERVAL_STEP_MINUTES = 5;
 
 export const QUOTA_PROVIDER_LABELS: Record<QuotaPingProvider, string> = {

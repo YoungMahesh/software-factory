@@ -22,7 +22,6 @@ _STACK_IMAGE_VARS: dict[str, tuple[tuple[str, str], ...]] = {
     "dashboard": (
         ("FACTORY_BACKEND_IMAGE", "factory-backend"),
         ("DASHBOARD_WEB_IMAGE", "dashboard-web"),
-        ("QUOTA_CRON_IMAGE", "quota-cron"),
     ),
     "deployer": (
         ("DEPLOYER_WEB_IMAGE", "deployer-web"),

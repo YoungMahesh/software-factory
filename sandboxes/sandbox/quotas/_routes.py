@@ -9,7 +9,8 @@ from fastapi.responses import JSONResponse
 from fastapi.routing import APIRoute
 from pydantic import BaseModel
 
-from ._models import QuotaNotDue, QuotaPage, Run, utc_now
+from ._dispatch import abandon_undispatched_run
+from ._models import QuotaNotDue, QuotaPage, Run
 from ._policy import QuotaPolicy
 
 _dispatch: Callable | None = None
@@ -91,8 +92,5 @@ def quota_refresh(payload: RefreshPayload):
     try:
         _dispatch(run)
     except Exception:
-        run.status, run.finished_at = "error", utc_now()
-        run.error = "Quota refresher worker could not be dispatched"
-        store.finish_quota_run(run)
-        raise HTTPException(503, run.error) from None
+        raise HTTPException(503, abandon_undispatched_run(store, run)) from None
     return run

@@ -108,7 +108,6 @@ def test_deploy_backend_and_stop_backend_preserve_data_and_use_ghcr_sha(tmp_path
         COMMIT: {
             "FACTORY_BACKEND_IMAGE": f"ghcr.io/youngmahesh/software-factory-factory-backend:sha-{COMMIT}",
             "DASHBOARD_WEB_IMAGE": f"ghcr.io/youngmahesh/software-factory-dashboard-web:sha-{COMMIT}",
-            "QUOTA_CRON_IMAGE": f"ghcr.io/youngmahesh/software-factory-quota-cron:sha-{COMMIT}",
         }
     }
     runtime._run_ssh = Mock(return_value=subprocess.CompletedProcess([], 0, "", ""))
@@ -161,7 +160,6 @@ def test_deploy_backend_recovers_previous_config_from_vps_and_deploy_dashboard_v
         OLD_COMMIT: {
             "FACTORY_BACKEND_IMAGE": f"ghcr.io/youngmahesh/software-factory-factory-backend:sha-{OLD_COMMIT}",
             "DASHBOARD_WEB_IMAGE": f"ghcr.io/youngmahesh/software-factory-dashboard-web:sha-{OLD_COMMIT}",
-            "QUOTA_CRON_IMAGE": f"ghcr.io/youngmahesh/software-factory-quota-cron:sha-{OLD_COMMIT}",
         }
     }
 

@@ -24,7 +24,6 @@ def test_build_stack_images_lowercases_owner_and_pins_commit_tag():
     assert imgs == {
         "FACTORY_BACKEND_IMAGE": f"ghcr.io/youngmahesh/software-factory-factory-backend:sha-{COMMIT}",
         "DASHBOARD_WEB_IMAGE": f"ghcr.io/youngmahesh/software-factory-dashboard-web:sha-{COMMIT}",
-        "QUOTA_CRON_IMAGE": f"ghcr.io/youngmahesh/software-factory-quota-cron:sha-{COMMIT}",
     }
     assert build_stack_images("deployer", COMMIT, owner="sFactory0") == {
         "DEPLOYER_WEB_IMAGE": f"ghcr.io/sfactory0/software-factory-deployer-web:sha-{COMMIT}",
