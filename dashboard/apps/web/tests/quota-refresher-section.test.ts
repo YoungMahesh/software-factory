@@ -44,6 +44,13 @@ describe("Quota Refresher section", () => {
     expect(html).toMatch(/Codex pings<\/span><span[^>]*>On</);
   });
 
+  it("cautions that an OpenCode ping spends real shared allowance, with no stale no-effect note", () => {
+    const html = form();
+    expect(html).toContain("An OpenCode ping is a real request that spends OpenCode Go allowance, which live sandboxes share.");
+    expect(html).not.toMatch(/no effect/i);
+    expect(html).not.toContain("not available yet");
+  });
+
   it("shows the ping interval with its range and help text", () => {
     const html = form({ policy: { ...policy, interval_minutes: 45 } });
     const interval = input(html, "settings-quota-interval");

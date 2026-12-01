@@ -58,11 +58,67 @@ describe("quota observations and errors", () => {
     expect(page).toContain('role="progressbar"');
     expect(page).toContain("Weekly quota unavailable");
     expect(page).toContain("Codex and Claude Sign-ins A and C serve sandboxes");
+    expect(page).not.toContain("Monthly window");
+    expect(page).not.toContain("OpenCode ·");
     expect(page).toContain("Refresh");
     expect(page).toContain("Check Quotas");
     expect(page).toContain("Run Refresher Now");
     expect(page).toContain("Every 30 minutes · No-ping period 00:00-06:00 Asia/Kolkata · Weekly guard 3%");
     expect(page).not.toContain("Turned off");
+  });
+
+  it("shows the OpenCode Sign-in with its optional monthly window", () => {
+    context.error = null;
+    const opencode = { provider: "opencode" as const, profile: "Sign-in", checked_at: "2026-11-30T01:43:58Z",
+      quota: { five_hour: { remaining_pct: 100, reset_at: null }, weekly: { remaining_pct: 64.5, reset_at: "2099-01-01T00:00:00Z" },
+        monthly: { remaining_pct: 8.5, reset_at: "2099-01-02T00:00:00Z" } },
+      last_ping_at: null, action: "monthly_below_3_percent", error: null };
+    context.state = { ...schedule, active_run: null, last_run: null, profiles: [opencode],
+      history_page: 1, history_page_size: 20, history_total: 1, settings_history: [], history: [
+        { id: "run", source: "manual", started_at: "2026-11-30T01:43:58Z", finished_at: null,
+          status: "ok", profiles: [opencode], error: null }] };
+    const page = renderToStaticMarkup(createElement(QuotasPage));
+    expect(page).toContain("OpenCode · Sign-in");
+    expect(page).not.toContain("Opencode");
+    expect(page).toContain("Five-hour window");
+    expect(page).toContain("Weekly window");
+    expect(page).toContain("Monthly window");
+    expect(page).toContain('aria-label="Monthly window remaining quota"');
+    expect(page).toContain("8.5% remaining");
+    expect(page).toContain("64.5% remaining");
+    expect(page).toContain("Monthly allowance below 3%");
+    expect(page).toContain("Five-hour 100.0% · Weekly 64.5% · Monthly 8.5%");
+    expect(page).toContain("OpenCode: Sign-in (shared with sandboxes)");
+    expect(page).toContain("allowance is shared with live sandboxes");
+  });
+
+  it("omits the monthly window for a Sign-in that reports none", () => {
+    context.error = null;
+    const legacy = { provider: "opencode" as const, profile: "Sign-in", checked_at: "2026-11-30T01:43:58Z",
+      quota: { five_hour: { remaining_pct: 90, reset_at: null }, weekly: { remaining_pct: 70, reset_at: null } },
+      last_ping_at: null, action: "check_only", error: null };
+    context.state = { ...schedule, active_run: null, last_run: null, profiles: [legacy],
+      history_page: 1, history_page_size: 20, history_total: 1, settings_history: [], history: [
+        { id: "run", source: "cron", started_at: "2026-11-30T01:43:58Z", finished_at: null,
+          status: "ok", profiles: [legacy], error: null }] };
+    const page = renderToStaticMarkup(createElement(QuotasPage));
+    expect(page).toContain("OpenCode · Sign-in");
+    expect(page).toContain("90.0% remaining");
+    expect(page).not.toContain("Monthly");
+    expect(page).toContain("Five-hour 90.0% · Weekly 70.0%<");
+  });
+
+  it("shows an OpenCode error row without numbers", () => {
+    context.error = null;
+    context.state = { ...schedule, active_run: null, last_run: null, history: [], history_page: 1,
+      history_page_size: 20, history_total: 0, settings_history: [], profiles: [
+        { provider: "opencode", profile: "Sign-in", checked_at: null, quota: null, last_ping_at: null,
+          action: "error", error: "OpenCode usage is temporarily unavailable" }] };
+    const page = renderToStaticMarkup(createElement(QuotasPage));
+    expect(page).toContain("OpenCode · Sign-in");
+    expect(page).toContain("OpenCode usage is temporarily unavailable");
+    expect(page).toContain("Quota numbers unavailable");
+    expect(page).not.toContain("Monthly window");
   });
 
   it("deep-links each provider's sign-ins on the Providers page", () => {
@@ -203,6 +259,11 @@ describe("quota action labels", () => {
     expect(quotaActionLabel("ping_disabled")).toBe("Pings off for this provider");
     expect(quotaActionLabel("check_only")).toBe("Quota checked; no ping sent");
     expect(quotaActionLabel("pinged")).toBe("Ping sent");
+  });
+
+  it("labels the OpenCode monthly guard", () => {
+    expect(quotaActionLabel("monthly_below_3_percent")).toBe("Monthly allowance below 3%");
+    expect(quotaActionLabel("weekly_below_3_percent")).toBe("Skipped: weekly quota below 3%");
   });
 
   it("keeps labels for runs recorded before it", () => {

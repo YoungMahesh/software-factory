@@ -5,7 +5,7 @@ from datetime import timedelta
 import logging
 from time import sleep
 
-from . import _antigravity, _claude, _codex
+from . import _antigravity, _claude, _codex, _opencode
 from ._models import ProfileResult, QuotaError, Run, ping_skip_reason, utc_now
 
 logger = logging.getLogger(__name__)
@@ -92,6 +92,10 @@ def execute_refresh(store, run: Run):
                 run.profiles.append(_check_profile(store, run, provider, "B", lambda module=module: module.open_profile(store)))
             else:
                 logger.info("Quota Refresher skipped %s B: %s is not configured", pool.adapter.title, pool.adapter.prefix_env)
+        if _opencode.signed_in(store):
+            run.profiles.append(_check_profile(store, run, "opencode", "Sign-in", lambda: _opencode.open_profile(store)))
+        else:
+            logger.info("Quota Refresher skipped OpenCode: no OpenCode Sign-in is saved")
         errors = sum(row.error is not None for row in run.profiles)
         run.status = "error" if errors == len(run.profiles) else "partial" if errors else "ok"
         if not run.profiles:

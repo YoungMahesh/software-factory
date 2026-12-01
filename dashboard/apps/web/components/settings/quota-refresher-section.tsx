@@ -82,6 +82,9 @@ export function QuotaRefresherForm({
             <PingSwitch key={provider} provider={provider} checked={policy.ping[provider]} onChange={(on) => setPing(provider, on)} />
           ))}
         </div>
+        <p className="text-xs text-muted">
+          An OpenCode ping is a real request that spends OpenCode Go allowance, which live sandboxes share.
+        </p>
       </fieldset>
 
       <div className="space-y-1.5">
