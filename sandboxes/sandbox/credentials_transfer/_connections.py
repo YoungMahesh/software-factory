@@ -6,10 +6,12 @@ from sandbox.host_config import _state
 # Secret registry keys a transfer leaves out, each with the reason. A secret key that is neither carried nor listed here
 # fails ``test_every_secret_key_is_carried_or_excluded``, so a new credential can never be left out by accident.
 #
-# The generated status secrets (``codex_status_secret``, ``claude_status_secret``) are NOT excluded: ADR 0132 is silent
-# about them, and they sign the pool-status tokens that running sandboxes already hold. A host that kept its own freshly
-# generated secret would reject those tokens, so they are carried and the sandboxes that know them keep working.
-EXCLUDED_SECRET_KEYS: dict[str, str] = {}
+# Status secrets authenticate callbacks to one Factory Backend, rather than a service Connection. Keep the target's
+# generated secrets so importing Connections never breaks its existing sandboxes. Source callbacks still target the source.
+EXCLUDED_SECRET_KEYS: dict[str, str] = {
+    "codex_status_secret": "Generated for this Factory Backend; importing it would invalidate its running sandboxes.",
+    "claude_status_secret": "Generated for this Factory Backend; importing it would invalidate its running sandboxes.",
+}
 
 
 def carried_keys(config: HostConfig) -> tuple[Key, ...]:

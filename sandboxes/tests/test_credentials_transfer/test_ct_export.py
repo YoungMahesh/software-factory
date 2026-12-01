@@ -97,3 +97,15 @@ def test_the_file_opens_with_the_age_command(source, tmp_path):
     assert age_decrypt(path, PASSPHRASE, tmp_path / "plain.json") == 0
     document = json.loads((tmp_path / "plain.json").read_text())
     assert document["kind"] == "software-factory-credentials-transfer" and document["schema_version"] == 1
+
+
+def test_generated_status_secrets_stay_on_their_host(source, target):
+    names = ("codex_status_secret", "claude_status_secret")
+    before = {name: target.config.resolve(name) for name in names}
+    source_values = {name: source.config.resolve(name) for name in names}
+    file = source.transfer().export_file(PASSPHRASE)
+    document = contents(file)
+    assert not ({item.get("key") for item in document["items"]} & set(names))
+    target.transfer().import_file(file, PASSPHRASE)
+    assert {name: target.config.resolve(name) for name in names} == before
+    assert all(source_values[name] != before[name] for name in names)

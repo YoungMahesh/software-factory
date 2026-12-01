@@ -15,3 +15,5 @@ export * from "./opencode-sign-in";
 export * from "./host-config";
 export * from "./modal-profiles";
 export * from "./settings-transfer";
+
+export * from "./credentials-transfer";
