@@ -91,7 +91,7 @@ def test_a_run_that_cannot_be_dispatched_releases_its_claim_and_reports_the_fail
     assert (state.last_run.status, state.last_run.error) == ("error", "Quota refresher worker could not be dispatched")
 
 
-def test_the_thread_ticks_on_schedule_survives_a_failing_tick_and_stops_on_shutdown(store, monkeypatch):
+def test_the_thread_ticks_on_schedule_survives_a_failing_tick_and_stops_on_shutdown(store, monkeypatch, caplog):
     monkeypatch.setattr(_scheduler, "seconds_until_next_tick", lambda now: 0.01)
     ticked = threading.Event()
     calls = []
@@ -109,6 +109,9 @@ def test_the_thread_ticks_on_schedule_survives_a_failing_tick_and_stops_on_shutd
     assert ticked.wait(timeout=5)
     stop()
     assert not thread.is_alive()
+    # The failure is logged by exception type only; its message may carry provider or storage detail.
+    assert "RuntimeError" in caplog.text
+    assert "storage unavailable" not in caplog.text
     settled = len(calls)
     time.sleep(0.1)
     assert len(calls) == settled  # No tick after shutdown.

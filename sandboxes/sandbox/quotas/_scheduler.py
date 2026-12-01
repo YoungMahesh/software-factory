@@ -7,12 +7,15 @@ early for the Ping Interval claims nothing and creates no run. A tick has the sa
 
 from __future__ import annotations
 
+import logging
 import threading
 import time
 from typing import Callable
 
 from ._dispatch import abandon_undispatched_run
 from ._models import QuotaNotDue, Run
+
+logger = logging.getLogger(__name__)
 
 TICK_SECONDS = 300  # Ping Intervals are multiples of five minutes, so this is the finest useful wake-up.
 
@@ -45,9 +48,9 @@ def start_quota_scheduler(store, dispatch: Callable[[Run], object], *, clock=tim
         while not halted.wait(seconds_until_next_tick(clock())):
             try:
                 run_scheduled_tick(store, dispatch)
-            except Exception:
-                # Never surface raw provider or storage errors; the next tick tries again.
-                continue
+            except Exception as exc:
+                # Log the type only, never the message: it may carry provider or storage detail. The next tick retries.
+                logger.warning("Scheduled Quota Refresher tick failed (%s).", type(exc).__name__)
 
     thread = threading.Thread(target=run, name="quota-refresher-timer", daemon=True)
     thread.start()
