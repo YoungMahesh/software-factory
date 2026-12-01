@@ -55,7 +55,9 @@ The template lives in **Factory Settings → Work on Issues**, shared by every o
 
 ## Local Development
 
-Install dependencies from the monorepo root:
+The simplest way to run the Factory Dashboard is the **Local Factory**: `pnpm run dev` from the monorepo root starts the Factory Backend and this dashboard together, generates a login, and keeps state in `~/.software-factory/` (`FACTORY_DATA_DIR` overrides it). It needs no `.env` and no manual backend. See [Local development](../readme.md#local-development).
+
+To run only the dashboard against a backend you already have, install dependencies from the monorepo root:
 
 ```bash
 pnpm install

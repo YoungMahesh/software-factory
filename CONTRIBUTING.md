@@ -33,6 +33,10 @@ Verify your installation:
 modal-sandbox --help
 ```
 
+### Local Factory
+
+`pnpm install` and `pnpm run dev` from the repository root start a **Local Factory**: the Factory Backend on `127.0.0.1:8000` and the Factory Dashboard on `127.0.0.1:3000`, with state in `~/.software-factory/` (override with `FACTORY_DATA_DIR`) and a generated login printed at startup. It needs Python 3.11+, Node.js 20+, pnpm 10.31.0, and Git, and no `.env`. Launching Development Sandboxes still needs a Modal Profile, which you add in the browser. `pnpm run dev -- --doctor` prints the tool report without starting anything, and `pnpm run dev:resources` starts the Resource Plane console. See [Local development](https://github.com/YoungMahesh/software-factory#local-development).
+
 ---
 
 ## 2. Configuration (`.env`)
@@ -121,8 +125,8 @@ modal-sandbox --name test-verify-box
 
 Install JavaScript dependencies with `pnpm install` from the monorepo root.
 
-- **Factory Dashboard (`dashboard/`)**: Run local development with `pnpm --dir dashboard dev` (requires `SANDBOX_CONTROL_PLANE_URL`, `WEB_UI_USERNAME`, and `WEB_UI_PASSWORD`). Validate with `pnpm --dir dashboard test`, `pnpm --dir dashboard typecheck`, and `pnpm --dir dashboard build`. See `dashboard/README.md`.
-- **Resource Plane (`resource-plane/`)**: Run local development with `pnpm --dir resource-plane dev`; configure `WEB_UI_USERNAME`, `WEB_UI_PASSWORD`, and `ADMIN_TOKEN` in `resource-plane/apps/web/.env.local` and Docker access as described in `resource-plane/README.md`. Run its tests with `pnpm --dir resource-plane test`.
+- **Factory Dashboard (`dashboard/`)**: Run it together with the Factory Backend using `pnpm run dev` from the repository root, or alone with `pnpm --dir dashboard dev` (requires `SANDBOX_CONTROL_PLANE_URL`, `WEB_UI_USERNAME`, and `WEB_UI_PASSWORD`). Validate with `pnpm --dir dashboard test`, `pnpm --dir dashboard typecheck`, and `pnpm --dir dashboard build`. See `dashboard/README.md`.
+- **Resource Plane (`resource-plane/`)**: Run local development with `pnpm run dev:resources` from the repository root (or `pnpm --dir resource-plane dev`); configure `WEB_UI_USERNAME`, `WEB_UI_PASSWORD`, and `ADMIN_TOKEN` in `resource-plane/apps/web/.env.local` and Docker access as described in `resource-plane/README.md`. Run its tests with `pnpm --dir resource-plane test`. Run the dev runner's own tests with `pnpm run test:dev`.
 
 `app-template/` is a blueprint excluded from this workspace. Generate a temporary app with `create-app` to run its app commands. The root Python requirements include documentation tools; runtime-only installations can still use `python -m pip install -e .`.
 

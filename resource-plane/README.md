@@ -17,6 +17,8 @@ pnpm install
 cd resource-plane/apps/web
 ```
 
+From the repository root, `pnpm run dev:resources` starts the same console (root `pnpm run dev` starts a Local Factory instead).
+
 Create `.env.local` in that web application directory with your chosen local credentials:
 
 ```env
