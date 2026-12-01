@@ -202,6 +202,42 @@ describe("Control Plane BFF proxy", () => {
     for (const { auth } of seen) expect(auth).toBe(`Basic ${Buffer.from("operator:secret").toString("base64")}`);
   });
 
+  it("forwards Host Configuration list, PUT, and DELETE requests with server-side auth and the upstream status", async () => {
+    const env = {
+      SANDBOX_CONTROL_PLANE_URL: "https://ws.modal.run",
+      WEB_UI_USERNAME: "operator",
+      WEB_UI_PASSWORD: "secret",
+    } as unknown as NodeJS.ProcessEnv;
+    const seen: { url: string; method: string; auth: string | null; body: string }[] = [];
+    const fetchImpl: typeof fetch = async (input, init) => {
+      const request = new Request(String(input), init);
+      seen.push({ url: request.url, method: request.method, auth: request.headers.get("authorization"), body: await request.text() });
+      return Response.json({ detail: "Enter an IANA timezone such as Europe/Berlin." }, { status: 422, headers: { "Cache-Control": "no-store" } });
+    };
+    const value = JSON.stringify({ value: "Not/AZone" });
+    const calls: [string, string[], string?][] = [
+      ["GET", ["host-config"]],
+      ["PUT", ["host-config", "timezone"], value],
+      ["DELETE", ["host-config", "timezone"]],
+    ];
+    for (const [method, path, body] of calls) {
+      const res = await proxyToControlPlane(
+        new Request(`http://localhost:3000/api/${path.join("/")}`, { method, headers: { "Content-Type": "application/json" }, body }),
+        path,
+        { env, fetchImpl },
+      );
+      expect(res.status).toBe(422);
+      expect(res.headers.get("cache-control")).toBe("no-store");
+      expect(await res.json()).toEqual({ detail: "Enter an IANA timezone such as Europe/Berlin." });
+    }
+    expect(seen.map(({ method, url, body }) => [method, url, body])).toEqual([
+      ["GET", "https://ws.modal.run/api/host-config", ""],
+      ["PUT", "https://ws.modal.run/api/host-config/timezone", value],
+      ["DELETE", "https://ws.modal.run/api/host-config/timezone", ""],
+    ]);
+    for (const { auth } of seen) expect(auth).toBe(`Basic ${Buffer.from("operator:secret").toString("base64")}`);
+  });
+
   it("streams text/event-stream responses unbuffered", async () => {
     const encoder = new TextEncoder();
     const stream = new ReadableStream({
