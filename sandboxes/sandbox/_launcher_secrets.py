@@ -47,7 +47,7 @@ _SANDBOX_ENV_PASSTHROUGH_KEYS: tuple[str, ...] = (
 )
 
 
-def build_sandbox_secrets(dotenv_file: Path, *, host_antigravity: bool = False, host_opencode: bool = False, log_cb=None) -> list[modal.Secret]:
+def build_sandbox_secrets(dotenv_file: Path, *, host_antigravity: bool = False, host_opencode: bool = False, host_config: bool = False, log_cb=None) -> list[modal.Secret]:
     """Resolves Modal Secrets injected into child sandboxes while excluding host-only backend vars."""
     if dotenv_file.is_file():
         from dotenv import dotenv_values
@@ -63,6 +63,11 @@ def build_sandbox_secrets(dotenv_file: Path, *, host_antigravity: bool = False, 
             for k in _SANDBOX_ENV_PASSTHROUGH_KEYS
             if k in os.environ and os.environ[k]
         }
+    if host_config and os.environ.get("FACTORY_BACKEND_LOCAL") == "1":
+        from sandbox.host_config import apply_to_secrets
+
+        # The store beats dotenv and process environment; an unset value removes a stale one.
+        apply_to_secrets(filtered)
     if host_antigravity and os.environ.get("FACTORY_BACKEND_LOCAL") == "1":
         import json
         from sandbox.antigravity import AccountService
