@@ -1,6 +1,6 @@
 # Environment Variables Reference
 
-Factory configuration starts with the repository root `.env`; copy the tracked [`.env.example`](https://github.com/YoungMahesh/software-factory/blob/main/.env.example) when configuring integrations. Resource Plane server credentials belong to its own runtime environment, described below.
+Factory Host deployment starts with the Bootstrap Configuration in the root [`.env.example`](https://github.com/YoungMahesh/software-factory/blob/main/.env.example). A Local Factory starts without `.env`; runtime Connections and settings are managed in the dashboard. Resource Plane server credentials belong to its own runtime environment, described below.
 
 ## Bootstrap Configuration
 
@@ -55,6 +55,8 @@ Pool-wide Codex and Claude status also require an HTTPS `MODAL_SANDBOX_ENDPOINT_
 Runtime entries in this table are for contributor direct launches and import-once migration of an existing Factory. They are not required in the Bootstrap Configuration. New Factory Hosts configure them in the dashboard.
 
 ## Migration from the old environment
+
+If a previous contributor run stored state in `~/.modal/factory-state/factory.db`, back it up with an explicit `state backup --db-path` and restore into `~/.software-factory/factory.db` (or your `FACTORY_DATA_DIR`) before switching to the new default. Nothing moves or deletes that old database automatically.
 
 Before upgrading an existing host, open Factory Settings and Providers on the version that supports import-once, confirm its Connections and Sign-ins were imported, and make a protected state backup or Credentials Transfer. This matters before regenerating the host environment: removed runtime passthrough variables will no longer be available to seed an empty database. Preserve `factory.db` across deployments. A fresh host starts empty and is configured in the dashboard.
 
