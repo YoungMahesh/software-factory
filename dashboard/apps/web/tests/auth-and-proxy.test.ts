@@ -238,6 +238,46 @@ describe("Control Plane BFF proxy", () => {
     for (const { auth } of seen) expect(auth).toBe(`Basic ${Buffer.from("operator:secret").toString("base64")}`);
   });
 
+  it("forwards every Modal Profile method, PUT and DELETE included, with server-side auth and the upstream status", async () => {
+    const env = {
+      SANDBOX_CONTROL_PLANE_URL: "https://ws.modal.run",
+      WEB_UI_USERNAME: "operator",
+      WEB_UI_PASSWORD: "secret",
+    } as unknown as NodeJS.ProcessEnv;
+    const seen: { url: string; method: string; auth: string | null; body: string }[] = [];
+    const fetchImpl: typeof fetch = async (input, init) => {
+      const request = new Request(String(input), init);
+      seen.push({ url: request.url, method: request.method, auth: request.headers.get("authorization"), body: await request.text() });
+      return Response.json({ detail: "Modal Profile “work” is still used by 1 running sandbox." }, { status: 409, headers: { "Cache-Control": "no-store" } });
+    };
+    const credentials = JSON.stringify({ token_id: "ak-1", token_secret: "as-1" });
+    const calls: [string, string[], string?][] = [
+      ["GET", ["host-config", "modal-profiles"]],
+      ["POST", ["host-config", "modal-profiles"], JSON.stringify({ name: "work", ...JSON.parse(credentials) })],
+      ["PUT", ["host-config", "modal-profiles", "work", "token"], credentials],
+      ["PUT", ["host-config", "modal-profiles", "work", "default"]],
+      ["DELETE", ["host-config", "modal-profiles", "work"]],
+    ];
+    for (const [method, path, body] of calls) {
+      const res = await proxyToControlPlane(
+        new Request(`http://localhost:3000/api/${path.join("/")}`, { method, headers: { "Content-Type": "application/json" }, body }),
+        path,
+        { env, fetchImpl },
+      );
+      expect(res.status).toBe(409);
+      expect(res.headers.get("cache-control")).toBe("no-store");
+      expect(await res.json()).toEqual({ detail: "Modal Profile “work” is still used by 1 running sandbox." });
+    }
+    expect(seen.map(({ method, url, body }) => [method, url, body])).toEqual([
+      ["GET", "https://ws.modal.run/api/host-config/modal-profiles", ""],
+      ["POST", "https://ws.modal.run/api/host-config/modal-profiles", calls[1][2]],
+      ["PUT", "https://ws.modal.run/api/host-config/modal-profiles/work/token", credentials],
+      ["PUT", "https://ws.modal.run/api/host-config/modal-profiles/work/default", ""],
+      ["DELETE", "https://ws.modal.run/api/host-config/modal-profiles/work", ""],
+    ]);
+    for (const { auth } of seen) expect(auth).toBe(`Basic ${Buffer.from("operator:secret").toString("base64")}`);
+  });
+
   it("streams text/event-stream responses unbuffered", async () => {
     const encoder = new TextEncoder();
     const stream = new ReadableStream({

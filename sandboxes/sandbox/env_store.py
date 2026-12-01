@@ -8,6 +8,7 @@ injection into Modal sandboxes.
 from __future__ import annotations
 
 import base64
+from collections.abc import Mapping
 from dataclasses import dataclass, field
 import json
 import os
@@ -94,11 +95,20 @@ def update_env_map_content(raw_text: str | None, src_name: str, dest_rel_path: s
         lines.append(f"{src_name} = {clean_dest}")
     return "\n".join(lines).strip() + "\n"
 
-def resolve_gh_token(explicit_token: str | None = None) -> str | None:
-    """Resolves GitHub token from explicit arg, env (GH_TOKEN/GITHUB_TOKEN), or gh CLI."""
+def resolve_gh_token(explicit_token: str | None = None, extra: Mapping[str, str] | None = None) -> str | None:
+    """Resolves the GitHub token from an explicit argument, then the saved token on a Factory Host or Local Factory.
+
+    Off the host the order is env (GH_TOKEN/GITHUB_TOKEN), then ``extra`` (a parsed .env), then the gh CLI. On the host
+    the store is authoritative: a stale environment value or an unrelated gh login never replaces a removed token.
+    """
     if explicit_token and explicit_token.strip():
         return explicit_token.strip()
-    from_env = os.environ.get("GH_TOKEN") or os.environ.get("GITHUB_TOKEN")
+    from sandbox import host_config
+
+    if host_config.on_factory_host():
+        return host_config.github_token()
+    extra = extra or {}
+    from_env = os.environ.get("GH_TOKEN") or os.environ.get("GITHUB_TOKEN") or extra.get("GH_TOKEN") or extra.get("GITHUB_TOKEN")
     if from_env and from_env.strip():
         return from_env.strip()
     if shutil.which("gh"):
@@ -109,6 +119,21 @@ def resolve_gh_token(explicit_token: str | None = None) -> str | None:
         except Exception:
             pass
     return None
+
+def resolve_gh_org(explicit_org: str | None = None, extra: Mapping[str, str] | None = None) -> str | None:
+    """Resolves the GitHub organization from an explicit argument, then the saved one on a Factory Host or Local Factory.
+
+    Off the host the order is env (GH_ORG_NAME/GH_ORG), then ``extra`` (a parsed .env).
+    """
+    if explicit_org and explicit_org.strip():
+        return explicit_org.strip()
+    from sandbox import host_config
+
+    if host_config.on_factory_host():
+        return host_config.github_org()
+    extra = extra or {}
+    found = os.environ.get("GH_ORG_NAME") or os.environ.get("GH_ORG") or extra.get("GH_ORG_NAME") or extra.get("GH_ORG")
+    return found.strip() if found and found.strip() else None
 
 def fetch_github_file(owner: str, repo: str, path: str, token: str) -> str | None:
     """Read vault text; only a missing file returns None, failures propagate."""
@@ -155,7 +180,7 @@ def fetch_vault_env_raw(
     """Fetches and decrypts environment file text for a target repository from Central Config Store."""
     clean_repo = repo_name.strip().rstrip("/")
     bare_repo = clean_repo.split("/", 1)[1] if "/" in clean_repo else clean_repo
-    resolved_org = org_name or os.environ.get("GH_ORG_NAME") or os.environ.get("GH_ORG")
+    resolved_org = resolve_gh_org(org_name)
     resolved_token = resolve_gh_token(gh_token)
     resolved_age_key = age_key or os.environ.get("AGE_PRIVATE_KEY") or os.environ.get("SOPS_AGE_KEY")
 
@@ -194,7 +219,7 @@ def fetch_vault_env_bundle(
     """Fetches environment bundle (mapped files + manifest) for a repository from Central Config Store."""
     clean_repo = repo_name.strip().rstrip("/")
     bare_repo = clean_repo.split("/", 1)[1] if "/" in clean_repo else clean_repo
-    resolved_org = org_name or os.environ.get("GH_ORG_NAME") or os.environ.get("GH_ORG")
+    resolved_org = resolve_gh_org(org_name)
     resolved_token = resolve_gh_token(gh_token)
     resolved_age_key = age_key or os.environ.get("AGE_PRIVATE_KEY") or os.environ.get("SOPS_AGE_KEY")
 
@@ -326,7 +351,7 @@ class EnvStoreVault:
         age_key: str | None = None,
         vault_repo: str = DEFAULT_VAULT_REPO,
     ):
-        self.org_name = org_name or os.environ.get("GH_ORG_NAME") or os.environ.get("GH_ORG")
+        self.org_name = resolve_gh_org(org_name)
         self.gh_token = resolve_gh_token(gh_token)
         self.age_key = age_key or os.environ.get("AGE_PRIVATE_KEY") or os.environ.get("SOPS_AGE_KEY")
         self.vault_repo = vault_repo

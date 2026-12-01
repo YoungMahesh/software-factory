@@ -10,7 +10,8 @@ import uuid
 
 import modal
 
-from sandbox.config import DEFAULT_ORG, resolve_factory_credentials
+from sandbox import host_config
+from sandbox.config import default_org, resolve_factory_credentials
 from sandbox.db_host import create_database_connection
 from sandbox.deployments import activity
 from sandbox.env_store import resolve_gh_token
@@ -105,7 +106,8 @@ class LaunchCoordinator:
         if self.env is not None:
             return dict(self.env)
         creds = resolve_factory_credentials(mutate_environ=False)
-        return {**creds.extra_env, **os.environ}
+        # On a Factory Host the saved GitHub token and organization replace any environment copy.
+        return host_config.overlay_github({**creds.extra_env, **os.environ})
 
     def list_available_models(self) -> list[ModelChoice]:
         """Returns advertised builder model choices based on factory configuration."""
@@ -127,12 +129,12 @@ class LaunchCoordinator:
     def refresh_repo_catalog(self) -> RepositoryCatalogCache:
         """Fetches accessible GitHub repositories for GH_ORG_NAME and updates the persisted cache."""
         env = self._effective_env()
-        org = (env.get("GH_ORG_NAME") or DEFAULT_ORG or "").strip()
+        org = (env.get("GH_ORG_NAME") or default_org() or "").strip()
         if not org:
-            raise ValueError("GH_ORG_NAME is not configured on the control plane.")
+            raise ValueError("The GitHub organization is not configured. Set it under GitHub access in Factory Settings > Connections.")
         token = resolve_gh_token(env.get("GH_TOKEN") or env.get("GITHUB_TOKEN"))
         if not token:
-            raise ValueError("GH_TOKEN is not configured on the control plane.")
+            raise ValueError("GitHub is not connected. Add a GitHub token under GitHub access in Factory Settings > Connections.")
         repos = self.fetch_github_repos_fn(org, token)
         catalog = RepositoryCatalogCache(org=org, refreshed_at=utc_now_iso(), repos=repos)
         return self.store.save_repo_catalog(catalog)
@@ -146,8 +148,8 @@ class LaunchCoordinator:
         repo_full: str | None = None
         if payload.repo:
             env = self._effective_env()
-            default_org = (env.get("GH_ORG_NAME") or DEFAULT_ORG or "").strip() or None
-            repo_full, _, _ = normalize_repo_spec(payload.repo, default_org=default_org)
+            org = (env.get("GH_ORG_NAME") or default_org() or "").strip() or None
+            repo_full, _, _ = normalize_repo_spec(payload.repo, default_org=org)
 
         app_id = f"app_{uuid.uuid4().hex[:12]}"
         request_id = f"req_{uuid.uuid4().hex[:12]}"

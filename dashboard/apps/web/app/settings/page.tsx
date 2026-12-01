@@ -4,6 +4,7 @@ import { useMemo, useState } from "react";
 import type { ApplyWritingModelResult } from "@dashboard/types";
 import { Loader2, RefreshCw } from "lucide-react";
 import { BackupTransferSection } from "@/components/settings/backup-transfer-section";
+import { BlockedNotice } from "@/components/blocked-notice";
 import { ConnectionsSection } from "@/components/settings/connections-section";
 import { HostDefaultsSection } from "@/components/settings/host-defaults-section";
 import { IssueImprovementSection } from "@/components/settings/issue-improvement-section";
@@ -203,6 +204,7 @@ export default function SettingsPage() {
                   {settings.refreshingRepositories ? "Refreshing…" : "Refresh repositories"}
                 </button>
               </div>
+              <BlockedNotice featureId="repository-catalog" />
             </section>
 
             <WorkOnIssuesSection

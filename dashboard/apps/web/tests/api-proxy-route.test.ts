@@ -45,4 +45,21 @@ describe("dashboard API proxy route", () => {
     expect(proxyToControlPlane).toHaveBeenCalledWith(put, ["host-config", "git_name"]);
     expect(proxyToControlPlane).toHaveBeenCalledWith(remove, ["host-config", "git_name"]);
   });
+
+  it("routes Modal Profile add, replace token, set default, and remove requests to the control plane proxy", async () => {
+    const context = (...path: string[]) => ({ params: Promise.resolve({ path }) });
+    const base = "http://localhost:3000/api/host-config/modal-profiles";
+    const add = new Request(base, { method: "POST", body: JSON.stringify({ name: "work" }) });
+    const token = new Request(`${base}/work/token`, { method: "PUT", body: JSON.stringify({ token_id: "a", token_secret: "b" }) });
+    const makeDefault = new Request(`${base}/work/default`, { method: "PUT" });
+    const remove = new Request(`${base}/work`, { method: "DELETE" });
+    expect((await POST(add, context("host-config", "modal-profiles"))).status).toBe(200);
+    expect((await PUT(token, context("host-config", "modal-profiles", "work", "token"))).status).toBe(200);
+    expect((await PUT(makeDefault, context("host-config", "modal-profiles", "work", "default"))).status).toBe(200);
+    expect((await DELETE(remove, context("host-config", "modal-profiles", "work"))).status).toBe(200);
+    expect(proxyToControlPlane).toHaveBeenCalledWith(add, ["host-config", "modal-profiles"]);
+    expect(proxyToControlPlane).toHaveBeenCalledWith(token, ["host-config", "modal-profiles", "work", "token"]);
+    expect(proxyToControlPlane).toHaveBeenCalledWith(makeDefault, ["host-config", "modal-profiles", "work", "default"]);
+    expect(proxyToControlPlane).toHaveBeenCalledWith(remove, ["host-config", "modal-profiles", "work"]);
+  });
 });

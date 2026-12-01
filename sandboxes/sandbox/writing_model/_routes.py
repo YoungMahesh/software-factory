@@ -33,8 +33,8 @@ def _store():
 
 
 def _org(store) -> str:
-    from sandbox.config import DEFAULT_ORG
-    return (store.get_repo_catalog().org or os.environ.get("GH_ORG_NAME") or DEFAULT_ORG or "").strip()
+    from sandbox.env_store import resolve_gh_org
+    return (store.get_repo_catalog().org or resolve_gh_org() or "").strip()
 
 
 def _view(store) -> dict:

@@ -3,6 +3,7 @@ import { createInventory, type Inventory, type InventoryState } from "./inventor
 import { createModalProfile, type ModalProfile, type ModalProfileState } from "./modal-profile";
 import { createBuilder, type Builder, type BuilderState } from "./builder";
 import { createFactorySettings, type FactorySettings, type FactorySettingsState } from "./factory-settings";
+import { createConnections, type Connections, type ModalProfilesState } from "./connections";
 import { createHostConfig, type HostConfig, type HostConfigState } from "./host-config";
 import { createSettingsTransfer, type DownloadPort, type SettingsTransfer, type SettingsTransferState } from "./settings-transfer";
 import { createFeedback, type Feedback, type FeedbackState } from "./feedback";
@@ -29,6 +30,8 @@ export interface Dashboard {
   factorySettings: FactorySettings;
   /** Host Configuration: git identity, timezone, tunnel domain, SSH public key; also feeds the Setup Checklist. */
   hostConfig: HostConfig;
+  /** Stored Modal Profiles (the Connections section); also feeds the Setup Checklist. */
+  connections: Connections;
   /** Settings Export and import (ADR 0132). */
   settingsTransfer: SettingsTransfer;
   scratchpadNotes: ScratchpadNotes;
@@ -58,6 +61,7 @@ export interface DashboardOptions {
     t3Connect?: Partial<T3ConnectState>;
     factorySettings?: Partial<FactorySettingsState>;
     hostConfig?: Partial<HostConfigState>;
+    connections?: Partial<ModalProfilesState>;
     settingsTransfer?: Partial<SettingsTransferState>;
     scratchpadNotes?: Partial<ScratchpadNotesState>;
     openIssues?: Partial<OpenIssuesState>;
@@ -89,6 +93,10 @@ export function createDashboard({
   const t3Connect = createT3Connect({ route, notify: feedback.notify }, initial.t3Connect);
   const factorySettings = createFactorySettings({ notify: feedback.notify }, initial.factorySettings);
   const hostConfig = createHostConfig({ notify: feedback.notify, timezone }, initial.hostConfig);
+  const connections = createConnections(
+    { notify: feedback.notify, confirm: feedback.confirm, reloadSelector: modalProfile.load },
+    initial.connections,
+  );
   const settingsTransfer = createSettingsTransfer({ notify: feedback.notify, download }, initial.settingsTransfer);
   const builder = createBuilder(
     {
@@ -121,6 +129,7 @@ export function createDashboard({
    */
   async function bootstrap() {
     void hostConfig.load();
+    void connections.load();
     await Promise.all([
       modalProfile.load(),
       builder.loadModels(),
@@ -143,6 +152,7 @@ export function createDashboard({
     t3Connect,
     factorySettings,
     hostConfig,
+    connections,
     settingsTransfer,
     scratchpadNotes,
     openIssues,

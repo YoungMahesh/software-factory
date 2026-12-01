@@ -25,8 +25,13 @@ const saved = (key: string, value = "x") => item(key, { configured: true, source
 const imported = (key: string, value = "x") => item(key, { configured: true, source: "imported", value });
 const trackedKey = item("ssh_public_key", { configured: true, source: "default", value: "ssh-ed25519 AAAA repo" });
 
+// The Connections module has not loaded in these facts, so its rules stay quiet; connections-checklist.test.ts covers them.
+// GitHub access is saved here, so these tests stay about the host defaults.
+const githubSaved = [saved("gh_org_name", "acme")];
+const githubToken = item("gh_token", { secret: true, exportable: false, configured: true, source: "saved", hint: "…wxyz" });
 const facts = (settings: HostConfigItem[], status: HostConfigState["status"] = "ready"): ChecklistFacts => ({
-  hostConfig: { settings, credentials: [], status },
+  hostConfig: { settings: [...settings, ...githubSaved], credentials: [githubToken], status },
+  modalProfiles: { profiles: [], defaultName: null, status: "idle" },
 });
 const freshHost = () => [item("git_name"), item("git_email"), item("timezone", { type: "timezone" }), item("tunnel_domain"), trackedKey];
 const ids = (f: ChecklistFacts) => evaluateChecklist(f).map((entry) => entry.id);
@@ -82,15 +87,15 @@ describe("Setup Checklist", () => {
 
   it("is data-driven: a rule registered by a later slice appears without changing the evaluator", () => {
     const extra: ChecklistRule = {
-      id: "github",
-      title: "GitHub access",
-      blocks: [{ id: "repository-catalog", label: "Repository Catalog" }],
-      message: "Add a GitHub token in Connections.",
+      id: "cloudflare-tunnel",
+      title: "Cloudflare tunnel",
+      blocks: [{ id: "desktop-links", label: "Desktop links" }],
+      message: "Add a tunnel token in Connections.",
       action: { label: "Open Connections", href: "/settings#settings-connections" },
-      missing: (f) => f.hostConfig.credentials.every((c) => c.key !== "github_token" || !c.configured),
+      missing: (f) => f.hostConfig.credentials.every((c) => c.key !== "tunnel_token" || !c.configured),
     };
     const entries = evaluateChecklist(facts([]), [...SETUP_CHECKLIST_RULES, extra]);
-    expect(entries.map((e) => e.id)).toEqual(["github"]);
-    expect(blockedReason(entries, "repository-catalog")).toBe("Add a GitHub token in Connections.");
+    expect(entries.map((e) => e.id)).toEqual(["cloudflare-tunnel"]);
+    expect(blockedReason(entries, "desktop-links")).toBe("Add a tunnel token in Connections.");
   });
 });

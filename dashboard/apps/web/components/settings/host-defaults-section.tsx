@@ -4,6 +4,7 @@ import { useState } from "react";
 import type { HostConfigItem } from "@dashboard/types";
 import { Loader2 } from "lucide-react";
 import { useHostConfig } from "@/hooks/use-dashboard";
+import { CONNECTION_SETTING_KEYS } from "@/lib/dashboard/connections";
 import { formatDate } from "@/lib/format";
 
 export const HOST_DEFAULTS_SECTION_ID = "settings-host-defaults";
@@ -148,7 +149,7 @@ export function HostDefaultsSection() {
       )}
       {status === "ready" && (
         <ul className="space-y-5" aria-label="Host defaults">
-          {settings.map((item) => (
+          {settings.filter((item) => !CONNECTION_SETTING_KEYS.includes(item.key)).map((item) => (
             <SettingRow key={item.key} item={item} />
           ))}
         </ul>

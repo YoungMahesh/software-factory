@@ -5,6 +5,7 @@ import { useRouter } from "next/navigation";
 import { Loader2, RefreshCw, Trash2 } from "lucide-react";
 import { useSearchQuery } from "@/components/search-query";
 import { useBuilder, useNotify, useScratchpadNotes } from "@/hooks/use-dashboard";
+import { BlockedNotice } from "@/components/blocked-notice";
 import { IssuesSection } from "@/components/scratchpad/issues-section";
 import { copyToClipboard, formatDate } from "@/lib/format";
 
@@ -90,6 +91,7 @@ export default function ScratchpadPage() {
 
   return (
     <div className="space-y-5 sm:space-y-6">
+      <BlockedNotice featureId="scratchpad-issues" />
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
         <div className="min-w-0">
           <h2 className="text-xl sm:text-2xl font-bold tracking-tight text-ink">Scratchpad</h2>

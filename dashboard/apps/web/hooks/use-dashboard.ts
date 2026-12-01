@@ -29,6 +29,8 @@ export const useFactorySettings = () => useModule(useDashboardModules().factoryS
 /** Host Configuration (git identity, timezone, tunnel domain, SSH public key), with save and remove actions. */
 export const useHostConfig = () => useModule(useDashboardModules().hostConfig);
 
+/** The stored Modal Profiles of Connections, with add, replace token, default and remove actions. */
+export const useConnections = () => useModule(useDashboardModules().connections);
 /** Settings Export and import: export download, file preview, section selection and apply. */
 export const useSettingsTransfer = () => useModule(useDashboardModules().settingsTransfer);
 

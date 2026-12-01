@@ -10,7 +10,6 @@ from typing import Any
 # Modal's default timeout for Sandbox.create is 300s (5 minutes) if omitted; max allowed is 24 hours.
 TIMEOUT_SECS = 22 * 60 * 60  # 22 hours
 IDLE_TIMEOUT_SECS = 4 * 60 * 60  # 4 hours
-DEFAULT_ORG = os.environ.get("GH_ORG_NAME", "")
 TEST_BASELINE_REPO = "software-factory"
 
 DEFAULT_WEB_PORT = 3000
@@ -221,6 +220,15 @@ def resolve_web_ui_credentials(
         )
 
     return credentials
+
+
+def default_org() -> str:
+    """The runtime GitHub organization, resolved when used (ADR 0130): the saved one on a Factory Host, else GH_ORG_NAME."""
+    from sandbox import host_config
+
+    if host_config.on_factory_host():
+        return host_config.github_org() or ""
+    return os.environ.get("GH_ORG_NAME", "")
 
 
 def resolve_factory_configuration(
