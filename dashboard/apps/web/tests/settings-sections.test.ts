@@ -125,9 +125,9 @@ describe("Factory Settings sections", () => {
     expect(html).toContain('id="settings-quota-refresher"');
   });
 
-  it("keeps Provider Sign-ins on Providers and a Credentials Transfer that does not exist yet", () => {
+  it("keeps Provider Sign-ins on Providers and encrypted Credentials Transfer controls", () => {
     const html = render(freshHost());
     expect(html).toContain('href="/providers"');
-    expect(html).toMatch(/id="settings-backup-transfer"[\s\S]*Coming soon/);
+    expect(html).toMatch(/id="settings-backup-transfer"[\s\S]*Re-enter dashboard password/);
   });
 });

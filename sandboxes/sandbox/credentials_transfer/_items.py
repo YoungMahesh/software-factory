@@ -61,7 +61,8 @@ def parse(raw: object) -> _Item | None:
     """The item, or ``None`` when it is malformed or of a kind this Factory does not know."""
     if not isinstance(raw, dict):
         return None
-    model = KINDS.get(raw.get("type"))
+    kind = raw.get("type")
+    model = KINDS.get(kind) if isinstance(kind, str) else None
     if model is None:
         return None
     try:

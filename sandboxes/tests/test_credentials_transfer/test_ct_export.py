@@ -54,7 +54,11 @@ def test_every_secret_key_is_carried_or_excluded(source, keys):
     """Structural: a secret registry key added by a later slice must travel, or be excluded in code with a reason."""
     for index, key in enumerate(keys.credentials()):
         if key.name not in EXCLUDED_SECRET_KEYS:
-            source.config.save(key.name, f"stored-value-{index:04d}-0123456789")
+            from sandbox.host_config import _state
+            def store(record):
+                record.seeded.append(key.name)
+                record.entries[key.name] = _state.Entry(value=f"stored-value-{index:04d}-0123456789")
+            _state.modify(source.store, _state.CREDENTIALS_RECORD, store)
     carried = {item["key"]: item["value"] for item in contents(source.transfer().export_file(PASSPHRASE))["items"] if item["type"] == "connection"}
     missing = [key.name for key in keys.credentials() if key.name not in carried and key.name not in EXCLUDED_SECRET_KEYS]
     assert not missing, f"secret registry keys neither carried nor excluded: {missing}"

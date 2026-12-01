@@ -227,9 +227,15 @@ modal-sandbox state migrate --from-dir ./exported-state --db-path ./factory.db
 # Integrity-checked online SQLite hot backup via sqlite3.Connection.backup():
 modal-sandbox state backup --output ./factory-backup.db
 
+# Encrypted age backup (hidden passphrase prompt, confirmed):
+modal-sandbox state backup --output ./factory-backup.age --encrypt
+
 # Restore after verifying PRAGMA integrity_check:
 modal-sandbox state restore --input ./factory-backup.db --yes
+modal-sandbox state restore --input ./factory-backup.age --yes
 ```
+
+Backups are written with mode `0600`. A plain backup contains all credentials and prints a warning. `--encrypt` uses passphrase-based age encryption, also readable by `age -d`. Both backup and restore accept `--passphrase-file`; for backup it implies encryption. Otherwise the passphrase comes from `FACTORY_BACKUP_PASSPHRASE` or a hidden prompt. Never share the file together with its passphrase.
 
 ## Resource Plane & VPS Infrastructure Deployment
 

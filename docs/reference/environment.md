@@ -104,3 +104,7 @@ Lookup rules differ between loading factory credentials and sending values to a 
 The Factory Backend's host fallback list also includes Codex/Claude Sign-in and status settings and the remote endpoint URL. The child launcher has a separate fallback list, so these lists must not be treated as interchangeable. An explicit allowlist restricts ambient host fallbacks; it does not restrict all keys in a factory `.env`.
 
 GitHub helpers may additionally resolve `GITHUB_TOKEN` or authenticated `gh` access; Modal Profile management may read `~/.modal.toml`. Scope credentials in the factory `.env` for the sandboxes it will launch. See [credential lifecycle](../architecture/secrets.md) for files created after injection and snapshot implications.
+
+## Backup passphrase
+
+`FACTORY_BACKUP_PASSPHRASE` supplies the passphrase for `state backup --encrypt` and encrypted `state restore` when `--passphrase-file` is absent. Without either, the CLI prompts privately. It is not needed for normal Factory operation.
