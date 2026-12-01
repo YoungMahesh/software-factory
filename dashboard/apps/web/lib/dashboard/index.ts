@@ -3,6 +3,7 @@ import { createInventory, type Inventory, type InventoryState } from "./inventor
 import { createModalProfile, type ModalProfile, type ModalProfileState } from "./modal-profile";
 import { createBuilder, type Builder, type BuilderState } from "./builder";
 import { createFactorySettings, type FactorySettings, type FactorySettingsState } from "./factory-settings";
+import { createHostConfig, type HostConfig, type HostConfigState } from "./host-config";
 import { createFeedback, type Feedback, type FeedbackState } from "./feedback";
 import { createRoute, type Route } from "./route";
 import { IssueEditor } from "@/lib/issue-editor";
@@ -25,6 +26,8 @@ export interface Dashboard {
   issueEditor: IssueEditor;
   t3Connect: T3Connect;
   factorySettings: FactorySettings;
+  /** Host Configuration: git identity, timezone, tunnel domain, SSH public key; also feeds the Setup Checklist. */
+  hostConfig: HostConfig;
   scratchpadNotes: ScratchpadNotes;
   openIssues: OpenIssues;
   /** Begin route-scoped behaviour and first-load fetching. Returns a function that stops it. */
@@ -39,6 +42,8 @@ export interface DashboardOptions {
   issueEditor?: IssueEditor;
   /** Fetches a page of open issues; tests pass a fake. */
   openIssuesRequest?: OpenIssuesRequest;
+  /** The browser's IANA timezone, proposed until one is saved; tests pass a fake. */
+  timezone?: () => string | null;
   /** Seed module state, for server rendering and tests. */
   initial?: {
     feedback?: Partial<FeedbackState>;
@@ -47,6 +52,7 @@ export interface DashboardOptions {
     builder?: Partial<BuilderState>;
     t3Connect?: Partial<T3ConnectState>;
     factorySettings?: Partial<FactorySettingsState>;
+    hostConfig?: Partial<HostConfigState>;
     scratchpadNotes?: Partial<ScratchpadNotesState>;
     openIssues?: Partial<OpenIssuesState>;
   };
@@ -57,6 +63,7 @@ export function createDashboard({
   browser = windowBrowser,
   issueEditor = new IssueEditor(),
   openIssuesRequest,
+  timezone,
   initial = {},
 }: DashboardOptions = {}): Dashboard {
   const feedback = createFeedback(initial.feedback);
@@ -74,6 +81,7 @@ export function createDashboard({
   );
   const t3Connect = createT3Connect({ route, notify: feedback.notify }, initial.t3Connect);
   const factorySettings = createFactorySettings({ notify: feedback.notify }, initial.factorySettings);
+  const hostConfig = createHostConfig({ notify: feedback.notify, timezone }, initial.hostConfig);
   const builder = createBuilder(
     {
       inventory,
@@ -100,9 +108,11 @@ export function createDashboard({
    * First load, in this order: restore the remembered Modal Profile (before anything asks for
    * profile-scoped data), load profiles, models, Factory Settings with the Repository Catalog
    * and the Scratchpad catalog together, start the Builder on the Default Repository, load
-   * Inventory, and finally follow a Launch Request named by `?launch=`.
+   * Inventory, and finally follow a Launch Request named by `?launch=`. Host Configuration loads
+   * alongside, but nothing waits for it: the Setup Checklist it feeds never holds the dashboard back.
    */
   async function bootstrap() {
+    void hostConfig.load();
     await Promise.all([
       modalProfile.load(),
       builder.loadModels(),
@@ -124,6 +134,7 @@ export function createDashboard({
     issueEditor,
     t3Connect,
     factorySettings,
+    hostConfig,
     scratchpadNotes,
     openIssues,
     start() {

@@ -1,0 +1,35 @@
+import { z } from "zod";
+
+/** Where a Host Configuration value comes from: imported once from the environment, saved here, or a built-in default. */
+export const HostConfigSourceSchema = z.enum(["imported", "saved", "default"]);
+export type HostConfigSource = z.infer<typeof HostConfigSourceSchema>;
+
+/**
+ * One registered Host Configuration key as `/api/host-config` returns it. A setting carries its
+ * `value`; a Connection (secret) carries only a masked `hint` and never its value (ADR 0130).
+ */
+export const HostConfigItemSchema = z.object({
+  key: z.string(),
+  label: z.string(),
+  type: z.string(),
+  secret: z.boolean(),
+  exportable: z.boolean(),
+  configured: z.boolean(),
+  source: HostConfigSourceSchema.nullable(),
+  updated_at: z.string().nullable(),
+  value: z.string().nullable().optional(),
+  hint: z.string().nullable().optional(),
+});
+export type HostConfigItem = z.infer<typeof HostConfigItemSchema>;
+
+export const HostConfigViewSchema = z.object({
+  settings: z.array(HostConfigItemSchema),
+  credentials: z.array(HostConfigItemSchema),
+});
+export type HostConfigView = z.infer<typeof HostConfigViewSchema>;
+
+export const HostConfigSaveResponseSchema = z.object({ item: HostConfigItemSchema });
+export const HostConfigRemoveResponseSchema = z.object({
+  removed: z.boolean(),
+  item: HostConfigItemSchema,
+});
