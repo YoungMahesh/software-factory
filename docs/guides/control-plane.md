@@ -238,6 +238,9 @@ The API retains its existing `/api/apps` routes and `app_id` fields for Builder 
 | `PUT` | `/api/opencode-admin` | Basic | Verify an OpenCode Go API key through the usage endpoint without a model request, then save it, replacing the previous key only on success. |
 | `POST` | `/api/opencode-admin/check` | Basic | Re-verify the saved OpenCode key; transient errors leave the saved Sign-in unchanged. |
 | `DELETE` | `/api/opencode-admin` | Basic | Forget the saved OpenCode key locally without revoking it at OpenCode. |
+| `GET` | `/api/host-config` | Basic | List the registered Host Configuration settings with their values and credentials with masked hints only. |
+| `PUT` | `/api/host-config/{key}` | Basic | Validate, verify (credentials), and save one value; the response carries the setting value or the credential's masked hint, never the credential. |
+| `DELETE` | `/api/host-config/{key}` | Basic | Remove one stored value; a restart does not re-import its environment variable. |
 
 For headless calls, `/launch` accepts `repo` or standalone `name`, plus the launch fields defined in `sandboxes/sandbox/core.py`. That module's `LaunchRequest` is sandbox launch configuration; the tracked Builder provisioning attempt is represented by `LaunchRequestRecord`. The dashboard `/api/sandboxes` payload adds a `mode` (`repo` or `standalone`) and supports its own subset of launch fields. `/snapshot` takes `sandbox_id`, optional `ttl_days` (30), `timeout` (180 seconds), and `terminate` (false).
 

@@ -1,0 +1,70 @@
+"""The keys of the Host Configuration: what each holds, whether it is secret, and where it is seeded from."""
+
+from collections.abc import Callable
+from dataclasses import dataclass, field
+from typing import Literal
+
+from . import _validators as validators
+
+
+def _tracked_ssh_public_key() -> str | None:
+    from shared.image import load_ssh_pub_key
+
+    try:
+        return load_ssh_pub_key()
+    except OSError:
+        return None
+
+
+@dataclass(frozen=True)
+class Key:
+    name: str
+    label: str
+    type: Literal["text", "email", "timezone", "domain", "ssh-public-key"] = "text"
+    secret: bool = False
+    # Environment variables imported once, in order, on the first read with no stored value.
+    seed_env: tuple[str, ...] = ()
+    # The variable a launch injects the resolved value as (None when the value is not launch input).
+    launch_env: str | None = None
+    # Used when nothing is stored; a callable lets the tracked-file fallback be read lazily.
+    default: str | Callable[[], str | None] | None = None
+    validate: Callable[[str], str] = validators.text
+    # Checks a value against its service before it is stored; raises Rejected or Unavailable.
+    verify: Callable[[str], None] | None = None
+    # Whether a Settings Export includes it. Secrets are never exportable.
+    exportable: bool = True
+
+    def __post_init__(self) -> None:
+        if self.secret and self.exportable:
+            object.__setattr__(self, "exportable", False)
+
+    def default_value(self) -> str | None:
+        return self.default() if callable(self.default) else self.default
+
+
+@dataclass(frozen=True)
+class Registry:
+    keys: tuple[Key, ...] = field(default_factory=tuple)
+
+    def get(self, name: str) -> Key:
+        for key in self.keys:
+            if key.name == name:
+                return key
+        raise KeyError(name)
+
+    def settings(self) -> tuple[Key, ...]:
+        return tuple(key for key in self.keys if not key.secret)
+
+    def credentials(self) -> tuple[Key, ...]:
+        return tuple(key for key in self.keys if key.secret)
+
+
+REGISTRY = Registry((
+    Key("git_name", "Git name", type="text", seed_env=("DEFAULT_GIT_NAME",), launch_env="DEFAULT_GIT_NAME", validate=validators.person_name),
+    Key("git_email", "Git email", type="email", seed_env=("DEFAULT_GIT_EMAIL",), launch_env="DEFAULT_GIT_EMAIL", validate=validators.email),
+    # No maintainer default: the dashboard proposes the browser's timezone until one is saved.
+    Key("timezone", "Timezone", type="timezone", seed_env=("DEFAULT_TIMEZONE",), launch_env="DEFAULT_TIMEZONE", validate=validators.timezone),
+    Key("tunnel_domain", "Tunnel domain", type="domain", seed_env=("MODAL_SANDBOX_TUNNEL_DOMAIN", "CLOUDFLARE_TUNNEL_DOMAIN"), launch_env="MODAL_SANDBOX_TUNNEL_DOMAIN", validate=validators.domain),
+    # SSH_AUTHORIZED_KEY in the environment never had an effect, so nothing is imported for it.
+    Key("ssh_public_key", "Sandbox SSH public key", type="ssh-public-key", launch_env="SSH_AUTHORIZED_KEY", default=_tracked_ssh_public_key, validate=validators.ssh_public_key),
+))
