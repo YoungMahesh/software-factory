@@ -36,5 +36,7 @@ export interface ProviderSignInPool<TAttempt extends ProviderLoginAttemptBase = 
   modal_profile: string | null;
   environment: string;
   volume_prefix: string;
+  /** True in a Local Factory, where in-sandbox pool status has no public HTTPS endpoint to call. */
+  local_factory?: boolean;
   profiles: ProviderSignInView<TAttempt>[];
 }

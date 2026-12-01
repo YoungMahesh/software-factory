@@ -10,6 +10,7 @@ from urllib.parse import urlencode
 import pytest
 
 from sandbox.antigravity import _native, _oauth
+from sandbox.antigravity._state import oauth_client
 
 
 def wait_for(predicate):
@@ -24,7 +25,7 @@ def wait_for(predicate):
 @pytest.fixture
 def worker(service, credentials, tmp_path, monkeypatch):
     url = "https://accounts.google.com/o/oauth2/auth?" + urlencode({
-        "client_id": "test-client", "redirect_uri": "https://antigravity.google/oauth-callback",
+        "client_id": oauth_client()[0], "redirect_uri": "https://antigravity.google/oauth-callback",
         "code_challenge_method": "S256", "state": "attempt-state",
     })
     binary = tmp_path / "synthetic-cli"
@@ -78,7 +79,7 @@ def test_native_code_flow_publishes_only_after_identity_verification(service, wo
     wait_for(lambda: service.view()["accounts"][0]["attempt"]["status"] == "waiting")
     view = service.view()["accounts"][0]
     assert view["signed_in"] is False
-    assert "private-client" not in json.dumps(view)
+    assert oauth_client()[1] not in json.dumps(view)
     service.complete(row["id"], attempt["id"], "https://antigravity.google/oauth-callback?code=synthetic-code&state=attempt-state")
     threads[0].join(timeout=5)
     view = service.view()["accounts"][0]

@@ -15,6 +15,7 @@ export function CodexSignInsPage() {
       loadingLabel="Loading Codex Sign-ins…"
       unavailableLabel="Codex Sign-ins unavailable"
       guidanceText="Enable device-code login in your ChatGPT security settings or workspace permissions. Authentication happens on OpenAI’s page."
+      prefixSetting="codex_pool_prefix"
       Card={CodexSignInCard}
     />
   );

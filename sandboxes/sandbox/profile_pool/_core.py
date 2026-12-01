@@ -50,7 +50,8 @@ def build_pool_view(adapter: ProviderAdapter, modal_profile, environment, prefix
             "attempt": row.attempt.model_dump(mode="json") if row.attempt else None,
         }))
     return PoolView(modal_profile=modal_profile, environment=environment,
-                    volume_prefix=prefix, profiles=views).model_dump(mode="json")
+                    volume_prefix=prefix, profiles=views,
+                    local_factory=os.environ.get("FACTORY_LOCAL_FACTORY") == "1").model_dump(mode="json")
 
 
 class PoolCore:
@@ -61,7 +62,7 @@ class PoolCore:
 
     @property
     def configured(self) -> bool:
-        return bool(os.environ.get(self.adapter.prefix_env, "").strip())
+        return bool(self.adapter.prefix())
 
     def _title_label(self, label: str) -> str:
         return f"{self.adapter.title} {label}"
@@ -69,7 +70,7 @@ class PoolCore:
     # -- scope and inspection -------------------------------------------------------------------------------
     def _resolve(self, scope: Scope):
         modal_profile, environment, client = self.backend.resolve_scope(scope.profile)
-        prefix = os.environ.get(self.adapter.prefix_env, "")
+        prefix = self.adapter.prefix()
         if not prefix:
             raise ValueError(f"{self.adapter.prefix_env} is not configured")
         return modal_profile, environment, client, prefix

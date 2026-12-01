@@ -54,4 +54,4 @@ Stacked pull requests, in this order: S0 in-process quota timer ([ADR 0131](0131
 
 - Whether the Resource Plane server's own admin token is the same value as `RESOURCE_PLANE_ADMIN_TOKEN`.
 - Whether GitHub's scanner or a downstream scanner also detects the values once the fragments are joined in a built artifact. The fragments are not joined in the repository, so repository scanning is not expected to flag them.
-- Whether the `--remote` CLI path reads the Codex and Claude status secrets, which decides whether generating them on the host is enough.
+- Whether the `--remote` CLI path reads the Codex and Claude status secrets, which decides whether generating them on the host is enough. **Resolved in S4a: it does not.** `modal-sandbox --remote` only posts the launch request to the Factory Backend, which mints each sandbox's status token itself, so generating the secrets on the host is enough. Only a local launch without `--remote` (contributor-only, decision 12) still reads them from the environment.

@@ -115,6 +115,8 @@ def test_changed_second_provider_releases_first_claim_before_creating_any_sandbo
 
 
 def test_unconfigured_provider_becoming_configured_requires_review(environment, monkeypatch):
+    # Off a Factory Host a pool exists only when the environment names a prefix; on a host it is on by default.
+    monkeypatch.delenv("FACTORY_BACKEND_LOCAL")
     authenticate(environment)
     monkeypatch.delenv("CLAUDE_PROFILE_VOLUME_PREFIX")
     reviewed = preview(environment)
@@ -123,7 +125,8 @@ def test_unconfigured_provider_becoming_configured_requires_review(environment, 
     environment.backend.default_liveness = ABSENT
     with pytest.raises(ProfilePreviewChanged):
         with sandbox_claims(dict(os.environ), LaunchRequest(t3=True, profile_preview=reviewed), "one", {}, {},
-                            {"instance_name": "new", "app_name": "app"}, lambda _: None, backend=environment.backend):
+                            {"instance_name": "new", "app_name": "app"}, lambda _: None, backend=environment.backend,
+                            transport_for=lambda adapter, config: LocalTransport(environment.store.profile_pool(adapter.name))):
             pytest.fail("Changed configuration was accepted")
     assert OWNER not in environment.backend.volumes[("one", "dev", "profiles-a")].files
 

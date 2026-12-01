@@ -1,6 +1,5 @@
 """What still uses a Modal Profile: the reasons its removal is blocked, each named for the operator."""
 
-import os
 from typing import Any, Protocol
 
 CLAIM_PROVIDERS = ("codex", "claude")
@@ -39,7 +38,8 @@ class ModalProbe:
         held: list[str] = []
         for provider in CLAIM_PROVIDERS:
             adapter = import_module(f"sandbox.{provider}_profiles").ADAPTER
-            prefix = os.environ.get(adapter.prefix_env, "").strip()
+            # Resolved through the Host Configuration, so the default applies and a fresh install is still protected.
+            prefix = adapter.prefix()
             if not prefix:
                 continue
             # create=False: looking must never create a Sign-in volume.

@@ -11,8 +11,6 @@ from sandbox.apps._store import FactoryStateStore
 @pytest.fixture
 def service(tmp_path, monkeypatch):
     monkeypatch.setenv("ANTIGRAVITY_TOKENS", "[]")
-    monkeypatch.setenv("ANTIGRAVITY_CLIENT_ID", "test-client")
-    monkeypatch.setenv("ANTIGRAVITY_CLIENT_SECRET", "private-client")
     monkeypatch.setattr(_native, "cli_path", lambda: "/unused/native-cli")
     return AccountService(FactoryStateStore(tmp_path))
 

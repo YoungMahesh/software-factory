@@ -33,7 +33,7 @@ class HostConfig:
         entry = self._entry(key)
         view = {
             "key": key.name, "label": key.label, "type": key.type, "secret": key.secret,
-            "exportable": key.exportable, "configured": False, "source": None, "updated_at": None,
+            "exportable": key.exportable, "section": key.section, "configured": False, "source": None, "updated_at": None,
         }
         if entry is not None:
             view.update(configured=True, source="imported" if entry.imported else "saved", updated_at=entry.updated_at)
@@ -48,12 +48,24 @@ class HostConfig:
     def view_all(self) -> dict:
         return {
             "settings": [self.view(key.name) for key in self.registry.settings()],
-            "credentials": [self.view(key.name) for key in self.registry.credentials()],
+            # A generated secret is the backend's own business: nothing in the dashboard shows, saves, or removes it.
+            "credentials": [self.view(key.name) for key in self.registry.credentials() if not key.generated],
         }
 
-    def save(self, name: str, value: str) -> dict:
+    def _operator_key(self, name: str) -> Key:
         key = self.registry.get(name)
+        if key.generated:
+            raise KeyError(name)
+        return key
+
+    def _guard(self, key: Key, new: str | None) -> None:
+        if key.guard is not None and new is not None:
+            key.guard(self.resolve(key.name), new)
+
+    def save(self, name: str, value: str) -> dict:
+        key = self._operator_key(name)
         value = key.validate(value)
+        self._guard(key, value)
         if key.verify is not None:
             # Verify outside any database transaction; a failure never touches the stored value.
             try:
@@ -72,7 +84,8 @@ class HostConfig:
         return self.view(name)
 
     def remove(self, name: str) -> bool:
-        key = self.registry.get(name)
+        key = self._operator_key(name)
+        self._guard(key, key.default_value())
 
         def drop(record: _state.Record) -> bool:
             # Marking the key seeded stops a later read from importing the environment again.
