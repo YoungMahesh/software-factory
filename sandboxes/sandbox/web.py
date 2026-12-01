@@ -52,6 +52,7 @@ from sandbox.claude_login import login_router as claude_login_router
 from sandbox.antigravity import router as antigravity_router
 from sandbox.opencode import router as opencode_router
 from sandbox.host_config import modal_profiles_router, router as host_config_router
+from sandbox.settings_transfer import router as settings_transfer_router
 from sandbox.t3_pairing import t3_pairing_router
 from sandbox.t3_connect import create_router as create_t3_connect_router, auto_link_launch
 from sandbox.snapshots import (
@@ -415,6 +416,7 @@ router.include_router(antigravity_router)
 router.include_router(opencode_router)
 router.include_router(modal_profiles_router)
 router.include_router(host_config_router)
+router.include_router(settings_transfer_router)
 router.include_router(scratchpad_router)
 router.include_router(issue_router)
 router.include_router(t3_pairing_router)

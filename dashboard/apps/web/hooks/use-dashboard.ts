@@ -29,6 +29,9 @@ export const useFactorySettings = () => useModule(useDashboardModules().factoryS
 /** Host Configuration (git identity, timezone, tunnel domain, SSH public key), with save and remove actions. */
 export const useHostConfig = () => useModule(useDashboardModules().hostConfig);
 
+/** Settings Export and import: export download, file preview, section selection and apply. */
+export const useSettingsTransfer = () => useModule(useDashboardModules().settingsTransfer);
+
 /** Open GitHub issues listed in the Scratchpad, their selection, and the Builder handoff. */
 export const useOpenIssues = () => useModule(useDashboardModules().openIssues);
 

@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from collections.abc import Callable
 from datetime import datetime, timezone
 
 from pydantic import BaseModel, ConfigDict
@@ -133,3 +134,11 @@ class FactorySettingsMixin:
         with self._tx() as conn:
             self._db_put_singleton(conn, _SINGLETON, record, updated_at=stamp)
         return record
+
+    def modify_factory_settings(self, transform: Callable[[FactorySettings], FactorySettings]) -> FactorySettings:
+        """Replace the record with ``transform(current)`` in one transaction; a Settings Import uses it."""
+        with self._tx() as conn:
+            current = self._db_get_singleton(conn, _SINGLETON, FactorySettings) or FactorySettings()
+            record = transform(current).model_copy(update={"updated_at": datetime.now(timezone.utc).isoformat()})
+            self._db_put_singleton(conn, _SINGLETON, record, updated_at=record.updated_at)
+            return record
