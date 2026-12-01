@@ -45,3 +45,35 @@ def test_removed_resource_plane_aliases_are_never_used(monkeypatch):
     monkeypatch.setenv("DB_HOST_ADMIN_TOKEN", "retired-token")
     with pytest.raises(ValueError, match="domain"):
         resolve_db_host_config()
+
+
+def test_local_state_uses_the_documented_data_directory(monkeypatch, tmp_path):
+    from sandbox.apps._sqlite import resolve_state_paths
+    for key in ("FACTORY_STATE_DIR", "FACTORY_STATE_DB_PATH"):
+        monkeypatch.delenv(key, raising=False)
+    monkeypatch.setenv("FACTORY_DATA_DIR", str(tmp_path / "factory"))
+    assert resolve_state_paths() == (tmp_path / "factory", tmp_path / "factory" / "factory.db")
+
+
+def test_fresh_backend_boots_with_bootstrap_configuration_only(tmp_path):
+    import os
+    from unittest.mock import patch
+    from fastapi.testclient import TestClient
+    from sandbox.apps._store import set_default_store
+    from sandbox.server import create_server_app
+    bootstrap = {"WEB_UI_USERNAME": "operator", "WEB_UI_PASSWORD": "private-password", "APPS_BASE_DOMAIN": "apps.example.com"}
+    try:
+        with patch.dict(os.environ, bootstrap, clear=True), \
+             patch("sandbox.server.start_t3_connect_worker", return_value=lambda: None), \
+             patch("sandbox.server.start_quota_scheduler", return_value=lambda: None), \
+             patch("sandbox.server.set_launch_dispatcher"), patch("sandbox.server.set_refresh_dispatcher"), \
+             patch("sandbox.server.set_login_dispatcher"), \
+             TestClient(create_server_app(db_path=tmp_path / "factory.db")) as client:
+            client.auth = ("operator", "private-password")
+            assert client.get("/health").status_code == 200
+            listing = client.get("/api/host-config")
+            assert listing.status_code == 200
+            assert all(not row["configured"] for row in listing.json()["credentials"])
+            assert client.get("/api/host-config/modal-profiles").json()["profiles"] == []
+    finally:
+        set_default_store(None)
