@@ -1,0 +1,122 @@
+"""Fakes for Credentials Transfer tests: two isolated hosts and scripted verification. Every credential is made up."""
+
+import dataclasses
+import pty
+import os
+import select
+import shutil
+import time
+import uuid
+
+from sandbox.antigravity import _state as agy_state
+from sandbox.antigravity._models import Account, Credentials
+from sandbox.apps._store import FactoryStateStore
+from sandbox.credentials_transfer import CredentialsTransfer
+from sandbox.host_config import HostConfig, Key, REGISTRY, Registry, Rejected, Unavailable
+from sandbox.host_config import ModalProfiles
+from sandbox.opencode import KeyRejected, SignInService
+
+PASSPHRASE = "correct horse battery staple"
+LOGIN = "private-dashboard-password"
+MODAL_ID, MODAL_SECRET = "ak-test-id-0000000000a1", "as-test-secret-0000000b2c3"
+OTHER_MODAL_ID, OTHER_MODAL_SECRET = "ak-test-id-0000000000z9", "as-test-secret-0000000y8x7"
+GITHUB = "ghp_test0123456789abcdefghijklmnopqrstuv"
+TEST_TOKEN = "tok-live-0123456789abcd"
+OPENCODE = "oc-test-key-0123456789abcdef"
+REFRESH = "agy-refresh-0123456789abcdef"
+AGY_CLIENT_SECRET = "agy-client-secret-0123456789"
+EVERY_SECRET = (MODAL_ID, MODAL_SECRET, OTHER_MODAL_ID, OTHER_MODAL_SECRET, GITHUB, TEST_TOKEN, OPENCODE, REFRESH, AGY_CLIENT_SECRET)
+
+
+class Script:
+    """Records what each service was asked to verify and replays a scripted outcome per value (default: accept)."""
+
+    def __init__(self):
+        self.outcomes: dict = {}
+        self.calls: list = []
+
+    def check(self, *args):
+        self.calls.append(args)
+        outcome = self.outcomes.get(args[0])
+        if outcome is not None:
+            raise outcome
+
+
+def registry(*extra: Key) -> Registry:
+    """The real registry (its GitHub check replaced by the script), one more credential, and any a later slice adds."""
+    return Registry(REGISTRY.keys + (Key("test_token", "Test token", secret=True),) + extra)
+
+
+class Host:
+    """One isolated Factory: its store, its Host Configuration, and fakes for every service a transfer verifies against."""
+
+    def __init__(self, path, keys: Registry):
+        self.script = Script()
+        keys = Registry(tuple(dataclasses.replace(k, verify=self.script.check) if k.secret and k.verify else k for k in keys.keys))
+        self.store = FactoryStateStore(path)
+        self.config = HostConfig(self.store, keys, {})
+        self.modal_script = Script()
+        self.modal = ModalProfiles(self.store, verifier=lambda i, s: self.modal_script.check(i, s), probe=_NoProbe(), environ={})
+        self.opencode_script = Script()
+        self.opencode = SignInService(self.store, fetch=lambda key: self.opencode_script.check(key))
+
+    def transfer(self) -> CredentialsTransfer:
+        return CredentialsTransfer(self.store, self.config, self.modal, self.opencode)
+
+    def add_antigravity(self, name="Personal", subject="google-sub", email="me@example.invalid", refresh=REFRESH):
+        def add(state):
+            instance = "antigravity" if "antigravity" not in state.used_instances else f"antigravity-{uuid.uuid4().hex[:6]}"
+            state.accounts.append(Account(
+                id=uuid.uuid4().hex, name=name, instance_id=instance, quota_key=instance, subject=subject, email=email,
+                credentials=Credentials(access_token="short-lived", refresh_token=refresh, client_id="client", client_secret=AGY_CLIENT_SECRET),
+            ))
+            state.used_instances.append(instance)
+        agy_state.modify(self.store, add)
+
+    def fill(self):
+        """A source host holding one of everything this slice carries."""
+        self.modal.add("work", MODAL_ID, MODAL_SECRET, "main")
+        self.modal.add("side", OTHER_MODAL_ID, OTHER_MODAL_SECRET)
+        self.modal.set_default("side")
+        self.config.save("gh_token", GITHUB)
+        self.config.save("test_token", TEST_TOKEN)
+        self.opencode.set_key(OPENCODE)
+        self.add_antigravity()
+        return self
+
+
+class _NoProbe:
+    def running_sandboxes(self, name):
+        return 0
+
+    def held_claims(self, store, name):
+        return []
+
+
+def age_decrypt(path, passphrase, out):
+    """Decrypt with the standard ``age`` command, which only reads its passphrase from a terminal, through a pty."""
+    pid, fd = pty.fork()
+    if pid == 0:
+        os.execvp("age", ["age", "-d", "-o", str(out), str(path)])
+    sent, deadline, seen = False, time.time() + 60, b""
+    while time.time() < deadline:
+        ready, _, _ = select.select([fd], [], [], 0.5)
+        if ready:
+            try:
+                chunk = os.read(fd, 1024)
+            except OSError:
+                break
+            if not chunk:
+                break
+            seen += chunk
+            if b"passphrase" in seen.lower() and not sent:
+                os.write(fd, passphrase.encode() + b"\n")
+                sent = True
+    _, status = os.waitpid(pid, 0)
+    return os.waitstatus_to_exitcode(status)
+
+
+AGE_AVAILABLE = shutil.which("age") is not None
+
+__all__ = ["AGE_AVAILABLE", "EVERY_SECRET", "GITHUB", "Host", "KeyRejected", "LOGIN", "MODAL_ID", "MODAL_SECRET", "OPENCODE", "PASSPHRASE",
+           "REFRESH", "Rejected", "TEST_TOKEN", "Unavailable", "age_decrypt", "registry"]

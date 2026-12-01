@@ -44,6 +44,11 @@ def failure(exc: Exception, *secrets: str) -> Outcome:
     return Outcome("failed", GENERIC_FAILURE)
 
 
+def _labelled(outcome: Outcome, label: str | None) -> Outcome:
+    outcome.label = label or outcome.label
+    return outcome
+
+
 def modal_profile(modal: ModalProfiles, item: ModalProfileItem) -> Outcome:
     try:
         current = next((entry for entry in modal.entries() if entry.name == item.name), None)
@@ -70,19 +75,21 @@ def keep_default(modal: ModalProfiles, file_default: str | None, had_profiles: b
 
 
 def connection(config: HostConfig, item: ConnectionItem) -> Outcome:
+    label = None
     try:
         key = next((candidate for candidate in config.registry.keys if candidate.name == item.key), None)
+        label = key.label if key is not None else None
         if key is None or not key.secret:
             return Outcome("skipped", "This Factory does not know this Connection.")
         if key.name in _connections.EXCLUDED_SECRET_KEYS:
-            return Outcome("skipped", _connections.EXCLUDED_SECRET_KEYS[key.name])
+            return Outcome("skipped", _connections.EXCLUDED_SECRET_KEYS[key.name], label=label)
         current = _connections.stored_secrets(config).get(key.name)
         if current == item.value:
-            return Outcome("unchanged", "Already the same on this Factory.", label=key.label)
+            return Outcome("unchanged", "Already the same on this Factory.", label=label)
         config.save(key.name, item.value)  # validates and runs the key's own verify hook before storing
-        return Outcome("added" if current is None else "replaced", label=key.label)
+        return Outcome("added" if current is None else "replaced", label=label)
     except Exception as exc:  # noqa: BLE001 - classified by ``failure``
-        return failure(exc, item.value)
+        return _labelled(failure(exc, item.value), label)
 
 
 def antigravity_sign_in(store, item: AntigravityItem) -> Outcome:
