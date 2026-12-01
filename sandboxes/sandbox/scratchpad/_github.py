@@ -9,7 +9,7 @@ from pathlib import Path
 from sandbox.apps._scratchpad_cache import ScratchpadSection
 from sandbox.config_store import CentralConfigStore, ConfigStoreHTTPError
 from sandbox.config import resolve_factory_credentials
-from sandbox.env_store import DEFAULT_CONFIG_REPO, resolve_gh_token
+from sandbox.env_store import DEFAULT_CONFIG_REPO, resolve_gh_org, resolve_gh_token
 
 from ._slug import (
     FILENAME_RE,
@@ -69,28 +69,15 @@ def resolve_config_repo_context(
     org_name: str | None = None,
     gh_token: str | None = None,
 ) -> tuple[str, str]:
-    """Resolves (GH_ORG_NAME, GH_TOKEN) from explicit overrides, env, or factory .env."""
+    """Resolves (organization, token) from explicit overrides, the saved GitHub access on a Factory Host, else env or factory .env."""
     creds = resolve_factory_credentials(mutate_environ=False)
     extra = creds.extra_env
-    owner = (
-        org_name
-        or os.environ.get("GH_ORG_NAME")
-        or os.environ.get("GH_ORG")
-        or extra.get("GH_ORG_NAME")
-        or extra.get("GH_ORG")
-        or ""
-    ).strip()
-    token = resolve_gh_token(
-        gh_token
-        or os.environ.get("GH_TOKEN")
-        or os.environ.get("GITHUB_TOKEN")
-        or extra.get("GH_TOKEN")
-        or extra.get("GITHUB_TOKEN")
-    )
+    owner = resolve_gh_org(org_name, extra) or ""
+    token = resolve_gh_token(gh_token, extra)
     if not owner:
-        raise ValueError("GH_ORG_NAME is not configured on the control plane.")
+        raise ValueError("The GitHub organization is not configured. Set it under GitHub access in Factory Settings > Connections.")
     if not token:
-        raise ValueError("GH_TOKEN is not configured on the control plane.")
+        raise ValueError("GitHub is not connected. Add a GitHub token under GitHub access in Factory Settings > Connections.")
     return owner, token
 
 

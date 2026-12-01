@@ -4,11 +4,13 @@ import { useMemo, useState } from "react";
 import { ChevronDown, ChevronRight, Loader2, RefreshCw, X } from "lucide-react";
 import { FactoryAppGrid } from "@/components/builder/factory-app-grid";
 import { SetupChecklist } from "@/components/builder/setup-checklist";
+import { BlockedNotice } from "@/components/blocked-notice";
 import { SandboxPicker } from "@/components/builder/sandbox-picker";
 import { LaunchProgressCard } from "@/components/builder/launch-progress-card";
 import { useSearchQuery } from "@/components/search-query";
 import { useDialogs } from "@/hooks/use-dialogs";
 import { useBuilder, useFactorySettings, useInventory, useModalProfile } from "@/hooks/use-dashboard";
+import { useBlockedReason } from "@/hooks/use-setup-checklist";
 import { formatDate } from "@/lib/format";
 
 export default function BuilderPage() {
@@ -49,6 +51,7 @@ export default function BuilderPage() {
     refreshRepositories: refreshGithubRepos,
   } = useFactorySettings();
   const { searchQuery } = useSearchQuery();
+  const launchBlocked = useBlockedReason("launch-sandbox") !== null;
 
   const [repoSearchQuery, setRepoSearchQuery] = useState("");
   const [showAdvanced, setShowAdvanced] = useState(false);
@@ -327,6 +330,7 @@ export default function BuilderPage() {
                   type="button"
                   disabled={
                     builderSubmitting ||
+                    launchBlocked ||
                     (!builderDraft.repo && !builderDraft.prompt.trim())
                   }
                   onClick={() => void submitAppPrompt()}
@@ -342,6 +346,8 @@ export default function BuilderPage() {
                   </span>
                 </button>
               </div>
+
+              <BlockedNotice featureId="launch-sandbox" />
 
               {showAdvanced && (
                 <div className="space-y-4 pt-3 border-t border-hairline text-xs">
@@ -669,6 +675,8 @@ export default function BuilderPage() {
                   <span>{repoRefreshing ? "Refreshing..." : "Refresh"}</span>
                 </button>
               </div>
+
+              <BlockedNotice featureId="repository-catalog" />
 
               <input
                 id="github-repo-search"

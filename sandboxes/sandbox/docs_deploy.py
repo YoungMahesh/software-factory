@@ -26,7 +26,7 @@ from sandbox._deploy_state import (
 )
 from sandbox._deploy_state import utc_now_iso
 from sandbox.caddy_wildcard import resolve_apps_base_domain
-from sandbox.env_store import resolve_gh_token
+from sandbox.env_store import resolve_gh_org, resolve_gh_token
 from sandbox._deployment_forwarding import forward_deployment, uses_host_deployment_backend
 
 DocsDeployStatus = Literal["queued", "cloning", "building", "deploying", "ready", "failed"]
@@ -296,10 +296,10 @@ def execute_docs_deploy(
 
     tmp_dir = Path(tempfile.mkdtemp(prefix="sf-docs-deploy-"))
     try:
-        org_name = os.environ.get("GH_ORG_NAME", "").strip()
+        org_name = (resolve_gh_org() or "").strip()
         gh_token = resolve_gh_token()
         if not org_name or not gh_token:
-            raise ValueError("GH_ORG_NAME and GH_TOKEN are required in Factory Backend secrets.")
+            raise ValueError("A GitHub organization and token are required: set them under GitHub access in Factory Settings > Connections.")
 
         account_id = os.environ.get("CLOUDFLARE_ACCOUNT_ID", "").strip()
         api_token = os.environ.get("CLOUDFLARE_API_TOKEN", "").strip()

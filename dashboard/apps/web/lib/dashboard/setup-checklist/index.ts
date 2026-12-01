@@ -1,3 +1,4 @@
+import type { ModalProfilesState } from "../connections";
 import type { HostConfigState } from "../host-config";
 import { SETUP_CHECKLIST_RULES } from "./rules";
 
@@ -10,6 +11,7 @@ export interface ChecklistFeature {
 /** What the rules read. Each slice that adds a module with checklist-relevant state adds it here. */
 export interface ChecklistFacts {
   hostConfig: HostConfigState;
+  modalProfiles: ModalProfilesState;
 }
 
 /**

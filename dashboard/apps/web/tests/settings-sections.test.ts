@@ -125,9 +125,8 @@ describe("Factory Settings sections", () => {
     expect(html).toContain('id="settings-quota-refresher"');
   });
 
-  it("explains an empty Connections section and a Credentials Transfer that does not exist yet", () => {
+  it("keeps Provider Sign-ins on Providers and a Credentials Transfer that does not exist yet", () => {
     const html = render(freshHost());
-    expect(html).toContain("No Connections yet");
     expect(html).toContain('href="/providers"');
     expect(html).toMatch(/id="settings-backup-transfer"[\s\S]*Coming soon/);
   });

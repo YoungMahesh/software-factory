@@ -12,6 +12,7 @@ _EMAIL = re.compile(r"^[^@\s<>]+@[^@\s<>]+\.[^@\s<>]+$")
 _TIMEZONE = re.compile(r"^[A-Za-z][A-Za-z0-9_+\-]*(/[A-Za-z0-9_+\-]+)*$")
 _DOMAIN = re.compile(r"^(https?://)?([A-Za-z0-9]([A-Za-z0-9-]{0,61}[A-Za-z0-9])?)(\.[A-Za-z0-9]([A-Za-z0-9-]{0,61}[A-Za-z0-9])?)*(:\d{1,5})?$")
 _VOLUME_PREFIX = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._-]*$")
+_GITHUB_ORG = re.compile(r"^[A-Za-z0-9](?:[A-Za-z0-9-]{0,38})$")
 _SSH_KEY_TYPES = frozenset({
     "ssh-ed25519", "ssh-rsa", "ecdsa-sha2-nistp256", "ecdsa-sha2-nistp384", "ecdsa-sha2-nistp521",
     "sk-ssh-ed25519@openssh.com", "sk-ecdsa-sha2-nistp256@openssh.com",
@@ -87,4 +88,20 @@ def ssh_public_key(value: str) -> str:
     # The blob starts with a length-prefixed copy of the key type; a mismatch means a corrupted or foreign line.
     if len(blob) < 4 + len(prefix) or blob[:4] != len(prefix).to_bytes(4, "big") or blob[4:4 + len(prefix)] != prefix:
         raise Rejected(message)
+    return value
+
+
+def github_org(value: str) -> str:
+    """A GitHub user or organization login: letters, digits, and single hyphens inside, at most 39 characters."""
+    value = _single_line(value, "a GitHub organization", 39)
+    if not _GITHUB_ORG.match(value):
+        raise Rejected("Enter a GitHub organization or user name such as acme: letters, digits, and hyphens only.")
+    return value
+
+
+def github_token(value: str) -> str:
+    """One token with no whitespace; GitHub itself decides whether it is valid."""
+    value = _single_line(value, "a GitHub token", 255)
+    if any(char.isspace() for char in value):
+        raise Rejected("A GitHub token has no spaces. Paste only the token.")
     return value

@@ -1,10 +1,8 @@
 "use client";
 
-import { useMemo } from "react";
 import Link from "next/link";
 import { ListChecks } from "lucide-react";
-import { useHostConfig } from "@/hooks/use-dashboard";
-import { evaluateChecklist } from "@/lib/dashboard/setup-checklist";
+import { useSetupChecklist } from "@/hooks/use-setup-checklist";
 
 /**
  * The Setup Checklist at the top of the Builder (ADR 0130, decision 13): what is still missing and
@@ -12,11 +10,7 @@ import { evaluateChecklist } from "@/lib/dashboard/setup-checklist";
  * facts are loading or when nothing is missing, and never gets in the way of the page.
  */
 export function SetupChecklist() {
-  const { settings, credentials, status } = useHostConfig();
-  const entries = useMemo(
-    () => evaluateChecklist({ hostConfig: { settings, credentials, status } }),
-    [settings, credentials, status],
-  );
+  const entries = useSetupChecklist();
   if (entries.length === 0) return null;
 
   return (

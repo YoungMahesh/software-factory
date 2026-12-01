@@ -24,7 +24,6 @@ from shared.image import (
 )
 from sandbox.config import (
     DEFAULT_METRO_PORT,
-    DEFAULT_ORG,
     DEFAULT_SNAPSHOT_TIMEOUT,
     DEFAULT_T3_PORT,
     DEFAULT_WEB_PORT,

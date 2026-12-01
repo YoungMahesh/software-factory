@@ -1,0 +1,187 @@
+import { afterEach, describe, expect, it, vi } from "vitest";
+import type { HostConfigItem, StoredModalProfile } from "@dashboard/types";
+import { createConnections, githubAccess } from "@/lib/dashboard/connections";
+
+const profile = (name: string, patch: Partial<StoredModalProfile> = {}): StoredModalProfile => ({
+  name,
+  environment: "main",
+  default: false,
+  source: "saved",
+  token_id_hint: "…a1b2",
+  token_secret_hint: "…c3d4",
+  updated_at: "2026-12-01T10:00:00Z",
+  ...patch,
+});
+const view = (profiles: StoredModalProfile[]) => ({ profiles, default: profiles.find((p) => p.default)?.name ?? null });
+
+function setup(initial = {}, answer = true) {
+  const notify = vi.fn();
+  const confirm = vi.fn(async () => answer);
+  const reloadSelector = vi.fn(async () => undefined);
+  return { notify, confirm, reloadSelector, connections: createConnections({ notify, confirm, reloadSelector }, initial) };
+}
+
+const stubFetch = (handler: (url: string, init?: RequestInit) => Response | Promise<Response>) => {
+  const fetchMock = vi.fn(async (url: string, init?: RequestInit) => handler(url, init));
+  vi.stubGlobal("fetch", fetchMock);
+  return fetchMock;
+};
+const sent = (fetchMock: ReturnType<typeof stubFetch>) => fetchMock.mock.calls.map(([url, init]) => [init?.method ?? "GET", url, init?.body]);
+
+afterEach(() => vi.unstubAllGlobals());
+
+describe("loading Modal Profiles", () => {
+  it("adopts the stored profiles and the default, and becomes ready", async () => {
+    const fetchMock = stubFetch(() => Response.json(view([profile("work", { default: true }), profile("play")])));
+    const { connections } = setup();
+    expect(connections.snapshot().status).toBe("idle");
+    await connections.load();
+    expect(fetchMock).toHaveBeenCalledWith("/api/host-config/modal-profiles", { cache: "no-store" });
+    expect(connections.snapshot()).toMatchObject({ status: "ready", defaultName: "work" });
+    expect(connections.snapshot().profiles.map((p) => p.name)).toEqual(["work", "play"]);
+  });
+
+  it.each([
+    ["an error status", () => Response.json({ detail: "nope" }, { status: 503 })],
+    ["a malformed body", () => Response.json({ profiles: "x" })],
+    ["a response that leaks a token field is still parsed without it", () => Response.json({ profiles: [], default: null, extra: 1 })],
+  ])("handles %s without throwing", async (name, respond) => {
+    vi.spyOn(console, "error").mockImplementation(() => undefined);
+    stubFetch(respond);
+    const { connections } = setup();
+    await expect(connections.load()).resolves.toBeUndefined();
+    expect(connections.snapshot().status).toBe(name.startsWith("a response") ? "ready" : "unavailable");
+  });
+
+  it("marks itself unavailable, never missing, when the backend cannot be reached", async () => {
+    vi.spyOn(console, "error").mockImplementation(() => undefined);
+    stubFetch(() => {
+      throw new TypeError("fetch failed");
+    });
+    const { connections } = setup();
+    await connections.load();
+    expect(connections.snapshot()).toMatchObject({ status: "unavailable", profiles: [] });
+  });
+});
+
+describe("adding a Modal Profile", () => {
+  it("POSTs trimmed credentials once, adopts the returned list, refreshes the selector, and keeps no secret", async () => {
+    const fetchMock = stubFetch(() => Response.json(view([profile("work", { default: true })]), { status: 201 }));
+    const { connections, notify, reloadSelector } = setup({ status: "ready" });
+    const outcome = await connections.add(" work ", { tokenId: " ak-1 ", tokenSecret: " as-secret " }, " dev ");
+    expect(outcome).toEqual({ ok: true });
+    expect(sent(fetchMock)).toEqual([
+      ["POST", "/api/host-config/modal-profiles", JSON.stringify({ name: "work", token_id: "ak-1", token_secret: "as-secret", environment: "dev" })],
+    ]);
+    expect(connections.snapshot().profiles.map((p) => p.name)).toEqual(["work"]);
+    expect(notify).toHaveBeenCalledWith("Modal Profile “work” added.", "success");
+    expect(reloadSelector).toHaveBeenCalledTimes(1);
+    expect(JSON.stringify(connections.snapshot())).not.toMatch(/as-secret|ak-1/);
+  });
+
+  it("sends no environment when none is typed", async () => {
+    const fetchMock = stubFetch(() => Response.json(view([profile("work", { default: true })]), { status: 201 }));
+    const { connections } = setup();
+    await connections.add("work", { tokenId: "ak-1", tokenSecret: "as-1" }, "  ");
+    expect(JSON.parse(String(sent(fetchMock)[0][2])).environment).toBeNull();
+  });
+
+  it.each([
+    [422, "Modal rejected this token ID and secret."],
+    [409, "A Modal Profile with this name already exists. Names cannot be changed; choose another."],
+    [503, "Modal could not be reached, so these credentials were not checked. Try again."],
+  ])("reports a %s as an outcome with the backend's fixed text and leaves the list untouched", async (status, detail) => {
+    stubFetch(() => Response.json({ detail }, { status }));
+    const { connections, notify, reloadSelector } = setup({ status: "ready", profiles: [profile("work", { default: true })] });
+    const outcome = await connections.add("play", { tokenId: "ak-9", tokenSecret: "as-9" }, "");
+    expect(outcome).toEqual({ ok: false, error: detail });
+    expect(connections.snapshot().profiles.map((p) => p.name)).toEqual(["work"]);
+    expect(notify).toHaveBeenCalledWith(`Adding the Modal Profile failed: ${detail}`, "error");
+    expect(reloadSelector).not.toHaveBeenCalled();
+    expect(JSON.stringify(notify.mock.calls)).not.toMatch(/as-9|ak-9/);
+  });
+});
+
+describe("changing a stored profile", () => {
+  it("replaces a token on its own path, encoding the name", async () => {
+    const fetchMock = stubFetch(() => Response.json(view([profile("my team", { default: true })])));
+    const { connections, notify } = setup({ status: "ready" });
+    expect(await connections.replaceToken("my team", { tokenId: "ak-2", tokenSecret: "as-2" })).toEqual({ ok: true });
+    expect(sent(fetchMock)).toEqual([
+      ["PUT", "/api/host-config/modal-profiles/my%20team/token", JSON.stringify({ token_id: "ak-2", token_secret: "as-2" })],
+    ]);
+    expect(notify).toHaveBeenCalledWith("Token for “my team” replaced.", "success");
+  });
+
+  it("sets the default and adopts the new default name", async () => {
+    const fetchMock = stubFetch(() => Response.json(view([profile("work"), profile("play", { default: true })])));
+    const { connections, reloadSelector } = setup({ status: "ready" });
+    expect(await connections.setDefault("play")).toEqual({ ok: true });
+    expect(sent(fetchMock)).toEqual([["PUT", "/api/host-config/modal-profiles/play/default", undefined]]);
+    expect(connections.snapshot().defaultName).toBe("play");
+    expect(reloadSelector).toHaveBeenCalled();
+  });
+});
+
+describe("removing a Modal Profile", () => {
+  it("asks first and sends nothing when declined", async () => {
+    const fetchMock = stubFetch(() => Response.json(view([])));
+    const { connections, confirm } = setup({ status: "ready", profiles: [profile("work")] }, false);
+    expect(await connections.remove("work")).toEqual({ ok: false, error: "Cancelled." });
+    expect(confirm).toHaveBeenCalledWith(expect.objectContaining({ destructive: true }));
+    expect(fetchMock).not.toHaveBeenCalled();
+    expect(connections.snapshot().profiles).toHaveLength(1);
+  });
+
+  it("DELETEs once confirmed and adopts the shorter list", async () => {
+    const fetchMock = stubFetch(() => Response.json(view([profile("work", { default: true })])));
+    const { connections, notify } = setup({ status: "ready", profiles: [profile("work", { default: true }), profile("play")] });
+    expect(await connections.remove("play")).toEqual({ ok: true });
+    expect(sent(fetchMock)).toEqual([["DELETE", "/api/host-config/modal-profiles/play", undefined]]);
+    expect(connections.snapshot().profiles.map((p) => p.name)).toEqual(["work"]);
+    expect(notify).toHaveBeenCalledWith("Modal Profile “play” removed.", "success");
+  });
+
+  it("surfaces the blocker explanation and keeps the profile", async () => {
+    const detail = "Modal Profile “play” is still used by 1 running sandbox. Remove it once nothing uses it.";
+    stubFetch(() => Response.json({ detail }, { status: 409 }));
+    const { connections, notify } = setup({ status: "ready", profiles: [profile("work", { default: true }), profile("play")] });
+    expect(await connections.remove("play")).toEqual({ ok: false, error: detail });
+    expect(connections.snapshot().profiles).toHaveLength(2);
+    expect(notify).toHaveBeenCalledWith(`Removing “play” failed: ${detail}`, "error");
+  });
+});
+
+describe("GitHub access facts", () => {
+  const item = (key: string, patch: Partial<HostConfigItem> = {}): HostConfigItem => ({
+    key,
+    label: key,
+    type: "text",
+    secret: false,
+    exportable: true,
+    configured: false,
+    source: null,
+    updated_at: null,
+    value: null,
+    ...patch,
+  });
+  const token = (configured: boolean) => item("gh_token", { secret: true, exportable: false, configured, hint: configured ? "…wxyz" : null });
+  const org = (configured: boolean) => item("gh_org_name", { configured, value: configured ? "acme" : null });
+
+  it("is connected only when both the token and the organization are saved", () => {
+    expect(githubAccess({ status: "ready", settings: [org(true)], credentials: [token(true)] }).connected).toBe(true);
+    expect(githubAccess({ status: "ready", settings: [org(true)], credentials: [token(false)] }).connected).toBe(false);
+    expect(githubAccess({ status: "ready", settings: [org(false)], credentials: [token(true)] }).connected).toBe(false);
+  });
+
+  it("does not guess when the backend does not list a GitHub key", () => {
+    expect(githubAccess({ status: "ready", settings: [], credentials: [] }).connected).toBeNull();
+    expect(githubAccess({ status: "ready", settings: [org(true)], credentials: [] }).connected).toBeNull();
+  });
+
+  it("reports nothing before Host Configuration has loaded, so nothing is missing early", () => {
+    for (const status of ["idle", "unavailable"] as const) {
+      expect(githubAccess({ status, settings: [], credentials: [] }).connected).toBeNull();
+    }
+  });
+});

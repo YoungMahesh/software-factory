@@ -20,6 +20,7 @@ import {
   SnapshotSummarySchema,
   HostConfigRemoveResponseSchema,
   HostConfigViewSchema,
+  StoredModalProfilesViewSchema,
   T3PairingLinkEntrySchema,
 } from "../src/index";
 
@@ -269,5 +270,18 @@ describe("@dashboard/types Zod contracts", () => {
     expect(
       HostConfigRemoveResponseSchema.parse({ removed: false, item: view.settings[0] }).item.configured,
     ).toBe(false);
+  });
+
+  it("parses the stored Modal Profiles: only masked hints, never a token", () => {
+    const view = StoredModalProfilesViewSchema.parse({
+      profiles: [
+        { name: "work", environment: "main", default: true, source: "saved", token_id_hint: "…a1b2", token_secret_hint: "…c3d4", updated_at: "2026-12-01T10:00:00Z" },
+      ],
+      default: "work",
+    });
+    expect(view.profiles[0].token_secret_hint).toBe("…c3d4");
+    expect(view.profiles[0]).not.toHaveProperty("token_secret");
+    expect(StoredModalProfilesViewSchema.parse({ profiles: [], default: null }).default).toBeNull();
+    expect(StoredModalProfilesViewSchema.safeParse({ profiles: [{ name: "work" }], default: null }).success).toBe(false);
   });
 });
