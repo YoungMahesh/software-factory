@@ -32,6 +32,7 @@ const login = { username: "factory-ab12cd", password: "s3cret" };
 test("the backend is local, loopback-bound, and keeps its state in the data directory", () => {
   const env = backendEnv({ env: { PATH: "/usr/bin", KEEP: "1" }, repoRoot: "/repo", dataDir: "/data", port: 8123, login, home: "/home/ada" });
   assert.equal(env.FACTORY_BACKEND_LOCAL, "1");
+  assert.equal(env.FACTORY_LOCAL_FACTORY, "1");
   assert.equal(env.FACTORY_BACKEND_HOST, "127.0.0.1");
   assert.equal(env.FACTORY_BACKEND_PORT, "8123");
   assert.equal(env.FACTORY_STATE_DB_PATH, "/data/factory.db");

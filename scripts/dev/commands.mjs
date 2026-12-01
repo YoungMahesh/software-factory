@@ -35,6 +35,7 @@ export function backendEnv({ env, repoRoot, dataDir, port, login, home }) {
     VIRTUAL_ENV: path.join(repoRoot, ".venv"),
     PYTHONUNBUFFERED: "1",
     FACTORY_BACKEND_LOCAL: "1",
+    FACTORY_LOCAL_FACTORY: "1",
     FACTORY_BACKEND_HOST: HOST,
     FACTORY_BACKEND_PORT: String(port),
     FACTORY_DATA_DIR: dataDir,
