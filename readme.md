@@ -249,3 +249,11 @@ pnpm --dir dashboard-deployer build
 For a fresh Software Factory repository sandbox with Modal tooling enabled, startup installs `requirements.txt`, including documentation dependencies. `--modal` requires valid `MODAL_TOKENS`. Existing or resumed sandboxes can install the current requirements manually.
 
 The [documentation homepage](docs/index.md) links the guides and architecture references. [Contributing](CONTRIBUTING.md), [security policy](SECURITY.md), [code of conduct](CODE_OF_CONDUCT.md), and [ADRs](docs/adr/index.md) describe project practices and decision history.
+
+### Credentials Transfer and state backup
+
+Factory Settings → Backup and Transfer offers an encrypted **Credentials Transfer** for Connections and host-held Antigravity and OpenCode Sign-ins. Re-enter the dashboard password and choose a passphrase of at least 12 characters. Import verifies items independently and reports failures without storing those items. Remove successfully moved Antigravity Sign-ins from the source Factory. Codex and Claude Sign-ins stay in Modal Volumes; generated callback secrets stay with each Factory Backend.
+
+For a move, import credentials first, refresh the Repository Catalog, then import the secret-free Settings Export. Keep the encrypted file private and send its passphrase separately.
+
+`modal-sandbox state backup --output ./factory-backup.db` writes mode 0600 and warns that the unencrypted database contains credentials. Use `modal-sandbox state backup --output ./factory-backup.age --encrypt` for an age-encrypted backup; it prompts privately and confirms the passphrase. Restore with `modal-sandbox state restore --input ./factory-backup.age --yes`. For automation, `--passphrase-file /path/to/private-file` selects the passphrase (and implies encryption for backup); otherwise `FACTORY_BACKUP_PASSPHRASE` or a hidden prompt supplies it. No passphrase is accepted as a command-line value.

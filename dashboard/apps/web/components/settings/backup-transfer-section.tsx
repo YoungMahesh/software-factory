@@ -1,5 +1,6 @@
 "use client";
 
+import { CredentialsTransferCard } from "./credentials-transfer-card";
 import { useRef } from "react";
 import type { SettingsTransferField, SettingsTransferSection, SettingsTransferStatus } from "@dashboard/types";
 import { Download, Loader2, Upload } from "lucide-react";
@@ -96,7 +97,7 @@ function SectionCard({
   );
 }
 
-/** Backup and Transfer: a Settings Export that is safe to share (ADR 0132); Credentials Transfer arrives separately. */
+/** Backup and Transfer: a Settings Export that is safe to share (ADR 0132); an encrypted Credentials Transfer. */
 export function BackupTransferSection() {
   const transfer = useSettingsTransfer();
   const input = useRef<HTMLInputElement>(null);
@@ -217,13 +218,7 @@ export function BackupTransferSection() {
         )}
       </div>
 
-      <div id="settings-credentials-transfer" className={`${card} space-y-1`}>
-        <h4 className="text-base font-semibold text-ink">Credentials Transfer</h4>
-        <p className="font-semibold text-ink">Coming soon</p>
-        <p className="text-xs sm:text-sm text-muted">
-          A passphrase-encrypted file for Connections and host-held Sign-ins will be available here. It does not exist yet.
-        </p>
-      </div>
+      <CredentialsTransferCard />
     </SettingsSection>
   );
 }

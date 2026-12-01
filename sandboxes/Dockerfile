@@ -42,7 +42,8 @@ RUN pip install --no-cache-dir \
     "pydantic>=2.0.0" \
     "httpx>=0.27.0" \
     "python-dotenv>=1.0.0" \
-    "PyYAML>=6.0.2"
+    "PyYAML>=6.0.2" \
+    "pyrage>=1.4.0"
 
 COPY pyproject.toml GLOSSARY.md /app/
 COPY sandboxes /app/sandboxes
