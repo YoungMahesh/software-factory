@@ -1,13 +1,22 @@
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it, vi } from "vitest";
-import type { QuotaState } from "@dashboard/types";
+import type { QuotaPolicy, QuotaState } from "@dashboard/types";
+import { formatDate } from "@/lib/format";
 
 const context = vi.hoisted(() => ({ state: null as QuotaState | null, error: null as string | null,
-  busy: false, refreshing: false, reload: vi.fn(), run: vi.fn(), setEnabled: vi.fn(), setHistoryPage: vi.fn() }));
+  busy: false, refreshing: false, reload: vi.fn(), run: vi.fn(), setHistoryPage: vi.fn() }));
 vi.mock("@/components/quota-provider", () => ({ useQuotas: () => context }));
 import QuotasPage from "@/app/quotas/page";
 import { QuotaIndicator } from "@/components/quota-indicator";
+import { quotaActionLabel } from "@/components/quota-run-history";
+
+const policy: QuotaPolicy = {
+  ping: { antigravity: true, codex: true, claude: true, opencode: true },
+  interval_minutes: 30,
+  no_ping: { enabled: true, start: "00:00", end: "06:00", timezone: "Asia/Kolkata" },
+};
+const schedule = { policy, last_scheduled_at: null, next_scheduled_at: null };
 
 describe("quota observations and errors", () => {
   it("shows an unavailable API without fabricating numbers", () => {
@@ -27,7 +36,7 @@ describe("quota observations and errors", () => {
 
   it("shows independent windows alongside per-profile fetch errors", () => {
     context.error = null;
-    context.state = { enabled: true, active_run: null, last_run: null, history: [],
+    context.state = { ...schedule, active_run: null, last_run: null, history: [],
       history_page: 1, history_page_size: 20, history_total: 0, settings_history: [], profiles: [
       { provider: "antigravity", profile: "custom", checked_at: "2026-11-27T15:00:00Z",
         quota: { five_hour: { remaining_pct: 80, reset_at: null }, weekly: { remaining_pct: 7, reset_at: null } },
@@ -52,7 +61,7 @@ describe("quota observations and errors", () => {
     expect(page).toContain("Refresh");
     expect(page).toContain("Check Quotas");
     expect(page).toContain("Run Refresher Now");
-    expect(page).toContain("Every 30 minutes");
+    expect(page).toContain("Every 30 minutes · No-ping period 00:00-06:00 Asia/Kolkata · Weekly guard 3%");
     expect(page).not.toContain("Turned off");
   });
 
@@ -73,23 +82,69 @@ describe("quota observations and errors", () => {
     }
   });
 
-  it("explains pause next to an accessible toggle and shows the separate setting audit", () => {
+  it("shows the read-only policy, per-provider ping state and a link to Settings, with no switch", () => {
+    context.error = null;
+    context.state = { ...schedule, active_run: null, last_run: null, history: [], profiles: [],
+      policy: { ping: { antigravity: true, codex: false, claude: true, opencode: false }, interval_minutes: 60,
+        no_ping: { enabled: false, start: "22:00", end: "06:00", timezone: "UTC" } },
+      history_page: 1, history_page_size: 20, history_total: 0,
+      settings_history: [{ changed_at: "2026-11-30T01:00:00Z", summary: "Codex pings off; interval 60 min" }] };
+    const page = renderToStaticMarkup(createElement(QuotasPage));
+    expect(page).toContain("Every 60 minutes · No-ping period Off · Weekly guard 3%");
+    expect(page).toContain("Pings on: Claude, Antigravity");
+    expect(page).toContain("Pings off: Codex, OpenCode");
+    expect(page).toContain('href="/settings#settings-quota-refresher"');
+    expect(page).toContain(">Change in Settings<");
+    expect(page).not.toContain('role="switch"');
+    for (const retired of ["Automatic Refresher", "Turned off", "scheduled pings are disabled", "Quiet hours", "Manual runs still work"]) {
+      expect(page).not.toContain(retired);
+    }
+    expect(page).toContain("Check Quotas");
+    expect(page).toContain("Run Refresher Now");
+    expect(page).toContain("Manual runs bypass the no-ping period.");
+    expect(page).toMatch(/honor each provider(&#x27;|')s ping setting, the unused five-hour window and at least 3% weekly quota/);
+    expect(page).toContain("Quota Refresher settings changes");
+    expect(page).toContain('dateTime="2026-11-30T01:00:00Z"');
+    expect(page).toContain("Codex pings off; interval 60 min");
+  });
+
+  it("lists only the ping side that has providers", () => {
+    context.error = null;
+    const base: QuotaState = { ...schedule, active_run: null, last_run: null, history: [], profiles: [],
+      history_page: 1, history_page_size: 20, history_total: 0, settings_history: [] };
+    context.state = base;
+    const allOn = renderToStaticMarkup(createElement(QuotasPage));
+    expect(allOn).toContain("Pings on: Codex, Claude, Antigravity, OpenCode");
+    expect(allOn).not.toContain("Pings off:");
+    context.state = { ...base, policy: { ...policy, ping: { antigravity: false, codex: false, claude: false, opencode: false } } };
+    const allOff = renderToStaticMarkup(createElement(QuotasPage));
+    expect(allOff).toContain("Pings off: Codex, Claude, Antigravity, OpenCode");
+    expect(allOff).not.toContain("Pings on:");
+  });
+
+  it("shows the next scheduled run, or that it is due at the next check", () => {
+    context.error = null;
+    const base: QuotaState = { ...schedule, active_run: null, last_run: null, history: [], profiles: [],
+      history_page: 1, history_page_size: 20, history_total: 0, settings_history: [] };
+    context.state = { ...base, last_scheduled_at: "2099-01-01T00:00:00Z", next_scheduled_at: "2099-01-01T00:30:00Z" };
+    expect(renderToStaticMarkup(createElement(QuotasPage))).toContain(`Next scheduled run: ${formatDate("2099-01-01T00:30:00Z")}`);
+    context.state = { ...base, next_scheduled_at: null };
+    expect(renderToStaticMarkup(createElement(QuotasPage))).toContain("Next scheduled run: Due at the next scheduler check");
+    context.state = { ...base, next_scheduled_at: "2020-01-01T00:30:00Z" };
+    expect(renderToStaticMarkup(createElement(QuotasPage))).toContain("Next scheduled run: Due at the next scheduler check");
+  });
+
+  it("still renders state saved before the Quota Refresher had settings", () => {
     context.error = null;
     context.state = { enabled: false, active_run: null, last_run: null, history: [], profiles: [],
       history_page: 1, history_page_size: 20, history_total: 0,
-      settings_history: [{ changed_at: "2026-11-30T01:00:00Z", enabled: false }] };
+      settings_history: [{ changed_at: "2026-11-30T01:00:00Z", enabled: false }] } as unknown as QuotaState;
     const page = renderToStaticMarkup(createElement(QuotasPage));
-    expect(page).toContain('role="switch"');
-    expect(page).toContain('aria-label="Automatic Refresher" aria-checked="false"');
-    expect(page.indexOf('aria-label="Automatic Refresher"')).toBeLessThan(page.indexOf('Turned off'));
-    expect(page).toContain('>Off</span>');
-    expect(page).toContain("Turned off");
-    expect(page).not.toContain("Every 30 minutes");
-    expect(page).toContain("scheduled pings are disabled");
-    expect(page).toContain("Manual runs still work");
-    expect(page).toContain("Automatic refresher changes");
-    expect(page).toContain('dateTime="2026-11-30T01:00:00Z"');
-    expect(page).toContain("Paused scheduled pings");
+    expect(page).toContain("Schedule not reported");
+    expect(page).not.toContain("Pings on:");
+    expect(page).not.toContain("Next scheduled run");
+    expect(page).toContain("Automatic Refresher turned off");
+    expect(page).toContain("Change in Settings");
   });
 
   it("shows pending resets without guessing a countdown and paginates run cards", () => {
@@ -97,20 +152,67 @@ describe("quota observations and errors", () => {
     const profile = { provider: "claude" as const, profile: "B", checked_at: "2026-11-30T01:43:58Z",
       quota: { five_hour: { remaining_pct: 100, reset_at: null }, weekly: { remaining_pct: 94, reset_at: null } },
       last_ping_at: "2026-11-30T01:43:58Z", reset_pending: true, action: "pinged", error: null };
-    context.state = { enabled: true, active_run: null, last_run: null, profiles: [profile],
+    context.state = { ...schedule, active_run: null, last_run: null, profiles: [profile],
       history_page: 2, history_page_size: 20, history_total: 46, settings_history: [], history: [
         { id: "run", source: "manual", started_at: "2026-11-30T01:43:58Z", finished_at: null,
           status: "ok", profiles: [profile], error: null },
         { id: "skipped", source: "cron", started_at: "2026-11-30T01:00:00Z", finished_at: null,
           status: "skipped_paused", profiles: [], error: null },
+        { id: "quiet", source: "cron", started_at: "2026-11-30T00:30:00Z", finished_at: null,
+          status: "skipped_quiet_hours", profiles: [], error: null },
+        { id: "no-ping", source: "cron", started_at: "2026-11-30T00:00:00Z", finished_at: null, status: "ok",
+          profiles: [{ ...profile, profile: "A", reset_pending: false, action: "no_ping_period" },
+            { ...profile, profile: "C", reset_pending: false, action: "ping_disabled" },
+            { ...profile, profile: "D", reset_pending: false, action: "quiet_hours" }], error: null },
       ] };
     const page = renderToStaticMarkup(createElement(QuotasPage));
     expect(page).toContain("Ping sent; reset pending");
     expect(page).not.toContain("Resets in");
     expect(page).toContain("Skipped: automatic refresher paused");
+    expect(page).toContain("Skipped: quiet hours (00:00–06:00 IST)");
+    expect(page).toContain("No-ping period</p>");
+    expect(page).toContain("Pings off for this provider");
     expect(page).toContain('<article');
     expect(page).not.toContain('<details');
     expect(page).toContain("Showing 21–40 of 46 runs · Page 2 of 3");
     expect(page).toContain('aria-label="Recent runs pagination"');
+  });
+
+  it("marks the header indicator when every provider's pings are off", () => {
+    context.error = null;
+    const base: QuotaState = { ...schedule, active_run: null, last_run: null, history: [], profiles: [],
+      history_page: 1, history_page_size: 20, history_total: 0, settings_history: [] };
+    context.state = base;
+    const on = renderToStaticMarkup(createElement(QuotaIndicator));
+    expect(on).toContain("bg-success");
+    expect(on).not.toContain("pings off");
+    context.state = { ...base, policy: { ...policy, ping: { antigravity: true, codex: false, claude: false, opencode: false } } };
+    expect(renderToStaticMarkup(createElement(QuotaIndicator))).toContain("bg-success");
+    context.state = { ...base, policy: { ...policy, ping: { antigravity: false, codex: false, claude: false, opencode: false } } };
+    const off = renderToStaticMarkup(createElement(QuotaIndicator));
+    expect(off).toContain("Quota pings off");
+    expect(off).toContain("Pings off");
+    expect(off).toContain("bg-muted-soft");
+    expect(off).not.toContain("Quota refresher paused");
+  });
+});
+
+describe("quota action labels", () => {
+  it("labels the actions of the configurable refresher", () => {
+    expect(quotaActionLabel("no_ping_period")).toBe("No-ping period");
+    expect(quotaActionLabel("ping_disabled")).toBe("Pings off for this provider");
+    expect(quotaActionLabel("check_only")).toBe("Quota checked; no ping sent");
+    expect(quotaActionLabel("pinged")).toBe("Ping sent");
+  });
+
+  it("keeps labels for runs recorded before it", () => {
+    expect(quotaActionLabel("skipped_paused")).toBe("Skipped: automatic refresher paused");
+    expect(quotaActionLabel("skipped_quiet_hours")).toBe("Skipped: quiet hours (00:00–06:00 IST)");
+    expect(quotaActionLabel("quiet_hours")).toBe("Skipped: quiet hours (00:00–06:00 IST)");
+    expect(quotaActionLabel("recent_ping_attempt_or_paused")).toBe("Skipped: recent ping attempt or refresher paused");
+  });
+
+  it("makes unknown actions readable", () => {
+    expect(quotaActionLabel("some_new_action")).toBe("some new action");
   });
 });

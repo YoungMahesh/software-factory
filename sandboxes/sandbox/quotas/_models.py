@@ -3,7 +3,9 @@
 from datetime import datetime, timezone
 from typing import Literal
 
-from pydantic import BaseModel, Field, field_validator
+from pydantic import BaseModel, Field, field_validator, model_validator
+
+from ._policy import PROVIDER_TITLES, QuotaPolicy
 
 
 def utc_now() -> datetime:
@@ -12,6 +14,14 @@ def utc_now() -> datetime:
 
 class QuotaError(RuntimeError):
     """A credential-safe provider failure suitable for the dashboard."""
+
+
+class QuotaNotDue(Exception):
+    """A scheduled run was requested before the policy's interval elapsed."""
+
+    def __init__(self, next_due_at: datetime | None):
+        super().__init__("A scheduled quota run is not due yet")
+        self.next_due_at = next_due_at
 
 
 class Window(BaseModel):
@@ -63,19 +73,38 @@ class Run(BaseModel):
 
 class RefresherSettingChange(BaseModel):
     changed_at: datetime
-    enabled: bool
+    summary: str
+
+    @model_validator(mode="before")
+    @classmethod
+    def legacy_switch_entry(cls, data):
+        """Entries written while the master Automatic Refresher switch existed carried only `enabled`."""
+        if isinstance(data, dict) and "summary" not in data and "enabled" in data:
+            return {"changed_at": data.get("changed_at"),
+                    "summary": f"Automatic Refresher turned {'on' if data['enabled'] else 'off'}"}
+        return data
 
 
 class QuotaState(BaseModel):
-    enabled: bool = True
+    policy: QuotaPolicy = Field(default_factory=QuotaPolicy)
+    last_scheduled_at: datetime | None = None
     active_run: Run | None = None
     last_run: Run | None = None
     profiles: list[ProfileResult] = Field(default_factory=list)
     history: list[Run] = Field(default_factory=list)
     settings_history: list[RefresherSettingChange] = Field(default_factory=list)
 
+    @model_validator(mode="before")
+    @classmethod
+    def legacy_master_switch(cls, data):
+        """A paused refresher (`enabled: false`, no policy) starts with every ping setting off; other legacy state is all on."""
+        if isinstance(data, dict) and "policy" not in data and data.get("enabled") is False:
+            return {**data, "policy": {"ping": dict.fromkeys(PROVIDER_TITLES, False)}}
+        return data
+
 
 class QuotaPage(QuotaState):
+    next_scheduled_at: datetime | None = None
     history_page: int = 1
     history_page_size: int = 20
     history_total: int = 0

@@ -11,7 +11,6 @@ interface QuotaContextValue {
   refreshing: boolean;
   reload: () => Promise<void>;
   run: (source: "manual" | "check") => Promise<void>;
-  setEnabled: (enabled: boolean) => Promise<void>;
   setHistoryPage: (page: number) => Promise<void>;
 }
 
@@ -21,6 +20,11 @@ export function useQuotas() {
   const context = useContext(QuotaContext);
   if (!context) throw new Error("useQuotas requires QuotaProvider");
   return context;
+}
+
+/** The shared quota state when a QuotaProvider is mounted, otherwise null (pages rendered on their own). */
+export function useOptionalQuotas() {
+  return useContext(QuotaContext);
 }
 
 export function QuotaProvider({ children }: { children: ReactNode }) {
@@ -83,7 +87,6 @@ export function QuotaProvider({ children }: { children: ReactNode }) {
     <QuotaContext.Provider value={{ state, error, busy, refreshing,
       reload: () => load({ manual: true }),
       run: (source) => post("refresh", { source }),
-      setEnabled: (enabled) => post("settings", { enabled }),
       setHistoryPage: async (page) => {
         pageRef.current = Math.max(1, page);
         await load({ manual: true });

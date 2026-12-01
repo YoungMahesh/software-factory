@@ -73,6 +73,23 @@ describe("Factory Settings page", () => {
     expect(html).not.toContain("cannot be empty");
   });
 
+  it("mounts the Quota Refresher section after Work on Issues, with its own Save", () => {
+    const html = render(settings);
+    const workOnIssues = html.indexOf('id="settings-work-on-issues"');
+    const quotaRefresher = html.indexOf('id="settings-quota-refresher"');
+    expect(workOnIssues).toBeGreaterThan(-1);
+    expect(quotaRefresher).toBeGreaterThan(workOnIssues);
+    expect(html).toContain("Loading Quota Refresher settings…");
+    expect(html).toContain('id="settings-save-btn"');
+    expect(html.indexOf('id="settings-save-btn"')).toBeLessThan(quotaRefresher);
+  });
+
+  it("keeps the Quota Refresher section reachable while Factory Settings load", () => {
+    const html = render(null);
+    expect(html).toContain("Loading settings");
+    expect(html).toContain('id="settings-quota-refresher"');
+  });
+
   it("disables Reset to default when the template already is the default", () => {
     const html = render({ ...settings, work_on_issues_template: "Default:\n{{issues}}" });
     expect(html).toMatch(/id="settings-work-on-issues-reset"[^>]*disabled=""/);

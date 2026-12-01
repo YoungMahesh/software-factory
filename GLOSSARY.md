@@ -40,7 +40,7 @@ The area of the Factory Dashboard for creating and opening Builder Workspaces, w
 The area of the Factory Dashboard for managing the saved Sign-ins of each Provider (Codex, Claude, Antigravity, and OpenCode) and, for Codex and Claude, their Sandbox Claims.
 
 **Factory Settings**:
-The area of the Factory Dashboard for the Writing Model, Default Repository, and Work on Issues Template, shared by all operators.
+The area of the Factory Dashboard for the Writing Model, Default Repository, Work on Issues Template, and Quota Refresher settings (the Ping Settings, Ping Interval, and No-ping Period), shared by all operators.
 _Avoid_: Preferences, Config page
 
 **Modal Sandbox CLI**:
@@ -236,10 +236,21 @@ The single AI model, chosen in Factory Settings, that drafts text for source-con
 _Avoid_: Text Generation Model, Source Control Writer Model (these remain only as T3 Code setting names), Fallback Model
 
 **Quota Refresher**:
-The factory capability that checks provider quota windows and starts eligible unused windows with a minimal request.
+The factory capability that checks provider quota windows on a schedule and, for each Provider whose Ping Setting is on, starts eligible unused windows with a Quota Ping. The operator can also run it on demand.
 
-**Automatic Refresher**:
-The scheduled operation of the Quota Refresher. It can be enabled or paused independently of operator-triggered runs.
+**Scheduled Refresher Run**:
+A Quota Refresher run that occurs by itself every Ping Interval, as opposed to a run the operator triggers.
+_Avoid_: Automatic Refresher
+
+**Ping Interval**:
+How often Scheduled Refresher Runs occur. It is one setting for all Providers.
+
+**No-ping Period**:
+A daily period, in a chosen timezone, in which Scheduled Refresher Runs still observe quotas but send no Quota Pings. Runs the operator triggers are not held back by it.
+_Avoid_: Quiet hours
+
+**Ping Setting**:
+A per-Provider switch deciding whether the Quota Refresher may send Quota Pings for that Provider's Sign-ins. Quota observation continues when it is off.
 
 **Quota Ping**:
 A minimal provider request made by the Quota Refresher to start an eligible unused quota window. A successful request does not itself confirm the window's reset time.

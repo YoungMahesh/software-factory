@@ -9,6 +9,7 @@ import { useQuotas } from "@/components/quota-provider";
 import { useSearchQuery } from "@/components/search-query";
 import { QuotaRunHistory, quotaActionLabel } from "@/components/quota-run-history";
 import { formatDate } from "@/lib/format";
+import { nextScheduledText, pingProviders, policyLine, settingChangeSummary } from "@/lib/quota-policy";
 
 function WindowStatus({ label, quota, now, pending = false }: { label: string; quota: QuotaWindow; now: number; pending?: boolean }) {
   const pct = Math.max(0, Math.min(100, quota.remaining_pct));
@@ -34,7 +35,7 @@ function WindowStatus({ label, quota, now, pending = false }: { label: string; q
 }
 
 export default function QuotasPage() {
-  const { state, error, busy, refreshing = false, reload, run, setEnabled, setHistoryPage } = useQuotas();
+  const { state, error, busy, refreshing = false, reload, run, setHistoryPage } = useQuotas();
   const { searchQuery } = useSearchQuery();
   const [now, setNow] = useState(() => Date.now());
   useEffect(() => { const timer = setInterval(() => setNow(Date.now()), 30000); return () => clearInterval(timer); }, []);
@@ -42,6 +43,7 @@ export default function QuotasPage() {
   const overdue = !!active && now - Date.parse(active.started_at) >= 12 * 60 * 1000;
   const disabled = busy || (!!active && !overdue);
   const query = searchQuery.toLowerCase().trim();
+  const pingState = state?.policy ? pingProviders(state.policy) : { on: [], off: [] };
   const signIns = state?.profiles.filter((p) => !query || `${p.provider} ${p.profile}`.toLowerCase().includes(query)) ?? [];
 
   return <div className="space-y-6">
@@ -49,22 +51,16 @@ export default function QuotasPage() {
       <div className="space-y-2">
         <div className="flex flex-wrap items-center justify-between gap-3">
           <h2 className="text-lg font-semibold">Quota Refresher</h2>
-          <button type="button" role="switch" aria-label="Automatic Refresher" aria-checked={state?.enabled ?? false}
-            disabled={busy || !state} onClick={() => void setEnabled(!state?.enabled)}
-            className="shrink-0 inline-flex min-h-[44px] items-center justify-center gap-2 rounded-lg border border-hairline bg-surface-card px-3 py-2 text-sm font-medium transition-colors hover:bg-canvas disabled:opacity-50">
-            <span aria-hidden="true" className={`relative inline-flex h-6 w-10 shrink-0 items-center rounded-full transition-colors ${state?.enabled ? "bg-primary" : "bg-muted-soft"}`}>
-              <span className={`h-4 w-4 rounded-full bg-white shadow-sm transition-transform ${state?.enabled ? "translate-x-5" : "translate-x-1"}`} />
-            </span>
-            <span>Automatic Refresher</span>
-            <span className="text-xs text-muted">{!state ? "Loading…" : state.enabled ? "On" : "Off"}</span>
-          </button>
+          <Link href="/settings#settings-quota-refresher" className="inline-flex min-h-[44px] items-center text-sm text-primary-active underline">Change in Settings</Link>
         </div>
-        <p className="text-sm text-muted">{!state ? "Loading schedule…" : state.enabled ? "Every 30 minutes" : "Turned off"} · Quiet hours 00:00–06:00 IST · Weekly guard 3%</p>
+        <p className="text-sm text-muted">{!state ? "Loading schedule…" : state.policy ? policyLine(state.policy) : "Schedule not reported"}</p>
+        {state?.policy && <>
+          {pingState.on.length > 0 && <p className="text-sm text-muted">Pings on: {pingState.on.join(", ")}</p>}
+          {pingState.off.length > 0 && <p className="text-sm text-muted">Pings off: {pingState.off.join(", ")}</p>}
+          <p className="text-sm text-muted">Next scheduled run: {nextScheduledText(state.next_scheduled_at, now)}</p>
+        </>}
         <p className="text-sm text-muted">Antigravity: Gemini 4 Hydrogen Low · Codex: Sign-in B · Claude: Sign-in B</p>
       </div>
-      {state?.enabled === false && <p role="status" className="rounded-lg border border-hairline bg-surface-card p-3 text-sm">
-        <strong>Automatic refresher paused — scheduled pings are disabled.</strong> Turn on Automatic Refresher to resume. Manual runs still work.
-      </p>}
       <p className="text-sm">Last run: {state?.last_run ? `${formatDate(state.last_run.started_at)} · ${quotaActionLabel(state.last_run.status)}` : "Never"}</p>
       <div className="flex flex-wrap items-center gap-2">
         <button type="button" disabled={refreshing || !reload} onClick={() => void reload?.()} className="w-full sm:w-auto inline-flex items-center justify-center gap-1.5 px-3 py-2.5 sm:py-2 border border-hairline bg-canvas hover:bg-surface-card rounded-lg text-sm font-medium transition-colors disabled:opacity-50">
@@ -75,7 +71,7 @@ export default function QuotasPage() {
         <button type="button" disabled={disabled || !state} onClick={() => void run("manual")} className="w-full sm:w-auto px-3 py-2.5 sm:py-2 bg-primary text-on-primary rounded-lg text-sm disabled:opacity-50">Run Refresher Now</button>
         {active && <span role="status" className="text-sm self-center text-muted">{overdue ? "Previous run did not finish. You can retry." : "Checking sign-ins…"}</span>}
       </div>
-      <p className="text-xs text-muted">Manual runs bypass quiet hours and automatic pause. They still require an unused five-hour window and at least 3% weekly quota.</p>
+      <p className="text-xs text-muted">Manual runs bypass the no-ping period. They still honor each provider&apos;s ping setting, the unused five-hour window and at least 3% weekly quota.</p>
       <div className="flex flex-wrap gap-x-3 gap-y-1">
         {PROVIDER_TABS.map((tab) => <Link key={tab.id} href={providerTabHref(tab.id)} className="inline-block text-sm text-primary-active underline">Manage {tab.label} sign-ins</Link>)}
       </div>
@@ -99,13 +95,13 @@ export default function QuotasPage() {
     <QuotaRunHistory state={state} loading={refreshing} onPageChange={setHistoryPage} />
     <section className="space-y-3" aria-labelledby="refresher-setting-history">
       <div className="flex flex-wrap items-baseline justify-between gap-2">
-        <h3 id="refresher-setting-history" className="font-semibold">Automatic refresher changes</h3>
+        <h3 id="refresher-setting-history" className="font-semibold">Quota Refresher settings changes</h3>
         <p className="text-xs text-muted">Last 10 changes · Times shown in your local timezone</p>
       </div>
       <ol className="grid grid-cols-1 md:grid-cols-2 gap-3">
         {state?.settings_history?.map((change, index) => <li key={`${change.changed_at}:${index}`} className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-hairline p-3 text-sm">
           <time dateTime={change.changed_at}>{formatDate(change.changed_at)}</time>
-          <strong>{change.enabled ? "Enabled scheduled pings" : "Paused scheduled pings"}</strong>
+          <strong className="break-words">{settingChangeSummary(change)}</strong>
         </li>)}
       </ol>
       {state && !state.settings_history?.length && <p className="text-sm text-muted">No setting changes recorded yet. Changes made before logging was introduced are unavailable.</p>}

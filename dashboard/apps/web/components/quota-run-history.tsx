@@ -5,8 +5,12 @@ import { formatDate } from "@/lib/format";
 
 export function quotaActionLabel(action: string): string {
   const labels: Record<string, string> = {
+    no_ping_period: "No-ping period",
+    ping_disabled: "Pings off for this provider",
+    // Runs recorded before the Quota Refresher had settings (paused switch, fixed quiet hours).
     skipped_paused: "Skipped: automatic refresher paused",
     skipped_quiet_hours: "Skipped: quiet hours (00:00–06:00 IST)",
+    quiet_hours: "Skipped: quiet hours (00:00–06:00 IST)",
     weekly_below_3_percent: "Skipped: weekly quota below 3%",
     window_already_started: "Skipped: five-hour window already active",
     recent_ping_attempt_or_paused: "Skipped: recent ping attempt or refresher paused",

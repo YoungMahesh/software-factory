@@ -3,7 +3,8 @@
 from datetime import timedelta
 from uuid import uuid4
 
-from ._models import ProfileResult, QuotaState, RefresherSettingChange, Run, utc_now
+from ._models import ProfileResult, QuotaNotDue, QuotaState, RefresherSettingChange, Run, utc_now
+from ._policy import QuotaPolicy, describe_policy_change
 
 RUN_LEASE = timedelta(minutes=12)
 HISTORY_RETENTION = timedelta(hours=72)
@@ -31,20 +32,24 @@ class QuotaStateMixin:
         with self._tx(read_only=True) as conn:
             return _prune_history(self._db_get_singleton(conn, "quotas", QuotaState) or QuotaState())
 
-    def set_quota_enabled(self, enabled: bool) -> QuotaState:
+    def set_quota_policy(self, policy: QuotaPolicy) -> QuotaState:
         with self._tx() as conn:
             state = _prune_history(self._db_get_singleton(conn, "quotas", QuotaState) or QuotaState())
-            if state.enabled != enabled:
-                change = RefresherSettingChange(changed_at=utc_now(), enabled=enabled)
+            summary = describe_policy_change(state.policy, policy)
+            if summary:
+                change = RefresherSettingChange(changed_at=utc_now(), summary=summary)
                 state.settings_history = [change, *state.settings_history][:10]
-            state.enabled = enabled
+            state.policy = policy
             self._db_put_singleton(conn, "quotas", state)
             return state
 
-    def claim_quota_run(self, source: str) -> Run | None:
+    def claim_quota_run(self, source: str, *, only_if_due: bool = False) -> Run | None:
+        """Claim execution; `only_if_due` raises QuotaNotDue for a cron tick that arrives before its interval."""
         with self._tx() as conn:
             state = _prune_history(self._db_get_singleton(conn, "quotas", QuotaState) or QuotaState())
             now = utc_now()
+            if source == "cron" and only_if_due and not state.policy.scheduled_run_due(state.last_scheduled_at, now):
+                raise QuotaNotDue(state.policy.next_scheduled_at(state.last_scheduled_at))
             if state.active_run:
                 if now - state.active_run.started_at < RUN_LEASE:
                     return None
@@ -56,6 +61,8 @@ class QuotaStateMixin:
                 _prune_history(state)
             run = Run(id=uuid4().hex, source=source, started_at=now)
             state.active_run = run
+            if source == "cron":
+                state.last_scheduled_at = now
             self._db_put_singleton(conn, "quotas", state, updated_at=now.isoformat())
             return run
 
@@ -98,7 +105,9 @@ class QuotaStateMixin:
             run = state.active_run
             if not run or run.id != run_id or utc_now() - run.started_at >= RUN_LEASE:
                 raise ValueError("Quota execution claim is no longer valid")
-            if run.source == "cron" and not state.enabled:
+            if not state.policy.ping_allowed(provider):
+                return False
+            if run.source == "cron" and state.policy.no_ping.contains(utc_now()):
                 return False
             row = next((p for p in state.profiles if (p.provider, p.profile) == (provider, profile)), None)
             if row and row.last_ping_attempt_at and utc_now() - row.last_ping_attempt_at < timedelta(hours=5):
