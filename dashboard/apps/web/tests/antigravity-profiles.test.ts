@@ -19,12 +19,11 @@ function card(overrides: Partial<AntigravityAccount> = {}) {
 }
 
 describe("Antigravity account management", () => {
-  it("has a shared account page without Modal or testing-volume controls", () => {
+  it("has a shared account page without Modal Profile controls", () => {
     const html = renderToStaticMarkup(createElement(AntigravityProfilesPage));
     expect(html).toContain("Antigravity Profiles");
     expect(html).toContain("Add account");
     expect(html).toContain("across all Modal Profiles");
-    expect(html).not.toContain("Testing volumes");
     expect(html).not.toContain("<select");
   });
 

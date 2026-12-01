@@ -3,7 +3,7 @@
 from datetime import datetime, timezone
 from typing import Any, Literal
 
-from pydantic import BaseModel, Field, StrictBool
+from pydantic import BaseModel, Field
 
 PENDING = frozenset({"starting", "pending"})
 LOGIN_PREFIX = "login:"
@@ -16,7 +16,6 @@ def now() -> datetime:
 
 class Scope(BaseModel):
     profile: str | None = None
-    testing: StrictBool = False
 
 
 class SandboxProfilePreview(BaseModel):
@@ -73,7 +72,6 @@ class ProfileView(BaseModel):
 class PoolView(BaseModel):
     modal_profile: str | None
     environment: str
-    testing: bool
     volume_prefix: str
     profiles: list[ProfileView] = Field(default_factory=list)
 

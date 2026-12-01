@@ -82,11 +82,11 @@ def _read_provider_profile_statuses(
     try:
         if not header.startswith("Bearer "):
             raise ValueError("Missing bearer token")
-        profile, testing = module.decode_status_access(header[7:], os.environ.get(secret_env, ""))
+        profile = module.decode_status_access(header[7:], os.environ.get(secret_env, ""))
     except ValueError as exc:
         raise HTTPException(status_code=401, detail=f"Invalid {label} profile status credential") from exc
 
-    prefix = module.pool_prefix(os.environ.get(prefix_env, ""), testing)
+    prefix = os.environ.get(prefix_env, "")
     client = get_client_for_profile(profile) if profile else None
     return [entry.status() for entry in module.list_profiles(prefix, client)]
 
@@ -158,12 +158,12 @@ class FreshSandboxLaunchPayload(BaseModel):
 
 
 @router.get("/api/sandboxes/launch-profiles", response_model=SandboxProfilesPreview)
-def api_preview_launch_profiles(response: Response, profile: str | None = None, testing: bool = False):
+def api_preview_launch_profiles(response: Response, profile: str | None = None):
     """Preview both provider selections without reserving profiles. Never cache availability."""
     response.headers["Cache-Control"] = "no-store"
     try:
         store = get_default_store()
-        scope = Scope(profile=profile, testing=testing)
+        scope = Scope(profile=profile)
         return SandboxProfilesPreview(**{provider: store.profile_pool(provider).preview_for_sandbox(scope)
                                          for provider in ("codex", "claude")})
     except ValueError as exc:

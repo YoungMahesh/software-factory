@@ -40,8 +40,8 @@ def mount_pool_routes(router: APIRouter, provider: str, title: str) -> None:
         return pool_call(provider, title, call, **options)
 
     @router.get("", response_model=PoolView)
-    def profile_status(profile: str | None = None, testing: bool = False):
-        return run(lambda pool: pool.status(Scope(profile=profile, testing=testing)), invalid=400)
+    def profile_status(profile: str | None = None):
+        return run(lambda pool: pool.status(Scope(profile=profile)), invalid=400)
 
     @router.post("/{label}/refresh")
     def refresh_owner(label: str, scope: Scope):
@@ -54,16 +54,16 @@ def mount_pool_routes(router: APIRouter, provider: str, title: str) -> None:
     @router.post("/sandbox/reserve")
     def reserve_sandbox(payload: SandboxClaim):
         return run(lambda pool: pool.claim_for_sandbox(
-            Scope(profile=payload.profile, testing=payload.testing),
+            Scope(profile=payload.profile),
             name=payload.name, app=payload.app, expected_prefix=payload.expected_prefix, expected=payload.expected))
 
     @router.post("/sandbox/bind")
     def bind_sandbox(payload: SandboxBind):
         return {"bound": run(lambda pool: pool.bind_sandbox(
-            Scope(profile=payload.profile, testing=payload.testing),
+            Scope(profile=payload.profile),
             label=payload.label, name=payload.name, app=payload.app, sandbox_id=payload.sandbox_id))}
 
     @router.post("/sandbox/release")
     def release_sandbox(payload: SandboxRelease):
         return {"result": run(lambda pool: pool.release_failed_launch(
-            Scope(profile=payload.profile, testing=payload.testing), label=payload.label, name=payload.name))}
+            Scope(profile=payload.profile), label=payload.label, name=payload.name))}

@@ -52,13 +52,12 @@ export function ProviderProfilesPage<TAttempt extends ProviderLoginAttemptBase>(
     loaded: profilesLoaded,
   } = useModalProfile();
   const { searchQuery } = useSearchQuery();
-  const [testing, setTesting] = useState(false);
   const activeDefaultProfile =
     profiles.find((p) => p.active)?.name ?? profiles[0]?.name ?? null;
   const targetProfile =
     selectedProfile === "all" ? activeDefaultProfile : selectedProfile || null;
   const ready = selectedProfile !== "all" || profilesLoaded;
-  const scopeKey = JSON.stringify([ready ? targetProfile : "waiting", testing]);
+  const scopeKey = JSON.stringify([ready ? targetProfile : "waiting"]);
   const currentKey = useRef(scopeKey);
   const reqSeqRef = useRef(0);
   const inFlightKeyRef = useRef<string | null>(null);
@@ -79,10 +78,9 @@ export function ProviderProfilesPage<TAttempt extends ProviderLoginAttemptBase>(
       inFlightKeyRef.current = scopeKey;
       const reqId = ++reqSeqRef.current;
       if (manual) setRefreshing(true);
-      const query = new URLSearchParams({ testing: String(testing) });
-      if (targetProfile) query.set("profile", targetProfile);
+      const query = targetProfile ? `?${new URLSearchParams({ profile: targetProfile })}` : "";
       try {
-        const response = await fetch(`${apiBase}?${query}`, { cache: "no-store", signal });
+        const response = await fetch(`${apiBase}${query}`, { cache: "no-store", signal });
         if (!response.ok) throw new Error((await extractApiError(response)).message);
         const data: ProviderProfilePool<TAttempt> = await response.json();
         if (!signal?.aborted && currentKey.current === scopeKey) {
@@ -103,7 +101,7 @@ export function ProviderProfilesPage<TAttempt extends ProviderLoginAttemptBase>(
         }
       }
     },
-    [apiBase, ready, targetProfile, testing, scopeKey, unavailableLabel],
+    [apiBase, ready, targetProfile, scopeKey, unavailableLabel],
   );
 
   useEffect(() => {
@@ -128,7 +126,7 @@ export function ProviderProfilesPage<TAttempt extends ProviderLoginAttemptBase>(
         const response = await fetch(`${apiBase}/${path}`, {
           method: "POST",
           headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ profile: targetProfile, testing, ...extraBody }),
+          body: JSON.stringify({ profile: targetProfile, ...extraBody }),
         });
         if (!response.ok) throw new Error((await extractApiError(response)).message);
         const body: unknown = await response.json().catch(() => null);
@@ -146,7 +144,7 @@ export function ProviderProfilesPage<TAttempt extends ProviderLoginAttemptBase>(
         setBusy((value) => (value === scopeKey ? null : value));
       }
     },
-    [apiBase, load, pool, ready, scopeKey, targetProfile, testing],
+    [apiBase, load, pool, ready, scopeKey, targetProfile],
   );
 
   const query = searchQuery.toLowerCase().trim();
@@ -201,20 +199,11 @@ export function ProviderProfilesPage<TAttempt extends ProviderLoginAttemptBase>(
               )}
             </select>
           </label>
-          <label className="flex items-center gap-2 text-sm min-h-[44px] sm:min-h-0 cursor-pointer">
-            <input
-              type="checkbox"
-              checked={testing}
-              onChange={(e) => setTesting(e.target.checked)}
-            />
-            <span>Testing volumes</span>
-          </label>
         </div>
         {pool && (
           <p className="text-sm break-words">
             Destination: <strong>{pool.modal_profile ?? "Default Modal workspace"}</strong> ·
             Environment: <strong>{pool.environment}</strong> ·{" "}
-            {pool.testing ? "Testing" : "Production"} ·{" "}
             <code className="break-all">{pool.volume_prefix}-a/b/c</code>
           </p>
         )}

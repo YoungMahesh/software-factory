@@ -135,11 +135,13 @@ describe("mobile-friendly Factory Dashboard UI", () => {
     expect(readyHtml).toContain('<option value="beta" selected="">beta (active)</option>');
     expect(readyHtml).toContain("Refresh");
     expect(readyHtml).not.toContain("Choose one Modal Profile");
+    expect(readyHtml).not.toContain("Testing volumes");
 
     const claudeReadyHtml = renderWithDashboard(createElement(ClaudeProfilesPage), dashboardWith(true));
     expect(claudeReadyHtml).toContain('id="claude-modal-profile"');
     expect(claudeReadyHtml).toContain('for="claude-modal-profile"');
     expect(claudeReadyHtml).toContain('<option value="beta" selected="">beta (active)</option>');
+    expect(claudeReadyHtml).not.toContain("Testing volumes");
   });
 
   it("wires section Refresh and Delete actions on FactoryAppGrid while disabling Delete during provisioning", () => {

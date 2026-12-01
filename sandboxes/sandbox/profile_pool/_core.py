@@ -27,16 +27,15 @@ class Snapshot:
     environment: str
     client: Any
     prefix: str
-    testing: bool
     slots: dict[str, Slot]
 
     def view(self, adapter: ProviderAdapter) -> dict:
-        return build_pool_view(adapter, self.modal_profile, self.environment, self.testing, self.prefix,
+        return build_pool_view(adapter, self.modal_profile, self.environment, self.prefix,
                                [slot.profile for slot in self.slots.values()],
                                {label: slot.row for label, slot in self.slots.items()})
 
 
-def build_pool_view(adapter: ProviderAdapter, modal_profile, environment, testing, prefix, profiles, rows) -> dict:
+def build_pool_view(adapter: ProviderAdapter, modal_profile, environment, prefix, profiles, rows) -> dict:
     views = []
     for profile in profiles:
         row = rows.get(profile.label) or adapter.models.Record()
@@ -50,7 +49,7 @@ def build_pool_view(adapter: ProviderAdapter, modal_profile, environment, testin
             "last_login_at": row.last_login_at,
             "attempt": row.attempt.model_dump(mode="json") if row.attempt else None,
         }))
-    return PoolView(modal_profile=modal_profile, environment=environment, testing=testing,
+    return PoolView(modal_profile=modal_profile, environment=environment,
                     volume_prefix=prefix, profiles=views).model_dump(mode="json")
 
 
@@ -70,7 +69,7 @@ class PoolCore:
     # -- scope and inspection -------------------------------------------------------------------------------
     def _resolve(self, scope: Scope):
         modal_profile, environment, client = self.backend.resolve_scope(scope.profile)
-        prefix = self.adapter.pool_prefix(os.environ.get(self.adapter.prefix_env, ""), scope.testing)
+        prefix = os.environ.get(self.adapter.prefix_env, "")
         if not prefix:
             raise ValueError(f"{self.adapter.prefix_env} is not configured")
         return modal_profile, environment, client, prefix
@@ -133,7 +132,7 @@ class PoolCore:
             slot = Slot(profile, key, row)
             self._reconcile(slot)
             slots[profile.label] = slot
-        return Snapshot(modal_profile, environment, client, prefix, target.testing, slots)
+        return Snapshot(modal_profile, environment, client, prefix, slots)
 
     @staticmethod
     def _free(slot: Slot) -> bool:
@@ -174,4 +173,4 @@ class PoolCore:
         if reconcile:
             with self.store._lock:
                 return self._snapshot(target).view(self.adapter)
-        return build_pool_view(self.adapter, modal_profile, environment, target.testing, prefix, profiles, rows)
+        return build_pool_view(self.adapter, modal_profile, environment, prefix, profiles, rows)
