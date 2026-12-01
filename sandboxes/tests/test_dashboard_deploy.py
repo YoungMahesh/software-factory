@@ -129,7 +129,6 @@ class TestDashboardDeploy(unittest.TestCase):
                 ensure_images_fn=lambda stack, commit, **_kw: {
                     "FACTORY_BACKEND_IMAGE": f"ghcr.io/youngmahesh/software-factory-factory-backend:sha-{commit}",
                     "DASHBOARD_WEB_IMAGE": f"ghcr.io/youngmahesh/software-factory-dashboard-web:sha-{commit}",
-                    "QUOTA_CRON_IMAGE": f"ghcr.io/youngmahesh/software-factory-quota-cron:sha-{commit}",
                 },
                 stream=False,
             )

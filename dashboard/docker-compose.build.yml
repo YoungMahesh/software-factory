@@ -4,10 +4,6 @@ services:
       context: ./.backend-src
       dockerfile: sandboxes/Dockerfile
 
-  quota-cron:
-    build:
-      context: ./quota-cron
-
   web:
     build:
       context: .

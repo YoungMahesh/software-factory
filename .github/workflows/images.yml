@@ -46,11 +46,6 @@ jobs:
             dockerfile: dashboard/Dockerfile
             target: runner
             build_args: NEXT_PUBLIC_DASHBOARD_COMMIT=${{ inputs.commit }}
-          - name: quota-cron
-            context: dashboard/quota-cron
-            dockerfile: dashboard/quota-cron/Dockerfile
-            target: ""
-            build_args: ""
     steps:
       - uses: actions/checkout@v4
         with:
