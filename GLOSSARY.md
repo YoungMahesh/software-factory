@@ -40,7 +40,7 @@ The area of the Factory Dashboard for creating and opening Builder Workspaces, w
 The area of the Factory Dashboard for managing the saved Sign-ins of each Provider (Codex, Claude, Antigravity, and OpenCode) and, for Codex and Claude, their Sandbox Claims.
 
 **Factory Settings**:
-The area of the Factory Dashboard for the Writing Model, Default Repository, Work on Issues Template, and Quota Refresher settings (the Ping Settings, Ping Interval, and No-ping Period), shared by all operators.
+The area of the Factory Dashboard for the Writing Model, Default Repository, Work on Issues Template, Issue Improvement Prompt, and Quota Refresher settings (the Ping Settings, Ping Interval, and No-ping Period), shared by all operators.
 _Avoid_: Preferences, Config page
 
 **Modal Sandbox CLI**:
@@ -346,6 +346,10 @@ A Scratchpad note saved verbatim without AI refinement.
 
 **Issue Draft**:
 An unpublished bug report or feature request prepared in the Scratchpad for user review before becoming a GitHub issue.
+
+**Issue Improvement Prompt**:
+The operator-editable instructions, kept in Factory Settings, that the Writing Model follows when **Improve** refines an Issue Draft. One prompt serves every repository and issue type. It governs the content and style of the improved issue, such as what to ask and what to omit; the structure of the model's reply is not part of it.
+_Avoid_: Improve Prompt, Issue Template
 
 **Work on Issues Template**:
 The operator-editable instructions, kept in Factory Settings, that become a Builder prompt for working on the published GitHub issues chosen in the Scratchpad. The operator reviews and launches that prompt in the Builder like any other.

@@ -12,6 +12,8 @@ const settings: FactorySettingsView = {
   updated_at: "2026-11-30T10:00:00Z",
   work_on_issues_template: "Work on these:\n{{issues}}",
   work_on_issues_default: "Default:\n{{issues}}",
+  issue_improvement_prompt: "Be terse and specific.",
+  issue_improvement_default: "Default improvement prompt.",
   options: [
     { id: "antigravity-hydrogen-low", provider: "antigravity", model: "gemini-4-hydrogen-low", label: "Antigravity · Gemini 4 Hydrogen Low", is_default: true, thought_levels: [], issues_ready: true, issues_detail: "2 Antigravity account(s) configured" },
     { id: "codex-luna", provider: "codex", model: "gpt-6-luna", label: "Codex · GPT-6 Luna (low)", is_default: false, thought_levels: [], issues_ready: false, issues_detail: "Codex profile B: signed out" },
@@ -93,6 +95,23 @@ describe("Factory Settings page", () => {
   it("disables Reset to default when the template already is the default", () => {
     const html = render({ ...settings, work_on_issues_template: "Default:\n{{issues}}" });
     expect(html).toMatch(/id="settings-work-on-issues-reset"[^>]*disabled=""/);
+  });
+
+  it("shows the shared Issue Improvement Prompt with its limit and Reset to default", () => {
+    const html = render(settings);
+    expect(html).toContain("Issue Improvement Prompt");
+    expect(html).toMatch(/id="settings-issue-improvement-prompt"[^>]*>Be terse and specific\.<\/textarea>/);
+    expect(html).toMatch(/id="settings-issue-improvement-prompt"[^>]*maxLength="8000"/);
+    expect(html).toContain("22 / 8,000");
+    // The reply format is fixed in code, so the page says so instead of offering it.
+    expect(html).toMatch(/JSON reply|reply format/i);
+    expect(html).toMatch(/id="settings-issue-improvement-reset"[^>]*>Reset to default/);
+    expect(html).not.toMatch(/id="settings-issue-improvement-reset"[^>]*disabled=""/);
+  });
+
+  it("disables the prompt's Reset to default when it already is the default", () => {
+    const html = render({ ...settings, issue_improvement_prompt: "Default improvement prompt." });
+    expect(html).toMatch(/id="settings-issue-improvement-reset"[^>]*disabled=""/);
   });
 
   it("explains defaults before anything is saved and keeps Save disabled until something changes", () => {

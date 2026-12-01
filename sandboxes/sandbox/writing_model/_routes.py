@@ -10,7 +10,8 @@ from pydantic import BaseModel, Field
 from shared.writing_model import ENTRIES
 
 from ._settings import (
-    DEFAULT_WORK_ON_ISSUES_TEMPLATE, WORK_ON_ISSUES_MAX_LENGTH, effective_default_repository,
+    DEFAULT_ISSUE_IMPROVEMENT_PROMPT, DEFAULT_WORK_ON_ISSUES_TEMPLATE, ISSUE_IMPROVEMENT_PROMPT_MAX_LENGTH,
+    WORK_ON_ISSUES_MAX_LENGTH, effective_default_repository, effective_issue_improvement_prompt,
     effective_work_on_issues_template,
 )
 
@@ -22,6 +23,8 @@ class SettingsUpdate(BaseModel):
     default_repository: str | None = Field(default=None, max_length=150)
     # Omitted keeps the saved template, so older clients cannot erase it.
     work_on_issues_template: str | None = Field(default=None, max_length=WORK_ON_ISSUES_MAX_LENGTH)
+    # Omitted keeps the saved Issue Improvement Prompt (ADR 0128).
+    issue_improvement_prompt: str | None = Field(default=None, max_length=ISSUE_IMPROVEMENT_PROMPT_MAX_LENGTH)
 
 
 def _store():
@@ -45,6 +48,8 @@ def _view(store) -> dict:
         "org": org or None,
         "work_on_issues_template": effective_work_on_issues_template(saved),
         "work_on_issues_default": DEFAULT_WORK_ON_ISSUES_TEMPLATE,
+        "issue_improvement_prompt": effective_issue_improvement_prompt(saved),
+        "issue_improvement_default": DEFAULT_ISSUE_IMPROVEMENT_PROMPT,
         "updated_at": saved.updated_at,
         "options": [o.model_dump() for o in writing_model_options(os.environ, store, saved.writing_model)],
     }
@@ -76,11 +81,11 @@ def put_settings(payload: SettingsUpdate):
     if payload.writing_model not in ENTRIES:
         raise HTTPException(400, f"Unknown Writing Model '{payload.writing_model}'")
     repository = _validated_repository(store, payload.default_repository, _org(store))
-    template = payload.work_on_issues_template
-    if template is None:
-        template = store.get_factory_settings().work_on_issues_template
+    saved = store.get_factory_settings()
+    template = saved.work_on_issues_template if payload.work_on_issues_template is None else payload.work_on_issues_template
+    prompt = saved.issue_improvement_prompt if payload.issue_improvement_prompt is None else payload.issue_improvement_prompt
     try:
-        store.save_factory_settings(payload.writing_model, repository, template)
+        store.save_factory_settings(payload.writing_model, repository, template, prompt)
     except ValueError as exc:
         raise HTTPException(400, str(exc)) from None
     return _view(store)

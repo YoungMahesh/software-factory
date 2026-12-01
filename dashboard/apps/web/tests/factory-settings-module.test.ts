@@ -21,6 +21,8 @@ const settings = (patch: Partial<FactorySettingsView> = {}): FactorySettingsView
   updated_at: "2026-11-30T10:00:00Z",
   work_on_issues_template: "Work on these:\n{{issues}}",
   work_on_issues_default: "Default:\n{{issues}}",
+  issue_improvement_prompt: "Be terse.",
+  issue_improvement_default: "Default prompt.",
   options: [option("codex-luna"), option("codex-bad", { issues_ready: false, issues_detail: "signed out" })],
   ...patch,
 });
@@ -135,6 +137,22 @@ describe("saving Factory Settings", () => {
       work_on_issues_template: "Mine {{issues}}",
     });
     expect(fs.snapshot().settings?.work_on_issues_template).toBe("Mine {{issues}}");
+  });
+
+  it("sends the Issue Improvement Prompt only when the page passes one", async () => {
+    const fetchMock = vi.fn(async (_url: string, init?: RequestInit) => {
+      void init;
+      return Response.json(settings({ issue_improvement_prompt: "Mine." }));
+    });
+    vi.stubGlobal("fetch", fetchMock);
+    const { fs } = setup({ settings: settings() });
+    await fs.save({ writingModel: "codex-luna", defaultRepository: "", issueImprovementPrompt: "Mine." });
+    expect(JSON.parse(String(fetchMock.mock.calls[0][1]?.body))).toEqual({
+      writing_model: "codex-luna",
+      default_repository: null,
+      issue_improvement_prompt: "Mine.",
+    });
+    expect(fs.snapshot().settings?.issue_improvement_prompt).toBe("Mine.");
   });
 
   it("warns, without failing, when the saved model cannot draft Scratchpad Issues yet", async () => {

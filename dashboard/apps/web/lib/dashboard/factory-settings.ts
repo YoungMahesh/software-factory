@@ -10,7 +10,7 @@ import type { Notify } from "./feedback";
 import { createStore, type Observable } from "./store";
 
 export interface FactorySettingsState {
-  /** Factory Settings (Writing Model, Default Repository, Work on Issues Template); null until first loaded. */
+  /** Factory Settings (Writing Model, Default Repository, Work on Issues Template, Issue Improvement Prompt); null until first loaded. */
   settings: FactorySettingsView | null;
   /** The saved Repository Catalog. */
   catalog: RepositoryCatalogCache;
@@ -45,11 +45,12 @@ export interface FactorySettings extends Observable<FactorySettingsState> {
   defaultSelection(): RepositorySelection | null;
 }
 
-/** What Save sends. An omitted Work on Issues Template keeps the saved one. */
+/** What Save sends. An omitted Work on Issues Template or Issue Improvement Prompt keeps the saved one. */
 export interface SettingsInput {
   writingModel: string;
   defaultRepository: string;
   workOnIssuesTemplate?: string;
+  issueImprovementPrompt?: string;
 }
 
 const message = (err: unknown) => (err instanceof Error ? err.message : String(err));
@@ -98,7 +99,12 @@ export function createFactorySettings(
     }
   }
 
-  async function save({ writingModel, defaultRepository, workOnIssuesTemplate }: SettingsInput): Promise<SaveOutcome> {
+  async function save({
+    writingModel,
+    defaultRepository,
+    workOnIssuesTemplate,
+    issueImprovementPrompt,
+  }: SettingsInput): Promise<SaveOutcome> {
     try {
       const res = await fetch("/api/settings", {
         method: "PUT",
@@ -107,6 +113,7 @@ export function createFactorySettings(
           writing_model: writingModel,
           default_repository: defaultRepository || null,
           ...(workOnIssuesTemplate === undefined ? {} : { work_on_issues_template: workOnIssuesTemplate }),
+          ...(issueImprovementPrompt === undefined ? {} : { issue_improvement_prompt: issueImprovementPrompt }),
         }),
       });
       if (!res.ok) throw new Error((await extractApiError(res)).message);

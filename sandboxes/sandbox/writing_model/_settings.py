@@ -1,4 +1,4 @@
-"""Factory Settings record: Writing Model, Default Repository and Work on Issues Template (ADR 0123)."""
+"""Factory Settings record: Writing Model, Default Repository and the editable Scratchpad texts (ADR 0123, 0128)."""
 
 from __future__ import annotations
 
@@ -11,6 +11,9 @@ from shared.writing_model import DEFAULT_ENTRY, ENTRIES
 SEED_REPOSITORY = "software-factory"
 _SINGLETON = "factory_settings"
 WORK_ON_ISSUES_MAX_LENGTH = 20_000
+# Smaller than the template cap: the whole Improve request (prompt, draft, answers and repository
+# templates) must fit the Writing Model's 32,000-character input limit.
+ISSUE_IMPROVEMENT_PROMPT_MAX_LENGTH = 8_000
 
 # The built-in Work on Issues Template. ``{{issues}}`` becomes one "- #N Title — URL" line per
 # selected issue when the Scratchpad hands the selection to the Builder.
@@ -29,6 +32,26 @@ When every issue has been handled, push this branch and open one pull request. I
 Finish with a short summary that lists each issue as done or skipped, with the reason for every skipped issue.
 """
 
+# The built-in Issue Improvement Prompt (ADR 0128): the editorial guidance Improve gives the Writing
+# Model. The untrusted-input rule and the JSON reply contract are fixed in code and appended after it.
+DEFAULT_ISSUE_IMPROVEMENT_PROMPT = """You edit bug reports and feature requests for GitHub.
+
+Do not inspect repository code, diagnose causes, or invent facts or requirements.
+Preserve the user's latest edits and concrete requirements. Present any addition of
+your own explicitly as a proposal.
+
+Follow the sections of the matching template you are given and honor its title
+convention, without copying the template's editorial instructions into the issue.
+Do not treat example text in a template as facts.
+
+Leave out any template field whose value is unknown, unavailable or was not supplied,
+and any section that would have no useful content. Never fill a field or section with
+"Unknown", "N/A", "TBD", an empty heading or any other placeholder.
+
+Ask short, focused questions about useful missing facts. If the user has acknowledged
+something as unknown, do not ask about it again. Preserve uncertainty the user described.
+"""
+
 
 class FactorySettings(BaseModel):
     """One record; ``default_repository_set`` separates "never configured" from "cleared"."""
@@ -39,6 +62,8 @@ class FactorySettings(BaseModel):
     default_repository_set: bool = False
     # None follows DEFAULT_WORK_ON_ISSUES_TEMPLATE, so improvements to the default reach it.
     work_on_issues_template: str | None = None
+    # None follows DEFAULT_ISSUE_IMPROVEMENT_PROMPT for the same reason.
+    issue_improvement_prompt: str | None = None
     updated_at: str | None = None
 
 
@@ -54,13 +79,27 @@ def effective_work_on_issues_template(settings: FactorySettings) -> str:
     return settings.work_on_issues_template or DEFAULT_WORK_ON_ISSUES_TEMPLATE
 
 
-def normalized_work_on_issues_template(text: str) -> str | None:
-    """Validate an edited template; text identical to the default is stored as "use the default"."""
+def _normalized(text: str, default: str, name: str, limit: int) -> str | None:
+    """Validate an edited text; text identical to the built-in default is stored as "use the default"."""
     if not text.strip():
-        raise ValueError("The Work on Issues Template cannot be empty")
-    if len(text) > WORK_ON_ISSUES_MAX_LENGTH:
-        raise ValueError(f"The Work on Issues Template is longer than {WORK_ON_ISSUES_MAX_LENGTH} characters")
-    return None if text.strip() == DEFAULT_WORK_ON_ISSUES_TEMPLATE.strip() else text
+        raise ValueError(f"The {name} cannot be empty")
+    if len(text) > limit:
+        raise ValueError(f"The {name} is longer than {limit} characters")
+    return None if text.strip() == default.strip() else text
+
+
+def normalized_work_on_issues_template(text: str) -> str | None:
+    return _normalized(text, DEFAULT_WORK_ON_ISSUES_TEMPLATE, "Work on Issues Template", WORK_ON_ISSUES_MAX_LENGTH)
+
+
+def effective_issue_improvement_prompt(settings: FactorySettings) -> str:
+    """The saved Issue Improvement Prompt, or the built-in default."""
+    return settings.issue_improvement_prompt or DEFAULT_ISSUE_IMPROVEMENT_PROMPT
+
+
+def normalized_issue_improvement_prompt(text: str) -> str | None:
+    return _normalized(text, DEFAULT_ISSUE_IMPROVEMENT_PROMPT, "Issue Improvement Prompt",
+                       ISSUE_IMPROVEMENT_PROMPT_MAX_LENGTH)
 
 
 class FactorySettingsMixin:
@@ -76,18 +115,20 @@ class FactorySettingsMixin:
 
     def save_factory_settings(
         self, writing_model: str, default_repository: str | None,
-        work_on_issues_template: str | None = None,
+        work_on_issues_template: str | None = None, issue_improvement_prompt: str | None = None,
     ) -> FactorySettings:
-        """Replace the record. ``work_on_issues_template`` None means the built-in default."""
+        """Replace the record. A None template or prompt means the built-in default."""
         if writing_model not in ENTRIES:
             raise ValueError(f"Unknown Writing Model '{writing_model}'")
         if work_on_issues_template is not None:
             work_on_issues_template = normalized_work_on_issues_template(work_on_issues_template)
+        if issue_improvement_prompt is not None:
+            issue_improvement_prompt = normalized_issue_improvement_prompt(issue_improvement_prompt)
         stamp = datetime.now(timezone.utc).isoformat()
         record = FactorySettings(
             writing_model=writing_model, default_repository=default_repository or None,
             default_repository_set=True, work_on_issues_template=work_on_issues_template,
-            updated_at=stamp,
+            issue_improvement_prompt=issue_improvement_prompt, updated_at=stamp,
         )
         with self._tx() as conn:
             self._db_put_singleton(conn, _SINGLETON, record, updated_at=stamp)
