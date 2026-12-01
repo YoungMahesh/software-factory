@@ -8,12 +8,12 @@ from sandbox.apps._models import ModelChoice
 from sandbox.quotas._models import QuotaError
 from shared.writing_model import DEFAULT_ENTRY, ENTRIES
 
-# The environment variable that makes each provider available on this Factory Backend.
-# OpenCode is the exception on the Factory Host: its saved OpenCode Sign-in decides, and the variable is the fallback.
+# What makes each provider available on this Factory Backend. Codex and Claude follow their Sign-in Pool, which is on
+# by default on a Factory Host. OpenCode is the exception: its saved OpenCode Sign-in decides, and the variable is the fallback.
 _GATES = {
     "antigravity": None,
-    "codex": "CODEX_PROFILE_VOLUME_PREFIX",
-    "claudeAgent": "CLAUDE_PROFILE_VOLUME_PREFIX",
+    "codex": "codex",
+    "claudeAgent": "claude",
     "opencode": "OPENCODE_GO_API_KEY",
 }
 
@@ -60,7 +60,8 @@ def _offered(provider: str, env: Mapping[str, str], store) -> bool:
     if provider == "opencode":
         from sandbox.opencode import is_available
         return is_available(env, store)
-    return bool(env.get(gate))
+    from sandbox.host_config import pool_prefix
+    return bool(pool_prefix(gate, env))
 
 
 def writing_model_options(env: Mapping[str, str], store, selected: str = DEFAULT_ENTRY) -> list[WritingModelOption]:

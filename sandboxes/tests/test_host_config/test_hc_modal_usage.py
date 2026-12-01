@@ -117,8 +117,25 @@ def test_the_probe_reads_claims_without_creating_volumes(two, monkeypatch):
     from sandbox.apps._store import set_default_store
     set_default_store(two.store)
     held = _modal_usage.ModalProbe().held_claims(two.store, "work")
-    assert held == ["Codex Sign-in A held by sandbox-1", "Codex Sign-in C that cannot be read"]
-    assert seen == [("codex", "codex-pool", {"create": False, "environment": "dev"})]
+    # Codex keeps the prefix imported from the environment; Claude has none and uses its default.
+    assert held == ["Codex Sign-in A held by sandbox-1", "Codex Sign-in C that cannot be read",
+                    "Claude Sign-in A held by sandbox-1", "Claude Sign-in C that cannot be read"]
+    assert seen == [("codex", "codex-pool", {"create": False, "environment": "dev"}),
+                    ("claude", "factory-claude", {"create": False, "environment": "dev"})]
+
+
+def test_a_fresh_install_still_blocks_removal_on_a_claim_under_the_default_prefix(two, monkeypatch):
+    """No prefix is configured anywhere, yet the default pool's claims must still protect the profile."""
+    seen = []
+    monkeypatch.setattr("sandbox.profile_pool.inspect_profiles", lambda adapter, backend, prefix, client, **options: (
+        seen.append((adapter.name, prefix)) or [SimpleNamespace(state="in use", sandbox_name="sandbox-1", label="A")]))
+    monkeypatch.setattr("sandbox.profiles.get_client_for_profile", lambda name: "client")
+    monkeypatch.setenv("FACTORY_BACKEND_LOCAL", "1")
+    from sandbox.apps._store import set_default_store
+    set_default_store(two.store)
+    held = _modal_usage.ModalProbe().held_claims(two.store, "work")
+    assert seen == [("codex", "factory-codex"), ("claude", "factory-claude")]
+    assert held == ["Codex Sign-in A held by sandbox-1", "Claude Sign-in A held by sandbox-1"]
 
 
 # -- the verify call -----------------------------------------------------------------------------------------------

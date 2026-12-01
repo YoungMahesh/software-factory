@@ -38,6 +38,16 @@ class ProviderAdapter:
     def attempt_tag(self) -> str:
         return f"{self.name}_attempt"
 
+    def prefix(self, fallback: Any = None) -> str:
+        """The Sign-in Pool prefix: Host Configuration on a Factory Host or Local Factory, else the environment."""
+        from sandbox.host_config import pool_prefix
+        return pool_prefix(self.name, fallback)
+
+    def status_secret(self, fallback: Any = None) -> str:
+        """The secret signing this provider's pool-status tokens. Never log or return it."""
+        from sandbox.host_config import status_secret
+        return status_secret(self.name, fallback)
+
     @property
     def models(self):
         return import_module(f"sandbox.{self.name}_login._models")

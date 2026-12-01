@@ -5,7 +5,6 @@ from __future__ import annotations
 from dataclasses import dataclass
 import hashlib
 import io
-import os
 from typing import Any
 
 from ._adapter import ProviderAdapter
@@ -61,7 +60,7 @@ class PoolCore:
 
     @property
     def configured(self) -> bool:
-        return bool(os.environ.get(self.adapter.prefix_env, "").strip())
+        return bool(self.adapter.prefix())
 
     def _title_label(self, label: str) -> str:
         return f"{self.adapter.title} {label}"
@@ -69,7 +68,7 @@ class PoolCore:
     # -- scope and inspection -------------------------------------------------------------------------------
     def _resolve(self, scope: Scope):
         modal_profile, environment, client = self.backend.resolve_scope(scope.profile)
-        prefix = os.environ.get(self.adapter.prefix_env, "")
+        prefix = self.adapter.prefix()
         if not prefix:
             raise ValueError(f"{self.adapter.prefix_env} is not configured")
         return modal_profile, environment, client, prefix
