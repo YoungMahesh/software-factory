@@ -16,7 +16,10 @@ PROVENANCE_KEYS = {"SOFTWARE_FACTORY_COMMIT", "SOFTWARE_FACTORY_COMMIT_SHORT", "
 
 
 def encode_configuration(values: dict[str, str]) -> dict[str, str]:
-    clean = deployment_values(values, legacy_modal=True)
+    # Existing snapshots retain their content identities for recovery. Filter new Factory Host snapshots at
+    # write_snapshot and configuration refresh, never reinterpret an already-recorded legacy payload here.
+    clean = {k: v for k, v in values.items() if k not in PROVENANCE_KEYS
+             and k not in (CONFIG_KEY, "FACTORY_CONFIG_ID", "FACTORY_CONFIG_SECRET")}
     raw = json.dumps(clean, sort_keys=True, separators=(",", ":"))
     return {**clean, CONFIG_KEY: raw, "FACTORY_CONFIG_ID": hashlib.sha256(raw.encode()).hexdigest()}
 

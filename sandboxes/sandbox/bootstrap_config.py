@@ -28,10 +28,5 @@ DEPLOYMENT_KEYS = frozenset({
     "DEPLOYMENT_HOST_SSH_HOST", "DEPLOYMENT_HOST_SSH_USER", "DEPLOYMENT_HOST_SSH_PORT", "DEPLOYMENT_HOST_SSH_KEY",
 })
 
-# Only the retired Modal deployment service needs these; Factory Host snapshots never do.
-LEGACY_MODAL_KEYS = frozenset({"MODAL_TOKEN_ID", "MODAL_TOKEN_SECRET", "MODAL_PROFILE", "MODAL_ENVIRONMENT", "MODAL_TOKENS"})
-
-
-def deployment_values(values: Mapping[str, str], *, legacy_modal: bool = False) -> dict[str, str]:
-    allowed = DEPLOYMENT_KEYS | LEGACY_MODAL_KEYS if legacy_modal else DEPLOYMENT_KEYS
-    return {key: value for key, value in values.items() if key in allowed}
+def deployment_values(values: Mapping[str, str]) -> dict[str, str]:
+    return {key: value for key, value in values.items() if key in DEPLOYMENT_KEYS}
