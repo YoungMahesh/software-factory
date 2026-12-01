@@ -66,6 +66,8 @@ describe("quota observations and errors", () => {
     expect(page).toContain(">Manage Claude sign-ins<");
     expect(page).toContain('href="/providers?provider=antigravity"');
     expect(page).toContain(">Manage Antigravity sign-ins<");
+    expect(page).toContain('href="/providers?provider=opencode"');
+    expect(page).toContain(">Manage OpenCode sign-ins<");
     for (const retired of ["/codex-profiles", "/claude-profiles", "/antigravity-profiles"]) {
       expect(page).not.toContain(retired);
     }

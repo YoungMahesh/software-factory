@@ -37,7 +37,7 @@ _Avoid_: Sandbox Web Dashboard, Main Dashboard, Modal Sandbox Runner, runner das
 The area of the Factory Dashboard for creating and opening Builder Workspaces, where the operator selects a running Development Sandbox with the required Sandbox Features or launches a new one.
 
 **Providers**:
-The area of the Factory Dashboard for managing the saved Sign-ins of each Provider and, for Codex and Claude, their Sandbox Claims.
+The area of the Factory Dashboard for managing the saved Sign-ins of each Provider (Codex, Claude, Antigravity, and OpenCode) and, for Codex and Claude, their Sandbox Claims.
 
 **Factory Settings**:
 The area of the Factory Dashboard for the Writing Model, Default Repository, and Work on Issues Template, shared by all operators.
@@ -195,7 +195,7 @@ The external identity (a ChatGPT account, an Anthropic subscription, or a Google
 _Avoid_: Unqualified account
 
 **Sign-in**:
-One saved credential session for a Provider that sandboxes and factory operations can use.
+One saved credential for a Provider that sandboxes and factory operations can use, such as a Codex, Claude, Antigravity, or OpenCode Sign-in.
 _Avoid_: Unqualified profile
 
 **Codex Sign-in**:
@@ -217,7 +217,7 @@ The recorded association between a Codex Sign-in or Claude Sign-in and the Devel
 _Avoid_: Sign-in owner, ownership
 
 **Sign-in Pool**:
-The Sign-ins A, B, and C of one Provider within one Modal Profile's environment, together with the holds placed on them: Sandbox Claims, and the time-limited Login Attempt and Quota Refresher reservations. A Sign-in has at most one such hold at a time. Antigravity Sign-ins are outside it.
+The Sign-ins A, B, and C of one Provider within one Modal Profile's environment, together with the holds placed on them: Sandbox Claims, and the time-limited Login Attempt and Quota Refresher reservations. A Sign-in has at most one such hold at a time. Antigravity and OpenCode Sign-ins are outside it.
 _Avoid_: Profile Pool, Profile group, profile allocator
 
 **Antigravity Sign-in**:
@@ -226,6 +226,10 @@ _Avoid_: Antigravity Profile, Unqualified profile
 
 **Antigravity Login Attempt**:
 A bounded attempt to establish or replace one Antigravity Sign-in's saved Google login. It retains its identity when the operator leaves and returns to the Factory Dashboard.
+
+**OpenCode Sign-in**:
+The single saved OpenCode Go API key used by the OpenCode Provider. Unlike the other Sign-ins, it is a saved API key rather than a browser login. It is host-wide, shared by concurrent Development Sandboxes, and has no Sandbox Claim.
+_Avoid_: OpenCode Profile, Unqualified profile
 
 **Writing Model**:
 The single AI model, chosen in Factory Settings, that drafts text for source-control writing and text generation in newly launched Development Sandboxes and for Issue Drafts. It has no fallback model.

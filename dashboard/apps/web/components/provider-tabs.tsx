@@ -5,6 +5,7 @@ import { usePathname, useSearchParams } from "next/navigation";
 import { AntigravitySignInsPage } from "@/components/antigravity-sign-ins-page";
 import { ClaudeSignInsPage } from "@/components/claude-sign-ins-page";
 import { CodexSignInsPage } from "@/components/codex-sign-ins-page";
+import { OpenCodeSignInPage } from "@/components/opencode-sign-in-page";
 
 export const PROVIDERS_PATH = "/providers";
 
@@ -23,6 +24,7 @@ export const PROVIDER_TABS: readonly ProviderTab[] = [
   { id: "codex", label: "Codex", hostWide: false, Panel: CodexSignInsPage },
   { id: "claude", label: "Claude", hostWide: false, Panel: ClaudeSignInsPage },
   { id: "antigravity", label: "Antigravity", hostWide: true, Panel: AntigravitySignInsPage },
+  { id: "opencode", label: "OpenCode", hostWide: true, Panel: OpenCodeSignInPage },
 ];
 
 /** A missing or unknown value selects the default (first) tab. */
