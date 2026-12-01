@@ -79,6 +79,22 @@ describe("first load", () => {
     stop();
   });
 
+  it("loads Host Configuration alongside, and a slow or failing answer never holds Inventory back", async () => {
+    const hostConfig = deferred<Response>();
+    const calls = backend({ "/api/host-config": () => hostConfig.promise });
+    const dashboard = createDashboard({ path: "/", browser: fakeBrowser().browser });
+    const stop = dashboard.start();
+
+    await vi.waitFor(() => expect(inventoryCalls(calls).length).toBeGreaterThan(0));
+    expect(calls.filter((u) => u === "/api/host-config")).toHaveLength(1);
+    expect(dashboard.hostConfig.snapshot().status).toBe("idle");
+
+    vi.spyOn(console, "error").mockImplementation(() => undefined);
+    hostConfig.resolve(Response.json({ detail: "down" }, { status: 503 }));
+    await vi.waitFor(() => expect(dashboard.hostConfig.snapshot().status).toBe("unavailable"));
+    stop();
+  });
+
   it("follows a Launch Request named in the URL only after Inventory has loaded", async () => {
     const sandboxes = deferred<Response>();
     const calls = backend({ "/api/sandboxes?": () => sandboxes.promise });

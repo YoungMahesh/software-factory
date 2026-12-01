@@ -35,7 +35,9 @@ export function evaluateChecklist(
   facts: ChecklistFacts,
   rules: readonly ChecklistRule[] = SETUP_CHECKLIST_RULES,
 ): ChecklistEntry[] {
-  return rules.filter((rule) => rule.missing(facts)).map(({ missing: _missing, ...entry }) => entry);
+  return rules
+    .filter((rule) => rule.missing(facts))
+    .map(({ id, title, blocks, message, action }) => ({ id, title, blocks, message, action }));
 }
 
 /**
