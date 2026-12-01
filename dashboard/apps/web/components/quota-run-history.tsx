@@ -2,6 +2,7 @@
 
 import type { QuotaState } from "@dashboard/types";
 import { formatDate } from "@/lib/format";
+import { QUOTA_PROVIDER_LABELS } from "@/lib/quota-policy";
 
 export function quotaActionLabel(action: string): string {
   const labels: Record<string, string> = {
@@ -12,6 +13,7 @@ export function quotaActionLabel(action: string): string {
     skipped_quiet_hours: "Skipped: quiet hours (00:00–06:00 IST)",
     quiet_hours: "Skipped: quiet hours (00:00–06:00 IST)",
     weekly_below_3_percent: "Skipped: weekly quota below 3%",
+    monthly_below_3_percent: "Monthly allowance below 3%",
     window_already_started: "Skipped: five-hour window already active",
     recent_ping_attempt_or_paused: "Skipped: recent ping attempt or refresher paused",
     check_only: "Quota checked; no ping sent",
@@ -48,11 +50,11 @@ export function QuotaRunHistory({ state, loading, onPageChange }: {
         {item.error && <p className="text-error break-words">{item.error}</p>}
         <div className="space-y-3">
           {item.profiles.map((signIn) => <div key={`${signIn.provider}:${signIn.profile}`} className="border-t border-hairline pt-2 space-y-1">
-            <p className="font-medium capitalize">{signIn.provider} · {signIn.profile}</p>
+            <p className="font-medium">{QUOTA_PROVIDER_LABELS[signIn.provider] ?? signIn.provider} · {signIn.profile}</p>
             <p className={`text-xs break-words ${signIn.error ? "text-error" : "text-muted"}`}>
               {signIn.error ?? (signIn.reset_pending ? "Ping sent; reset pending" : quotaActionLabel(signIn.action))}
             </p>
-            {signIn.quota && <p className="text-xs text-muted">Five-hour {signIn.quota.five_hour.remaining_pct.toFixed(1)}% · Weekly {signIn.quota.weekly.remaining_pct.toFixed(1)}%</p>}
+            {signIn.quota && <p className="text-xs text-muted">Five-hour {signIn.quota.five_hour.remaining_pct.toFixed(1)}% · Weekly {signIn.quota.weekly.remaining_pct.toFixed(1)}%{signIn.quota.monthly ? ` · Monthly ${signIn.quota.monthly.remaining_pct.toFixed(1)}%` : ""}</p>}
           </div>)}
         </div>
       </article>)}

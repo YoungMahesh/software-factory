@@ -31,13 +31,20 @@ export interface QuotaWindow {
   reset_at: string | null;
 }
 
+/** The windows observed for one Sign-in. `monthly` is reported only by OpenCode; older rows lack it. */
+export interface QuotaNumbers {
+  five_hour: QuotaWindow;
+  weekly: QuotaWindow;
+  monthly?: QuotaWindow | null;
+}
+
 /** Quota observation of one provider Sign-in. `profile` is the wire name for its slot letter or name. */
 export interface QuotaSignIn {
-  provider: "antigravity" | "codex" | "claude";
+  provider: QuotaPingProvider;
   profile: string;
   display_name?: string | null;
   checked_at: string | null;
-  quota: { five_hour: QuotaWindow; weekly: QuotaWindow } | null;
+  quota: QuotaNumbers | null;
   last_ping_at: string | null;
   reset_pending?: boolean;
   action: string;

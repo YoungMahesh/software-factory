@@ -46,10 +46,11 @@ class Window(BaseModel):
 class QuotaNumbers(BaseModel):
     five_hour: Window
     weekly: Window
+    monthly: Window | None = None  # Only OpenCode Go reports a monthly allowance.
 
 
 class ProfileResult(BaseModel):
-    provider: Literal["antigravity", "codex", "claude"]
+    provider: Literal["antigravity", "codex", "claude", "opencode"]
     profile: str
     display_name: str | None = None
     checked_at: datetime | None = None
@@ -114,6 +115,8 @@ def ping_skip_reason(quota: QuotaNumbers) -> str | None:
     """Only a full, apparently unstarted window may receive a dummy request."""
     if quota.weekly.remaining_pct < 3:
         return "weekly_below_3_percent"
+    if quota.monthly is not None and quota.monthly.remaining_pct < 3:
+        return "monthly_below_3_percent"
     if quota.five_hour.remaining_pct != 100:
         return "window_already_started"
     reset = quota.five_hour.reset_at

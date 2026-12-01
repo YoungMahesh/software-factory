@@ -228,7 +228,7 @@ _Avoid_: Antigravity Profile, Unqualified profile
 A bounded attempt to establish or replace one Antigravity Sign-in's saved Google login. It retains its identity when the operator leaves and returns to the Factory Dashboard.
 
 **OpenCode Sign-in**:
-The single saved OpenCode Go API key used by the OpenCode Provider. Unlike the other Sign-ins, it is a saved API key rather than a browser login. It is host-wide, shared by concurrent Development Sandboxes, and has no Sandbox Claim.
+The single saved OpenCode Go API key used by the OpenCode Provider. Unlike the other Sign-ins, it is a saved API key rather than a browser login. It is host-wide, shared by concurrent Development Sandboxes and the Quota Refresher on one allowance, and has no Sandbox Claim.
 _Avoid_: OpenCode Profile, Unqualified profile
 
 **Writing Model**:

@@ -15,7 +15,11 @@ def transport(handler):
 
 def test_success_returns_the_parsed_body_and_sends_a_bearer_get():
     seen = []
-    body = {"usage": {"rolling": {"percent": 12, "resetsInSec": 60}, "weekly": {"percent": 3}}}
+    body = {"usage": {
+        "rolling": {"status": "ok", "percent": 12, "resetsAt": "2026-12-01T15:00:00.000Z"},
+        "weekly": {"status": "ok", "percent": 3, "resetsAt": "2026-12-07T00:00:00.000Z"},
+        "monthly": {"status": "ok", "percent": 1, "resetsAt": "2026-12-20T00:00:00.000Z"},
+    }}
     def handler(request):
         seen.append(request)
         return httpx.Response(200, json=body)

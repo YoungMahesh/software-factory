@@ -10,9 +10,10 @@ from sandbox.quotas._models import QuotaNumbers, Window
 
 @pytest.fixture(autouse=True)
 def _quota_environment(monkeypatch):
-    """Codex B is configured by default; an ambient Claude pool must not add an unmocked Claude check."""
+    """Codex B is configured by default; an ambient Claude pool or OpenCode key must not add an unmocked check."""
     monkeypatch.setenv("CODEX_PROFILE_VOLUME_PREFIX", "profiles")
     monkeypatch.delenv("CLAUDE_PROFILE_VOLUME_PREFIX", raising=False)
+    monkeypatch.delenv("OPENCODE_GO_API_KEY", raising=False)
     from sandbox.quotas import _runner
     monkeypatch.setattr(_runner, "sleep", lambda _: None)
 
