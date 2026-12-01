@@ -13,7 +13,11 @@ const unset = (facts: ChecklistFacts, key: string) => {
   return !!item && !item.configured;
 };
 
-/** The Host Configuration settings of General (ADR 0130, decision 3): none has a maintainer default on a host. */
+/**
+ * The Host Configuration settings of General (ADR 0130, decision 3): none has a maintainer default on a host.
+ * The tunnel domain has no rule here: it matters only once a tunnel token (a Connection) is saved, so the
+ * slice that registers that Connection adds the rule.
+ */
 export const hostDefaultRules: readonly ChecklistRule[] = [
   {
     id: "git-identity",
@@ -30,15 +34,6 @@ export const hostDefaultRules: readonly ChecklistRule[] = [
     message: "New sandboxes run in UTC until you save a timezone in General; it starts from your browser's.",
     action,
     missing: (facts) => unset(facts, "timezone"),
-  },
-  {
-    id: "tunnel-domain",
-    title: "Tunnel domain",
-    blocks: [{ id: "desktop-links", label: "Desktop (XFCE) links" }],
-    message:
-      "Desktop links point at localhost until you save your Cloudflare tunnel domain in General. Skip this if you do not use a tunnel.",
-    action,
-    missing: (facts) => unset(facts, "tunnel_domain"),
   },
   {
     id: "ssh-public-key",

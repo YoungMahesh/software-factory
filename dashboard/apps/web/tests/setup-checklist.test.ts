@@ -33,7 +33,11 @@ const ids = (f: ChecklistFacts) => evaluateChecklist(f).map((entry) => entry.id)
 
 describe("Setup Checklist", () => {
   it("lists everything a fresh Factory Host is missing, in order", () => {
-    expect(ids(facts(freshHost()))).toEqual(["git-identity", "timezone", "tunnel-domain", "ssh-public-key"]);
+    expect(ids(facts(freshHost()))).toEqual(["git-identity", "timezone", "ssh-public-key"]);
+  });
+
+  it("does not ask for a tunnel domain: it matters only once a tunnel token is saved", () => {
+    expect(ids(facts(freshHost()))).not.toContain("tunnel-domain");
   });
 
   it("says nothing before Host Configuration has loaded or when it is unavailable", () => {
