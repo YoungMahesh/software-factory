@@ -30,7 +30,7 @@ _Avoid_: Hosted Sandbox Control Plane, Hosted Modal Control Plane, Factory Dashb
 The backend for deploying the Factory Backend, Factory Dashboard, Resources Dashboard, and Factory Docs, with deployment progress and outcomes retained independently of the services it deploys.
 
 **Factory Dashboard**:
-The factory's primary browser interface for Builder Workspaces, Development Sandboxes, Filesystem Snapshots, the Scratchpad, Quota Refresher status, Providers, and Factory Settings, hosted at the bare App Base Domain.
+The factory's primary browser interface for Builder Workspaces, Development Sandboxes, Filesystem Snapshots, the Scratchpad, Quota Refresher status, Providers, and Factory Settings. A Factory Host serves it at the bare App Base Domain; a Local Factory serves it on the operator's own machine.
 _Avoid_: Sandbox Web Dashboard, Main Dashboard, Modal Sandbox Runner, runner dashboard
 
 **Builder**:
@@ -40,7 +40,7 @@ The area of the Factory Dashboard for creating and opening Builder Workspaces, w
 The area of the Factory Dashboard for managing the saved Sign-ins of each Provider (Codex, Claude, Antigravity, and OpenCode) and, for Codex and Claude, their Sandbox Claims.
 
 **Factory Settings**:
-The area of the Factory Dashboard for the Writing Model, Default Repository, Work on Issues Template, Issue Improvement Prompt, and Quota Refresher settings (the Ping Settings, Ping Interval, and No-ping Period), shared by all operators.
+The area of the Factory Dashboard, shared by all operators, for the Writing Model, Default Repository, Work on Issues Template, Issue Improvement Prompt, host defaults (such as git identity, timezone, and the sandbox SSH public key), Connections, Quota Refresher settings (the Ping Settings, Ping Interval, and No-ping Period), and the Settings Export and Credentials Transfer.
 _Avoid_: Preferences, Config page
 
 **Modal Sandbox CLI**:
@@ -77,6 +77,13 @@ _Avoid_: Commit cache, Version check
 **Factory Host**:
 The persistent VPS hosting the Resource Plane, Host Ingress Proxy, Factory Dashboard, Factory Backend, Deployment Backend, Deployment Dashboard, and Hosted Apps.
 _Avoid_: resources VPS server, db-host, Resource Plane VPS
+
+**Local Factory**:
+The Factory Dashboard and Factory Backend running on an operator's own machine, with saved settings and credentials kept in that operator's data directory. It launches Development Sandboxes on Modal like a Factory Host does, but hosts no Resources Dashboard, Deployment Dashboard, or Hosted Apps.
+_Avoid_: Dev server, local host, local mode
+
+**Setup Checklist**:
+The list at the top of the Builder showing which Connections and settings are still missing and which Factory Dashboard features each one blocks. It never prevents the dashboard itself from loading.
 
 ### Applications and workspaces
 
@@ -203,7 +210,7 @@ The OpenCode coding-agent integration available through T3 Code in a Development
 An access link authorizing a browser or desktop app to connect to a sandbox's T3 Code Server.
 
 **Modal Profile**:
-A named credential configuration used to select Modal access for factory operations.
+A named credential configuration used to select Modal access for factory operations. It is managed as a Connection.
 _Avoid_: Unqualified profile, multi-profile configuration
 
 **Provider Account**:
@@ -309,8 +316,21 @@ _Avoid_: Actual credit balance, verified remaining credits
 
 ### Configuration and secrets
 
-**Factory Environment Configuration**:
-The factory settings and credentials used to configure Factory Backend deployment and sandbox launches.
+**Bootstrap Configuration**:
+The deployment-time configuration (the root `.env` file): the dashboard login, App Base Domain, the Factory Host's SSH access, and deployment tokens. It holds no credential the running Factory Backend uses, and a Local Factory needs none.
+_Avoid_: Factory Environment Configuration, environment configuration
+
+**Connection**:
+One saved credential for an external service the factory uses, other than a Provider Sign-in or the T3 Connect Account: a Modal Profile, GitHub access, the Cloudflare tunnel token, the configuration-store decryption key, or the Resource Plane admin token. Managed in Factory Settings and never shown again after saving.
+_Avoid_: Unqualified credential, secret setting
+
+**Settings Export**:
+A portable file of an operator's Factory Settings that another Factory Dashboard can import. It never contains a Connection or a Sign-in, so it is safe to share.
+_Avoid_: Backup, config dump
+
+**Credentials Transfer**:
+A separate, passphrase-encrypted file that moves Connections and the host-held Antigravity and OpenCode Sign-ins from one Factory Dashboard to another. Codex and Claude Sign-ins stay with their Modal Profile and are not part of it.
+_Avoid_: Credentials export, secrets backup
 
 **Central Config Store**:
 The factory's shared repository for encrypted repository environments, Host Ingress Proxy configuration, Raw Notes, and Project Feature Manifests.
@@ -327,10 +347,10 @@ _Avoid_: Repository Vault Cache
 A repository-local directory for private credential files kept outside version control.
 
 **Centralized Organization Credentials**:
-The GitHub access credentials and organization selection used by factory operations.
+The GitHub token and organization the Factory Backend uses for runtime operations, kept as a Connection. Deployment tooling holds its own GitHub token in the Bootstrap Configuration.
 
 **Modal Sandbox SSH Key**:
-The dedicated client key pair for authenticating SSH access to Development Sandboxes.
+The dedicated client key pair for authenticating SSH access to Development Sandboxes. The operator sets its public half in Factory Settings.
 
 ### Application ingress
 
