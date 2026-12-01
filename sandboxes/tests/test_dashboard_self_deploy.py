@@ -190,10 +190,10 @@ def test_retry_rejects_failed_and_superseded_jobs(store):
         store.retry_dashboard(first.deploy_id)
 
 
-def test_configuration_preserves_unknown_keys_and_requires_explicit_identity():
+def test_configuration_excludes_unknown_keys_and_requires_explicit_legacy_identity():
     values = {"CUSTOM_SETTING": "custom", "WEB_UI_PASSWORD": "secret", "SOFTWARE_FACTORY_COMMIT": OLD}
     encoded = encode_configuration(values)
-    assert "CUSTOM_SETTING" in encoded["DEPLOYMENT_FACTORY_CONFIG"]
+    assert "CUSTOM_SETTING" not in encoded["DEPLOYMENT_FACTORY_CONFIG"]
     assert "SOFTWARE_FACTORY_COMMIT" not in encoded["DEPLOYMENT_FACTORY_CONFIG"]
     assert encoded["FACTORY_CONFIG_ID"] == encode_configuration(dict(reversed(list(values.items()))))["FACTORY_CONFIG_ID"]
     with pytest.raises(ValueError):

@@ -32,7 +32,7 @@ def test_git_timeout_never_includes_authentication_command():
     assert "private-token" not in str(error.value)
 
 
-def test_config_snapshot_is_immutable_and_preserves_unknown_keys():
+def test_config_snapshot_is_immutable_and_excludes_unknown_keys():
     client = Mock()
     values = {"CUSTOM_FACTORY_SETTING": "value", "WEB_UI_PASSWORD": "password"}
     with patch("sandbox.deployments._configuration.modal.Secret") as secret:
@@ -41,7 +41,7 @@ def test_config_snapshot_is_immutable_and_preserves_unknown_keys():
     assert len(name) <= 64
     assert create.call_args.kwargs == {"allow_existing": True, "client": client, "environment_name": "production"}
     stored = create.call_args.args[1]
-    assert stored["CUSTOM_FACTORY_SETTING"] == "value"
+    assert "CUSTOM_FACTORY_SETTING" not in stored
     assert stored["FACTORY_CONFIG_ID"] == encode_configuration(values)["FACTORY_CONFIG_ID"]
 
 
@@ -177,7 +177,7 @@ def test_deploy_backend_recovers_previous_config_from_vps_and_deploy_dashboard_v
         runtime.deploy_backend(checkout_dir, prev_secret)
 
     assert "WEB_UI_USERNAME=old_user" in write_env.call_args.args[2]
-    assert "DEFAULT_TIMEZONE=UTC" in write_env.call_args.args[2]
+    assert "DEFAULT_TIMEZONE=" not in write_env.call_args.args[2]
 
     # deploy_dashboard writes full 40-char commit so /api/health matches verification check
     with (

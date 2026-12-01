@@ -160,7 +160,7 @@ class TestCaddyWildcard(unittest.TestCase):
         self.assertIn("Routed", msg)
         mock_wc.assert_called_once()
         self.assertEqual(mock_wc.call_args.kwargs["dashboard_upstream"], "https://ws.modal.run")
-        self.assertIn('MODAL_SANDBOX_ENDPOINT_URL="https://apps.example.com"', env_file.read_text(encoding="utf-8"))
+        self.assertEqual(env_file.read_text(encoding="utf-8"), "APPS_BASE_DOMAIN=apps.example.com\nMODAL_SANDBOX_ENDPOINT_URL=\n")
         mock_app.assert_called_once()
 
     @patch("sandbox.caddy_wildcard.prepare_runtime")

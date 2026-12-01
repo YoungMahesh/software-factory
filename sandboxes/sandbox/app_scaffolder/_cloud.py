@@ -286,16 +286,12 @@ def wire_cloud_resources(
         host_config.resource_plane_domain(lambda: (
             os.environ.get("RESOURCE_PLANE_DOMAIN")
             or extra_env.get("RESOURCE_PLANE_DOMAIN")
-            or os.environ.get("DB_HOST_DOMAIN")
-            or extra_env.get("DB_HOST_DOMAIN")
         ))
         or resolve_default_resource_plane_domain(dotenv=extra_env)
     )
     rp_token = host_config.resource_plane_token(lambda: (
         os.environ.get("RESOURCE_PLANE_ADMIN_TOKEN")
         or extra_env.get("RESOURCE_PLANE_ADMIN_TOKEN")
-        or os.environ.get("DB_HOST_ADMIN_TOKEN")
-        or extra_env.get("DB_HOST_ADMIN_TOKEN")
     ))
 
     result = CloudWiringResult()

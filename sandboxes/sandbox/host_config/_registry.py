@@ -106,7 +106,7 @@ REGISTRY = Registry((
     # Connections without a cheap read-only check: shape is validated locally and nothing is verified over the network.
     Key("tunnel_token", "Cloudflare tunnel token", type="tunnel-token", secret=True, seed_env=("CLOUDFLARE_TUNNEL_TOKEN",), launch_env="CLOUDFLARE_TUNNEL_TOKEN", validate=connection_validators.tunnel_token),
     Key("age_private_key", "Configuration-store decryption key", type="age-private-key", secret=True, seed_env=("AGE_PRIVATE_KEY", "SOPS_AGE_KEY"), launch_env="AGE_PRIVATE_KEY", validate=connection_validators.age_private_key),
-    Key("resource_plane_admin_token", "Resource Plane admin token", type="resource-plane-token", secret=True, seed_env=("RESOURCE_PLANE_ADMIN_TOKEN", "DB_HOST_ADMIN_TOKEN"), launch_env="RESOURCE_PLANE_ADMIN_TOKEN", validate=connection_validators.admin_token),
+    Key("resource_plane_admin_token", "Resource Plane admin token", type="resource-plane-token", secret=True, seed_env=("RESOURCE_PLANE_ADMIN_TOKEN",), launch_env="RESOURCE_PLANE_ADMIN_TOKEN", validate=connection_validators.admin_token),
     # An optional override; without one the Resource Plane is resources.<APPS_BASE_DOMAIN>, derived where it is used.
-    Key("resource_plane_domain", "Resource Plane domain", type="resource-plane-domain", seed_env=("RESOURCE_PLANE_DOMAIN", "DB_HOST_DOMAIN"), launch_env="RESOURCE_PLANE_DOMAIN", validate=validators.domain, derived=derived_resource_plane_domain),
+    Key("resource_plane_domain", "Resource Plane domain", type="resource-plane-domain", seed_env=("RESOURCE_PLANE_DOMAIN",), launch_env="RESOURCE_PLANE_DOMAIN", validate=validators.domain, derived=derived_resource_plane_domain),
 ))

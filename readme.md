@@ -75,7 +75,15 @@ pnpm run dev
 
 `pnpm run dev -- --doctor` prints the report and exits, and `pnpm run dev -- --no-reload` starts the backend without auto-reload. `pnpm run dev:resources` starts the Resource Plane console, which `pnpm run dev` ran before the Local Factory. `pnpm run test:dev` runs the runner's unit tests.
 
-## Launch a sandbox
+## Bootstrap Configuration
+
+The root `.env.example` is only for deploying a Factory Host: dashboard login, App Base Domain, explicit SSH host/key, deployment GitHub access, DNS certificate token, and Factory Docs publishing credentials. `GHCR_TOKEN` is optional. Runtime Connections and Provider Sign-ins are managed in the Factory Dashboard. A Local Factory needs no `.env`.
+
+Deployment workers receive an allowlisted snapshot of deployment configuration, never Modal Profiles, provider Sign-ins, tunnel tokens, the configuration-store decryption key, generated status secrets, or runtime settings. Their GitHub deployment copy remains separate from the runtime Connection. The Factory Backend receives only the GitHub seed, deployment service URL, login and derived host metadata; its persisted `factory.db` is authoritative for runtime values.
+
+Defaulted deployment overrides still work outside the template: `RESOURCE_PLANE_SSH_USER=root`, `RESOURCE_PLANE_SSH_PORT=22`, `CADDY_STORE_PROFILE=default`, `CLOUDFLARE_PAGES_PROJECT=modal-sandboxes-docs`, and `CLOUDFLARE_PAGES_BRANCH=main`. The Factory Host derives its public endpoint from `APPS_BASE_DOMAIN`; the private Deployment Backend defaults to `http://deployment-backend-api:8000`.
+
+## Launch a sandbox (contributor CLI)
 
 ```bash
 # Standalone workspace, without Cloudflare ingress
@@ -89,7 +97,7 @@ modal-sandbox --name vm-box --vm --no-cloudflare
 modal-sandbox --name desktop-box --xfce
 ```
 
-Standalone launches (`--name`) require only `modal setup`. Repository launches (`--repo`) require `GH_TOKEN`; shorthand repository names also require `GH_ORG_NAME`. Copy [`.env.example`](.env.example) to `.env` when configuring integrations.
+Standalone launches (`--name`) require only `modal setup`. Repository launches (`--repo`) require `GH_TOKEN`; shorthand repository names also require `GH_ORG_NAME`. These direct launches are contributor-only; configure their environment using the [local development variables](docs/reference/environment.md#local-development-and-migration-seeds). The root `.env.example` is for Factory Host deployment.
 
 The launcher authorizes the public key in [`sandboxes/shared/ssh-key.pub`](sandboxes/shared/ssh-key.pub) and configures SSH to look for `~/.ssh/modal-sandbox`. The repository ships the maintainer's public key only (no private key), so generate your own pair and update `sandboxes/shared/ssh-key.pub` before connecting over SSH (or use `modal shell <sandbox-id>` directly):
 
@@ -99,7 +107,7 @@ cp ~/.ssh/modal-sandbox.pub sandboxes/shared/ssh-key.pub
 chmod 600 ~/.ssh/modal-sandbox
 ```
 
-Redeploy the Factory Backend stack (`modal-sandbox infra dashboard --local-build` for local edits, or push and build via `.github/workflows/images.yml`) after changing files used by the launch host.
+For dashboard launches, save your sandbox SSH public key in Factory Settings → General. No image rebuild is needed. Direct contributor CLI launches use the tracked file.
 
 Each launch creates an instance such as `dev-box-a1b2c3d4`. Use the **printed SSH alias**, including the generated suffix, rather than the requested app name. Standalone workspaces live at `/root/<instance-name>`; repository workspaces use `/root/<repo>`. New sandboxes have a 22-hour maximum lifetime and a 4-hour idle timeout; the dashboard countdown uses the recorded timeout for each sandbox.
 
@@ -124,7 +132,7 @@ In **Snapshots → Launch Sandbox**, the editable name starts with the recorded 
 
 ## Factory Backend
 
-Set shared `WEB_UI_USERNAME` and `WEB_UI_PASSWORD`, complete factory configuration, and `RESOURCE_PLANE_SSH_*` in root `.env`. Bootstrap **Deployment Backend** on the Factory Host from a clean, committed checkout with published GHCR images:
+Set shared `WEB_UI_USERNAME` and `WEB_UI_PASSWORD`, the Bootstrap Configuration, and `RESOURCE_PLANE_SSH_*` in root `.env`. Bootstrap **Deployment Backend** on the Factory Host from a clean, committed checkout with published GHCR images:
 
 ```bash
 modal-sandbox infra deployment-backend bootstrap

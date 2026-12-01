@@ -194,7 +194,7 @@ def _deploy_vps_nextjs_stack(
         creds = resolve_web_ui_credentials(repo_root=root, env=env_map or None, enforce=True)
         resolved_cf = resolve_cloudflare_dns_token(None, dotenv=env_map)
         deployment_url = (
-            env_map.get("DEPLOYMENT_BACKEND_URL") or os.environ.get("DEPLOYMENT_BACKEND_URL", "")
+            env_map.get("DEPLOYMENT_BACKEND_URL") or os.environ.get("DEPLOYMENT_BACKEND_URL") or "http://deployment-backend-api:8000"
         ).strip().rstrip("/")
         if target == DEPLOYER_TARGET and not deployment_url:
             raise ValueError("DEPLOYMENT_BACKEND_URL is required; deploy Deployment Backend first.")

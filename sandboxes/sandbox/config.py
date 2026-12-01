@@ -23,37 +23,9 @@ CLAUDE_SUBAGENT_MODEL = "claude-haiku-5-5"
 DEFAULT_SNAPSHOT_TIMEOUT = 180
 DEFAULT_TIMEZONE = os.environ.get("DEFAULT_TIMEZONE") or os.environ.get("TZ") or "Asia/Kolkata"
 
-CONTROL_PLANE_SECRET_KEYS: tuple[str, ...] = (
-    "GH_TOKEN",
-    "GH_ORG_NAME",
-    "CLOUDFLARE_TUNNEL_TOKEN",
-    "SSH_AUTHORIZED_KEY",
-    "MODAL_SANDBOX_TUNNEL_DOMAIN",
-    "OPENCODE_GO_API_KEY",
-    "ANTIGRAVITY_TOKENS",
-    "AGE_PRIVATE_KEY",
-    "MODAL_TOKENS",
-    "CODEX_PROFILE_VOLUME_PREFIX",
-    "CODEX_STATUS_SECRET",
-    "CLAUDE_PROFILE_VOLUME_PREFIX",
-    "CLAUDE_STATUS_SECRET",
-    "MODAL_SANDBOX_ENDPOINT_URL",
-    "RESOURCE_PLANE_DOMAIN",
-    "RESOURCE_PLANE_ADMIN_TOKEN",
-    "RESOURCE_PLANE_SSH_HOST",
-    "RESOURCE_PLANE_SSH_USER",
-    "RESOURCE_PLANE_SSH_PORT",
-    "RESOURCE_PLANE_SSH_PRIVATE_KEY",
-    "APPS_BASE_DOMAIN",
-    "CLOUDFLARE_ACCOUNT_ID",
-    "CLOUDFLARE_DNS_API_TOKEN",
-    "CLOUDFLARE_API_TOKEN",
-    "CLOUDFLARE_PAGES_PROJECT",
-    "CLOUDFLARE_PAGES_BRANCH",
-    "SANDBOX_DASHBOARD_UPSTREAM",
-    "DB_HOST_DOMAIN",
-    "DB_HOST_ADMIN_TOKEN",
-)
+from sandbox.bootstrap_config import DEPLOYMENT_KEYS, deployment_values
+
+CONTROL_PLANE_SECRET_KEYS = tuple(sorted(DEPLOYMENT_KEYS))
 
 
 def parse_env_file(path_or_content: str | Path) -> dict[str, str]:
@@ -229,6 +201,19 @@ def default_org() -> str:
     return os.environ.get("GH_ORG_NAME", "")
 
 
+def resolve_factory_endpoint(extra: dict[str, str] | None = None) -> str:
+    """Public Factory URL from the App Base Domain; direct contributor CLI callers may override it."""
+    values = {**os.environ, **(extra or {})}
+    explicit = values.get("MODAL_SANDBOX_ENDPOINT_URL", "").strip()
+    if explicit and (values.get("FACTORY_BACKEND_LOCAL") != "1" or values.get("FACTORY_LOCAL_FACTORY") == "1"):
+        return explicit.rstrip("/")
+    from sandbox.caddy_wildcard import resolve_apps_base_domain
+    try:
+        return "https://" + resolve_apps_base_domain(values.get("APPS_BASE_DOMAIN"), dotenv=values)
+    except ValueError:
+        return ""
+
+
 def resolve_factory_configuration(
     repo_root: Path | None = None,
     env: dict[str, str] | None = None,
@@ -288,6 +273,9 @@ def resolve_factory_configuration(
     codex_status = parsed.get("CODEX_STATUS_SECRET") or os.environ.get("CODEX_STATUS_SECRET")
     claude_status = parsed.get("CLAUDE_STATUS_SECRET") or os.environ.get("CLAUDE_STATUS_SECRET")
 
+    if os.environ.get("FACTORY_BACKEND_LOCAL") == "1":
+        parsed["MODAL_SANDBOX_ENDPOINT_URL"] = resolve_factory_endpoint(parsed)
+
     return FactoryConfiguration(
         gh_token=gh_token,
         gh_org_name=gh_org_name,
@@ -330,12 +318,12 @@ def collect_control_plane_secrets_dict(
     env: dict[str, str] | None = None,
     provenance: dict[str, str] | None = None,
 ) -> dict[str, str]:
-    """Collects control plane secrets from .env, credentials, provenance, and environment."""
+    """Collect deployment-only values from .env, explicit input, credentials, and provenance."""
     secrets: dict[str, str] = {}
     target_root = repo_root or Path.cwd()
     dotenv_file = target_root / ".env"
     if dotenv_file.is_file():
-        secrets.update(parse_env_file(dotenv_file))
+        secrets.update(deployment_values(parse_env_file(dotenv_file)))
 
     auth_env = resolve_web_ui_credentials(repo_root=target_root, env=env)
     secrets.update(auth_env)

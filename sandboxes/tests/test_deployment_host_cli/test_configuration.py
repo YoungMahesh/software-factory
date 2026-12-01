@@ -20,7 +20,7 @@ def test_refresh_round_trips_json_quotes_backslashes_and_private_key(monkeypatch
     assert main(["refresh-config", str(source)]) == 0
     config_id = DeploymentStore().control_status()["active_config"]
     restored = SnapshotStore().get(config_id)
-    assert json.loads(restored["MODAL_TOKENS"]) == json.loads(profiles)
-    assert restored["CUSTOM_KEY"] == values["CUSTOM_KEY"]
+    assert "MODAL_TOKENS" not in restored
+    assert "CUSTOM_KEY" not in restored
     assert restored["RESOURCE_PLANE_SSH_PRIVATE_KEY"] == private
     assert "RESOURCE_PLANE_SSH_PRIVATE_KEY_B64" not in restored

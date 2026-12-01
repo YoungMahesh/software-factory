@@ -74,6 +74,8 @@ def _run(args: argparse.Namespace, remote_dir: str) -> int:
             raise ValueError(f"Configuration file not found: {source}")
         values = {key: value for key, value in dotenv_values(source, interpolate=False).items() if value is not None}
         key_path = values.get("RESOURCE_PLANE_SSH_KEY") or values.get("DEPLOYMENT_HOST_SSH_KEY")
+        from sandbox.bootstrap_config import deployment_values
+        values = deployment_values(values)
         key_file = Path(key_path).expanduser() if key_path else None
         if key_file and not key_file.is_absolute():
             key_file = source.parent / key_file

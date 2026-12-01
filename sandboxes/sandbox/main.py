@@ -89,11 +89,10 @@ def run_remote_request(endpoint_url: str, path: str, payload: dict) -> dict:
 
 def run_remote_launch(args: argparse.Namespace, parser: argparse.ArgumentParser | None = None) -> None:
     """Delegates sandbox launch or snapshot capture to the hosted Modal control plane."""
-    endpoint_url = args.endpoint_url or os.environ.get("MODAL_SANDBOX_ENDPOINT_URL")
+    from sandbox.config import resolve_factory_endpoint
+    endpoint_url = args.endpoint_url or resolve_factory_endpoint(parse_env_file(resolve_factory_root() / ".env"))
     if not endpoint_url:
-        endpoint_url = parse_env_file(resolve_factory_root() / ".env").get("MODAL_SANDBOX_ENDPOINT_URL")
-    if not endpoint_url:
-        msg = "--remote requires --endpoint-url or the MODAL_SANDBOX_ENDPOINT_URL environment variable."
+        msg = "--remote requires --endpoint-url or APPS_BASE_DOMAIN (or the contributor MODAL_SANDBOX_ENDPOINT_URL override)."
         if parser:
             parser.error(msg)
         raise ValueError(msg)

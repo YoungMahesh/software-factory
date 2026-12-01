@@ -308,7 +308,7 @@ fi
 
 # Auto-cache Resource Plane TLS Root CA certificate when domain is configured
 RP_CA_FILE="/root/.config/resource-plane/ca.crt"
-RP_DOMAIN_VAL="${RESOURCE_PLANE_DOMAIN:-${RESOURCE_PLANE_URL:-${DB_HOST_DOMAIN:-${DB_HOST_URL:-}}}}"
+RP_DOMAIN_VAL="${RESOURCE_PLANE_DOMAIN:-${RESOURCE_PLANE_URL:-}}"
 if [ -n "$RP_DOMAIN_VAL" ] && [ ! -s "$RP_CA_FILE" ]; then
     RP_BASE="${RP_DOMAIN_VAL%/}"
     case "$RP_BASE" in

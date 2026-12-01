@@ -31,24 +31,14 @@ cp ~/.ssh/modal-sandbox.pub sandboxes/shared/ssh-key.pub
 chmod 600 ~/.ssh/modal-sandbox
 ```
 
-For hosted launches, the operator must redeploy the Factory Backend with the selected public-key file. Startup generates SSH **server host keys**, not the client key pair. An authenticated Modal client can also connect with `modal shell <sandbox-id>`.
+For dashboard launches, save your SSH public key under Factory Settings → General; the tracked file is only the fallback. Startup generates SSH **server host keys**, not the client key pair. An authenticated Modal client can also connect with `modal shell <sandbox-id>`.
 
-## Configure optional integrations
+## Configure the Factory
 
-```bash
-cp .env.example .env
-```
+Run `pnpm install` and `pnpm run dev` for a Local Factory with no `.env`. In the dashboard, add a Modal Profile and runtime GitHub access under Factory Settings → Connections, save your SSH public key under General, and add Provider Sign-ins on Providers. The Builder's Setup Checklist explains missing optional Connections.
 
-| Workflow | Configuration |
-| :--- | :--- |
-| Clone a repository | `GH_TOKEN`; `GH_ORG_NAME` for shorthand names |
-| Cloudflare application ingress | `CLOUDFLARE_TUNNEL_TOKEN` and an existing tunnel route to port 3000; optional display hostname `MODAL_SANDBOX_TUNNEL_DOMAIN` |
-| Factory Backend | `WEB_UI_USERNAME` and `WEB_UI_PASSWORD`, both required |
-| Modal tooling inside a sandbox | `MODAL_TOKENS` and the `--modal` option |
-| Application secrets from Central Config Store (`config/env/`) | GitHub vault access and an Age decryption key on the launch host |
-| Database and S3 provisioning | `RESOURCE_PLANE_DOMAIN` and `RESOURCE_PLANE_ADMIN_TOKEN` |
-| VPS deployment | `RESOURCE_PLANE_SSH_HOST` and explicit `RESOURCE_PLANE_SSH_KEY` |
+To deploy a Factory Host instead, copy `.env.example` to `.env` and fill the Bootstrap Configuration: dashboard login, domain, explicit SSH host/key, deployment GitHub access, DNS and Factory Docs credentials. Runtime Connections are configured after the dashboard is reachable. `GHCR_TOKEN` is optional for public images.
 
-Without a Cloudflare token, sandbox startup skips that tunnel. Use `--no-cloudflare` when you only need SSH or the separate T3 Code HTTPS endpoint.
+Direct CLI launches without `--remote` are contributor-only. Their optional variables are documented under [local development](../reference/environment.md#local-development-and-migration-seeds), rather than in the bootstrap template. Without a Cloudflare token, sandbox startup skips its tunnel.
 
 See [environment variables](../reference/environment.md) and [secrets](../architecture/secrets.md) for scope and precedence. Node.js and pnpm are needed for `pnpm run dev`, which starts a [Local Factory](https://github.com/YoungMahesh/software-factory#local-development) (Factory Backend and Factory Dashboard, no `.env`), for the [Factory Dashboard](../guides/control-plane.md), [application scaffolding](../guides/applications.md), and [Resource Plane local development](../guides/resource-plane-deployment.md#local-development).

@@ -1,6 +1,6 @@
 # Settings Export and Credentials Transfer
 
-**Status**: Accepted design; implementation pending (slices S5 and S6 of the delivery plan in [ADR 0130](0130-host-configuration-in-the-factory-dashboard.md)). Extends [ADR 0111](0111-factory-host-backend-and-sqlite-state.md) (the `state backup` command) and relates to the age-encrypted Deployment Backend backup of [ADR 0112](0112-factory-host-deployment-backend.md). The bodies of those ADRs are unchanged.
+**Status**: Accepted; implemented by the Host Configuration migration (S0–S7). Extends [ADR 0111](0111-factory-host-backend-and-sqlite-state.md) (the `state backup` command) and relates to the age-encrypted Deployment Backend backup of [ADR 0112](0112-factory-host-deployment-backend.md). The bodies of those ADRs are unchanged.
 
 Because the Factory Dashboard now holds the factory's configuration ([ADR 0130](0130-host-configuration-in-the-factory-dashboard.md)), operators need to move it: from a Local Factory ([ADR 0131](0131-local-factory.md)) to a Factory Host, to a new host, or to a teammate. Two features cover this, as two sections under **Backup and Transfer** in Factory Settings, with two separate files. A **Settings Export** is a plain, shareable, secret-free JSON file. A **Credentials Transfer** is a passphrase-encrypted file for Connections and the host-held Sign-ins.
 

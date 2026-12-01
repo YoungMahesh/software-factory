@@ -263,13 +263,6 @@ def setup_reverse_proxy(
             return False, f"Wildcard Caddy setup failed: {wc_msg}"
         if dash_note:
             wc_msg = f"{wc_msg} {dash_note}".strip()
-        if effective_dash and env_file_path is not None:
-            endpoint_url = f"https://{active_base}"
-            synced, _ = sync_env_keys(env_file_path, {"MODAL_SANDBOX_ENDPOINT_URL": endpoint_url})
-            if synced:
-                wc_msg = f"{wc_msg} Synchronized MODAL_SANDBOX_ENDPOINT_URL={endpoint_url} to {env_file_path.name}.".strip()
-            else:
-                wc_msg = f"{wc_msg} Preserved existing MODAL_SANDBOX_ENDPOINT_URL in {env_file_path.name}.".strip()
         bootstrap = False
     elif bootstrap:
         boot_ok, boot_msg = bootstrap_caddy(vps_config, email=email, caddy_config=cfg, source_dir=source_dir)
