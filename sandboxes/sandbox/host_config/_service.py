@@ -1,0 +1,98 @@
+"""Deep interface: resolve, view, save, and remove registered values; credentials are write-only."""
+
+import os
+from collections.abc import Mapping
+
+from . import _state
+from ._errors import Rejected, Unavailable
+from ._registry import REGISTRY, Key, Registry
+from ._state import Entry, now_iso
+from .._masking import mask_hint
+
+
+class HostConfig:
+    def __init__(self, store=None, registry: Registry | None = None, environ: Mapping[str, str] | None = None):
+        if store is None:
+            from sandbox.apps._store import get_default_store
+            store = get_default_store()
+        self.store = store
+        # Resolved per call, not bound as a default, so the registry is a seam tests can replace.
+        self.registry = registry or REGISTRY
+        self._environ = environ
+
+    def _entry(self, key: Key) -> Entry | None:
+        return _state.read(self.store, key, self._environ)
+
+    def resolve(self, name: str) -> str | None:
+        """The stored value, else the key's default, else ``None``. The environment is read only to seed once."""
+        key = self.registry.get(name)
+        entry = self._entry(key)
+        return entry.value if entry else key.default_value()
+
+    def view(self, name: str) -> dict:
+        key = self.registry.get(name)
+        entry = self._entry(key)
+        view = {
+            "key": key.name, "label": key.label, "type": key.type, "secret": key.secret,
+            "exportable": key.exportable, "configured": False, "source": None, "updated_at": None,
+        }
+        if entry is not None:
+            view.update(configured=True, source="imported" if entry.imported else "saved", updated_at=entry.updated_at)
+        elif not key.secret and key.default_value() is not None:
+            view.update(configured=True, source="default")
+        if key.secret:
+            view["hint"] = mask_hint(entry.value) if entry else None
+        else:
+            view["value"] = entry.value if entry else key.default_value()
+        return view
+
+    def view_all(self) -> dict:
+        return {
+            "settings": [self.view(key.name) for key in self.registry.settings()],
+            "credentials": [self.view(key.name) for key in self.registry.credentials()],
+        }
+
+    def save(self, name: str, value: str) -> dict:
+        key = self.registry.get(name)
+        value = key.validate(value)
+        if key.verify is not None:
+            # Verify outside any database transaction; a failure never touches the stored value.
+            try:
+                key.verify(value)
+            except Rejected as exc:
+                raise Rejected(_without(str(exc), value)) from None
+            except Unavailable as exc:
+                raise Unavailable(_without(str(exc), value)) from None
+
+        def store_value(record: _state.Record) -> None:
+            if key.name not in record.seeded:
+                record.seeded.append(key.name)
+            record.entries[key.name] = Entry(value=value)
+
+        _state.modify(self.store, _state.record_name(key), store_value)
+        return self.view(name)
+
+    def remove(self, name: str) -> bool:
+        key = self.registry.get(name)
+
+        def drop(record: _state.Record) -> bool:
+            # Marking the key seeded stops a later read from importing the environment again.
+            if key.name not in record.seeded:
+                record.seeded.append(key.name)
+            return record.entries.pop(key.name, None) is not None
+
+        return _state.modify(self.store, _state.record_name(key), drop)
+
+    def launch_env(self) -> dict[str, str | None]:
+        """Launch variable -> resolved value (``None`` when unset) for every key a launch consumes."""
+        return {key.launch_env: self.resolve(key.name) for key in self.registry.keys if key.launch_env}
+
+
+def _without(message: str, value: str) -> str:
+    """A hook's message must be fixed text; drop it if it somehow carries the submitted value."""
+    return "The value was refused." if value and value in message else message
+
+
+def resolve(name: str) -> str | None:
+    """Resolve ``name`` from the process-wide store; the entry point for launch paths and routes."""
+    return HostConfig().resolve(name)
