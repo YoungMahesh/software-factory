@@ -1,0 +1,94 @@
+"""The two stored records and their atomic transitions, including the import-once step."""
+
+import logging
+import os
+from collections.abc import Callable, Mapping
+from datetime import datetime, timezone
+from typing import TypeVar
+
+from pydantic import BaseModel, ConfigDict, Field
+
+from ._errors import Rejected
+from ._registry import Key
+
+SETTINGS_RECORD = "host_settings"
+CREDENTIALS_RECORD = "host_credentials"
+
+logger = logging.getLogger(__name__)
+_T = TypeVar("_T")
+
+
+def now_iso() -> str:
+    return datetime.now(timezone.utc).replace(microsecond=0).isoformat().replace("+00:00", "Z")
+
+
+class Entry(BaseModel):
+    # repr=False keeps a value out of tracebacks and accidental log lines.
+    value: str = Field(repr=False)
+    imported: bool = False
+    updated_at: str = Field(default_factory=now_iso)
+
+
+class Record(BaseModel):
+    """``seeded`` lists the keys whose import-once decision is made, so a removal is never undone."""
+
+    model_config = ConfigDict(extra="ignore")
+    seeded: list[str] = Field(default_factory=list)
+    entries: dict[str, Entry] = Field(default_factory=dict)
+
+
+def record_name(key: Key) -> str:
+    return CREDENTIALS_RECORD if key.secret else SETTINGS_RECORD
+
+
+def _protect_files(store) -> None:
+    for suffix in ("", "-wal", "-shm"):
+        path = store.db_path.with_name(store.db_path.name + suffix)
+        if path.exists():
+            path.chmod(0o600)
+
+
+def modify(store, name: str, transition: Callable[[Record], _T]) -> _T:
+    with store._tx() as conn:
+        _protect_files(store)
+        current = store._db_get_singleton(conn, name, Record)
+        record = current.model_copy(deep=True) if current else Record()
+        result = transition(record)
+        if record != current:
+            store._db_put_singleton(conn, name, record)
+        return result
+
+
+def seed(record: Record, key: Key, environ: Mapping[str, str]) -> None:
+    """Import the first non-empty valid environment value, offline, once per key."""
+    if key.name in record.seeded:
+        return
+    record.seeded.append(key.name)
+    if key.name in record.entries:
+        return
+    for variable in key.seed_env:
+        raw = (environ.get(variable) or "").strip()
+        if not raw:
+            continue
+        try:
+            record.entries[key.name] = Entry(value=key.validate(raw), imported=True)
+        except Rejected:
+            # Name the variable, never its value: it may be a credential.
+            logger.warning("Ignoring %s: not a valid value for host configuration key %s.", variable, key.name)
+        else:
+            return
+
+
+def read(store, key: Key, environ: Mapping[str, str] | None = None) -> Entry | None:
+    """The stored entry for ``key``, importing the environment seed first when it has not been decided yet."""
+    name = record_name(key)
+    with store._tx(read_only=True) as conn:
+        record = store._db_get_singleton(conn, name, Record)
+    if record is not None and key.name in record.seeded:
+        return record.entries.get(key.name)
+
+    def transition(current: Record) -> Entry | None:
+        seed(current, key, os.environ if environ is None else environ)
+        return current.entries.get(key.name)
+
+    return modify(store, name, transition)

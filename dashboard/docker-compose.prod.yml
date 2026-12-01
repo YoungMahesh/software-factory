@@ -22,22 +22,6 @@ services:
       retries: 5
       start_period: 15s
 
-  quota-cron:
-    image: ${QUOTA_CRON_IMAGE:-ghcr.io/youngmahesh/software-factory-quota-cron:latest}
-    restart: unless-stopped
-    environment:
-      SANDBOX_CONTROL_PLANE_URL: ${SANDBOX_CONTROL_PLANE_URL:-http://factory-backend:8000}
-      WEB_UI_USERNAME: ${WEB_UI_USERNAME}
-      WEB_UI_PASSWORD: ${WEB_UI_PASSWORD}
-    depends_on:
-      factory-backend:
-        condition: service_healthy
-    networks:
-      - dbhost-network
-    read_only: true
-    cap_drop: [ALL]
-    security_opt: [no-new-privileges:true]
-
   web:
     image: ${DASHBOARD_WEB_IMAGE:-ghcr.io/youngmahesh/software-factory-dashboard-web:latest}
     container_name: ${DASHBOARD_CONTAINER_NAME:-sandbox-dashboard-web}

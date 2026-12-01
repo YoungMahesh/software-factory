@@ -24,6 +24,7 @@ from sandbox.env_store import (
     VaultBundle, fetch_vault_env, fetch_vault_env_bundle, fetch_vault_env_raw,
     fetch_vault_git_identity, parse_env_text, resolve_sandbox_bundle, serialize_env_dict,
 )
+from sandbox import host_config
 from sandbox.provenance import resolve_host_git_identity, resolve_host_software_factory_provenance
 from sandbox.config import (
     CLAUDE_SUBAGENT_MODEL, DEFAULT_METRO_PORT, DEFAULT_ORG, DEFAULT_T3_PORT, DEFAULT_WEB_PORT,
@@ -99,9 +100,9 @@ class SandboxLauncher:
         self.client = client
         self.sandbox_claims_fn = sandbox_claims_fn or sandbox_claims
         self.build_image_fn = build_image_fn or build_sandbox_image
-        self.load_pubkey_fn = load_pubkey_fn or load_ssh_pub_key
+        self.load_pubkey_fn = load_pubkey_fn or (lambda: host_config.ssh_public_key(load_ssh_pub_key))
         self.append_ssh_fn = append_ssh_fn or append_ssh_config
-        self.resolve_git_identity_fn = resolve_git_identity_fn or resolve_host_git_identity
+        self.resolve_git_identity_fn = resolve_git_identity_fn or (lambda: host_config.git_identity(resolve_host_git_identity))
         self.resolve_provenance_fn = resolve_provenance_fn or resolve_host_software_factory_provenance
         self.fetch_vault_env_fn = fetch_vault_env_fn
         self.fetch_vault_env_raw_fn = fetch_vault_env_raw_fn
@@ -216,10 +217,13 @@ class SandboxLauncher:
         encrypted_ports: list[int] = []
         from sandbox._launcher_secrets import build_sandbox_secrets
 
-        secret_options = {"host_antigravity": True, "host_opencode": True, "log_cb": self._emit_log} if req.t3 and not req.from_snapshot and os.environ.get("FACTORY_BACKEND_LOCAL") == "1" else {}
+        on_host = os.environ.get("FACTORY_BACKEND_LOCAL") == "1"
+        secret_options = {"host_config": True, "log_cb": self._emit_log} if on_host else {}
+        if on_host and req.t3 and not req.from_snapshot:
+            secret_options.update(host_antigravity=True, host_opencode=True)
         sandbox_secrets = build_sandbox_secrets(dotenv_file, **secret_options)
 
-        target_tz = resolve_timezone(repo_root)
+        target_tz = host_config.timezone(lambda: resolve_timezone(repo_root))
         env: dict[str, str | None] = {
             "SSH_AUTHORIZED_KEY": pubkey_content, "PORT": str(DEFAULT_WEB_PORT),
             "HOSTNAME": "0.0.0.0", "APP_NAME": sandbox_name,
@@ -395,7 +399,7 @@ class SandboxLauncher:
                 if req.xfce_port != DEFAULT_WEB_PORT and req.xfce_port in tunnels:
                     xfce_url = tunnels[req.xfce_port].url
                 elif cloudflare_active:
-                    tunnel_domain = os.getenv("MODAL_SANDBOX_TUNNEL_DOMAIN") or os.getenv("CLOUDFLARE_TUNNEL_DOMAIN", "")
+                    tunnel_domain = host_config.tunnel_domain(lambda: os.getenv("MODAL_SANDBOX_TUNNEL_DOMAIN") or os.getenv("CLOUDFLARE_TUNNEL_DOMAIN", ""))
                     if tunnel_domain:
                         domain_url = tunnel_domain if tunnel_domain.startswith(("http://", "https://")) else f"https://{tunnel_domain}"
                         xfce_url = f"{domain_url}/vnc.html?autoconnect=true&resize=remote"

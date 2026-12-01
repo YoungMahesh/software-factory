@@ -207,6 +207,22 @@ class TestFactoryHostServerAndRoutes(unittest.TestCase):
                 thread.join(timeout=2)
                 self.assertEqual(_admission.local_tracker.admission_status()["active"], {})
 
+    def test_lifespan_runs_the_quota_timer_with_the_shared_dispatcher_and_stops_it_on_shutdown(self):
+        from sandbox.quotas import _routes as quotas_routes
+        env = {**AUTH_ENV, "FACTORY_STATE_DB_PATH": str(self.store.db_path)}
+        with patch.dict("os.environ", env, clear=True), \
+                patch("sandbox.server.start_t3_connect_worker", return_value=MagicMock()) as connect, \
+                patch("sandbox.server.start_quota_scheduler") as start_timer:
+            stop_timer = start_timer.return_value
+            with TestClient(create_server_app(db_path=self.store.db_path)):
+                start_timer.assert_called_once()
+                timer_store, timer_dispatch = start_timer.call_args.args
+                self.assertIs(timer_store, connect.call_args.args[0])
+                self.assertIs(timer_dispatch, quotas_routes._dispatch)
+                stop_timer.assert_not_called()
+            stop_timer.assert_called_once_with()
+        set_default_store(None)
+
     def test_credentials_and_secrets_collection(self):
         with tempfile.TemporaryDirectory() as tmpdir:
             root = Path(tmpdir)

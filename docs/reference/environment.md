@@ -2,6 +2,10 @@
 
 Factory configuration starts with the repository root `.env`; copy the tracked [`.env.example`](https://github.com/YoungMahesh/software-factory/blob/main/.env.example) when configuring integrations. Resource Plane server credentials belong to its own runtime environment, described below.
 
+## Host Configuration
+
+On a Factory Host (and a Local Factory, `FACTORY_BACKEND_LOCAL=1`) the Factory Backend keeps runtime values in two records of `factory.db`: `host_settings` (non-secret) and `host_credentials` (secret, write-only). The first read of a key with no stored value imports its environment variable once, without a network call; after that the store wins, a stale `.env` never overrides it, and removing a value is not undone by a restart. The Basic-authenticated routes `GET /api/host-config`, `PUT /api/host-config/{key}`, and `DELETE /api/host-config/{key}` read, save, and remove values; credentials return only a masked hint. The registered settings are `git_name`, `git_email`, `timezone`, `tunnel_domain`, and `ssh_public_key`. Local `modal-sandbox` launches without `--remote` keep reading the environment.
+
 ## Factory and sandbox variables
 
 | Variable | Purpose and default |
@@ -11,14 +15,14 @@ Factory configuration starts with the repository root `.env`; copy the tracked [
 | `MODAL_CONFIG_PATH` | Optional path to host Modal configuration instead of `~/.modal.toml` |
 | `GH_TOKEN`, `GH_ORG_NAME` | GitHub access and default organization for shorthand repository names; writes to GitHub or `config` (`env/`, `caddy/`, `scratchpad/`) need appropriate write access |
 | `CLOUDFLARE_TUNNEL_TOKEN` | Credential for an already configured sandbox application tunnel; absent token means startup skips the tunnel |
-| `MODAL_SANDBOX_TUNNEL_DOMAIN` | Display hostname for the application tunnel; does not create DNS or configure the tunnel |
-| `SSH_AUTHORIZED_KEY` | Bootstrap input populated by the launcher's `sandboxes/shared/ssh-key.pub`; configure the launcher's public-key file to change the key |
+| `MODAL_SANDBOX_TUNNEL_DOMAIN` | Display hostname for the application tunnel; does not create DNS or configure the tunnel. On the Factory Host it is a one-time seed of the Host Configuration store (see [Host Configuration](#host-configuration)) |
+| `SSH_AUTHORIZED_KEY` | Bootstrap input populated by the launcher; the environment variable itself has no effect. Local CLI launches use `sandboxes/shared/ssh-key.pub`; on the Factory Host the `ssh_public_key` Host Configuration setting overrides it and the tracked file is the fallback |
 | `OPENCODE_GO_API_KEY` | OpenCode provider key used by T3 Code. On the Factory Host it is a one-time seed of the OpenCode Sign-in store; afterwards fresh hosted T3 launches use that store, including an empty store after removal. Ordinary local CLI launches still use this variable. Also offers the OpenCode entry in the Writing Model list. See [OpenCode Sign-in](../guides/ai-tooling.md#opencode-sign-in) |
 | `FACTORY_WRITING_MODEL`, `FACTORY_WRITING_MODEL_DIR` | Optional sandbox startup overrides: the Writing Model entry `startup.sh`/`setup.sh` select in T3 Code (default `antigravity-hydrogen-low`) and where `writing_model.py` is imported from (default `/usr/local/lib/factory`). The launcher applies the saved Factory Settings model after T3 is ready, replacing the startup default |
 | `ANTIGRAVITY_CLIENT_ID`, `ANTIGRAVITY_CLIENT_SECRET`, `ANTIGRAVITY_TOKENS` | OAuth client credentials must match the pinned Antigravity CLI. On the Factory Host, `ANTIGRAVITY_TOKENS` seeds the persistent Sign-in store once; subsequent fresh hosted T3 launches and host operations use that store, including an empty collection after removal. Ordinary local CLI launches retain environment-based Sign-ins. See [Antigravity Sign-ins](../guides/ai-tooling.md#antigravity-sign-ins) |
 | `AGE_PRIVATE_KEY` | Age private key for repository vault decryption; `SOPS_AGE_KEY` is a host resolver fallback, as is `~/.config/sops/age/keys.txt` in vault helpers |
-| `DEFAULT_GIT_NAME`, `DEFAULT_GIT_EMAIL` | Fallback sandbox Git authorship; repository-specific authorship comes from `config/env/<repo>/git.env` |
-| `DEFAULT_TIMEZONE`, `TZ` | Timezone; factory resolution prefers file values, then host values, then `Asia/Kolkata`; repository vault `TZ` can override the sandbox's selected timezone |
+| `DEFAULT_GIT_NAME`, `DEFAULT_GIT_EMAIL` | Fallback sandbox Git authorship; repository-specific authorship comes from `config/env/<repo>/git.env`. One-time seed of the Host Configuration store on the Factory Host |
+| `DEFAULT_TIMEZONE`, `TZ` | Timezone; local CLI resolution prefers file values, then host values, then `Asia/Kolkata`; repository vault `TZ` can override the sandbox's selected timezone. On the Factory Host `DEFAULT_TIMEZONE` is a one-time seed of the Host Configuration store, and with nothing saved sandboxes use `UTC` |
 | `MODAL_SANDBOX_ENDPOINT_URL` | Public dashboard endpoint or direct Factory Backend origin URL for CLI `--remote` and pool-wide Codex/Claude status (e.g. `https://apps.example.com`); `--endpoint-url` overrides it |
 | `SANDBOX_DASHBOARD_UPSTREAM` | Optional Caddy upstream `host:port` for Factory Backend HTTP/CLI routes (`factory-backend:8000` default on `dbhost-network`) |
 | `SANDBOX_CONTROL_PLANE_URL` | Factory Backend origin URL (`http://factory-backend:8000` inside `/opt/sandbox-dashboard`, or `https://<APPS_BASE_DOMAIN>` for remote/local callers) |
@@ -36,7 +40,7 @@ Factory configuration starts with the repository root `.env`; copy the tracked [
 | `FACTORY_DATA_DIR`, `FACTORY_BACKEND_PORT`, `FACTORY_DASHBOARD_PORT` | Read by `pnpm run dev` (Local Factory): data directory for `factory.db`, the generated login, and downloaded tools (default `~/.software-factory/`, mode `0700`, must be outside the repository), and the backend and dashboard ports (defaults `8000` and `3000`, or the next free port). The runner passes `FACTORY_STATE_DB_PATH` to the backend and sets `FACTORY_LOCAL_FACTORY=1`, which makes deploy routes answer "No Factory Host configured" unless `DEPLOYMENT_BACKEND_URL` is set; `WEB_UI_USERNAME` and `WEB_UI_PASSWORD` in the environment override the generated login |
 | `FACTORY_STATE_DIR`, `FACTORY_STATE_DB_PATH` | Override directory and SQLite `factory.db` path for `FactoryStateStore` (Docker default `/opt/sandbox-dashboard/.data/factory.db`, local fallback `~/.modal/factory-state/factory.db`) |
 | `GHCR_TOKEN`, `GHCR_USERNAME`, `GHCR_OWNER`, `GHCR_REPO` | Optional GitHub Container Registry credentials/coordinates (`GH_TOKEN` fallback) for pulling prebuilt `:sha-<commit>` images on the VPS (and triggering `.github/workflows/images.yml` when `GH_TOKEN` has Actions write access) |
-| `FACTORY_BACKEND_IMAGE`, `DASHBOARD_WEB_IMAGE`, `QUOTA_CRON_IMAGE`, `DEPLOYER_WEB_IMAGE`, `RESOURCES_WEB_IMAGE` | Pinned GHCR image URIs written into `/opt/*/.env` during pull-mode deployments |
+| `FACTORY_BACKEND_IMAGE`, `DASHBOARD_WEB_IMAGE`, `DEPLOYER_WEB_IMAGE`, `RESOURCES_WEB_IMAGE` | Pinned GHCR image URIs written into `/opt/*/.env` during pull-mode deployments |
 
 Pool-wide Codex and Claude status also require an HTTPS `MODAL_SANDBOX_ENDPOINT_URL`. Child sandboxes receive scoped status access rather than the signing secrets. See [Codex Sign-ins](../guides/ai-tooling.md#codex-sign-ins) and [Claude Sign-ins](../guides/ai-tooling.md#claude-sign-ins).
 
