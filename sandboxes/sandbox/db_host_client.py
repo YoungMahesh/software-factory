@@ -19,6 +19,7 @@ import urllib.request
 
 import httpx
 
+from sandbox import host_config
 from sandbox.caddy_wildcard._rendering import resolve_default_resource_plane_domain
 from sandbox.env_store import detect_repo_name
 
@@ -61,12 +62,15 @@ def resolve_db_host_config(
     token: str | None = None,
 ) -> DbHostConfig:
     """Resolves Resource Plane domain and authentication token from args or environment."""
+    # On a Factory Host or Local Factory the saved Resource Plane access is authoritative; a CLI run reads the environment.
     resolved_domain = (
         domain
-        or os.environ.get("RESOURCE_PLANE_DOMAIN")
-        or os.environ.get("RESOURCE_PLANE_URL")
-        or os.environ.get("DB_HOST_DOMAIN")
-        or os.environ.get("DB_HOST_URL")
+        or host_config.resource_plane_domain(lambda: (
+            os.environ.get("RESOURCE_PLANE_DOMAIN")
+            or os.environ.get("RESOURCE_PLANE_URL")
+            or os.environ.get("DB_HOST_DOMAIN")
+            or os.environ.get("DB_HOST_URL")
+        ))
         or resolve_default_resource_plane_domain()
     )
     if not resolved_domain or not resolved_domain.strip():
@@ -74,15 +78,16 @@ def resolve_db_host_config(
             "Missing db-host domain (or Resource Plane domain). Set RESOURCE_PLANE_DOMAIN or DB_HOST_DOMAIN in .env or provide --domain."
         )
 
-    resolved_token = (
-        token
-        or os.environ.get("RESOURCE_PLANE_ADMIN_TOKEN")
+    resolved_token = token or host_config.resource_plane_token(lambda: (
+        os.environ.get("RESOURCE_PLANE_ADMIN_TOKEN")
         or os.environ.get("RESOURCE_PLANE_TOKEN")
         or os.environ.get("DB_HOST_ADMIN_TOKEN")
         or os.environ.get("DB_HOST_TOKEN")
-    )
+    ))
     if not resolved_token or not resolved_token.strip():
         raise ValueError(
+            "The Resource Plane admin token is not saved. Add it under Resource Plane in Factory Settings > Connections."
+            if host_config.on_factory_host() else
             "Missing db-host admin token (or Resource Plane token). Set RESOURCE_PLANE_ADMIN_TOKEN or DB_HOST_ADMIN_TOKEN in .env or provide --token."
         )
 

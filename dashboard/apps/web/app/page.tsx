@@ -463,6 +463,7 @@ export default function BuilderPage() {
                         />
                         <span>Retain SOPS / Age Secret Keys</span>
                       </label>
+                      <BlockedNotice featureId="central-config-store" className="sm:col-span-2" />
                       <label className="flex items-center gap-2 cursor-pointer select-none">
                         <input
                           type="checkbox"
@@ -487,6 +488,7 @@ export default function BuilderPage() {
                           <span>Disable Cloudflare Tunnel</span>
                         </label>
                       )}
+                      {launchingNew && <BlockedNotice featureId="cloudflare-tunnel" className="sm:col-span-2" />}
                       {launchingNew && (
                         <label className="flex items-center gap-2 cursor-pointer select-none">
                           <input

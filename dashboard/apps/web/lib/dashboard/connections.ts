@@ -156,4 +156,4 @@ export function githubAccess(hostConfig: Pick<HostConfigState, "settings" | "cre
 }
 
 /** Keys the Connections section owns, which General's host defaults must not list a second time. */
-export const CONNECTION_SETTING_KEYS: readonly string[] = ["gh_org_name"];
+export const CONNECTION_SETTING_KEYS: readonly string[] = ["gh_org_name", "tunnel_domain", "resource_plane_domain"];

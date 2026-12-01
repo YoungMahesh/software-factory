@@ -10,6 +10,7 @@ import {
   SandboxCostsResponseSchema,
   SandboxSummarySchema,
   SandboxT3LinksResponseSchema,
+  ToolsReportSchema,
   ScratchpadCatalogResponseSchema,
   ScratchpadSectionSchema,
   FactorySettingsViewSchema,
@@ -283,5 +284,16 @@ describe("@dashboard/types Zod contracts", () => {
     expect(view.profiles[0]).not.toHaveProperty("token_secret");
     expect(StoredModalProfilesViewSchema.parse({ profiles: [], default: null }).default).toBeNull();
     expect(StoredModalProfilesViewSchema.safeParse({ profiles: [{ name: "work" }], default: null }).success).toBe(false);
+  });
+
+  it("parses the Local Factory tool report and refuses an unknown status", () => {
+    const report = ToolsReportSchema.parse({
+      available: true,
+      generated_at: "2026-12-01T10:00:00Z",
+      tools: [{ name: "opencode", tier: "detected", status: "missing", detail: "not installed", hint: "Install it." }],
+    });
+    expect(report.tools[0].hint).toBe("Install it.");
+    expect(ToolsReportSchema.parse({ available: false, generated_at: null, tools: [] }).tools).toEqual([]);
+    expect(ToolsReportSchema.safeParse({ available: true, generated_at: null, tools: [{ name: "x", tier: "detected", status: "odd", detail: "" }] }).success).toBe(false);
   });
 });

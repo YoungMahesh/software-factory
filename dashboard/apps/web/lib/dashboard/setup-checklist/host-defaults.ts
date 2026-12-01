@@ -15,8 +15,8 @@ const unset = (facts: ChecklistFacts, key: string) => {
 
 /**
  * The Host Configuration settings of General (ADR 0130, decision 3): none has a maintainer default on a host.
- * The tunnel domain has no rule here: it matters only once a tunnel token (a Connection) is saved, so the
- * slice that registers that Connection adds the rule.
+ * The tunnel domain has no rule here: it matters only once a tunnel token (a Connection) is saved, so its
+ * rule lives with the Connections (`connections.ts`).
  */
 export const hostDefaultRules: readonly ChecklistRule[] = [
   {

@@ -3,6 +3,7 @@ import { spawnSync } from "node:child_process";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
+import { toolsReportPath } from "./data-dir.mjs";
 import { MIN_PYTHON } from "./python.mjs";
 import { atLeast, parseVersion } from "./versions.mjs";
 
@@ -122,4 +123,23 @@ export function formatReport(results) {
     }
   }
   return lines.join("\n");
+}
+
+/**
+ * Saves the report beside the Local Factory's database so the Factory Backend can serve it to the Setup Checklist
+ * (ADR 0131, decision 4). It is a snapshot taken when the runner started. The write is atomic, so the backend never
+ * reads half a file, and a failure only costs the checklist its tool items: it is reported, not thrown.
+ */
+export function writeToolsReport(dataDir, results, now = new Date()) {
+  const file = toolsReportPath(dataDir);
+  const temporary = `${file}.${process.pid}.tmp`;
+  try {
+    const tools = results.map(({ name, tier, status, detail, hint }) => ({ name, tier, status, detail, ...(hint ? { hint } : {}) }));
+    fs.writeFileSync(temporary, `${JSON.stringify({ generated_at: now.toISOString(), tools }, null, 2)}\n`, { mode: 0o600 });
+    fs.renameSync(temporary, file);
+    return true;
+  } catch {
+    fs.rmSync(temporary, { force: true });
+    return false;
+  }
 }

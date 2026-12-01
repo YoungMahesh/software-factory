@@ -4,6 +4,8 @@ import { useState } from "react";
 import type { LaunchResponse, ProfileInfo } from "@dashboard/types";
 import { Loader2, Play, X } from "lucide-react";
 import { extractApiError } from "@/lib/format";
+import { BlockedNotice } from "@/components/blocked-notice";
+import { useBlockedReason } from "@/hooks/use-setup-checklist";
 
 export interface SnapshotLaunchTarget {
   image_id: string;
@@ -69,6 +71,7 @@ function SnapshotLaunchModalContent({
   onToast,
   onLaunched,
 }: SnapshotLaunchModalProps & { target: SnapshotLaunchTarget }) {
+  const launchBlocked = useBlockedReason("launch-sandbox") !== null;
   const activeProf = profiles.find((p) => p.active)?.name || profiles[0]?.name || "";
   const isVm = Boolean(target.is_vm);
 
@@ -262,6 +265,8 @@ function SnapshotLaunchModalContent({
           </div>
         </div>
 
+        <BlockedNotice featureId="launch-sandbox" className="pt-2" />
+
         <div className="flex flex-col-reverse sm:flex-row sm:items-center justify-end gap-2 sm:gap-3 pt-3 sm:pt-4 border-t border-hairline flex-shrink-0">
           <button
             type="button"
@@ -273,7 +278,7 @@ function SnapshotLaunchModalContent({
           </button>
           <button
             type="button"
-            disabled={submitting}
+            disabled={submitting || launchBlocked}
             onClick={() => void handleLaunch()}
             className="w-full sm:w-auto inline-flex items-center justify-center px-4 py-2.5 sm:py-2 rounded-lg bg-primary hover:bg-primary-active text-sm font-medium text-on-primary shadow-sm disabled:opacity-50"
           >

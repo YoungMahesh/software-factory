@@ -1,5 +1,6 @@
 import type { ModalProfilesState } from "../connections";
 import type { HostConfigState } from "../host-config";
+import type { ToolsReportState } from "../tools-report";
 import { SETUP_CHECKLIST_RULES } from "./rules";
 
 /** A Factory Dashboard feature that a missing item blocks or degrades. */
@@ -12,6 +13,7 @@ export interface ChecklistFeature {
 export interface ChecklistFacts {
   hostConfig: HostConfigState;
   modalProfiles: ModalProfilesState;
+  toolsReport: ToolsReportState;
 }
 
 /**
@@ -24,13 +26,13 @@ export interface ChecklistRule {
   title: string;
   /** The features that do not work, or work worse, while this is missing. */
   blocks: readonly ChecklistFeature[];
-  /** What to do about it, naming where; shown beside the item and wherever a blocked feature explains itself. */
-  message: string;
+  /** What to do about it, naming where; shown beside the item and wherever a blocked feature explains itself. A function builds it from the facts (the tool report carries its own detail). */
+  message: string | ((facts: ChecklistFacts) => string);
   action: { label: string; href: string };
   missing(facts: ChecklistFacts): boolean;
 }
 
-export type ChecklistEntry = Omit<ChecklistRule, "missing">;
+export type ChecklistEntry = Omit<ChecklistRule, "missing" | "message"> & { message: string };
 
 /** The items that are still missing, in rule order. */
 export function evaluateChecklist(
@@ -39,7 +41,13 @@ export function evaluateChecklist(
 ): ChecklistEntry[] {
   return rules
     .filter((rule) => rule.missing(facts))
-    .map(({ id, title, blocks, message, action }) => ({ id, title, blocks, message, action }));
+    .map(({ id, title, blocks, message, action }) => ({
+      id,
+      title,
+      blocks,
+      message: typeof message === "function" ? message(facts) : message,
+      action,
+    }));
 }
 
 /**

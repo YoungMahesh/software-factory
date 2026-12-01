@@ -5,6 +5,7 @@ import { createBuilder, type Builder, type BuilderState } from "./builder";
 import { createFactorySettings, type FactorySettings, type FactorySettingsState } from "./factory-settings";
 import { createConnections, type Connections, type ModalProfilesState } from "./connections";
 import { createHostConfig, type HostConfig, type HostConfigState } from "./host-config";
+import { createToolsReport, type ToolsReport, type ToolsReportState } from "./tools-report";
 import { createSettingsTransfer, type DownloadPort, type SettingsTransfer, type SettingsTransferState } from "./settings-transfer";
 import { createFeedback, type Feedback, type FeedbackState } from "./feedback";
 import { createRoute, type Route } from "./route";
@@ -32,6 +33,8 @@ export interface Dashboard {
   hostConfig: HostConfig;
   /** Stored Modal Profiles (the Connections section); also feeds the Setup Checklist. */
   connections: Connections;
+  /** The Local Factory's startup tool report; feeds the Setup Checklist. */
+  toolsReport: ToolsReport;
   /** Settings Export and import (ADR 0132). */
   settingsTransfer: SettingsTransfer;
   scratchpadNotes: ScratchpadNotes;
@@ -62,6 +65,7 @@ export interface DashboardOptions {
     factorySettings?: Partial<FactorySettingsState>;
     hostConfig?: Partial<HostConfigState>;
     connections?: Partial<ModalProfilesState>;
+    toolsReport?: Partial<ToolsReportState>;
     settingsTransfer?: Partial<SettingsTransferState>;
     scratchpadNotes?: Partial<ScratchpadNotesState>;
     openIssues?: Partial<OpenIssuesState>;
@@ -97,6 +101,7 @@ export function createDashboard({
     { notify: feedback.notify, confirm: feedback.confirm, reloadSelector: modalProfile.load },
     initial.connections,
   );
+  const toolsReport = createToolsReport(initial.toolsReport);
   const settingsTransfer = createSettingsTransfer({ notify: feedback.notify, download }, initial.settingsTransfer);
   const builder = createBuilder(
     {
@@ -130,6 +135,7 @@ export function createDashboard({
   async function bootstrap() {
     void hostConfig.load();
     void connections.load();
+    void toolsReport.load();
     await Promise.all([
       modalProfile.load(),
       builder.loadModels(),
@@ -153,6 +159,7 @@ export function createDashboard({
     factorySettings,
     hostConfig,
     connections,
+    toolsReport,
     settingsTransfer,
     scratchpadNotes,
     openIssues,

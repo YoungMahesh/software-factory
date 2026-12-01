@@ -21,10 +21,6 @@ const HELP: Record<string, { description: string; placeholder: string }> = {
     description: "The IANA timezone newly launched sandboxes run in. Until one is saved they run in UTC.",
     placeholder: "Europe/Berlin",
   },
-  tunnel_domain: {
-    description: "The Cloudflare tunnel domain used for desktop (XFCE) links. Optional with http:// or https://.",
-    placeholder: "sandboxes.example.com",
-  },
   ssh_public_key: {
     description:
       "The public key sandboxes accept for SSH. Without one saved, sandboxes accept the repository's built-in key.",

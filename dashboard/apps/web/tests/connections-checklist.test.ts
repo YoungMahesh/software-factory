@@ -30,6 +30,7 @@ const facts = (patch: { hostStatus?: "idle" | "ready" | "unavailable"; github?: 
     credentials: [token(patch.github?.[0] ?? false)],
   },
   modalProfiles: { profiles: [], defaultName: null, status: "ready", ...patch.modal },
+  toolsReport: { tools: [], available: false, status: "idle" },
 });
 const connectionIds = (f: ChecklistFacts) => evaluateChecklist(f).map((e) => e.id).filter((id) => id === "modal-profile" || id === "github");
 

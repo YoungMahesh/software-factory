@@ -3,7 +3,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { backendCommand, backendEnv, dashboardCommand, dashboardEnv, DEFAULT_BACKEND_PORT, DEFAULT_DASHBOARD_PORT, HOST, toolDirs } from "./commands.mjs";
 import { ensureDataDir, resolveDataDir, dbPath } from "./data-dir.mjs";
-import { blockingFailures, formatReport, isWsl, pathDirs, runDoctor } from "./doctor.mjs";
+import { blockingFailures, formatReport, isWsl, pathDirs, runDoctor, writeToolsReport } from "./doctor.mjs";
 import { resolveLogin } from "./login.mjs";
 import { pickPort } from "./ports.mjs";
 import { startManaged, stopAll, waitForHealth } from "./processes.mjs";
@@ -73,6 +73,7 @@ export async function main({ argv, env = process.env, repoRoot }) {
   const sops = await ensureSops({ dataDir, log });
   const report = runDoctor({ python, sops, repoRoot, dirs, pinned: pinnedVersions(repoRoot) });
   say(formatReport(report));
+  if (!writeToolsReport(dataDir, report)) log("Could not save the tool report; the Setup Checklist will not list missing tools.");
 
   const blocking = blockingFailures(report);
   if (blocking.length) {

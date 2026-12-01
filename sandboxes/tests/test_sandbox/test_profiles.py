@@ -22,6 +22,13 @@ from sandbox.profiles import (
 
 class TestProfiles(unittest.TestCase):
     def setUp(self):
+        # Every test supplies its own identity; never inherit the operator's active profile or credentials.
+        env = {k: v for k, v in os.environ.items() if k not in {
+            "MODAL_PROFILE", "MODAL_TOKENS", "MODAL_TOKEN_ID", "MODAL_TOKEN_SECRET", "MODAL_ENVIRONMENT",
+        }}
+        isolated = patch.dict(os.environ, env, clear=True)
+        isolated.start()
+        self.addCleanup(isolated.stop)
         clear_client_cache()
 
     def tearDown(self):

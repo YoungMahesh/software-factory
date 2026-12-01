@@ -135,10 +135,30 @@ def resolve_gh_org(explicit_org: str | None = None, extra: Mapping[str, str] | N
     found = os.environ.get("GH_ORG_NAME") or os.environ.get("GH_ORG") or extra.get("GH_ORG_NAME") or extra.get("GH_ORG")
     return found.strip() if found and found.strip() else None
 
+def resolve_age_key(explicit_key: str | None = None) -> str | None:
+    """Resolves the configuration-store decryption key from an explicit argument, then the saved one on a Factory Host.
+
+    On a Factory Host or Local Factory the store is authoritative (a stale environment value never replaces a removed
+    key); elsewhere the order is AGE_PRIVATE_KEY, then SOPS_AGE_KEY.
+    """
+    if explicit_key and explicit_key.strip():
+        return explicit_key.strip()
+    from sandbox import host_config
+
+    if host_config.on_factory_host():
+        return host_config.age_private_key()
+    found = os.environ.get("AGE_PRIVATE_KEY") or os.environ.get("SOPS_AGE_KEY")
+    return found.strip() if found and found.strip() else None
+
 def fetch_github_file(owner: str, repo: str, path: str, token: str) -> str | None:
     """Read vault text; only a missing file returns None, failures propagate."""
     file = CentralConfigStore(owner, token, repo).read(path)
     return file.content.decode("utf-8") if file is not None else None
+
+def _on_factory_host() -> bool:
+    from sandbox import host_config
+
+    return host_config.on_factory_host()
 
 def decrypt_sops_payload(ciphertext: str, age_private_key: str | None = None, target_filename: str | None = None) -> str:
     """Decrypts a SOPS-encrypted payload string returning plaintext."""
@@ -148,6 +168,11 @@ def decrypt_sops_payload(ciphertext: str, age_private_key: str | None = None, ta
     env = os.environ.copy()
     if age_private_key:
         env["SOPS_AGE_KEY"] = age_private_key.strip()
+    elif _on_factory_host():
+        # The saved key was already looked up by the caller; an inherited environment key is stale.
+        env.pop("SOPS_AGE_KEY", None)
+        if DEFAULT_KEY_FILE.is_file():
+            env["SOPS_AGE_KEY_FILE"] = str(DEFAULT_KEY_FILE)
     elif "SOPS_AGE_KEY" not in env and DEFAULT_KEY_FILE.is_file():
         env["SOPS_AGE_KEY_FILE"] = str(DEFAULT_KEY_FILE)
 
@@ -182,7 +207,7 @@ def fetch_vault_env_raw(
     bare_repo = clean_repo.split("/", 1)[1] if "/" in clean_repo else clean_repo
     resolved_org = resolve_gh_org(org_name)
     resolved_token = resolve_gh_token(gh_token)
-    resolved_age_key = age_key or os.environ.get("AGE_PRIVATE_KEY") or os.environ.get("SOPS_AGE_KEY")
+    resolved_age_key = resolve_age_key(age_key)
 
     if not resolved_org or not resolved_token:
         return None
@@ -221,7 +246,7 @@ def fetch_vault_env_bundle(
     bare_repo = clean_repo.split("/", 1)[1] if "/" in clean_repo else clean_repo
     resolved_org = resolve_gh_org(org_name)
     resolved_token = resolve_gh_token(gh_token)
-    resolved_age_key = age_key or os.environ.get("AGE_PRIVATE_KEY") or os.environ.get("SOPS_AGE_KEY")
+    resolved_age_key = resolve_age_key(age_key)
 
     if not resolved_org or not resolved_token:
         return None
@@ -353,7 +378,7 @@ class EnvStoreVault:
     ):
         self.org_name = resolve_gh_org(org_name)
         self.gh_token = resolve_gh_token(gh_token)
-        self.age_key = age_key or os.environ.get("AGE_PRIVATE_KEY") or os.environ.get("SOPS_AGE_KEY")
+        self.age_key = resolve_age_key(age_key)
         self.vault_repo = vault_repo
 
     def resolve_sandbox_bundle(self, repo_name: str) -> VaultBundle | None:

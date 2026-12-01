@@ -213,7 +213,7 @@ pnpm run test:dev                   # run the runner's unit tests
 | `WEB_UI_USERNAME`, `WEB_UI_PASSWORD` | Override the generated Basic Auth login for both the browser and the dashboard-to-backend link |
 | `FACTORY_BACKEND_PORT`, `FACTORY_DASHBOARD_PORT` | Pin the ports (defaults `8000` and `3000`; without a pin, the next free port is used) |
 
-The doctor report lists *required* tools (Python 3.11+, Node, `git`), *provisioned* tools (`codex` and `claude-code` from the pinned workspace dev dependencies, and `sops` downloaded into the data directory with a SHA-256 check), and *detected* tools (`antigravity`, Linux x64 only, and `opencode`) whose features stay gated until they are found. Linux x64, macOS, and WSL2 are supported; native Windows is not. See [Local development](https://github.com/YoungMahesh/software-factory#local-development).
+The doctor report lists *required* tools (Python 3.11+, Node, `git`), *provisioned* tools (`codex` and `claude-code` from the pinned workspace dev dependencies, and `sops` downloaded into the data directory with a SHA-256 check), and *detected* tools (`antigravity`, Linux x64 only, and `opencode`) whose features stay gated until they are found. Linux x64, macOS, and WSL2 are supported; native Windows is not. The runner saves the report as `tools.json` in the data directory, and the Factory Dashboard's Setup Checklist lists the provider CLIs it could not find and what each blocks; the report is a snapshot taken at startup, so restart `pnpm run dev` after installing a tool. See [Local development](https://github.com/YoungMahesh/software-factory#local-development).
 
 ## Factory State Migration & Backup (`modal-sandbox state`)
 

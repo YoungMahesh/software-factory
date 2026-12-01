@@ -32,6 +32,7 @@ const githubToken = item("gh_token", { secret: true, exportable: false, configur
 const facts = (settings: HostConfigItem[], status: HostConfigState["status"] = "ready"): ChecklistFacts => ({
   hostConfig: { settings: [...settings, ...githubSaved], credentials: [githubToken], status },
   modalProfiles: { profiles: [], defaultName: null, status: "idle" },
+  toolsReport: { tools: [], available: false, status: "idle" },
 });
 const freshHost = () => [item("git_name"), item("git_email"), item("timezone", { type: "timezone" }), item("tunnel_domain"), trackedKey];
 const ids = (f: ChecklistFacts) => evaluateChecklist(f).map((entry) => entry.id);

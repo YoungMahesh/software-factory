@@ -78,6 +78,16 @@ def modify(store, name: str, transition: Callable[[Record], _T]) -> _T:
         return result
 
 
+def _bare_domain(value: str) -> str:
+    return value.lower().removeprefix("https://").removeprefix("http://").rstrip("/")
+
+
+def _is_derived(key: Key, value: str) -> bool:
+    """Whether ``value`` is only what consumers derive anyway, so storing it would pin a default as an override."""
+    derived = key.derived() if key.derived else None
+    return derived is not None and _bare_domain(value) == _bare_domain(derived)
+
+
 def seed(record: Record, key: Key, environ: Mapping[str, str]) -> None:
     """Import the first non-empty valid environment value, offline, once per key."""
     if key.name in record.seeded:
@@ -90,12 +100,14 @@ def seed(record: Record, key: Key, environ: Mapping[str, str]) -> None:
         if not raw:
             continue
         try:
-            record.entries[key.name] = Entry(value=key.validate(raw), imported=True)
+            value = key.validate(raw)
         except Rejected:
             # Name the variable, never its value: it may be a credential.
             logger.warning("Ignoring %s: not a valid value for host configuration key %s.", variable, key.name)
-        else:
-            return
+            continue
+        if not _is_derived(key, value):
+            record.entries[key.name] = Entry(value=value, imported=True)
+        return
 
 
 def read(store, key: Key, environ: Mapping[str, str] | None = None) -> Entry | None:
