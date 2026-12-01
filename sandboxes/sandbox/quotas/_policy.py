@@ -79,7 +79,7 @@ class QuotaPolicy(BaseModel):
     @field_validator("interval_minutes")
     @classmethod
     def interval_steps(cls, value: int) -> int:
-        # The sidecar ticks every 5 minutes, so any other interval would silently behave as the next step up.
+        # The refresher timer ticks every 5 minutes, so any other interval would silently behave as the next step up.
         if value < 5 or value > 360 or value % 5:
             raise ValueError("Must be a multiple of 5 between 5 and 360")
         return value
