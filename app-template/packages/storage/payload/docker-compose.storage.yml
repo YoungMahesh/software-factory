@@ -1,0 +1,38 @@
+# Local object storage for the Local Environment (SeaweedFS S3). Factory-owned:
+# synced into the project by the factory, never edited by hand (ADR 0137).
+#
+#   docker compose -f docker-compose.storage.yml up -d --wait
+#
+# The S3 API listens on http://localhost:8333 (override the host port with
+# S3_LOCAL_PORT). The credentials below are for local use only and match the
+# defaults of the storage package, so a project with no AWS_ENDPOINT_URL_S3 set
+# needs no configuration. The bucket is created on first write.
+services:
+  object-storage:
+    image: chrislusf/seaweedfs:4.56
+    container_name: ${STORAGE_CONTAINER_NAME:-app-object-storage}
+    restart: unless-stopped
+    command: server -s3 -filer -dir=/data
+    environment:
+      AWS_ACCESS_KEY_ID: local-access-key
+      AWS_SECRET_ACCESS_KEY: local-secret-key
+    ports:
+      - "127.0.0.1:${S3_LOCAL_PORT:-8333}:8333"
+    volumes:
+      - object-storage-data:/data
+    # Healthy once the S3 gateway answers and the master can assign a volume for
+    # a write. The first assignment on a fresh volume grows the first volume,
+    # which takes several seconds, so the S3 writes that follow are fast.
+    healthcheck:
+      test:
+        - CMD-SHELL
+        - >-
+          wget -q -O /dev/null http://127.0.0.1:8333/status &&
+          wget -q -O /dev/null http://127.0.0.1:9333/dir/assign
+      interval: 5s
+      timeout: 20s
+      retries: 12
+      start_period: 5s
+
+volumes:
+  object-storage-data:

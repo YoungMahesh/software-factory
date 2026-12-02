@@ -22,6 +22,7 @@ import {
   waitFor,
 } from "./helpers.js";
 import { PostgresContainer, generateTls } from "./postgres.js";
+import { STORAGE_HOST, SeaweedFsContainer } from "./seaweedfs.js";
 
 const hasDocker = dockerAvailable();
 if (!hasDocker && process.env.REQUIRE_DOCKER_INTEGRATION === "1") {
@@ -47,15 +48,18 @@ async function authRequest(port: number, pathname: string, body: unknown, header
   });
   return { status: response.status, body: await response.json().catch(() => ({})), headers: response.headers };
 }
+const BUCKET = "my-app-files";
 
 describe.skipIf(!hasDocker)(
   `factory packages in a fresh Next app against PostgreSQL 16${hasDocker ? "" : ` (${skipReason})`}`,
   () => {
     let work: string;
     let consumer: string;
-    const tarballs: Record<"web" | "db" | "auth", string> = { web: "", db: "", auth: "" };
+    const tarballs: Record<"web" | "db" | "auth" | "storage", string> = { web: "", db: "", auth: "", storage: "" };
     let plain: PostgresContainer;
     let secure: PostgresContainer;
+    let seaweed: SeaweedFsContainer;
+    let storageEnv: NodeJS.ProcessEnv;
     let caPath: string;
     const containers: string[] = [];
 
@@ -65,6 +69,7 @@ describe.skipIf(!hasDocker)(
     });
 
     afterAll(() => {
+      seaweed?.remove();
       for (const name of containers) tryRun("docker", ["rm", "-f", name]);
       tryRun("docker", ["network", "rm", NETWORK]);
       tryRun("docker", ["rmi", "-f", IMAGE]);
@@ -74,13 +79,15 @@ describe.skipIf(!hasDocker)(
     it("packs each package with prebuilt output only", () => {
       const packDir = path.join(work, "packs");
       fs.mkdirSync(packDir);
-      for (const name of ["web", "db", "auth"] as const) {
+      for (const name of ["web", "db", "auth", "storage"] as const) {
         tarballs[name] = packPackage(name, packDir);
         run("node", [ASSERT_PREBUILT, tarballs[name]]);
       }
       for (const name of ["db", "auth"] as const) {
         expect(run("tar", ["-tzf", tarballs[name]])).toMatch(/package\/migrations\/.+\/migration\.sql/);
       }
+      // The storage package carries the local object-storage definition, not source.
+      expect(run("tar", ["-tzf", tarballs.storage])).toContain("package/payload/docker-compose.storage.yml");
     });
 
     it("rejects a tarball that ships TypeScript source", () => {
@@ -102,10 +109,11 @@ describe.skipIf(!hasDocker)(
       fs.copyFileSync(tarballs.web, path.join(consumer, "vendor/web.tgz"));
       fs.copyFileSync(tarballs.db, path.join(consumer, "vendor/db.tgz"));
       fs.copyFileSync(tarballs.auth, path.join(consumer, "vendor/auth.tgz"));
+      fs.copyFileSync(tarballs.storage, path.join(consumer, "vendor/storage.tgz"));
       run("pnpm", ["install", "--ignore-workspace"], { cwd: consumer });
 
       // The aliases resolve to the factory packages, with no TypeScript source.
-      for (const [alias, pkg] of [["web", "@software-factory/web"], ["db", "@software-factory/db"], ["auth", "@software-factory/auth"]]) {
+      for (const [alias, pkg] of [["web", "@software-factory/web"], ["db", "@software-factory/db"], ["auth", "@software-factory/auth"], ["storage", "@software-factory/storage"]]) {
         const installed = path.join(consumer, "node_modules/@repo", alias);
         const manifest = JSON.parse(fs.readFileSync(path.join(installed, "package.json"), "utf8"));
         expect(manifest.name).toBe(pkg);
@@ -246,13 +254,28 @@ describe.skipIf(!hasDocker)(
       }
     });
 
-    it("answers 200 with checks.database ok, then 200 degraded while the database is stopped", async () => {
-      const server = await startStandalone(consumer, { DATABASE_URL: plain.url() });
+    it("starts the local object storage from the storage package's payload", async () => {
+      containers.push(`sf-it-storage-${SUFFIX}`);
+      seaweed = await SeaweedFsContainer.start({
+        name: `sf-it-storage-${SUFFIX}`,
+        network: NETWORK,
+      });
+      storageEnv = seaweed.hostEnv(BUCKET);
+      expect(storageEnv.AWS_ENDPOINT_URL_S3).toMatch(/^http:\/\/127\.0\.0\.1:\d+$/);
+    });
+
+    it("answers 200 with checks ok, then 200 degraded while the database or the object storage is stopped", async () => {
+      const server = await startStandalone(consumer, { DATABASE_URL: plain.url(), ...storageEnv });
       try {
-        const up = await getHealth(server.port);
+        // The first write to a fresh SeaweedFS grows its first volume and can
+        // outlast the handler's 5 s limit, so wait for the check to settle.
+        const up = await waitFor("storage to report ok", async () => {
+          const health = await getHealth(server.port);
+          return health.body.checks.storage === "ok" ? health : undefined;
+        });
         expect(up.status).toBe(200);
         expect(up.body.status).toBe("ok");
-        expect(up.body.checks).toEqual({ database: "ok" });
+        expect(up.body.checks).toEqual({ database: "ok", storage: "ok" });
         expect(typeof up.body.uptime).toBe("number");
         expect(up.body.environment).toBe("production");
 
@@ -260,7 +283,7 @@ describe.skipIf(!hasDocker)(
         const down = await getHealth(server.port);
         expect(down.status).toBe(200);
         expect(down.body.status).toBe("degraded");
-        expect(down.body.checks).toEqual({ database: "unavailable" });
+        expect(down.body.checks).toEqual({ database: "unavailable", storage: "ok" });
 
         // A dropped connection must not crash the server, and it recovers.
         await plain.restart();
@@ -270,6 +293,19 @@ describe.skipIf(!hasDocker)(
         });
         expect(recovered.status).toBe(200);
         expect(recovered.body.status).toBe("ok");
+
+        // The same holds for the object storage, and it recovers too.
+        seaweed.stop();
+        const noStorage = await getHealth(server.port);
+        expect(noStorage.status).toBe(200);
+        expect(noStorage.body.status).toBe("degraded");
+        expect(noStorage.body.checks).toEqual({ database: "ok", storage: "unavailable" });
+        seaweed.restart();
+        const storageBack = await waitFor("storage health to recover", async () => {
+          const health = await getHealth(server.port);
+          return health.body.checks.storage === "ok" ? health : undefined;
+        });
+        expect(storageBack.body.status).toBe("ok");
       } finally {
         await server.stop();
       }
@@ -288,7 +324,7 @@ describe.skipIf(!hasDocker)(
       expect(secure.query("show ssl")).toBe("on");
 
       const url = secure.url("?sslmode=verify-full");
-      const env = { DATABASE_URL: url, RESOURCE_PLANE_CA_CERT: caPath };
+      const env = { DATABASE_URL: url, RESOURCE_PLANE_CA_CERT: caPath, ...storageEnv };
       expect(run("node", ["scripts/migrate.mjs"], { cwd: consumer, env })).toContain("migrations applied");
       expect(secure.query("select count(*) from drizzle.__factory_db_migrations")).toBe("1");
 
@@ -296,18 +332,18 @@ describe.skipIf(!hasDocker)(
       try {
         const health = await getHealth(trusted.port);
         expect(health.status).toBe(200);
-        expect(health.body.checks).toEqual({ database: "ok" });
+        expect(health.body.checks).toEqual({ database: "ok", storage: "ok" });
       } finally {
         await trusted.stop();
       }
 
       // Without the CA the self-signed server certificate must not be trusted.
-      const untrusted = await startStandalone(consumer, { DATABASE_URL: url });
+      const untrusted = await startStandalone(consumer, { DATABASE_URL: url, ...storageEnv });
       try {
         const health = await getHealth(untrusted.port);
         expect(health.status).toBe(200);
         expect(health.body.status).toBe("degraded");
-        expect(health.body.checks).toEqual({ database: "unavailable" });
+        expect(health.body.checks).toEqual({ database: "unavailable", storage: "ok" });
       } finally {
         await untrusted.stop();
       }
@@ -337,12 +373,14 @@ describe.skipIf(!hasDocker)(
         "-e", "BETTER_AUTH_SECRET=integration-secret-integration-secret-1234",
         "-e", `NEXT_PUBLIC_APP_URL=http://127.0.0.1:${port}`,
         "-e", "SIGNUP_ALLOWLIST=docker@example.com",
+        // The variables create-s3 --write-env writes, pointing at the local object storage.
+        ...Object.entries(seaweed.envFor(`http://${STORAGE_HOST}:8333`, BUCKET)).flatMap(([key, value]) => ["-e", `${key}=${value}`]),
         IMAGE,
       ]);
-      const health = await waitFor("the container to report database ok", async () => {
+      const health = await waitFor("the container to report database and storage ok", async () => {
         try {
           const result = await getHealth(port);
-          return result.body.checks.database === "ok" ? result : undefined;
+          return result.body.checks.database === "ok" && result.body.checks.storage === "ok" ? result : undefined;
         } catch {
           return undefined;
         }
@@ -358,9 +396,16 @@ describe.skipIf(!hasDocker)(
       // The container's own health check fails on HTTP errors only, so a
       // stopped database must leave it answering 200.
       secure.stop();
-      const degraded = await getHealth(port);
+      seaweed.stop();
+      const degraded = await getHealth(port).catch((error) => {
+        // Say why the container stopped answering instead of only that it did.
+        const state = tryRun("docker", ["inspect", "--format", "{{json .State}}", name]).output;
+        const logs = tryRun("docker", ["logs", "--tail", "40", name]).output;
+        throw new Error(`${String(error)}\ncontainer state: ${state}\ncontainer logs:\n${logs}`);
+      });
       expect(degraded.status).toBe(200);
       expect(degraded.body.status).toBe("degraded");
+      expect(degraded.body.checks).toEqual({ database: "unavailable", storage: "unavailable" });
     });
   },
 );

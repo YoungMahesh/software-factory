@@ -31,10 +31,11 @@ Factory-Owned Code ([ADR 0137](../docs/adr/0137-factory-services-are-delivered-a
 | `database` | `packages/db` | `resolveDatabaseConfig`, `createDb(schema)`, `databaseCheck(db)`, the `factory` Postgres schema with its migrations, and `runMigrations` |
 | `auth` | `packages/auth` | `createAuth({ db, schema })` on Better Auth with the Drizzle adapter, `toNextJsHandler`, the allowlist helpers, the authentication tables and `authMigrations` |
 | `styling` | `packages/styling` | The design tokens as a Tailwind v4 `@theme` block (`theme.css`) and as TypeScript (`colors`, `typography`, `spacing`, `radii`, `warmCanvasPreset`) |
+| `object-storage` | `packages/storage` | `createStorage()` and `createS3Client(config)` over the `create-s3` variables, `storageCheck(storage)`, and `payload/docker-compose.storage.yml` (local SeaweedFS) |
 
-The other features of the registry (`object-storage`, `mobile`, `agent-skills`) are not built yet. The `theme` and `types` directories remain the copied-in packages that `create-app` uses today; `create-app` copies only those two and is unchanged.
+The other features of the registry (`mobile`, `agent-skills`) are not built yet. The `theme` and `types` directories remain the copied-in packages that `create-app` uses today; `create-app` copies only those two and is unchanged.
 
-Project source imports the packages as `@repo/web`, `@repo/db`, `@repo/auth` and `@repo/styling`. The project's `package.json` maps each alias to the published package, for example `"@repo/db": "npm:@software-factory/db@1.0.0"`, so only the dependency lines name the npm scope. The scope is provisional until the first publish.
+Project source imports the packages as `@repo/web`, `@repo/db`, `@repo/auth`, `@repo/styling` and `@repo/storage`. The project's `package.json` maps each alias to the published package, for example `"@repo/db": "npm:@software-factory/db@1.0.0"`, so only the dependency lines name the npm scope. The scope is provisional until the first publish.
 
 ### Health and database contracts
 
@@ -62,6 +63,29 @@ export const GET = createHealthHandler({ database: databaseCheck(db) });
 
 `@import "@repo/styling/theme.css"` under Tailwind v4 supplies the colors and radii as one `@theme` block. The web base (`apps/web/base`) does not depend on any theme or styling package: its `app/globals.css` declares the same tokens inline, so it builds without `styling`, and a project that adopts the feature replaces that block with the import. The two declare identical tokens and compile to byte-identical CSS, which `packages/styling/tests` and `integration/tests/web-base.test.ts` check. Fonts and spacing stay in the TypeScript tokens, because a `--font-sans` in the theme would change the base font. The `@repo/theme` workspace package is still copied into every generated project, unchanged, for the mobile base and the shared Tailwind preset.
 
+### Object-storage contract
+
+The client reads the variables `create-s3 --write-env` writes: `AWS_ACCESS_KEY_ID`, `AWS_SECRET_ACCESS_KEY`, `AWS_ENDPOINT_URL_S3`, `AWS_REGION` (default `us-east-1`) and `S3_BUCKET_NAME`. Without `AWS_ENDPOINT_URL_S3` the Local Environment object storage is used; with it, a missing variable is an error that names it, so a half-configured Staging Environment never falls back to local values. `createStorage({ prefix })` reads the variables of `create-s3 --prefix`. Addressing is path-style, and `createStorage()` reads the environment on first use, so a build needs none.
+
+```ts
+// app/api/health/route.ts
+import { databaseCheck } from "@repo/db";
+import { storageCheck } from "@repo/storage";
+import { createHealthHandler } from "@repo/web";
+import { db } from "../../../db";
+import { storage } from "../../../lib/storage"; // export const storage = createStorage();
+
+export const dynamic = "force-dynamic";
+export const GET = createHealthHandler({
+  database: databaseCheck(db),
+  storage: storageCheck(storage),
+});
+```
+
+`checks.storage` writes a probe object under `.factory-health/`, reads it back, deletes it and reports `ok`; any failure, including a read-back that differs, is `unavailable`.
+
+The package's `payload/docker-compose.storage.yml` is the factory-owned local object-storage definition: SeaweedFS from `chrislusf/seaweedfs`, pinned to a version tag, on `127.0.0.1:8333` (`S3_LOCAL_PORT` overrides the host port) with local-only credentials that match the package defaults. A file `payload/<path>` of a package is synced to `<path>` in the project, which is the path the registry's `payload` list names. The bucket is created on the first write.
+
 ### Registry
 
 `features.json` lists, for each feature id: `package` (npm name, or `null` when it has none yet), `source` (directory under `app-template/`), `version`, `requires` (feature ids), `payload` (project-relative files the sync command copies in) and `libraries` (client libraries that `projects detect` accepts as evidence of need). `sandboxes/tests/test_app_template_packages.py` validates the schema and that every dependency resolves.
@@ -70,7 +94,7 @@ export const GET = createHealthHandler({ database: databaseCheck(db) });
 
 Each package is its own project outside the root workspace; install with `pnpm install --ignore-workspace` inside it, then `pnpm typecheck`, `pnpm test` and `pnpm build` (`pnpm pack` builds first through `prepack`).
 
-`integration/` packs the packages, installs the tarballs into a fresh Next app under `@repo/*` aliases, builds it, applies the factory and project migrations to a PostgreSQL 16 container, starts the standalone server and checks `/api/health` with the database up, stopped and reached over TLS with `RESOURCE_PLANE_CA_CERT`, signs up an allowlisted email, refuses another with 403 and signs in, then builds the app in Docker from the tarballs. A second suite builds the template web base with and without the styling package. The auth tests of `packages/auth` also run against PostgreSQL 16. It needs Docker and network access, and skips itself with a stated reason where Docker is missing:
+`integration/` packs the packages, installs the tarballs into a fresh Next app under `@repo/*` aliases, builds it, applies the factory and project migrations to a PostgreSQL 16 container, starts the local object storage from the storage package's payload, starts the standalone server and checks `/api/health` with the database and object storage up, either stopped, and the database reached over TLS with `RESOURCE_PLANE_CA_CERT`, signs up an allowlisted email, refuses another with 403 and signs in, then builds the app in Docker from the tarballs. A second suite builds the template web base with and without the styling package. The auth tests of `packages/auth` also run against PostgreSQL 16. It needs Docker and network access, and skips itself with a stated reason where Docker is missing:
 
 ```bash
 cd app-template/integration

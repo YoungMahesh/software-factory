@@ -72,7 +72,7 @@
       "source": "packages/storage",
       "version": "1.0.0",
       "requires": ["web"],
-      "payload": [],
+      "payload": ["docker-compose.storage.yml"],
       "libraries": [
         "@aws-sdk/client-s3",
         "@aws-sdk/lib-storage",

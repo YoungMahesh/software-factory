@@ -1,5 +1,6 @@
 import { execFileSync, spawn, spawnSync, type ChildProcess } from "node:child_process";
 import fs from "node:fs";
+import http from "node:http";
 import net from "node:net";
 import path from "node:path";
 
@@ -102,9 +103,30 @@ export interface Health {
   };
 }
 
-export async function getHealth(port: number): Promise<Health> {
-  const response = await fetch(`http://127.0.0.1:${port}/api/health`);
-  return { status: response.status, body: await response.json() };
+export function getHealth(port: number): Promise<Health> {
+  // A request on its own connection: fetch pools sockets, and the server closes
+  // an idle keep-alive socket after 5 s, which a slow `docker stop` outlasts.
+  return new Promise((resolve, reject) => {
+    const request = http.get(
+      { host: "127.0.0.1", port, path: "/api/health", agent: false },
+      (response) => {
+        const chunks: Buffer[] = [];
+        response.on("data", (chunk) => chunks.push(chunk));
+        response.on("error", reject);
+        response.on("end", () => {
+          try {
+            resolve({
+              status: response.statusCode ?? 0,
+              body: JSON.parse(Buffer.concat(chunks).toString("utf8")),
+            });
+          } catch (error) {
+            reject(error);
+          }
+        });
+      },
+    );
+    request.on("error", reject);
+  });
 }
 
 export interface RunningServer {

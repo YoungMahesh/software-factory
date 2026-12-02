@@ -70,6 +70,20 @@ jobs:
               && pnpm run typecheck \
               && pnpm test)
           done
+      - name: Object storage package tests
+        env:
+          # The tests start the payload's SeaweedFS container: fail instead of skipping.
+          REQUIRE_DOCKER_INTEGRATION: "1"
+        working-directory: app-template/packages/storage
+        run: |
+          pnpm install --frozen-lockfile --ignore-workspace
+          pnpm run typecheck
+          pnpm test
+      # Vitest 5's reporter needs Map.groupBy (Node 21+) to print failures; the
+      # packages themselves stay tested on Node 20 above.
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
       - name: Integration test
         working-directory: app-template/integration
         env:
