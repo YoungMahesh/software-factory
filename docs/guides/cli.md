@@ -104,6 +104,8 @@ claudeprofile status
 
 ### `modal-sandbox projects`
 
+For the operator workflow that connects an existing repository and adopts approved features, see [Connecting an Existing Project](connecting-projects.md).
+
 Registers repositories explicitly in `config/projects/<repo>/features.yml`, retries pending inventory writes, reports what a repository's code uses, syncs factory payload files into a project checkout, verifies a merged project and records its features, and translates legacy manifest entries. A connected project can have an empty `features` mapping until a factory capability has been verified. Every entry is keyed by a feature id from `app-template/features.json` and carries a `version` and a `verified_commit`.
 
 ```bash
