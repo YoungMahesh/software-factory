@@ -226,6 +226,7 @@ nav:
     - '0138: Connecting an Existing Repository to the Factory': adr/0138-connecting-an-existing-repository-to-the-factory.md
     - '0139: Service Contracts: Health, Database, Authentication and Object Storage': adr/0139-service-contracts-health-database-and-object-storage.md
     - '0140: Factory Packages Are Published to GitHub Packages for Now': adr/0140-factory-packages-are-published-to-github-packages-for-now.md
+    - '0141: Factory Packages Are Distributed as Release Tarballs': adr/0141-factory-packages-are-distributed-as-release-tarballs.md
 - Agent Guidelines:
   - Domain Documentation: agents/domain.md
   - Issue Tracker: agents/issue-tracker.md

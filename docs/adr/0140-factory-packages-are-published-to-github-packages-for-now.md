@@ -1,6 +1,6 @@
 # Factory Packages Are Published to GitHub Packages for Now
 
-**Status**: Accepted design; implementation pending. Amends [ADR 0137](0137-factory-services-are-delivered-as-prebuilt-packages.md) (decision 1: where the packages are published, and so the scope and the release workflow).
+**Status**: Superseded by [ADR 0141](0141-factory-packages-are-distributed-as-release-tarballs.md) before implementation; kept as the record of the GitHub Packages probe. Amended [ADR 0137](0137-factory-services-are-delivered-as-prebuilt-packages.md) (decision 1: where the packages are published, and so the scope and the release workflow).
 
 [ADR 0137](0137-factory-services-are-delivered-as-prebuilt-packages.md) delivers Factory-Owned Code as prebuilt packages and says they are published on the public npm registry. The operator has decided not to use npm for now, and to publish through GitHub instead. Everything else in ADR 0137 stands: the packages are prebuilt, projects import `@repo/<service>`, a Feature Version is the package version, and nothing is published until the operator enables it.
 
