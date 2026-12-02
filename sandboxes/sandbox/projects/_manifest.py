@@ -247,6 +247,14 @@ class ProjectManifestStore:
                     raise
         raise ProjectManifestError("Project Feature Manifest kept changing; retry after other updates finish.")
 
+    def apply_receipt_entries(self, repo: str, entries: dict[str, dict[str, Any]],
+                              expected: dict[str, dict[str, Any] | None]) -> None:
+        """Complete a saved registration plus multi-feature write without repeating project work."""
+        stored, _ = self.read(repo)
+        if stored is None:
+            self.register(repo)
+        self.set_features(repo, entries, expected=expected)
+
     def apply_receipt(self, repo: str, feature_id: str | None, entry: dict[str, Any] | None,
                       expected_value: dict[str, Any] | None) -> None:
         """Complete a saved registration or feature write without repeating project work."""

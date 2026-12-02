@@ -1,5 +1,5 @@
 {
-  "name": "@repo/web",
+  "name": "web",
   "version": "0.1.0",
   "private": true,
   "scripts": {
@@ -11,7 +11,6 @@
     "test": "vitest run"
   },
   "dependencies": {
-    "@repo/types": "workspace:*",
     "next": "16.3.4",
     "react": "19.2.8",
     "react-dom": "19.2.8",

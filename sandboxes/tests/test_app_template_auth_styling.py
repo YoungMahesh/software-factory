@@ -18,7 +18,8 @@ REPO = Path(__file__).resolve().parents[2]
 TEMPLATE = REPO / "app-template"
 FEATURES = json.loads((TEMPLATE / "features.json").read_text(encoding="utf-8"))["features"]
 WORKFLOW = REPO / ".github" / "workflows" / "app-template-packages.yml"
-TOKEN_FILES = ("colors.ts", "typography.ts", "spacing.ts", "radii.ts", "preset.ts", "index.ts")
+TOKEN_FILES = ("colors.ts", "typography.ts", "spacing.ts", "radii.ts")
+RESOURCE_PLANE_THEME = REPO / "resource-plane" / "packages" / "theme" / "src"
 
 
 def _package(name: str) -> dict:
@@ -46,9 +47,9 @@ def test_auth_requires_web_and_database_and_styling_requires_web():
 
 
 @pytest.mark.parametrize("filename", TOKEN_FILES)
-def test_styling_ts_tokens_are_the_existing_theme_tokens(filename):
-    """The TypeScript tokens are the existing ones; a drift would split the design system."""
-    theme = (TEMPLATE / "packages" / "theme" / "src" / filename).read_text(encoding="utf-8")
+def test_styling_ts_tokens_are_the_resource_plane_theme_tokens(filename):
+    """The TypeScript tokens are the Resource Plane's; a drift would split the design system."""
+    theme = (RESOURCE_PLANE_THEME / filename).read_text(encoding="utf-8")
     styling = (TEMPLATE / "packages" / "styling" / "src" / filename).read_text(encoding="utf-8")
     assert styling == theme
 
@@ -119,10 +120,12 @@ def test_web_base_does_not_depend_on_a_theme_or_styling_package():
     assert "@repo/" not in css
 
 
-def test_create_app_is_unchanged_by_the_new_packages():
+def test_the_template_no_longer_copies_theme_or_types_packages_into_projects():
+    """`create-app` depends on the released packages instead (ADR 0137, ADR 0141)."""
+    assert sorted(path.name for path in (TEMPLATE / "packages").iterdir()) == ["auth", "db", "storage", "styling", "web"]
     scaffolder = (REPO / "sandboxes/sandbox/app_scaffolder/_template.py").read_text(encoding="utf-8")
-    assert '"packages" / "auth"' not in scaffolder and '"packages" / "styling"' not in scaffolder
-    assert 'template_dir / "packages" / "theme"' in scaffolder
+    assert '"packages" / "theme"' not in scaffolder and '"packages" / "types"' not in scaffolder
+    assert not (TEMPLATE / "apps" / "web" / "overlay-db").exists() and not (TEMPLATE / "apps" / "web" / "overlay-auth").exists()
 
 
 # --- CI ------------------------------------------------------------------------------------
@@ -140,5 +143,6 @@ def test_ci_runs_the_auth_and_styling_tests_and_watches_the_web_base():
     triggers = workflow.get(True) or workflow.get("on")
     for event in ("pull_request", "push"):
         paths = triggers[event]["paths"]
-        assert "app-template/apps/web/base/**" in paths and "app-template/base/**" in paths
+        assert "app-template/apps/web/**" in paths and "app-template/base/**" in paths
+        assert "sandboxes/sandbox/app_scaffolder/**" in paths, "create-app is exercised by the integration test"
     assert "npm publish" not in text, "nothing is published from the test workflow"

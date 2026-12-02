@@ -25,6 +25,7 @@ class RegisteredFeature:
     requires: tuple[str, ...]
     libraries: tuple[str, ...]
     payload: tuple[str, ...] = ()
+    source: str | None = None
 
     @property
     def alias(self) -> str | None:
@@ -78,6 +79,7 @@ def parse_registry(content: str) -> FeatureRegistry:
                 requires=tuple(entry.get("requires") or ()),
                 libraries=tuple(entry.get("libraries") or ()),
                 payload=tuple(entry.get("payload") or ()),
+                source=entry.get("source"),
             )
         block = raw.get("distribution")
         distribution = Distribution(

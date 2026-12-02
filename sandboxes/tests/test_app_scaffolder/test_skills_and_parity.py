@@ -79,8 +79,8 @@ class TestSkillsAllowlistAndParity(unittest.TestCase):
             for doc in manifest["agentDocs"]:
                 self.assertTrue((target / "docs" / "agents" / doc).is_file())
 
-    def test_theme_tokens_match_resource_plane_theme(self):
-        app_theme = self.template_dir / "packages" / "theme" / "src"
+    def test_styling_tokens_match_resource_plane_theme(self):
+        app_theme = self.template_dir / "packages" / "styling" / "src"
         rp_theme = self.factory_root / "resource-plane" / "packages" / "theme" / "src"
         for filename in ("colors.ts", "radii.ts", "spacing.ts", "typography.ts"):
             self.assertEqual(

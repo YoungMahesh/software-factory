@@ -1,7 +1,7 @@
 import { useState, useEffect } from "react";
 import { View, Text, Pressable, ScrollView } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
-import type { HealthCheckResponse } from "@repo/types";
+import type { HealthCheckResponse } from "@repo/web";
 
 export default function HomeScreen() {
   const [health, setHealth] = useState<HealthCheckResponse | null>(null);
@@ -37,7 +37,7 @@ export default function HomeScreen() {
             Mobile Client
           </Text>
           <Text className="text-sm text-body text-center mb-8">
-            Styled with NativeWind v4 and powered by shared @repo/theme &amp; @repo/types.
+            Styled with NativeWind v4 and powered by shared @repo/styling &amp; @repo/web.
           </Text>
 
           <View className="w-full bg-surface-soft p-5 rounded-2xl border border-hairline mb-6">
