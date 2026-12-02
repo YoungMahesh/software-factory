@@ -20,6 +20,8 @@ from sandbox.projects._comparison import (
 )
 from sandbox.projects._comparison_areas import areas_as_dicts
 from sandbox.projects._comparison_store import ComparisonStore, StoredComparison
+from sandbox.projects._compare_file_cli import add_check_and_file_parsers, refuse_in_sandbox, run_proposal_command
+from sandbox.projects._filing import FilingDeps
 from sandbox.projects._manifest import validate_repo_name
 from sandbox.projects._registry import FeatureRegistry, load_registry
 from sandbox.projects._sandbox_guard import inside_sandbox
@@ -49,7 +51,8 @@ def add_compare_parser(commands: Any) -> None:
     decide.add_argument("repo", help="Bare GitHub repository name in GH_ORG_NAME.")
     decide.add_argument("proposal_id", help="The proposal's id, as `show` prints it.")
     decide.add_argument("decision", choices=("declined", "deferred"))
-    for command in (save, show, decide):
+    check, file = add_check_and_file_parsers(sub)
+    for command in (save, show, decide, check, file):
         command.add_argument("--org", default=None, help="GitHub organization hosting the config store.")
         command.add_argument("--token", default=None, help="GitHub token (defaults to GH_TOKEN).")
     parser.set_defaults(compare_parser=parser)
@@ -99,7 +102,7 @@ def show_data(repository: str, stored: StoredComparison) -> dict[str, Any]:
 
 def run_compare(args: argparse.Namespace, credentials: Callable[[], tuple[str, str]], *,
                 store: ComparisonStore | None = None, registry: FeatureRegistry | None = None,
-                environ: Mapping[str, str] | None = None) -> int:
+                environ: Mapping[str, str] | None = None, filing: FilingDeps | None = None) -> int:
     command = args.compare_command
     if command is None:
         args.compare_parser.print_help(sys.stderr)
@@ -111,10 +114,15 @@ def run_compare(args: argparse.Namespace, credentials: Callable[[], tuple[str, s
     if command == "decide" and inside_sandbox(environ):
         raise ComparisonError("decide records the operator's decision, so it never runs inside a project's sandbox. "
                               "Run it from your machine or a Factory Host.")
+    if command == "file":
+        refuse_in_sandbox(environ)
     repo = validate_repo_name(args.repo)
     owner, token = credentials()
     store = store or ComparisonStore(CentralConfigStore(owner, token))
     repository = f"{owner}/{repo}"
+    if command in ("check", "file"):
+        return run_proposal_command(args, store=store, registry=registry, filing=filing, environ=environ,
+                                    owner=owner, token=token, repo=repo)
     if command == "save":
         report = parse_report(load_report_file(args.report_file))
         written = store.save(repo, report)
