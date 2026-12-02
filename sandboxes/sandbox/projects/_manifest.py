@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import re
+from collections.abc import Callable
 from dataclasses import dataclass
 from typing import Any
 
@@ -49,13 +50,12 @@ def validate_feature_entry(feature_id: str, entry: dict[str, Any]) -> None:
         raise ProjectManifestError(f"Invalid factory feature identifier: {feature_id!r}")
     if not isinstance(entry, dict):
         raise ProjectManifestError(f"Feature '{feature_id}' must have a mapping value.")
-    if feature_id == "app-template":
-        version = entry.get("version")
-        commit = entry.get("verified_commit")
-        if not isinstance(version, str) or not _SEMVER.fullmatch(version):
-            raise ProjectManifestError("App Template feature requires a major.minor.patch version.")
-        if not isinstance(commit, str) or not _COMMIT_SHA.fullmatch(commit):
-            raise ProjectManifestError("App Template feature requires a full verified commit SHA.")
+    version = entry.get("version")
+    commit = entry.get("verified_commit")
+    if not isinstance(version, str) or not _SEMVER.fullmatch(version):
+        raise ProjectManifestError(f"Feature '{feature_id}' requires a major.minor.patch version.")
+    if not isinstance(commit, str) or not _COMMIT_SHA.fullmatch(commit):
+        raise ProjectManifestError(f"Feature '{feature_id}' requires a full verified commit SHA.")
 
 
 def parse_manifest(content: bytes) -> ProjectManifest:
@@ -98,6 +98,11 @@ class ProjectManifestStore:
     def read(self, repo: str) -> tuple[StoredFile | None, ProjectManifest | None]:
         stored = self.store.read(self.path(repo))
         return stored, parse_manifest(stored.content) if stored else None
+
+    def connected_repos(self) -> list[str]:
+        """Names of every repository that has a project directory in the Central Config Store."""
+        entries = self.store.list_directory("projects")
+        return sorted(str(item["name"]) for item in entries if item.get("type") == "dir" and item.get("name"))
 
     def register(self, repo: str, *, initial_feature: tuple[str, dict[str, Any]] | None = None) -> StoredCommit | None:
         """Create an empty inventory, or register a new project with its first feature."""
@@ -162,6 +167,40 @@ class ProjectManifestStore:
                 stored, manifest = self.read(repo)
                 if stored is None or manifest is None:
                     raise ProjectManifestError(f"Factory Project '{repo}' registration was removed during update.") from exc
+        raise ProjectManifestError("Project Feature Manifest kept changing; retry after other updates finish.")
+
+    def translate_feature(
+        self,
+        repo: str,
+        feature_id: str,
+        translate: Callable[[dict[str, Any]], dict[str, dict[str, Any]]],
+        *,
+        attempts: int = 5,
+    ) -> dict[str, dict[str, Any]] | None:
+        """Replace one entry with the entries `translate` derives from it, in one conditional write.
+
+        Returns the entries added, or None when the feature is absent (so a repeat is a no-op).
+        Every other entry is preserved, and an entry that already exists under a new id is kept as is.
+        """
+        for _ in range(attempts):
+            stored, manifest = self.read(repo)
+            if stored is None or manifest is None or feature_id not in manifest.features:
+                return None
+            additions = {
+                new_id: entry for new_id, entry in translate(manifest.features[feature_id]).items()
+                if new_id not in manifest.features
+            }
+            updated = {key: value for key, value in manifest.features.items() if key != feature_id}
+            updated.update(additions)
+            try:
+                self.store.write(
+                    self.path(repo), serialize_manifest(updated),
+                    f"Translate factory feature {feature_id} for {repo}", expected_sha=stored.sha,
+                )
+                return additions
+            except ConfigStoreHTTPError as exc:
+                if exc.status != 409 and not exc.creation_collision:
+                    raise
         raise ProjectManifestError("Project Feature Manifest kept changing; retry after other updates finish.")
 
     def apply_receipt(self, repo: str, feature_id: str | None, entry: dict[str, Any] | None,
