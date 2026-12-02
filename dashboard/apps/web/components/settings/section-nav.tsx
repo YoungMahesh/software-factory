@@ -7,11 +7,12 @@ export const BACKUP_TRANSFER_SECTION_ID = "settings-backup-transfer";
 const SECTIONS = [
   { id: GENERAL_SECTION_ID, label: "General" },
   { id: CONNECTIONS_SECTION_ID, label: "Connections" },
+  { id: "settings-model-fallback", label: "Model Fallback" },
   { id: QUOTA_REFRESHER_SECTION_ID, label: "Quota Refresher" },
   { id: BACKUP_TRANSFER_SECTION_ID, label: "Backup and Transfer" },
 ] as const;
 
-/** In-page links to the four Factory Settings sections (ADR 0130, decision 14). */
+/** In-page links to the Factory Settings sections (ADR 0130, decision 14). */
 export function SettingsSectionNav() {
   return (
     <nav aria-label="Factory Settings sections" className="flex flex-wrap gap-2">

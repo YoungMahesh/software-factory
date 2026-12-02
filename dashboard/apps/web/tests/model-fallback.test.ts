@@ -1,0 +1,88 @@
+import { afterEach, describe, expect, it, vi } from "vitest";
+import { createModelFallback } from "../lib/dashboard/model-fallback";
+import { initialDraft } from "../lib/dashboard/builder/draft";
+import { launchRequestBody } from "../lib/dashboard/builder/launch-request";
+
+const policy = { enabled: true, rules: [{ provider: "codex", model: "primary", sequence: [
+  { provider: "codex", instance_id: "codex", model: "secondary", options: { reasoningEffort: "high" } },
+] }] };
+const discovery = { environment_id: "environment", server_version: "0.1.11", providers: [], threads: [] };
+const response = (data: unknown, status = 200) => new Response(JSON.stringify(data), { status });
+
+afterEach(() => vi.unstubAllGlobals());
+
+describe("Model Fallback module", () => {
+  it("saves explicit policy edits without applying them to existing conversations", async () => {
+    const fetcher = vi.fn(async (_url: string, init: RequestInit) => {
+      expect(init.method).toBe("PUT");
+      expect(JSON.parse(init.body as string)).toEqual(policy);
+      return response(policy);
+    });
+    vi.stubGlobal("fetch", fetcher);
+    const fallbackModule = createModelFallback(vi.fn());
+    await fallbackModule.savePolicy(policy);
+    expect(fallbackModule.snapshot().policy).toEqual(policy);
+    expect(fetcher).toHaveBeenCalledTimes(1);
+  });
+
+  it("drops thread lists from a previous sandbox when requests finish out of order", async () => {
+    let finishOld: (result: Response) => void = () => {};
+    vi.stubGlobal("fetch", vi.fn(async (url: string) => {
+      if (url === "/api/model-fallback") return response(policy);
+      if (url.includes("sandbox-old")) return new Promise<Response>(resolve => { finishOld = resolve; });
+      return response(discovery);
+    }));
+    const fallbackModule = createModelFallback(vi.fn());
+    const old = fallbackModule.discover("sandbox-old");
+    await fallbackModule.discover("sandbox-new");
+    finishOld(response({ ...discovery, threads: [{ id: "old-thread" }] }));
+    await old;
+    expect(fallbackModule.snapshot().discovery?.sandbox_id).toBe("sandbox-new");
+    expect(fallbackModule.snapshot().discovery?.threads).toEqual([]);
+  });
+
+  it("registers an existing thread with its selected fallback, without launching an app", async () => {
+    const calls: string[] = [];
+    vi.stubGlobal("fetch", vi.fn(async (url: string, init: RequestInit) => {
+      calls.push(url);
+      if (url.includes("/t3-threads/")) {
+        expect(init.method).toBe("POST");
+        expect(JSON.parse(init.body as string)).toEqual({ mode: "default", sequence: [] });
+        return response({ app: { app_id: "existing-app" }, created: true });
+      }
+      return response({ state: null, sequence: [], request: { mode: "default", sequence: [] } });
+    }));
+    const reload = vi.fn(async () => {});
+    const fallbackModule = createModelFallback(reload);
+    await fallbackModule.register("sandbox", "thread", { mode: "default", sequence: [] });
+    expect(calls).toEqual(["/api/sandboxes/sandbox/t3-threads/thread", "/api/apps/existing-app/fallback"]);
+    expect(reload).toHaveBeenCalledOnce();
+  });
+
+  it("exposes registration errors instead of claiming success", async () => {
+    vi.stubGlobal("fetch", vi.fn(async () => response({ detail: "Conversation is now waiting" }, 409)));
+    const reload = vi.fn();
+    const fallbackModule = createModelFallback(reload);
+    expect(await fallbackModule.register("sandbox", "thread", { mode: "off", sequence: [] })).toBeUndefined();
+    expect(fallbackModule.snapshot().error).toBe("Conversation is now waiting");
+    expect(reload).not.toHaveBeenCalled();
+  });
+
+  it("sends custom enrollment with the launch without rewriting its sequence", () => {
+    const draft = initialDraft();
+    draft.fallback = { mode: "custom", sequence: policy.rules[0].sequence };
+    expect(launchRequestBody(draft, "all").fallback).toEqual(draft.fallback);
+  });
+});
+
+it("offers a saved starting-model rule even when the host launch catalog is older", async () => {
+  const { fallbackStartingModels } = await import("../lib/fallback-models");
+  const choices = fallbackStartingModels([], policy, []);
+  expect(choices.map(c => [c.provider, c.model])).toEqual([["codex", "primary"]]);
+});
+
+it("keeps the selected starting model visible when switching sandbox catalogs", async () => {
+  const { fallbackStartingModels } = await import("../lib/fallback-models");
+  const choices = fallbackStartingModels([], null, [], { provider: "codex", model: "selected-model" });
+  expect(choices[0]).toMatchObject({ provider: "codex", model: "selected-model" });
+});

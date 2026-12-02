@@ -32,7 +32,7 @@ def test_export_lists_exactly_the_stored_non_secret_settings(store, make_transfe
     fill_everything(store)
     exported = make_transfer(store).export()
     assert exported["kind"] == "software-factory-settings-export" and exported["schema_version"] == 1
-    assert set(exported["sections"]) == {"host_settings", "factory_settings", "quota_refresher"}
+    assert set(exported["sections"]) == {"host_settings", "factory_settings", "model_fallback", "quota_refresher"}
     assert exported["sections"]["host_settings"] == {"git_name": "Ada Lovelace", "timezone": "Europe/Berlin"}
     assert exported["sections"]["factory_settings"]["writing_model"] == "codex-luna"
     assert exported["sections"]["factory_settings"]["default_repository"] is None  # saved as "no preselection"

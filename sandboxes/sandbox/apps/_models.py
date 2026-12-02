@@ -20,6 +20,7 @@ from ._prompts import (  # noqa: F401
 from ._workspace import shared_repo_base_dir
 from sandbox.config import DEFAULT_METRO_PORT, DEFAULT_T3_PORT, DEFAULT_XFCE_PORT
 from shared.image import DEFAULT_T3_USAGE_VOLUME
+from sandbox.model_fallback import Choice, EnrollmentRequest
 
 DEFAULT_BUILDER_PROVIDER = "antigravity"
 DEFAULT_BUILDER_MODEL = "gemini-4-hydrogen"
@@ -98,6 +99,7 @@ class CreateAppPayload(BaseModel):
     provider: str = DEFAULT_BUILDER_PROVIDER
     model: str = DEFAULT_BUILDER_MODEL
     thought_level: str | None = None
+    fallback: EnrollmentRequest = Field(default_factory=EnrollmentRequest)
 
     @model_validator(mode="after")
     def _validate_inputs(self) -> CreateAppPayload:
@@ -177,6 +179,10 @@ class FactoryAppRecord(BaseModel):
     provider: str = DEFAULT_BUILDER_PROVIDER
     model: str = DEFAULT_BUILDER_MODEL
     thought_level: str | None = None
+    fallback: EnrollmentRequest = Field(default_factory=EnrollmentRequest)
+    fallback_sequence: list[Choice] = Field(default_factory=list)
+    imported: bool = False
+    fallback_error: str | None = None
     status: Literal["provisioning", "ready", "failed"] = "provisioning"
     latest_request_id: str | None = None
     failed_step: LaunchStatus | None = None

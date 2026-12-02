@@ -182,6 +182,8 @@ def api_relaunch_app(
         )
     except AppNotFoundError as exc:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=str(exc)) from exc
+    except AppNotReadyError as exc:
+        raise HTTPException(status_code=409, detail=str(exc)) from exc
     return _launch_accepted_payload(app, launch)
 
 

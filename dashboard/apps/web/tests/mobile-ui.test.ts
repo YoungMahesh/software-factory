@@ -43,6 +43,9 @@ const dashboardWith = (loaded: boolean) =>
   });
 
 const baseApp: FactoryAppView = {
+  fallback: { mode: "off", sequence: [] },
+  fallback_sequence: [],
+  imported: false,
   app_id: "app-1",
   slug: "my-app",
   title: "My App",

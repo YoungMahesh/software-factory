@@ -1,4 +1,4 @@
-import type { AppTemplateKind, ModelChoice } from "@dashboard/types";
+import type { AppTemplateKind, ModelChoice, FallbackRequest } from "@dashboard/types";
 
 /** Everything the Builder form can say about the Builder Workspace to launch. */
 export interface BuilderDraftState {
@@ -33,6 +33,7 @@ export interface BuilderDraftState {
   provider: string;
   model: string;
   thought_level: string;
+  fallback: FallbackRequest;
 }
 
 export const DEFAULT_MODEL: ModelChoice = {
@@ -51,6 +52,7 @@ export const DEFAULT_MODEL: ModelChoice = {
 
 export function initialDraft(): BuilderDraftState {
   return {
+    fallback: { mode: "default", sequence: [] },
     prompt: "",
     name: "",
     repo: null,

@@ -18,3 +18,5 @@ export * from "./settings-transfer";
 export * from "./tools-report";
 
 export * from "./credentials-transfer";
+
+export * from "./model-fallback";

@@ -1,5 +1,7 @@
 "use client";
 
+import { ModelFallbackSection } from "@/components/settings/model-fallback-section";
+
 import { useMemo, useState } from "react";
 import type { ApplyWritingModelResult } from "@dashboard/types";
 import { Loader2, RefreshCw } from "lucide-react";
@@ -275,6 +277,7 @@ export default function SettingsPage() {
 
       <ConnectionsSection />
 
+      <ModelFallbackSection />
       <QuotaRefresherSection />
 
       <BackupTransferSection />

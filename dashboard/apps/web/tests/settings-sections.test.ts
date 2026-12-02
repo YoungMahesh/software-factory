@@ -45,16 +45,17 @@ function render(hostConfig: Partial<HostConfigState>, timezone: () => string | n
 const control = (html: string, id: string) => html.match(new RegExp(`<(?:input|textarea|button)[^>]*id="${id}"[^>]*>`))?.[0] ?? "";
 
 describe("Factory Settings sections", () => {
-  it("lists the four sections in order, each reachable from the in-page navigation", () => {
+  it("lists the five sections in order, each reachable from the in-page navigation", () => {
     const html = render(freshHost());
     const nav = html.match(/<nav[^>]*aria-label="Factory Settings sections"[\s\S]*?<\/nav>/)?.[0] ?? "";
     expect([...nav.matchAll(/>([^<]+)<\/a>/g)].map((m) => m[1])).toEqual([
       "General",
       "Connections",
+      "Model Fallback",
       "Quota Refresher",
       "Backup and Transfer",
     ]);
-    const ids = ["settings-general", "settings-connections", "settings-quota-refresher", "settings-backup-transfer"];
+    const ids = ["settings-general", "settings-connections", "settings-model-fallback", "settings-quota-refresher", "settings-backup-transfer"];
     const positions = ids.map((id) => html.indexOf(`id="${id}"`));
     expect(positions.every((p) => p > -1)).toBe(true);
     expect(positions).toEqual([...positions].sort((a, b) => a - b));

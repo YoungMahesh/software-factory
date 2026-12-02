@@ -81,6 +81,7 @@ nav:
   - Resource Plane VPS Deployment: guides/resource-plane-deployment.md
   - Object Storage Recovery: guides/storage-recovery.md
   - AI Developer Tooling: guides/ai-tooling.md
+  - Model Fallback: guides/model-fallback.md
   - Deploying Documentation: guides/deploying-documentation.md
 - Architecture Decisions (ADRs):
   - ADR Index & Summary: adr/index.md
@@ -227,6 +228,7 @@ nav:
     - '0139: Service Contracts: Health, Database, Authentication and Object Storage': adr/0139-service-contracts-health-database-and-object-storage.md
     - '0140: Factory Packages Are Published to GitHub Packages for Now': adr/0140-factory-packages-are-published-to-github-packages-for-now.md
     - '0141: Factory Packages Are Distributed as Release Tarballs': adr/0141-factory-packages-are-distributed-as-release-tarballs.md
+    - '0142: Explicit Conversation Model Fallback': adr/0142-explicit-conversation-model-fallback.md
 - Agent Guidelines:
   - Domain Documentation: agents/domain.md
   - Issue Tracker: agents/issue-tracker.md

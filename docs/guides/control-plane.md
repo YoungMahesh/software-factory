@@ -214,6 +214,13 @@ The API retains its existing `/api/apps` routes and `app_id` fields for Builder 
 | `GET` | `/api/docs/deploy/{deploy_id}` | Basic | Poll status and logs for one documentation deployment job |
 | `POST` | `/launch` | Basic | Launch a sandbox from `core.LaunchRequest` configuration |
 | `POST` | `/snapshot` | Basic | Headless snapshot capture |
+| `GET` | `/api/model-fallback` | Basic | Read saved Model Fallback defaults; active enrollments retain their own sequence |
+| `PUT` | `/api/model-fallback` | Basic | Save ordered fallback defaults per starting Provider/model |
+| `GET` | `/api/sandboxes/{sandbox_id}/t3-threads` | Basic | List eligible top-level conversations and actual sandbox Provider/model choices |
+| `POST` | `/api/sandboxes/{sandbox_id}/t3-threads/{thread_id}` | Basic | Register an existing conversation as a Factory App with its selected fallback setting, without a Launch Request or task prompt |
+| `GET` | `/api/apps/{app_id}/fallback` | Basic | Read live conversation state, saved sequence, recovery status and history |
+| `PUT` | `/api/apps/{app_id}/fallback` | Basic | Explicitly apply a fallback setting to this conversation; install the runtime in its existing sandbox |
+| `DELETE` | `/api/apps/{app_id}/fallback` | Basic | Pause Factory recovery without interrupting accepted agent work |
 | `GET` | `/api/quotas` | Basic | Cached numeric provider quotas, the Quota Refresher `policy`, last and next scheduled run times, active run and history |
 | `POST` | `/api/quotas/refresh` | Basic | Dispatch a cron, manual or check-only quota run; a cron tick before the Ping Interval has elapsed returns `skipped: not_due` and creates no run |
 | `PUT` | `/api/quotas/policy` | Basic | Replace the Quota Refresher settings (Ping Settings, Ping Interval, No-ping Period) and log the change |
