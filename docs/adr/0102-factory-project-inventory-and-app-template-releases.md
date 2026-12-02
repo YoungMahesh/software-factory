@@ -1,6 +1,6 @@
 # ADR 0102: Factory Project Inventory and App Template Releases
 
-**Status**: Accepted. Extends [ADR 0093](0093-central-config-store-and-dashboard-scratchpad.md) and [ADR 0087](0087-app-template-and-scaffolder-integration.md).
+**Status**: Accepted. Extends [ADR 0093](0093-central-config-store-and-dashboard-scratchpad.md) and [ADR 0087](0087-app-template-and-scaffolder-integration.md). The single `app-template` manifest entry and the Applied Template Baseline are superseded by [ADR 0135](0135-app-template-as-separately-versioned-factory-features.md).
 
 The Repository Catalog describes accessible repositories, while Builder Workspaces have sandbox-bound lifetimes. Neither is a durable inventory of connected repositories and completed factory integrations. Store that inventory in the Central Config Store, independently of development workspaces and desired configuration.
 

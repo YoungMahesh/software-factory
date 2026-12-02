@@ -88,13 +88,14 @@ The list at the top of the Builder showing which Connections and settings are st
 ### Applications and workspaces
 
 **App Template**:
-The factory's canonical starter blueprint for new web applications with optional mobile support.
+The factory's canonical starter blueprint for new web applications with optional mobile support. It is built from separately versioned Factory Features that a project can adopt individually.
 
 **App Template Release**:
 An immutable, explicitly versioned edition of the App Template, identified independently of a generated application's version.
 
-**Applied Template Baseline**:
-The latest App Template Release whose required changes have been fully integrated and verified in a Factory Project. Application-specific changes may coexist with this baseline.
+**Feature Version**:
+The `major.minor.patch` identifying which contract of a Factory Feature a Factory Project has integrated. It changes only when that feature's template content or tooling contract changes, so it is independent of the App Template Release that distributes it. Application-specific changes may coexist with it.
+_Avoid_: Applied Template Baseline (a single version for the whole App Template)
 
 **App Scaffolder**:
 The factory tool for creating an application workspace from the App Template.
@@ -115,7 +116,7 @@ _Avoid_: Unqualified project
 The explicit enrollment of a selected existing repository as a Factory Project. Existing repositories remain outside the factory until individually connected; successful creation of a new GitHub repository through the App Scaffolder also establishes membership.
 
 **Factory Feature**:
-A capability supplied by Software Factory whose required code and configuration have been integrated and verified in a Factory Project, such as the App Template or authentication integration. Its implementation is independent of temporary changes in live resource availability.
+A capability supplied by Software Factory whose required code and configuration have been integrated and verified in a Factory Project, such as the web application, authentication, a database, or object storage. Each has its own Feature Version, and a Factory Project records only the ones it has adopted. Its implementation is independent of temporary changes in live resource availability.
 
 **Project Feature Manifest**:
 The inventory of Factory Features implemented in a Factory Project. It records implemented capabilities rather than desired changes or application-specific product features.
@@ -144,6 +145,9 @@ A Factory Project's Hosted App together with the Resource Plane resources it use
 **Local Environment**:
 Where a Factory Project runs against locally run database and object-storage services on the operator's machine or a VM Sandbox, rather than against the Resource Plane.
 _Avoid_: Local Factory (the Factory Dashboard and Factory Backend on an operator's machine)
+
+**Staging Credentials**:
+The connection details for a Factory Project's Resource Plane resources, consumed only by its Staging Environment. They are not delivered to Development Sandboxes unless an operator explicitly pulls them, and a Local Environment never uses them.
 
 **Launch Request**:
 A tracked provisioning attempt to create or relaunch a Builder Workspace. Reconnecting to an already running Builder Workspace does not create a Launch Request.
