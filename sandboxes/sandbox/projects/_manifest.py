@@ -32,6 +32,10 @@ class FeatureConflictError(ProjectManifestError):
     """A feature changed after the operation captured its expected value."""
 
 
+class ManifestBusyError(ProjectManifestError):
+    """Other writers kept changing the manifest, so a conditional write could not land. Retrying later is safe."""
+
+
 @dataclass(frozen=True)
 class ProjectManifest:
     schema_version: int
@@ -168,6 +172,46 @@ class ProjectManifestStore:
                 if stored is None or manifest is None:
                     raise ProjectManifestError(f"Factory Project '{repo}' registration was removed during update.") from exc
         raise ProjectManifestError("Project Feature Manifest kept changing; retry after other updates finish.")
+
+    def set_features(
+        self,
+        repo: str,
+        entries: dict[str, dict[str, Any]],
+        *,
+        expected: dict[str, dict[str, Any] | None],
+        attempts: int = 5,
+    ) -> StoredCommit | None:
+        """Conditionally record several features in one write, so either every entry lands or none does.
+
+        `expected` holds, for each feature, the entry the caller saw before its work (None when absent). Any
+        feature that no longer matches it is a conflict and nothing is written. Returns None when every entry
+        is already recorded.
+        """
+        if not entries or set(entries) != set(expected):
+            raise ProjectManifestError("Give an expected prior entry for each feature to record.")
+        for feature_id, entry in entries.items():
+            validate_feature_entry(feature_id, entry)
+        stored, manifest = self.read(repo)
+        for _ in range(attempts):
+            if stored is None or manifest is None:
+                raise ProjectManifestError(f"Factory Project '{repo}' is not connected; run projects connect first.")
+            pending = {fid: entry for fid, entry in entries.items() if manifest.features.get(fid) != entry}
+            if not pending:
+                return None
+            for feature_id in pending:
+                if manifest.features.get(feature_id) != expected[feature_id]:
+                    raise FeatureConflictError(
+                        f"Factory Feature '{feature_id}' changed concurrently; inspect the manifest and retry.")
+            try:
+                return self.store.write(
+                    self.path(repo), serialize_manifest({**manifest.features, **pending}),
+                    f"Record factory features {', '.join(pending)} for {repo}", expected_sha=stored.sha,
+                )
+            except ConfigStoreHTTPError as exc:
+                if exc.status != 409 and not exc.creation_collision:
+                    raise
+                stored, manifest = self.read(repo)
+        raise ManifestBusyError("Project Feature Manifest kept changing; retry after other updates finish.")
 
     def translate_feature(
         self,
