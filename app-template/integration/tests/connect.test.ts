@@ -11,10 +11,10 @@ import path from "node:path";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import {
   APP_TEMPLATE,
-  PACKAGES,
   dockerAvailable,
   freePort,
   getHealth,
+  packPackage,
   removeDir,
   run,
   startStandalone,
@@ -35,13 +35,25 @@ const SUFFIX = Math.random().toString(36).slice(2, 8);
 const NETWORK = `sf-it-net-${SUFFIX}`;
 const IMAGE = `sf-it-consumer:${SUFFIX}`;
 const TLS_ALIAS = "tls-db";
+const PASSWORD = "correct horse battery staple";
+
+/** Sends a JSON request to a running consumer's auth endpoints. */
+async function authRequest(port: number, pathname: string, body: unknown, headers: Record<string, string> = {}) {
+  const response = await fetch(`http://127.0.0.1:${port}/api/auth${pathname}`, {
+    method: "POST",
+    // A browser sends its origin; Better Auth refuses a request that names another.
+    headers: { "content-type": "application/json", origin: `http://127.0.0.1:${port}`, ...headers },
+    body: JSON.stringify(body),
+  });
+  return { status: response.status, body: await response.json().catch(() => ({})), headers: response.headers };
+}
 
 describe.skipIf(!hasDocker)(
   `factory packages in a fresh Next app against PostgreSQL 16${hasDocker ? "" : ` (${skipReason})`}`,
   () => {
     let work: string;
     let consumer: string;
-    const tarballs: Record<"web" | "db", string> = { web: "", db: "" };
+    const tarballs: Record<"web" | "db" | "auth", string> = { web: "", db: "", auth: "" };
     let plain: PostgresContainer;
     let secure: PostgresContainer;
     let caPath: string;
@@ -62,18 +74,13 @@ describe.skipIf(!hasDocker)(
     it("packs each package with prebuilt output only", () => {
       const packDir = path.join(work, "packs");
       fs.mkdirSync(packDir);
-      for (const name of ["web", "db"] as const) {
-        const cwd = path.join(PACKAGES, name);
-        run("pnpm", ["install", "--frozen-lockfile", "--ignore-workspace"], { cwd });
-        // `prepack` builds, so the tarball always carries fresh output.
-        run("pnpm", ["pack", "--pack-destination", packDir], { cwd });
-        const found = fs.readdirSync(packDir).find((f) => f.includes(`-${name}-`));
-        expect(found, `tarball for ${name}`).toBeTruthy();
-        tarballs[name] = path.join(packDir, found!);
+      for (const name of ["web", "db", "auth"] as const) {
+        tarballs[name] = packPackage(name, packDir);
         run("node", [ASSERT_PREBUILT, tarballs[name]]);
       }
-      const dbFiles = run("tar", ["-tzf", tarballs.db]);
-      expect(dbFiles).toMatch(/package\/migrations\/.+\/migration\.sql/);
+      for (const name of ["db", "auth"] as const) {
+        expect(run("tar", ["-tzf", tarballs[name]])).toMatch(/package\/migrations\/.+\/migration\.sql/);
+      }
     });
 
     it("rejects a tarball that ships TypeScript source", () => {
@@ -94,10 +101,11 @@ describe.skipIf(!hasDocker)(
       fs.cpSync(FIXTURE, consumer, { recursive: true });
       fs.copyFileSync(tarballs.web, path.join(consumer, "vendor/web.tgz"));
       fs.copyFileSync(tarballs.db, path.join(consumer, "vendor/db.tgz"));
+      fs.copyFileSync(tarballs.auth, path.join(consumer, "vendor/auth.tgz"));
       run("pnpm", ["install", "--ignore-workspace"], { cwd: consumer });
 
       // The aliases resolve to the factory packages, with no TypeScript source.
-      for (const [alias, pkg] of [["web", "@software-factory/web"], ["db", "@software-factory/db"]]) {
+      for (const [alias, pkg] of [["web", "@software-factory/web"], ["db", "@software-factory/db"], ["auth", "@software-factory/auth"]]) {
         const installed = path.join(consumer, "node_modules/@repo", alias);
         const manifest = JSON.parse(fs.readFileSync(path.join(installed, "package.json"), "utf8"));
         expect(manifest.name).toBe(pkg);
@@ -119,18 +127,123 @@ describe.skipIf(!hasDocker)(
       expect(plain.query("show server_version_num").startsWith("16")).toBe(true);
 
       const env = { DATABASE_URL: plain.url() };
+      // The project's own generate sees only its tables, not the factory's.
+      const generated = run("pnpm", ["exec", "drizzle-kit", "generate"], { cwd: consumer });
+      expect(generated).toMatch(/nothing to migrate|No schema changes/i);
+
       const first = run("node", ["scripts/migrate.mjs"], { cwd: consumer, env });
       expect(first).toContain("migrations applied");
       const again = run("node", ["scripts/migrate.mjs"], { cwd: consumer, env });
       expect(again).toContain("migrations applied");
 
-      // Factory schema exists; project table is in the project's own schema.
+      // Factory schema exists; project tables are in the project's own schema.
       expect(plain.query("select count(*) from pg_namespace where nspname = 'factory'")).toBe("1");
-      expect(plain.query("select count(*) from information_schema.tables where table_schema = 'public' and table_name = 'notes'")).toBe("1");
+      expect(plain.query("select count(*) from information_schema.tables where table_schema = 'public' and table_name in ('notes', 'todos')")).toBe("2");
       // Each factory folder has its own tracking table in `drizzle`, never in `factory`.
       expect(plain.query("select count(*) from drizzle.__factory_db_migrations")).toBe("1");
-      expect(plain.query("select count(*) from drizzle.__drizzle_migrations")).toBe("1");
-      expect(plain.query("select count(*) from information_schema.tables where table_schema = 'factory'")).toBe("0");
+      expect(plain.query("select count(*) from drizzle.__factory_auth_migrations")).toBe("1");
+      expect(plain.query("select count(*) from drizzle.__drizzle_migrations")).toBe("2");
+      // The only tables in `factory` are the authentication tables, which the project's table references.
+      expect(plain.query("select string_agg(table_name, ',' order by table_name) from information_schema.tables where table_schema = 'factory'")).toBe("account,session,user,verification");
+      expect(plain.query("select count(*) from information_schema.table_constraints where constraint_type = 'FOREIGN KEY' and table_schema = 'public' and table_name = 'todos'")).toBe("1");
+    });
+
+    it("never creates the authentication tables for a project that does not pass them", async () => {
+      plain.query("create database without_auth");
+      const url = plain.url().replace(/\/app$/, "/without_auth");
+      const script = `
+        import { createDb, dbMigrations, runMigrations } from "@repo/db";
+        const db = createDb({});
+        await runMigrations(db, { factoryMigrations: [dbMigrations] });
+        await db.$client.end();
+        console.log("done");`;
+      expect(run("node", ["--input-type=module", "-e", script], { cwd: consumer, env: { DATABASE_URL: url } })).toContain("done");
+      const query = (sql: string) =>
+        run("docker", ["exec", plain.name, "psql", "-h", "127.0.0.1", "-U", "postgres", "-d", "without_auth", "-tAc", sql]).trim();
+      expect(query("select count(*) from pg_namespace where nspname = 'factory'")).toBe("1");
+      expect(query("select count(*) from information_schema.tables where table_schema = 'factory'")).toBe("0");
+      expect(query("select count(*) from information_schema.tables where table_name = '__factory_auth_migrations'")).toBe("0");
+    });
+
+    it("signs up an allowlisted email, refuses another with 403, and signs in", async () => {
+      const port = await freePort();
+      const env = {
+        DATABASE_URL: plain.url(),
+        BETTER_AUTH_SECRET: "integration-secret-integration-secret-1234",
+        NEXT_PUBLIC_APP_URL: `http://127.0.0.1:${port}`,
+        SIGNUP_ALLOWLIST: "me@example.com, Friend@Example.com",
+      };
+      const server = await startStandalone(consumer, env, { port });
+      try {
+        const allowed = await authRequest(port, "/sign-up/email", { email: "Me@Example.com", password: PASSWORD, name: "Me" });
+        expect(allowed.status).toBe(200);
+        expect(allowed.body.user.email).toBe("me@example.com");
+        expect(plain.query(`select count(*) from factory."user" where email = 'me@example.com'`)).toBe("1");
+
+        const refused = await authRequest(port, "/sign-up/email", { email: "stranger@example.com", password: PASSWORD, name: "No" });
+        expect(refused.status).toBe(403);
+        expect(refused.body.message).toBe("Sign-up is closed");
+        expect(plain.query(`select count(*) from factory."user" where email = 'stranger@example.com'`)).toBe("0");
+
+        const signIn = await authRequest(port, "/sign-in/email", { email: "me@example.com", password: PASSWORD });
+        expect(signIn.status).toBe(200);
+        const cookie = (signIn.headers.get("set-cookie") ?? "").split(";")[0];
+        const session = await fetch(`http://127.0.0.1:${port}/api/auth/get-session`, { headers: { cookie } });
+        expect((await session.json()).user.email).toBe("me@example.com");
+
+        // The origin (CSRF) check is live, not skipped as in a test environment:
+        // a request that carries the session cookie from another origin is refused.
+        const foreign = await authRequest(port, "/sign-out", {}, { cookie, origin: "https://evil.example" });
+        expect(foreign.status).toBe(403);
+        expect((await fetch(`http://127.0.0.1:${port}/api/auth/get-session`, { headers: { cookie } }).then((r) => r.json())).user.email).toBe("me@example.com");
+
+        const wrong = await authRequest(port, "/sign-in/email", { email: "me@example.com", password: "not the password" });
+        expect(wrong.status).toBe(401);
+
+        // A project table can reference the factory's user.
+        plain.query(`insert into todos (owner_id, title) select id, 'first' from factory."user" where email = 'me@example.com'`);
+        expect(plain.query("select count(*) from todos")).toBe("1");
+      } finally {
+        await server.stop();
+      }
+    });
+
+    it("closes sign-up when SIGNUP_ALLOWLIST is empty or missing, and still signs existing accounts in", async () => {
+      for (const allowlist of ["", undefined]) {
+        const port = await freePort();
+        const env: NodeJS.ProcessEnv = {
+          DATABASE_URL: plain.url(),
+          BETTER_AUTH_SECRET: "integration-secret-integration-secret-1234",
+          NEXT_PUBLIC_APP_URL: `http://127.0.0.1:${port}`,
+          SIGNUP_ALLOWLIST: allowlist,
+        };
+        if (allowlist === undefined) delete env.SIGNUP_ALLOWLIST;
+        const server = await startStandalone(consumer, env, { port });
+        try {
+          const closed = await authRequest(port, "/sign-up/email", { email: "me@example.com", password: PASSWORD, name: "Me" });
+          expect(closed.status).toBe(403);
+          expect(closed.body.message).toBe("Sign-up is closed");
+          const signIn = await authRequest(port, "/sign-in/email", { email: "me@example.com", password: PASSWORD });
+          expect(signIn.status).toBe(200);
+        } finally {
+          await server.stop();
+        }
+      }
+    });
+
+    it("refuses to serve auth in production without BETTER_AUTH_SECRET", async () => {
+      const port = await freePort();
+      const env: NodeJS.ProcessEnv = { DATABASE_URL: plain.url(), NEXT_PUBLIC_APP_URL: `http://127.0.0.1:${port}`, SIGNUP_ALLOWLIST: "me@example.com" };
+      delete env.BETTER_AUTH_SECRET;
+      const server = await startStandalone(consumer, env, { port });
+      try {
+        const response = await authRequest(port, "/sign-in/email", { email: "me@example.com", password: PASSWORD });
+        expect(response.status).toBe(500);
+        // The rest of the app is unaffected.
+        expect((await getHealth(port)).status).toBe(200);
+      } finally {
+        await server.stop();
+      }
     });
 
     it("answers 200 with checks.database ok, then 200 degraded while the database is stopped", async () => {
@@ -221,6 +334,9 @@ describe.skipIf(!hasDocker)(
         "-v", `${path.dirname(caPath)}:/app/.certs:ro`,
         "-e", "RESOURCE_PLANE_CA_CERT=/app/.certs/ca.crt",
         "-e", `DATABASE_URL=postgres://postgres:postgres@${TLS_ALIAS}:5432/app?sslmode=verify-full`,
+        "-e", "BETTER_AUTH_SECRET=integration-secret-integration-secret-1234",
+        "-e", `NEXT_PUBLIC_APP_URL=http://127.0.0.1:${port}`,
+        "-e", "SIGNUP_ALLOWLIST=docker@example.com",
         IMAGE,
       ]);
       const health = await waitFor("the container to report database ok", async () => {
@@ -233,6 +349,11 @@ describe.skipIf(!hasDocker)(
       }, 90_000);
       expect(health.status).toBe(200);
       expect(health.body.status).toBe("ok");
+
+      // Sign-up works in the image: the tables were migrated over TLS above.
+      const signedUp = await authRequest(port, "/sign-up/email", { email: "docker@example.com", password: PASSWORD, name: "Docker" });
+      expect(signedUp.status, JSON.stringify(signedUp.body)).toBe(200);
+      expect((await authRequest(port, "/sign-up/email", { email: "other@example.com", password: PASSWORD, name: "No" })).status).toBe(403);
 
       // The container's own health check fails on HTTP errors only, so a
       // stopped database must leave it answering 200.

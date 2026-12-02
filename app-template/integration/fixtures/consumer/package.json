@@ -10,6 +10,7 @@
     "db:migrate": "node scripts/migrate.mjs"
   },
   "dependencies": {
+    "@repo/auth": "file:./vendor/auth.tgz",
     "@repo/db": "file:./vendor/db.tgz",
     "@repo/web": "file:./vendor/web.tgz",
     "drizzle-orm": "1.0.0-rc.4",
@@ -29,6 +30,9 @@
   },
   "pnpm": {
     "onlyBuiltDependencies": [],
-    "ignoredBuiltDependencies": ["sharp", "unrs-resolver"]
+    "ignoredBuiltDependencies": [
+      "sharp",
+      "unrs-resolver"
+    ]
   }
 }

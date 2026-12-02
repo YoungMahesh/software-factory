@@ -1,0 +1,144 @@
+"""The `auth` and `styling` feature packages (ADR 0135, 0137, 0139) and the reworked web base.
+
+The behavior tests are TypeScript and run against PostgreSQL 16 in
+`app-template/packages/auth/tests` and `app-template/integration/tests`; these checks pin
+the shape that Python tooling (registry, release workflow, `create-app`) depends on.
+"""
+
+from __future__ import annotations
+
+import json
+import re
+from pathlib import Path
+
+import pytest
+import yaml
+
+REPO = Path(__file__).resolve().parents[2]
+TEMPLATE = REPO / "app-template"
+FEATURES = json.loads((TEMPLATE / "features.json").read_text(encoding="utf-8"))["features"]
+WORKFLOW = REPO / ".github" / "workflows" / "app-template-packages.yml"
+TOKEN_FILES = ("colors.ts", "typography.ts", "spacing.ts", "radii.ts", "preset.ts", "index.ts")
+
+
+def _package(name: str) -> dict:
+    return json.loads((TEMPLATE / "packages" / name / "package.json").read_text(encoding="utf-8"))
+
+
+# --- registry ------------------------------------------------------------------------------
+
+
+def test_registry_entries_match_the_packages_and_keep_the_scope():
+    assert FEATURES["auth"]["package"] == "@software-factory/auth" == _package("auth")["name"]
+    assert FEATURES["styling"]["package"] == "@software-factory/styling" == _package("styling")["name"]
+    assert FEATURES["auth"]["source"] == "packages/auth"
+    assert FEATURES["styling"]["source"] == "packages/styling"
+    assert FEATURES["auth"]["version"] == _package("auth")["version"] == "1.0.0"
+    assert FEATURES["styling"]["version"] == _package("styling")["version"] == "1.0.0"
+
+
+def test_auth_requires_web_and_database_and_styling_requires_web():
+    assert set(FEATURES["auth"]["requires"]) == {"web", "database"}
+    assert FEATURES["styling"]["requires"] == ["web"]
+
+
+# --- styling -------------------------------------------------------------------------------
+
+
+@pytest.mark.parametrize("filename", TOKEN_FILES)
+def test_styling_ts_tokens_are_the_existing_theme_tokens(filename):
+    """The TypeScript tokens are the existing ones; a drift would split the design system."""
+    theme = (TEMPLATE / "packages" / "theme" / "src" / filename).read_text(encoding="utf-8")
+    styling = (TEMPLATE / "packages" / "styling" / "src" / filename).read_text(encoding="utf-8")
+    assert styling == theme
+
+
+def test_styling_exports_the_theme_css_and_the_ts_tokens_prebuilt():
+    exports = _package("styling")["exports"]
+    assert exports["./theme.css"] == "./dist/theme.css"
+    for subpath in ("preset", "colors", "typography", "spacing", "radii"):
+        assert exports[f"./{subpath}"]["default"] == f"./dist/{subpath}.js"
+    assert (TEMPLATE / "packages" / "styling" / "src" / "theme.css").is_file()
+    # A CSS import must not be tree-shaken away by a bundler.
+    assert _package("styling")["sideEffects"] == ["**/*.css"]
+
+
+# --- auth ----------------------------------------------------------------------------------
+
+
+def test_auth_package_dependencies():
+    manifest = _package("auth")
+    assert "better-auth" in manifest["dependencies"]
+    assert "drizzle-orm" in manifest["peerDependencies"]
+    assert "migrations" in manifest["files"]
+
+
+def test_auth_tables_and_migrations_live_only_in_the_factory_schema():
+    folders = sorted((TEMPLATE / "packages" / "auth" / "migrations").iterdir())
+    assert folders, "the package ships a migration folder"
+    sql = "\n".join((folder / "migration.sql").read_text(encoding="utf-8") for folder in folders)
+    # The database feature creates the schema first, so creating it again must not fail.
+    assert 'CREATE SCHEMA IF NOT EXISTS "factory"' in sql
+    assert not re.search(r'CREATE SCHEMA "factory"', sql)
+    tables = re.findall(r'CREATE TABLE "([^"]+)"\."([^"]+)"', sql)
+    assert {name for _, name in tables} == {"user", "session", "account", "verification"}
+    assert {schema for schema, _ in tables} == {"factory"}
+    assert not re.search(r'CREATE TABLE "[^".]+"\s*\(', sql), "no table outside the factory schema"
+
+
+def test_auth_migrations_are_tracked_in_their_own_table_outside_the_factory_schema():
+    config = (TEMPLATE / "packages" / "auth" / "drizzle.config.ts").read_text(encoding="utf-8")
+    assert 'schema: "drizzle"' in config and '"__factory_auth_migrations"' in config
+    migrate = (TEMPLATE / "packages" / "auth" / "src" / "migrate.ts").read_text(encoding="utf-8")
+    assert 'name: "auth"' in migrate
+
+
+def test_signup_is_closed_by_default_in_the_source():
+    source = (TEMPLATE / "packages" / "auth" / "src" / "allowlist.ts").read_text(encoding="utf-8")
+    assert 'SIGNUP_CLOSED_MESSAGE = "Sign-up is closed"' in source
+    auth = (TEMPLATE / "packages" / "auth" / "src" / "auth.ts").read_text(encoding="utf-8")
+    assert '"FORBIDDEN"' in auth  # HTTP 403
+    for variable in ("BETTER_AUTH_SECRET", "NEXT_PUBLIC_APP_URL"):
+        assert variable in auth
+    assert "SIGNUP_ALLOWLIST" in source
+
+
+# --- web base ------------------------------------------------------------------------------
+
+
+def test_web_base_does_not_depend_on_a_theme_or_styling_package():
+    base = TEMPLATE / "apps" / "web" / "base"
+    manifest = json.loads((base / "package.json").read_text(encoding="utf-8"))
+    names = {*manifest.get("dependencies", {}), *manifest.get("devDependencies", {})}
+    assert not {name for name in names if "theme" in name or "styling" in name}
+    config = (base / "next.config.ts").read_text(encoding="utf-8")
+    assert "theme" not in config and "styling" not in config
+    # The tokens are inline, so the stylesheet needs no package to compile.
+    css = (base / "app" / "globals.css").read_text(encoding="utf-8")
+    assert '@import "tailwindcss"' in css and "@theme {" in css
+    assert "@repo/" not in css
+
+
+def test_create_app_is_unchanged_by_the_new_packages():
+    scaffolder = (REPO / "sandboxes/sandbox/app_scaffolder/_template.py").read_text(encoding="utf-8")
+    assert '"packages" / "auth"' not in scaffolder and '"packages" / "styling"' not in scaffolder
+    assert 'template_dir / "packages" / "theme"' in scaffolder
+
+
+# --- CI ------------------------------------------------------------------------------------
+
+
+def test_ci_runs_the_auth_and_styling_tests_and_watches_the_web_base():
+    text = WORKFLOW.read_text(encoding="utf-8")
+    workflow = yaml.safe_load(text)
+    steps = workflow["jobs"]["packages"]["steps"]
+    ran = "\n".join(step.get("run", "") for step in steps)
+    for name in ("auth", "styling"):
+        assert name in ran
+    auth_step = next(step for step in steps if "auth" in step.get("run", "") and "styling" in step.get("run", ""))
+    assert auth_step["env"]["REQUIRE_DOCKER_INTEGRATION"] == "1", "the auth tests must not skip in CI"
+    triggers = workflow.get(True) or workflow.get("on")
+    for event in ("pull_request", "push"):
+        paths = triggers[event]["paths"]
+        assert "app-template/apps/web/base/**" in paths and "app-template/base/**" in paths
+    assert "npm publish" not in text, "nothing is published from the test workflow"

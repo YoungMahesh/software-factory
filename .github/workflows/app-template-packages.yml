@@ -3,8 +3,9 @@ name: App Template Packages
 # Tests the prebuilt Factory Feature packages and runs the integration test:
 # pack, install into a fresh Next app, build, apply migrations against
 # PostgreSQL 16, start the server and read /api/health (with and without TLS and
-# with the database stopped), and build the consumer in Docker. Nothing is
-# published from here.
+# with the database stopped), sign up and sign in through the auth package, build
+# the consumer in Docker, and build the template web base with and without the
+# styling package. Nothing is published from here.
 
 on:
   pull_request:
@@ -13,6 +14,8 @@ on:
       - "app-template/integration/**"
       - "app-template/scripts/**"
       - "app-template/features.json"
+      - "app-template/apps/web/base/**"
+      - "app-template/base/**"
       - ".github/workflows/app-template-*.yml"
   push:
     branches: [main]
@@ -21,6 +24,8 @@ on:
       - "app-template/integration/**"
       - "app-template/scripts/**"
       - "app-template/features.json"
+      - "app-template/apps/web/base/**"
+      - "app-template/base/**"
       - ".github/workflows/app-template-*.yml"
 
 permissions:
@@ -48,6 +53,18 @@ jobs:
         run: |
           set -euo pipefail
           for name in web db; do
+            (cd "app-template/packages/$name" \
+              && pnpm install --frozen-lockfile --ignore-workspace \
+              && pnpm run typecheck \
+              && pnpm test)
+          done
+      - name: Auth and styling package tests
+        env:
+          # The auth tests run against a PostgreSQL 16 container: fail instead of skipping.
+          REQUIRE_DOCKER_INTEGRATION: "1"
+        run: |
+          set -euo pipefail
+          for name in auth styling; do
             (cd "app-template/packages/$name" \
               && pnpm install --frozen-lockfile --ignore-workspace \
               && pnpm run typecheck \

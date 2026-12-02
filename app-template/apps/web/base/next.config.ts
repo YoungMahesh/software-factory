@@ -5,7 +5,7 @@ loadWorkspaceEnv();
 
 const nextConfig: NextConfig = {
   output: "standalone",
-  transpilePackages: ["@repo/theme", "@repo/types"],
+  transpilePackages: ["@repo/types"],
 };
 
 export default nextConfig;
