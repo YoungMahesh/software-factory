@@ -23,6 +23,7 @@ from sandbox.caddy_wildcard import (
 from sandbox.config import parse_env_file, resolve_factory_credentials, resolve_factory_root
 from sandbox.db_host_client import get_or_download_ca_cert, normalize_base_url
 from sandbox.env_store import resolve_gh_token, resolve_sandbox_bundle
+from sandbox.staging_env import StagingEnvError, read_staging_values
 from sandbox.source_transfer import stream_source_archive
 from sandbox.infra_deploy import (
     VpsSshConfig,
@@ -168,6 +169,11 @@ def _resolve_base_env(
         bundle = resolve_sandbox_bundle(bare_repo, org_name=org_name, gh_token=gh_token)
         if bundle and bundle.env_dict:
             env_map.update(bundle.env_dict)
+        # Staging Credentials (ADR 0136) go on top of the default environment, and only here.
+        try:
+            env_map.update(read_staging_values(org_name, gh_token, bare_repo))
+        except StagingEnvError as exc:
+            raise RuntimeError(f"Cannot deploy {bare_repo} without its Staging Credentials: {exc}") from None
     return env_map
 
 

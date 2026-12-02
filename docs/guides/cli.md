@@ -112,6 +112,10 @@ modal-sandbox projects connect my-service
 
 # Retry only an inventory write after scaffolding or registration reported a receipt
 modal-sandbox projects retry a1b2c3d4e5f6
+
+# Create Resource Plane resources for a connected project and record its Staging Credentials
+modal-sandbox projects provision my-service database object-storage
+modal-sandbox projects provision my-service database auth --signup-email owner@example.com
 ```
 
 `connect` requires `GH_ORG_NAME` and a GitHub repository-write token (`GH_TOKEN` or `--token`). Existing project names are bare repository names in that organization. Retry receipts live under `$XDG_STATE_HOME/software-factory/project-retries/` (default `~/.local/state/software-factory/project-retries/`) and contain no GitHub token. App Template retry verifies that the default branch still points to the checked commit; rerun verification if it changed.
@@ -119,7 +123,21 @@ modal-sandbox projects retry a1b2c3d4e5f6
 | Option | Command | Description |
 | :--- | :--- | :--- |
 | `--org` | `connect` | Organization containing the selected repository and Central Config Store (defaults to `GH_ORG_NAME`). |
-| `--token` | `connect`, `retry` | GitHub token (defaults to `GH_TOKEN`). |
+| `--token` | `connect`, `retry`, `provision` | GitHub token (defaults to `GH_TOKEN`). |
+| `--org` | `provision` | Organization containing the repository and Central Config Store (defaults to `GH_ORG_NAME`). |
+| `--signup-email` | `provision` | Email allowed to sign up; repeatable. Required for `auth` and written to `SIGNUP_ALLOWLIST`. |
+| `--overwrite` | `provision` | Replace existing `staging.env` values for the keys this run provisions (never `BETTER_AUTH_SECRET`). |
+| `--rotate-auth-secret` | `provision` | Generate a new `BETTER_AUTH_SECRET`, replacing the existing one and ending every session. |
+
+#### `projects provision`
+
+`provision <repo> <feature>...` supports `database`, `object-storage` and `auth` ([ADR 0138](../adr/0138-connecting-an-existing-repository-to-the-factory.md) step 3). The repository must already be connected. It ensures a Resource Plane Project named after the repository, then creates, or returns if they already exist, the database (repository name with hyphens changed to underscores) and the bucket (repository name) through the same internals as `create-db` and `create-s3`. A repository name that cannot be a database or bucket name is refused rather than changed. It creates empty resources and moves no data. It needs the Resource Plane domain and admin token that `create-db` uses.
+
+Credentials go only to `env/<repo>/staging.env` in the Central Config Store, SOPS-encrypted and written conditionally (create-only, or replacing the exact version it read), and never to a local `.env`. The variable names are those of [ADR 0139](../adr/0139-service-contracts-health-database-and-object-storage.md): `DATABASE_URL` for `database` (its certificate path is the Resource Plane's relative `ca.crt`; `deploy-app` supplies the container path and `RESOURCE_PLANE_CA_CERT`); `AWS_ACCESS_KEY_ID`, `AWS_SECRET_ACCESS_KEY`, `AWS_ENDPOINT_URL_S3`, `AWS_REGION` and `S3_BUCKET_NAME` for `object-storage`; and `SIGNUP_ALLOWLIST` plus a generated `BETTER_AUTH_SECRET` for `auth`. `auth` is refused without at least one `--signup-email` (an empty allowlist closes sign-up), and needs `database` provisioned in the same run or already present in `staging.env`.
+
+It is idempotent. A second run reports the existing resources and writes nothing. Existing `staging.env` values, including entries an operator added, are never changed unless `--overwrite` names them, and an existing `BETTER_AUTH_SECRET` is replaced only by `--rotate-auth-secret`. Output lists resource names and variable names only; no value, token or connection string is printed, and errors from the services it calls are scrubbed. If the write fails after resources were created, run it again.
+
+`staging.env` is not delivered to sandboxes: `ghclone`, `pull-repo-env` without `--name`, environment-map delivery and sandbox launches skip it, and `push-repo-env` refuses to write it. `deploy-app --repo` reads it on top of the project's default environment. To read it yourself, use `pull-repo-env --name staging.env --dest <file>`.
 
 ### `push-repo-env`
 Encrypts and commits repository secrets or Git authorship into the centralized `config` repository under `env/<repo>/` without leaving sensitive unencrypted keys in the workspace. Checks `env/<repo>/env.map` in `config` before pushing so monorepo `.env` files at paths other than `.env` are discovered and synchronized cleanly.
@@ -173,6 +191,9 @@ Pulls and decrypts environment secrets from `config` (`env/<repo>/`) into the lo
 ```bash
 # Pull application secrets into .env and configure local Git authorship
 pull-repo-env [-r <repo>] [-o <org>] [-d .env] [--optional]
+
+# Explicitly pull the Staging Credentials, to a file you name
+pull-repo-env -r <repo> --name staging.env --dest ./staging.env
 ```
 
 #### `pull-repo-env` Options
@@ -184,6 +205,8 @@ pull-repo-env [-r <repo>] [-o <org>] [-d .env] [--optional]
 | `-t, --token` | GitHub credential resolution | Explicit GitHub access token. |
 | `-k, --key` | Age key resolution | Explicit Age decryption key. |
 | `-d, --dest` | `.env` | Root environment destination; other mapped files use manifest destinations. |
+| `-n, --name` | None | Pull one named file from `env/<repo>/` (for example `staging.env`) to `--dest` only: no `.env`, no environment cache, no Git authorship. This is the only way to read Staging Credentials ([ADR 0136](../adr/0136-staging-credentials-are-delivered-only-to-the-staging-environment.md)). Requires `--dest`. |
+| `--force` | `False` | With `--name`, replace an existing destination file (otherwise it is kept and the command fails). |
 | `--optional`, `--ignore-missing` | `False` | Exit successfully when secrets are unavailable. |
 
 ### `ghclone`

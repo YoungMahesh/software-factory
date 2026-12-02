@@ -252,9 +252,12 @@ target_dir = sys.argv[1]
 if bundle_b64:
     try:
         data = json.loads(base64.b64decode(bundle_b64).decode('utf-8'))
-        files = data.get('files', {})
-        env_map_content = data.get('env_map_content', '')
-        mappings = data.get('mappings', [])
+        def is_staging(name):
+            return os.path.basename(str(name).replace(chr(92), '/')).strip().lower() == 'staging.env'
+        # Staging Credentials are never delivered to a sandbox (ADR 0136), even if a bundle lists them.
+        files = {k: v for k, v in data.get('files', {}).items() if not is_staging(k)}
+        env_map_content = ''.join(l for l in data.get('env_map_content', '').splitlines(True) if '=' not in l or not is_staging(l.split('=', 1)[0]))
+        mappings = [m for m in data.get('mappings', []) if not is_staging(m[0])]
 
         git_dir = os.path.join(target_dir, '.git')
         if os.path.isdir(git_dir):

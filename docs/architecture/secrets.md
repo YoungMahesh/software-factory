@@ -51,6 +51,10 @@ The organization's private `config` repository holds SOPS-encrypted files under 
 
 `push-repo-env` encrypts and pushes mapped files. `pull-repo-env` decrypts them into local destinations, and `ghclone` invokes the pull workflow after cloning. Manual pulls need usable GitHub access and an Age key on the machine performing the pull. Host-side decryption does not imply that `GH_TOKEN` and `AGE_PRIVATE_KEY` are excluded from child sandbox injection.
 
+### Staging Credentials (`staging.env`)
+
+A Factory Project's Resource Plane credentials live in `env/<repo>/staging.env`, written only by `modal-sandbox projects provision` ([ADR 0136](../adr/0136-staging-credentials-are-delivered-only-to-the-staging-environment.md)). Sandbox launches, environment-map delivery (`env.map`), `ghclone` and `pull-repo-env` skip the file by name, and the unpackers inside a sandbox refuse a bundle that lists it. `deploy-app --repo` reads it on top of the default environment. An operator reads it explicitly with `pull-repo-env --name staging.env --dest <file>`, which writes that file only. That command works wherever a GitHub token and an Age key are available, so keep the Age key out of sandboxes that must not reach the staging database.
+
 ## Repository Environment Cache and worktree propagation
 
 The Repository Environment Cache holds decrypted environment files and destination mappings shared across a Target Repository's worktrees. Startup populates it in the repository's common Git directory under `env-vault/`. The global `/root/.git-hooks/post-checkout` hook copies mapped files into newly created worktrees with restricted permissions, without overwriting existing destination files. This lets worktrees reuse the initial secret bundle after normal startup has scrubbed the Age key; see [ADR 0067](../adr/0067-git-worktree-environment-propagation-and-central-env-map.md).

@@ -88,6 +88,43 @@ def _write_vault_cache(
         vf.chmod(0o600)
 
 
+def _pull_named_file(
+    name: str, repo: str, org: str, token: str, dest: Path | None,
+    age_key: str | None, vault_repo: str, force: bool,
+) -> bool:
+    """Explicit operator pull of one named file (for example ``staging.env``) to exactly ``dest``.
+
+    The file is written nowhere else: no env-vault cache, no env.map, no Git identity, and never the default
+    ``.env`` (ADR 0136). An existing destination is kept unless ``force`` is set.
+    """
+    from sandbox.staging_env import read_env_file_text
+
+    if dest is None:
+        print("❌ --name requires an explicit --dest; it never writes the default .env.", file=sys.stderr)
+        return False
+    if dest.exists() and not force:
+        print(f"❌ {dest} already exists. Pass --force to replace it.", file=sys.stderr)
+        return False
+    try:
+        text = read_env_file_text(org, token, repo, name, age_key=age_key, config_repo=vault_repo)
+    except (ValueError, RuntimeError) as exc:
+        print(f"❌ {exc}", file=sys.stderr)
+        return False
+    if text is None:
+        print(f"❌ No '{name}' found for repository '{repo}' in config ({vault_repo}).", file=sys.stderr)
+        return False
+    dest.parent.mkdir(parents=True, exist_ok=True)
+    try:
+        fd = os.open(dest, os.O_WRONLY | os.O_CREAT | (os.O_TRUNC if force else os.O_EXCL), 0o600)
+    except FileExistsError:
+        print(f"❌ {dest} already exists. Pass --force to replace it.", file=sys.stderr)
+        return False
+    with os.fdopen(fd, "w", encoding="utf-8") as handle:
+        handle.write(text if text.endswith("\n") or not text else text + "\n")
+    dest.chmod(0o600)
+    return True
+
+
 def pull_repo_env(
     repo_name: str | None = None,
     org_name: str | None = None,
@@ -96,8 +133,13 @@ def pull_repo_env(
     age_key: str | None = None,
     vault_repo: str = DEFAULT_VAULT_REPO,
     optional: bool = False,
+    name: str | None = None,
+    force: bool = False,
 ) -> bool:
-    """Pulls and decrypts environment secrets and Git identity from Central Config Store."""
+    """Pulls and decrypts environment secrets and Git identity from Central Config Store.
+
+    ``name`` selects one named file instead (the only way to read ``staging.env``); see ``_pull_named_file``.
+    """
     cwd = Path.cwd()
     detected_org, detected_name = detect_repo_name(cwd)
     final_repo = repo_name or detected_name
@@ -124,6 +166,9 @@ def pull_repo_env(
             file=sys.stderr,
         )
         return False
+
+    if name is not None:
+        return _pull_named_file(name, final_repo, final_org, token, dest_file, age_key, vault_repo, force)
 
     raw_env = None
     bundle = None
@@ -218,7 +263,13 @@ def main() -> None:
     parser.add_argument("-o", "--org", help="Target GitHub organization (defaults to GH_ORG_NAME).")
     parser.add_argument("-t", "--token", help="GitHub Personal Access Token (defaults to GH_TOKEN / GITHUB_TOKEN / gh auth token).")
     parser.add_argument("-k", "--key", help="Age private key (defaults to AGE_PRIVATE_KEY / SOPS_AGE_KEY).")
-    parser.add_argument("-d", "--dest", type=Path, default=Path(".env"), help="Path to destination .env file.")
+    parser.add_argument("-d", "--dest", type=Path, default=None, help="Path to destination file (default: .env; required with --name).")
+    parser.add_argument(
+        "-n", "--name",
+        help="Pull one named file from the repository's config folder, for example staging.env, to --dest only. "
+             "This is the only way to read Staging Credentials.",
+    )
+    parser.add_argument("--force", action="store_true", help="With --name, replace an existing destination file.")
     parser.add_argument(
         "--optional",
         "--ignore-missing",
@@ -232,17 +283,20 @@ def main() -> None:
     _, detected_name = detect_repo_name(cwd)
     target_repo = args.repo or detected_name
 
+    dest = args.dest if (args.name or args.dest) else Path(".env")
     success = pull_repo_env(
         repo_name=args.repo,
         org_name=args.org,
-        dest_file=args.dest,
+        dest_file=dest,
         gh_token=args.token,
         age_key=args.key,
         optional=args.optional,
+        name=args.name,
+        force=args.force,
     )
     if success:
-        if args.dest.is_file():
-            print(f"✅ Successfully pulled and decrypted secrets into {args.dest.resolve()} (mode 0600).")
+        if dest.is_file():
+            print(f"✅ Successfully pulled and decrypted secrets into {dest.resolve()} (mode 0600).")
         else:
             print(f"✅ Successfully pulled repository settings for {target_repo}.")
         sys.exit(0)

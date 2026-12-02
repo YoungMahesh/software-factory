@@ -118,9 +118,12 @@ vault_dir = os.path.join(git_dir, "env-vault") if os.path.isdir(git_dir) else No
 
 if encoded_bundle:
     data = json.loads(base64.b64decode(encoded_bundle).decode("utf-8"))
-    files = data.get("files", {})
-    env_map_content = data.get("env_map_content", "")
-    mappings = data.get("mappings", [])
+    def is_staging(name):
+        return os.path.basename(str(name).replace(chr(92), "/")).strip().lower() == "staging.env"
+    # Staging Credentials are never delivered to a sandbox (ADR 0136), even if a bundle lists them.
+    files = {k: v for k, v in data.get("files", {}).items() if not is_staging(k)}
+    env_map_content = "".join(l for l in data.get("env_map_content", "").splitlines(True) if "=" not in l or not is_staging(l.split("=", 1)[0]))
+    mappings = [m for m in data.get("mappings", []) if not is_staging(m[0])]
     if vault_dir:
         os.makedirs(vault_dir, mode=0o700, exist_ok=True)
         os.chmod(vault_dir, 0o700)

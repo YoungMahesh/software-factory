@@ -15,6 +15,7 @@ from sandbox.projects._manifest import (
     ProjectManifestStore,
     validate_repo_name,
 )
+from sandbox.projects._provision_cli import add_provision_parser, run_provision
 from sandbox.projects._receipts import InventoryReceipt, InventoryReceiptStore
 
 
@@ -31,6 +32,7 @@ def create_parser() -> argparse.ArgumentParser:
     retry = commands.add_parser("retry", help="Retry only a pending Project Feature Manifest update.")
     retry.add_argument("receipt", help="Receipt ID printed by the operation that could not update config.")
     retry.add_argument("--token", default=None, help="GitHub token (defaults to GH_TOKEN).")
+    add_provision_parser(commands)
     return parser
 
 
@@ -95,6 +97,8 @@ def main(argv: list[str] | None = None, *, receipt_store: InventoryReceiptStore 
     try:
         if args.command == "connect":
             return _connect(args.repo, args.org, args.token, receipts)
+        if args.command == "provision":
+            return run_provision(args, *_credentials(args.token, args.org))
         return _retry(args.receipt, args.token, receipts)
     except (ProjectGitHubError, FileNotFoundError, ValueError, RuntimeError) as exc:
         print(f"Error: {exc}", file=sys.stderr)
