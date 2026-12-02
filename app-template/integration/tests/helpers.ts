@@ -103,7 +103,11 @@ export interface Health {
 }
 
 export async function getHealth(port: number): Promise<Health> {
-  const response = await fetch(`http://127.0.0.1:${port}/api/health`);
+  // A fresh connection each time: the server closes idle keep-alive sockets
+  // after 5 s, and stopping a container can take longer than that.
+  const response = await fetch(`http://127.0.0.1:${port}/api/health`, {
+    headers: { connection: "close" },
+  });
   return { status: response.status, body: await response.json() };
 }
 

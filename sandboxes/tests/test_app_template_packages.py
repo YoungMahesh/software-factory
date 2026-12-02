@@ -95,7 +95,7 @@ def _built_packages() -> list[tuple[str, dict]]:
 
 
 def test_the_packages_of_this_slice_exist():
-    assert {fid for fid, _ in _built_packages()} >= {"web", "database"}
+    assert {fid for fid, _ in _built_packages()} >= {"web", "database", "object-storage"}
 
 
 @pytest.mark.parametrize("feature_id,entry", _built_packages())
@@ -128,6 +128,20 @@ def test_package_source_uses_explicit_js_specifiers(feature_id, entry):
     for source in (TEMPLATE / entry["source"] / "src").rglob("*.ts"):
         for specifier in relative_import.findall(source.read_text(encoding="utf-8")):
             assert specifier.endswith(".js"), f"{source.relative_to(REPO)}: {specifier} needs an explicit .js specifier"
+
+
+def test_object_storage_payload_is_shipped_and_pins_its_image():
+    entry = FEATURES["object-storage"]
+    package = TEMPLATE / entry["source"]
+    manifest = json.loads((package / "package.json").read_text(encoding="utf-8"))
+    assert "payload" in manifest["files"], "the payload folder must be in the tarball"
+    assert entry["payload"], "the registry lists the files the sync command copies in"
+    for path in entry["payload"]:
+        assert (package / "payload" / path).is_file(), f"registry payload {path} is missing from payload/"
+    compose = (package / "payload" / "docker-compose.storage.yml").read_text(encoding="utf-8")
+    images = re.findall(r"^\s*image:\s*(\S+)", compose, flags=re.MULTILINE)
+    assert images and all(re.fullmatch(r"[\w./-]+:\d+(\.\d+)*", image) for image in images), "pin an image tag, not latest"
+    assert "latest" not in compose
 
 
 def test_existing_template_and_create_app_are_untouched_by_the_new_packages():

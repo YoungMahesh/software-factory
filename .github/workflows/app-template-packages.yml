@@ -70,6 +70,15 @@ jobs:
               && pnpm run typecheck \
               && pnpm test)
           done
+      - name: Object storage package tests
+        env:
+          # The tests start the payload's SeaweedFS container: fail instead of skipping.
+          REQUIRE_DOCKER_INTEGRATION: "1"
+        working-directory: app-template/packages/storage
+        run: |
+          pnpm install --frozen-lockfile --ignore-workspace
+          pnpm run typecheck
+          pnpm test
       - name: Integration test
         working-directory: app-template/integration
         env:
