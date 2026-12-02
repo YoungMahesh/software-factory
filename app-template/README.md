@@ -20,3 +20,52 @@ create-app my-app --cloud -y
 This directory is excluded from the factory's pnpm workspace. Run installation, tests, and app commands inside a generated application. Configure `DATABASE_URL` before using database-backed features; credentials and cloud resources are opt-in rather than prerequisites for a minimal web scaffold.
 
 See [application creation and deployment](../docs/guides/applications.md) for local/cloud prerequisites, Hosted App HTTPS, environment handling, and teardown; [CLI reference](../docs/guides/cli.md) for options; and [ADR 0087](../docs/adr/0087-app-template-and-scaffolder-integration.md) for design history.
+
+## Factory feature packages
+
+Factory-Owned Code ([ADR 0137](../docs/adr/0137-factory-services-are-delivered-as-prebuilt-packages.md)) is delivered as separately versioned npm packages, one per Factory Feature, built from `packages/<name>/`. Each ships **prebuilt output only**: compiled JavaScript, `.d.ts` files and, where it has them, migrations. No TypeScript source ships, so a consumer needs no `transpilePackages`. A package's `version` is its Feature Version.
+
+| Feature | Package directory | Contents |
+| --- | --- | --- |
+| `web` | `packages/web` | `createHealthHandler(checks)` and the shared types (`ApiResponse`, `User`, `Session`, `HealthCheckResponse`) |
+| `database` | `packages/db` | `resolveDatabaseConfig`, `createDb(schema)`, `databaseCheck(db)`, the `factory` Postgres schema with its migrations, and `runMigrations` |
+
+The other features of the registry (`styling`, `auth`, `object-storage`, `mobile`, `agent-skills`) are not built yet. The `theme` and `types` directories remain the copied-in packages that `create-app` uses today; `create-app` copies only those two and is unchanged.
+
+Project source imports the packages as `@repo/web` and `@repo/db`. The project's `package.json` maps each alias to the published package, for example `"@repo/db": "npm:@software-factory/db@1.0.0"`, so only the dependency lines name the npm scope. The scope is provisional until the first publish.
+
+### Health and database contracts
+
+`/api/health` always answers HTTP 200 ([ADR 0139](../docs/adr/0139-service-contracts-health-database-and-object-storage.md)). Its body is `status` (`ok`, or `degraded` when any check is `unavailable`), `uptime`, `timestamp`, `environment` and a `checks` map keyed by service. A check that throws, rejects or exceeds `timeoutMs` (default 5000) counts as `unavailable`.
+
+```ts
+// app/api/health/route.ts
+import { databaseCheck } from "@repo/db";
+import { createHealthHandler } from "@repo/web";
+import { db } from "../../../db";
+
+export const dynamic = "force-dynamic";
+export const GET = createHealthHandler({ database: databaseCheck(db) });
+```
+
+`DATABASE_URL` is the connection string; without it the Local Environment database (`postgres://postgres:postgres@localhost:5432/app`) is used. TLS is used when the URL carries `sslmode=require`, `verify-ca` or `verify-full`; `RESOURCE_PLANE_CA_CERT` is the path of the certificate authority the server certificate is verified against, and an unreadable path is an error. `createDb(schema)` connects lazily, so a build needs no database.
+
+`runMigrations(db, { factoryMigrations, projectMigrationsFolder })` applies factory migration folders first and then the project's. Each factory folder is a `{ name, folder }` entry tracked in its own table, `drizzle.__factory_<name>_migrations`. Tracking tables live in the `drizzle` schema and never in `factory`, because Drizzle creates the tracking schema before the first migration and the first migration creates `factory`. The project's own folder keeps Drizzle's default `drizzle.__drizzle_migrations`. A package that ships factory tables exports its own entry, and the caller passes the list, for example `[dbMigrations, authMigrations]`.
+
+### Registry
+
+`features.json` lists, for each feature id: `package` (npm name, or `null` when it has none yet), `source` (directory under `app-template/`), `version`, `requires` (feature ids), `payload` (project-relative files the sync command copies in) and `libraries` (client libraries that `projects detect` accepts as evidence of need). `sandboxes/tests/test_app_template_packages.py` validates the schema and that every dependency resolves.
+
+### Developing and releasing
+
+Each package is its own project outside the root workspace; install with `pnpm install --ignore-workspace` inside it, then `pnpm typecheck`, `pnpm test` and `pnpm build` (`pnpm pack` builds first through `prepack`).
+
+`integration/` packs the packages, installs the tarballs into a fresh Next app under `@repo/*` aliases, builds it, applies migrations to a PostgreSQL 16 container, starts the standalone server and checks `/api/health` with the database up, stopped and reached over TLS with `RESOURCE_PLANE_CA_CERT`, then builds the app in Docker from the tarballs. It needs Docker and network access, and skips itself with a stated reason where Docker is missing:
+
+```bash
+cd app-template/integration
+pnpm install --ignore-workspace
+pnpm test   # REQUIRE_DOCKER_INTEGRATION=1 fails instead of skipping
+```
+
+Pushing a tag `app-template/<name>/vX.Y.Z` runs `.github/workflows/app-template-release.yml`, which checks the tag against `package.json` and `features.json`, installs, typechecks, tests, packs, asserts the tarball is prebuilt only, and then runs `npm publish --provenance --access public`. **The workflow publishes nothing unless the repository variable `APP_TEMPLATE_NPM_PUBLISH` is exactly `true`; otherwise that step is a `--dry-run`.** The variable is unset until the operator has claimed the npm scope and stored the publish token.

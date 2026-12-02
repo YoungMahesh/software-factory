@@ -1,0 +1,15 @@
+{
+  "name": "app-template-integration",
+  "private": true,
+  "type": "module",
+  "description": "Packs the factory packages, installs them into a fresh Next app and runs it against PostgreSQL 16. Needs Docker and network access.",
+  "scripts": {
+    "typecheck": "tsc --noEmit",
+    "test": "vitest run"
+  },
+  "devDependencies": {
+    "@types/node": "^20",
+    "typescript": "^5",
+    "vitest": "^5.0.0"
+  }
+}

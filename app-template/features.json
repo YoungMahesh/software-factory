@@ -1,0 +1,85 @@
+{
+  "$comment": "Registry of Factory Features (ADR 0135, ADR 0137). Field meanings are in app-template/README.md.",
+  "schemaVersion": 1,
+  "features": {
+    "web": {
+      "package": "@software-factory/web",
+      "source": "packages/web",
+      "version": "1.0.0",
+      "requires": [],
+      "payload": [
+        "Dockerfile",
+        ".dockerignore",
+        "docker-compose.yml",
+        "pnpm-workspace.yaml"
+      ],
+      "libraries": []
+    },
+    "styling": {
+      "package": "@software-factory/styling",
+      "source": "packages/styling",
+      "version": "1.0.0",
+      "requires": ["web"],
+      "payload": [],
+      "libraries": []
+    },
+    "auth": {
+      "package": "@software-factory/auth",
+      "source": "packages/auth",
+      "version": "1.0.0",
+      "requires": ["web", "database"],
+      "payload": [],
+      "libraries": ["better-auth", "next-auth", "@auth/core", "lucia"]
+    },
+    "database": {
+      "package": "@software-factory/db",
+      "source": "packages/db",
+      "version": "1.0.0",
+      "requires": ["web"],
+      "payload": ["apps/web/drizzle.config.ts"],
+      "libraries": [
+        "pg",
+        "postgres",
+        "pg-promise",
+        "slonik",
+        "drizzle-orm",
+        "@prisma/client",
+        "kysely",
+        "typeorm",
+        "knex",
+        "@vercel/postgres",
+        "@neondatabase/serverless"
+      ]
+    },
+    "mobile": {
+      "package": null,
+      "source": null,
+      "version": "1.0.0",
+      "requires": ["web"],
+      "payload": [],
+      "libraries": []
+    },
+    "agent-skills": {
+      "package": null,
+      "source": null,
+      "version": "1.0.0",
+      "requires": [],
+      "payload": [],
+      "libraries": []
+    },
+    "object-storage": {
+      "package": "@software-factory/storage",
+      "source": "packages/storage",
+      "version": "1.0.0",
+      "requires": ["web"],
+      "payload": [],
+      "libraries": [
+        "@aws-sdk/client-s3",
+        "@aws-sdk/lib-storage",
+        "@aws-sdk/s3-request-presigner",
+        "aws-sdk",
+        "minio"
+      ]
+    }
+  }
+}

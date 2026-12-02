@@ -1,0 +1,108 @@
+name: App Template Package Release
+
+# Releases one Factory Feature package (ADR 0137) when its tag is pushed:
+#   app-template/<name>/vX.Y.Z   for example  app-template/web/v1.0.0
+# The existing template tag app-template/vX.Y.Z has no package name in it and
+# does not match.
+#
+# Publishing is OFF. Unless the repository variable APP_TEMPLATE_NPM_PUBLISH is
+# set to the exact value "true", the final step is `npm publish --dry-run`, which
+# builds and validates the tarball without sending anything to the registry.
+# Do not set the variable until the operator has claimed the npm scope and
+# stored NPM_TOKEN (tracking issue #200, slice S10a).
+
+on:
+  push:
+    tags:
+      - "app-template/*/v[0-9]+.[0-9]+.[0-9]+"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: app-template-release-${{ github.ref_name }}
+  cancel-in-progress: false
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    permissions:
+      contents: read
+      id-token: write # npm provenance
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+
+      - name: Resolve package from tag
+        id: tag
+        env:
+          TAG: ${{ github.ref_name }}
+        run: |
+          set -euo pipefail
+          if [[ ! "$TAG" =~ ^app-template/([a-z][a-z0-9-]*)/v([0-9]+\.[0-9]+\.[0-9]+)$ ]]; then
+            echo "Tag $TAG is not app-template/<name>/vX.Y.Z" >&2
+            exit 1
+          fi
+          name="${BASH_REMATCH[1]}"
+          version="${BASH_REMATCH[2]}"
+          dir="app-template/packages/$name"
+          if [[ ! -f "$dir/package.json" ]]; then
+            echo "No package at $dir" >&2
+            exit 1
+          fi
+          package_version="$(node -p "require('./$dir/package.json').version")"
+          registry_version="$(node -e "
+            const f = require('./app-template/features.json').features;
+            const e = Object.values(f).find((x) => x.source === 'packages/$name');
+            process.stdout.write(e ? e.version : '');
+          ")"
+          if [[ "$package_version" != "$version" || "$registry_version" != "$version" ]]; then
+            echo "Version mismatch: tag $version, package.json $package_version, features.json ${registry_version:-<unregistered>}" >&2
+            exit 1
+          fi
+          echo "name=$name" >> "$GITHUB_OUTPUT"
+          echo "dir=$dir" >> "$GITHUB_OUTPUT"
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 10.31.0
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+          registry-url: https://registry.npmjs.org
+
+      - name: Install
+        working-directory: ${{ steps.tag.outputs.dir }}
+        run: pnpm install --frozen-lockfile --ignore-workspace
+
+      - name: Typecheck
+        working-directory: ${{ steps.tag.outputs.dir }}
+        run: pnpm run typecheck
+
+      - name: Test
+        working-directory: ${{ steps.tag.outputs.dir }}
+        run: pnpm test
+
+      - name: Build and pack
+        working-directory: ${{ steps.tag.outputs.dir }}
+        run: pnpm pack --pack-destination "$RUNNER_TEMP/pack"
+
+      - name: Assert the tarball is prebuilt only
+        run: node app-template/scripts/assert-prebuilt.mjs "$RUNNER_TEMP"/pack/*.tgz
+
+      - name: Publish (dry run unless publishing is enabled)
+        env:
+          PUBLISH_ENABLED: ${{ vars.APP_TEMPLATE_NPM_PUBLISH }}
+          NODE_AUTH_TOKEN: ${{ secrets.NPM_TOKEN }}
+        run: |
+          set -euo pipefail
+          flags=(--provenance --access public)
+          if [[ "$PUBLISH_ENABLED" != "true" ]]; then
+            flags+=(--dry-run)
+            echo "Publishing is disabled (APP_TEMPLATE_NPM_PUBLISH is not \"true\"): dry run only."
+          fi
+          npm publish "$RUNNER_TEMP"/pack/*.tgz "${flags[@]}"
