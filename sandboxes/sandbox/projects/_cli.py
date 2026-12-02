@@ -20,6 +20,7 @@ from sandbox.projects._manifest import (
 from sandbox.projects._provision_cli import add_provision_parser, run_provision
 from sandbox.projects._receipts import InventoryReceipt, InventoryReceiptStore
 from sandbox.projects._registry import load_registry
+from sandbox.projects._sync_cli import add_sync_parser, run_sync
 
 
 def create_parser() -> argparse.ArgumentParser:
@@ -47,6 +48,7 @@ def create_parser() -> argparse.ArgumentParser:
     migrate.add_argument("--org", default=None, help="GitHub organization hosting the config store.")
     migrate.add_argument("--token", default=None, help="GitHub token (defaults to GH_TOKEN).")
     add_provision_parser(commands)
+    add_sync_parser(commands)
     return parser
 
 
@@ -131,6 +133,8 @@ def main(argv: list[str] | None = None, *, receipt_store: InventoryReceiptStore 
             return _connect(args.repo, args.org, args.token, receipts)
         if args.command == "provision":
             return run_provision(args, *_credentials(args.token, args.org))
+        if args.command == "sync":
+            return run_sync(args)
         if args.command == "detect":
             return _detect(args)
         if args.command == "migrate-manifests":

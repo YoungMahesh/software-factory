@@ -27,8 +27,8 @@ Factory-Owned Code ([ADR 0137](../docs/adr/0137-factory-services-are-delivered-a
 
 | Feature | Package directory | Contents |
 | --- | --- | --- |
-| `web` | `packages/web` | `createHealthHandler(checks)` and the shared types (`ApiResponse`, `User`, `Session`, `HealthCheckResponse`) |
-| `database` | `packages/db` | `resolveDatabaseConfig`, `createDb(schema)`, `databaseCheck(db)`, the `factory` Postgres schema with its migrations, and `runMigrations` |
+| `web` | `packages/web` | `createHealthHandler(checks)`, the shared types (`ApiResponse`, `User`, `Session`, `HealthCheckResponse`) and the payload files `Dockerfile`, `.dockerignore`, `docker-compose.yml` and `pnpm-workspace.yaml` |
+| `database` | `packages/db` | `resolveDatabaseConfig`, `createDb(schema)`, `databaseCheck(db)`, the `factory` Postgres schema with its migrations, `runMigrations`, and the payload files `apps/web/drizzle.config.ts` and `docker-compose.db.yml` (local PostgreSQL 16) |
 | `auth` | `packages/auth` | `createAuth({ db, schema })` on Better Auth with the Drizzle adapter, `toNextJsHandler`, the allowlist helpers, the authentication tables and `authMigrations` |
 | `styling` | `packages/styling` | The design tokens as a Tailwind v4 `@theme` block (`theme.css`) and as TypeScript (`colors`, `typography`, `spacing`, `radii`, `warmCanvasPreset`) |
 | `object-storage` | `packages/storage` | `createStorage()` and `createS3Client(config)` over the `create-s3` variables, `storageCheck(storage)`, and `payload/docker-compose.storage.yml` (local SeaweedFS) |
@@ -86,6 +86,17 @@ export const GET = createHealthHandler({
 
 The package's `payload/docker-compose.storage.yml` is the factory-owned local object-storage definition: SeaweedFS from `chrislusf/seaweedfs`, pinned to a version tag, on `127.0.0.1:8333` (`S3_LOCAL_PORT` overrides the host port) with local-only credentials that match the package defaults. A file `payload/<path>` of a package is synced to `<path>` in the project, which is the path the registry's `payload` list names. The bucket is created on the first write.
 
+### Payload files and `projects sync`
+
+Files that must live inside the project ship in the owning package's `payload/` folder and are copied in by an explicit command, never by an install script ([ADR 0137](../docs/adr/0137-factory-services-are-delivered-as-prebuilt-packages.md) decision 3). A file `payload/<path>` is copied to `<path>` in the project. `web` ships the Dockerfile, `.dockerignore`, `docker-compose.yml` (the `web` service and the `migrate` profile service that runs the web workspace's `db:migrate`) and `pnpm-workspace.yaml`; `database` ships `apps/web/drizzle.config.ts` and `docker-compose.db.yml`; `object-storage` ships `docker-compose.storage.yml`. Per-project differences come only from environment variables, never from edits, and the registry's `payload` list names exactly the files each package ships.
+
+```bash
+modal-sandbox projects sync my-app --dir ./my-app          # copy the payload files of the installed packages
+modal-sandbox projects sync my-app --dir ./my-app --check  # change nothing; exit 1 if any file differs or is missing
+```
+
+`sync` reads the project's `package.json` dependency lines (`@repo/<service>` aliases), matches them to the registry and copies the payload from the installed package in `node_modules`, so a project is synced to the version it has installed. It is idempotent. `.ts` files are accepted under `payload/` only: `scripts/assert-prebuilt.mjs` still rejects TypeScript source everywhere else in a tarball. Both the Dockerfile and the workspace file are written for pnpm 12.
+
 ### Registry
 
 `features.json` lists, for each feature id: `package` (npm name, or `null` when it has none yet), `source` (directory under `app-template/`), `version`, `requires` (feature ids), `payload` (project-relative files the sync command copies in) and `libraries` (client libraries that `projects detect` accepts as evidence of need). `sandboxes/tests/test_app_template_packages.py` validates the schema and that every dependency resolves.
@@ -94,7 +105,7 @@ The package's `payload/docker-compose.storage.yml` is the factory-owned local ob
 
 Each package is its own project outside the root workspace; install with `pnpm install --ignore-workspace` inside it, then `pnpm typecheck`, `pnpm test` and `pnpm build` (`pnpm pack` builds first through `prepack`).
 
-`integration/` packs the packages, installs the tarballs into a fresh Next app under `@repo/*` aliases, builds it, applies the factory and project migrations to a PostgreSQL 16 container, starts the local object storage from the storage package's payload, starts the standalone server and checks `/api/health` with the database and object storage up, either stopped, and the database reached over TLS with `RESOURCE_PLANE_CA_CERT`, signs up an allowlisted email, refuses another with 403 and signs in, then builds the app in Docker from the tarballs. A second suite builds the template web base with and without the styling package. The auth tests of `packages/auth` also run against PostgreSQL 16. It needs Docker and network access, and skips itself with a stated reason where Docker is missing:
+`integration/` packs the packages, installs the tarballs into a fresh Next app under `@repo/*` aliases, builds it, applies the factory and project migrations to a PostgreSQL 16 container, starts the local object storage from the storage package's payload, starts the standalone server and checks `/api/health` with the database and object storage up, either stopped, and the database reached over TLS with `RESOURCE_PLANE_CA_CERT`, signs up an allowlisted email, refuses another with 403 and signs in, then builds the app in Docker from the tarballs. `tests/payload-sync.test.ts` installs the `web` and `database` tarballs into a project that owns none of the factory's files, runs `projects sync` (`--check`, sync, idempotence, drift and restore), starts the local PostgreSQL 16 from the database payload, builds with the payload Dockerfile, applies migrations with the payload `migrate` service and reads `/api/health` through the payload compose file; it also needs Python with the factory's dependencies (`pip install .` at the repository root). A second suite builds the template web base with and without the styling package. The auth tests of `packages/auth` also run against PostgreSQL 16. It needs Docker and network access, and skips itself with a stated reason where Docker is missing:
 
 ```bash
 cd app-template/integration

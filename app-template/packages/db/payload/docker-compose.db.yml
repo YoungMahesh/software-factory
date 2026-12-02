@@ -1,0 +1,35 @@
+# Local PostgreSQL for the Local Environment, at the Resource Plane's major
+# version (16). Factory-owned: synced into the project by `modal-sandbox projects
+# sync`, never edited by hand (ADR 0137).
+#
+#   docker compose -f docker-compose.db.yml up -d --wait
+#
+# It listens on 127.0.0.1:5432 (override the host port with DATABASE_LOCAL_PORT).
+# The credentials below are for local use only and match the default of the db
+# package, so a project with no DATABASE_URL set needs no configuration:
+#
+#   postgres://postgres:postgres@localhost:5432/app
+#
+# A data directory created by another major version needs a dump and restore.
+services:
+  database:
+    image: postgres:16-alpine
+    container_name: ${DATABASE_CONTAINER_NAME:-app-database}
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: postgres
+      POSTGRES_DB: app
+    ports:
+      - "127.0.0.1:${DATABASE_LOCAL_PORT:-5432}:5432"
+    volumes:
+      - database-data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U postgres -d app"]
+      interval: 5s
+      timeout: 5s
+      retries: 12
+      start_period: 5s
+
+volumes:
+  database-data:

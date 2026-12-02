@@ -24,6 +24,7 @@ class RegisteredFeature:
     package: str | None
     requires: tuple[str, ...]
     libraries: tuple[str, ...]
+    payload: tuple[str, ...] = ()
 
     @property
     def alias(self) -> str | None:
@@ -56,6 +57,7 @@ def parse_registry(content: str) -> FeatureRegistry:
                 package=entry.get("package"),
                 requires=tuple(entry.get("requires") or ()),
                 libraries=tuple(entry.get("libraries") or ()),
+                payload=tuple(entry.get("payload") or ()),
             )
     except (json.JSONDecodeError, KeyError, TypeError, AttributeError) as exc:
         raise FeatureRegistryError(f"Feature registry {REGISTRY_FILE} is malformed: {exc}") from exc
