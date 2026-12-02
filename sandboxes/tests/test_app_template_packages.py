@@ -226,8 +226,10 @@ def test_the_template_pins_one_pnpm_version_everywhere():
         text = dockerfile.read_text(encoding="utf-8")
         assert f"corepack prepare pnpm@{PNPM} --activate" in text, dockerfile
     for workflow in sorted(WORKFLOWS.glob("app-template-*.yml")):
-        versions = re.findall(r"pnpm/action-setup@\S+\s+with:\s+version:\s*(\S+)", workflow.read_text(encoding="utf-8"))
+        text = workflow.read_text(encoding="utf-8")
+        versions = re.findall(r"npm install --global pnpm@(\S+)", text)
         assert versions and set(versions) == {PNPM}, f"{workflow.name}: {versions}"
+        assert "pnpm/action-setup" not in text, "it refuses a version that differs from the root packageManager"
     # Nothing in the template still names the version that cannot reinstall a URL tarball from its lockfile.
     for path in TEMPLATE.rglob("*"):
         if path.is_file() and "node_modules" not in path.parts and path.suffix in {".json", ".yml", ".yaml", ".md", ".ts", ".mjs", ""}:
