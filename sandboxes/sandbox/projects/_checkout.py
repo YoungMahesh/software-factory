@@ -81,3 +81,46 @@ def fetch_default_branch_checkout(
 ) -> Path:
     extract_sources(download(owner, repo, commit, token), destination)
     return destination
+
+
+MAX_EXTRACTED_BYTES = 1_000_000_000
+MAX_EXTRACTED_FILES = 100_000
+
+
+def extract_all(archive: bytes, destination: Path) -> None:
+    """Write every regular file of the archive below `destination` for `verify`, which builds the whole project.
+
+    Symbolic and hard links, devices and anything that would leave `destination` are skipped, so nothing in the
+    archive can write outside it. Files keep only an executable bit, never setuid or group/world write.
+    """
+    root = destination.resolve()
+    total = count = 0
+    try:
+        with tarfile.open(fileobj=io.BytesIO(archive), mode="r:*") as bundle:
+            for member in bundle:
+                parts = PurePosixPath(member.name).parts[1:]  # drop the archive's top-level directory
+                if not member.isfile() or not parts or ".." in parts or PurePosixPath(member.name).is_absolute():
+                    continue
+                total += member.size
+                count += 1
+                if total > MAX_EXTRACTED_BYTES or count > MAX_EXTRACTED_FILES:
+                    raise ProjectGitHubError("The repository archive is too large to verify.")
+                target = root.joinpath(*parts)
+                if not target.resolve().is_relative_to(root):
+                    continue
+                stream = bundle.extractfile(member)
+                if stream is not None:
+                    target.parent.mkdir(parents=True, exist_ok=True)
+                    target.write_bytes(stream.read())
+                    target.chmod(0o755 if member.mode & 0o111 else 0o644)
+    except (tarfile.TarError, OSError) as exc:
+        raise ProjectGitHubError(f"Repository archive is unreadable: {exc}") from exc
+
+
+def fetch_full_checkout(
+    owner: str, repo: str, commit: str, token: str, destination: Path,
+    download: Callable[[str, str, str, str], bytes] = download_tarball,
+) -> Path:
+    """The complete tree of one commit (lockfile, scripts, Dockerfile and all), unlike the source-only checkout."""
+    extract_all(download(owner, repo, commit, token), destination)
+    return destination
