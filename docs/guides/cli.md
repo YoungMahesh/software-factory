@@ -104,7 +104,7 @@ claudeprofile status
 
 ### `modal-sandbox projects`
 
-Registers repositories explicitly in `config/projects/<repo>/features.yml`, retries pending inventory writes, reports what a repository's code uses, syncs factory payload files into a project checkout, and translates legacy manifest entries. A connected project can have an empty `features` mapping until a factory capability has been verified. Every entry is keyed by a feature id from `app-template/features.json` and carries a `version` and a `verified_commit`.
+Registers repositories explicitly in `config/projects/<repo>/features.yml`, retries pending inventory writes, reports what a repository's code uses, syncs factory payload files into a project checkout, verifies a merged project and records its features, and translates legacy manifest entries. A connected project can have an empty `features` mapping until a factory capability has been verified. Every entry is keyed by a feature id from `app-template/features.json` and carries a `version` and a `verified_commit`.
 
 ```bash
 # Explicitly connect one existing repository in GH_ORG_NAME
@@ -128,6 +128,11 @@ modal-sandbox projects provision my-service database auth --signup-email owner@e
 # In the project checkout, after installing its dependencies: copy the factory packages' payload files (explicit; never run on install)
 modal-sandbox projects sync my-service --dir ./my-service
 modal-sandbox projects sync my-service --dir ./my-service --check
+
+# From a machine with deploy credentials, after the project's pull request is merged: verify, deploy to staging, then record
+modal-sandbox projects verify my-service
+modal-sandbox projects verify my-service database object-storage
+modal-sandbox projects verify my-service --acknowledge-test-failures
 ```
 
 `detect` downloads the default branch's current commit through the GitHub API, reads every `package.json` and the non-test source, and writes nothing to GitHub or the Central Config Store. A service (`database`, `auth` or `object-storage`) counts as evidenced only when a client library listed for it in `app-template/features.json` is declared in a `package.json` and imported by non-test source (test files and directories such as `*.test.ts`, `__tests__/` and `tests/` are skipped). Placeholder variables, compose services and dependencies that nothing imports are not evidence. An adopted feature's `@repo/<service>` package counts the same way. The report lists the evidenced services, the adopted features, entries that are **stale** (recorded, but no evidence in code) or **behind** (older than the registry), and libraries that look like a database, authentication or storage client but are not in the registry, for the operator to classify. `styling`, `mobile` and `agent-skills` cannot be detected from code and are never reported as stale. `--json` prints the same report with the keys `repository`, `connected`, `default_branch`, `commit`, `services`, `adopted`, `stale`, `behind`, `unrecognized_libraries`, `legacy_entries` and `unknown_entries`.
@@ -138,8 +143,8 @@ modal-sandbox projects sync my-service --dir ./my-service --check
 
 | Option | Command | Description |
 | :--- | :--- | :--- |
-| `--org` | `connect`, `detect`, `migrate-manifests`, `provision` | Organization containing the selected repository and Central Config Store (defaults to `GH_ORG_NAME`). |
-| `--token` | `connect`, `retry`, `detect`, `migrate-manifests`, `provision` | GitHub token (defaults to `GH_TOKEN`). |
+| `--org` | `connect`, `detect`, `migrate-manifests`, `provision`, `verify` | Organization containing the selected repository and Central Config Store (defaults to `GH_ORG_NAME`). |
+| `--token` | `connect`, `retry`, `detect`, `migrate-manifests`, `provision`, `verify` | GitHub token (defaults to `GH_TOKEN`). |
 | `--json` | `detect` | Print the report as JSON. |
 | `--dry-run` | `migrate-manifests` | Show the translation without writing. |
 | `--signup-email` | `provision` | Email allowed to sign up; repeatable. Required for `auth` and written to `SIGNUP_ALLOWLIST`. |
@@ -147,6 +152,8 @@ modal-sandbox projects sync my-service --dir ./my-service --check
 | `--rotate-auth-secret` | `provision` | Generate a new `BETTER_AUTH_SECRET`, replacing the existing one and ending every session. |
 | `--dir` | `sync` | The project checkout (default: `./<repo>` if that directory exists, otherwise the current directory). |
 | `--check` | `sync` | Change nothing; list every payload file that differs from its package version or is missing, and exit non-zero if there is any. |
+| `[feature...]` | `verify` | Features to verify and record. Default: every factory package the project has installed. |
+| `--acknowledge-test-failures` | `verify` | Record even though the project's own tests fail, acknowledging that they already failed before this change. The flag is printed in the output. |
 
 #### `projects provision`
 
@@ -182,6 +189,41 @@ Synced 3 of 6 payload files.
 ```
 
 It is idempotent: a second run reports that nothing changed and does not rewrite a file. `--check` changes nothing, prints each file that `differs` or is `missing`, and exits 1 when there is any (exit 0 and "All N payload files match their package versions." otherwise), which is how a project is shown to be up to date. A project with no factory packages installed prints that and exits 0.
+
+#### `projects verify`
+
+`verify <repo> [feature...] [--acknowledge-test-failures]` checks a merged project and then records its features ([ADR 0138](../adr/0138-connecting-an-existing-repository-to-the-factory.md) step 5, [ADR 0135](../adr/0135-app-template-as-separately-versioned-factory-features.md) decisions 2 and 4). It deploys, so it runs only from a machine that holds the Factory Host's deploy credentials (an operator's machine or a Factory Host) and never inside the project's sandbox. It fails at once, naming what is missing, when `RESOURCE_PLANE_SSH_HOST`, the SSH key, `APPS_BASE_DOMAIN` or the GitHub token and organization are not configured, or when it detects a sandbox (`SANDBOX_NAME` is set). The repository must already be connected, and its `staging.env` should already hold the credentials of the resource-backed features (`projects provision`).
+
+It always works on the head of the repository's default branch, takes no branch or commit argument, and records that commit. The stages run in this order, and the first failure stops the run:
+
+1. **Checkout.** The head commit's tree is downloaded through the GitHub API into a scratch directory.
+2. **Install.** The project's own package manager and lockfile decide: `pnpm-lock.yaml` installs with `pnpm install --frozen-lockfile` and needs pnpm 12 or newer; `package-lock.json` installs with `npm ci` and needs npm 11 or newer ([ADR 0141](../adr/0141-factory-packages-are-distributed-as-release-tarballs.md)). No lockfile, several lockfiles, Yarn or Bun are refused. A failed pnpm install says plainly that a lockfile written by pnpm 10 or older cannot reinstall the factory's URL tarballs and has to be regenerated with pnpm 12.
+3. **Payload files.** The equivalent of `sync --check`: any payload file that differs from, or is missing against, its installed package version refuses to record.
+4. **Features.** With no `feature` argument, every factory package the project has installed is verified; otherwise exactly the features named, each of which must be installed (`mobile` and `agent-skills` have no package and cannot be verified here). Each feature's version is the version installed in the project, which is what `sync` reads from `node_modules`, so a project that is behind records the older version it has actually applied, never the registry's newer one. That version must be one the registry knows: a plain `major.minor.patch` that is not newer than the registry's, whose dependency line in `package.json` is exactly the release tarball URL the registry computes for it.
+5. **Typecheck, build, tests.** The root `package.json` must define `typecheck` and `build` scripts, and they run as `<manager> run typecheck` and `<manager> run build`. `<manager> run test` runs the project's tests; a project with no `test` script (or only the `npm init` placeholder) has no tests, and the output says so. Failing tests block recording unless `--acknowledge-test-failures` is passed; the flag is printed when the run starts and again in the result, which says whether the tests failed. The project's commands run with a minimal environment (tool paths and proxy settings, a throwaway `HOME`, `CI=1`) and never see the operator's GitHub token, SSH key, age key or Staging Credentials. They are still the project's own code running on this machine, so verify only projects you trust.
+6. **Deploy.** The default branch's head is checked again, then `deploy-app --repo <org>/<repo> --branch <default branch>` deploys it to the Staging Environment. A project that records no `auth` feature is told its Staging Environment is publicly reachable.
+7. **Health.** `GET /api/health` over HTTPS (redirects are not followed) must answer a JSON body ([ADR 0139](../adr/0139-service-contracts-health-database-and-object-storage.md)). Each resource-backed feature's check must be `ok`: `database` needs `checks.database`, `object-storage` needs `checks.storage`. A `degraded` status caused by an unrelated check does not block. A just-started app gets about a minute of retries. Only check names and statuses are printed.
+8. **Record.** The default branch is checked a final time. If it moved (or was renamed) the run stops and records nothing. Otherwise `version` and `verified_commit` of exactly the verified features are written in one conditional write through the manifest writer, merging with other features' entries and refusing to overwrite a feature that changed since the run began.
+
+Every failure before the write leaves the manifest as it was. If the write fails for a reason such as an outage or repeated write contention, nothing is written, one retry receipt per feature is saved ([ADR 0102](../adr/0102-factory-project-inventory-and-app-template-releases.md)), the exit code is 2, and the output prints `modal-sandbox projects retry <receipt>` for each; a retry checks that the default branch still points at the verified commit. The output always ends with a per-feature result, for example:
+
+```text
+$ modal-sandbox projects verify my-service
+Verification of factory-org/my-service @ 3f9c1e0a7b2d (main)
+  install    PASSED   pnpm install --frozen-lockfile
+  payload    PASSED   6 payload files match their package versions
+  typecheck  PASSED   pnpm run typecheck
+  build      PASSED   pnpm run build
+  tests      PASSED   pnpm run test
+  deploy     PASSED   https://my-service.apps.example.com
+  health     PASSED   checks.database
+Staging Environment: https://my-service.apps.example.com
+Per-feature result:
+  web              RECORDED         1.0.0
+  database         RECORDED         1.0.0
+```
+
+Exit codes: 0 when every selected feature is recorded (or already was), 1 when a stage failed and nothing was recorded, 2 when verification passed but the manifest write is pending a retry. `deploy-app` deploys the branch's head, so a push that lands during a run is caught by the head checks before the deploy and before the write rather than recorded.
 
 ### `push-repo-env`
 Encrypts and commits repository secrets or Git authorship into the centralized `config` repository under `env/<repo>/` without leaving sensitive unencrypted keys in the workspace. Checks `env/<repo>/env.map` in `config` before pushing so monorepo `.env` files at paths other than `.env` are discovered and synchronized cleanly.

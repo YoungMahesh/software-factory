@@ -34,14 +34,14 @@ def test_dependencies_are_the_release_urls_the_registry_computes(tmp_path):
     result = scaffold(tmp_path, mobile_app=True)
     dependencies = web_manifest(result.project_dir)["dependencies"]
     for feature_id, alias in (("web", "@repo/web"), ("styling", "@repo/styling"), ("database", "@repo/db"), ("auth", "@repo/auth")):
-        assert dependencies[alias] == REGISTRY.tarball_url(feature_id)
+        assert dependencies[alias] == REGISTRY.tarball_url(feature_id, REGISTRY.features[feature_id].version)
         assert dependencies[alias].startswith("https://github.com/sFactory0/software-factory/releases/download/app-template/")
     assert "@repo/storage" not in dependencies, "create-app has no option that adopts object storage"
     # Nothing hard-coded: a version bump in the registry moves the URL.
     assert REGISTRY.features["database"].version in dependencies["@repo/db"]
     mobile = json.loads((result.project_dir / "apps" / "mobile" / "package.json").read_text(encoding="utf-8"))
-    assert mobile["dependencies"]["@repo/styling"] == REGISTRY.tarball_url("styling")
-    assert mobile["dependencies"]["@repo/web"] == REGISTRY.tarball_url("web")
+    assert mobile["dependencies"]["@repo/styling"] == REGISTRY.tarball_url("styling", "1.0.0")
+    assert mobile["dependencies"]["@repo/web"] == REGISTRY.tarball_url("web", "1.0.0")
 
 
 def test_no_registry_file_token_or_vendored_package_is_written(tmp_path):

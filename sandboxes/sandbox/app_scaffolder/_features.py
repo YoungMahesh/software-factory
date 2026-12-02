@@ -45,8 +45,9 @@ def package_dependencies(registry: FeatureRegistry, adopted: list[AdoptedFeature
     dependencies: dict[str, str] = {}
     for item in adopted:
         feature = registry.features[item.feature_id]
-        if feature.alias:
-            dependencies[feature.alias] = registry.tarball_url(item.feature_id)
+        url = registry.tarball_url(item.feature_id, item.version)
+        if feature.alias and url:
+            dependencies[feature.alias] = url
     return dependencies
 
 
