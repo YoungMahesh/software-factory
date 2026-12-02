@@ -43,12 +43,13 @@ class MemoryStore:
 
 
 APP_TEMPLATE = {"version": "1.0.0", "verified_commit": "a" * 40}
+AUTH = {"version": "1.0.0", "verified_commit": "c" * 40}
 
 
 def test_schema_round_trip_preserves_feature_entries_and_yaml_types():
-    manifest = parse_manifest(serialize_manifest({"app-template": APP_TEMPLATE, "auth": {"enabled": True}}))
+    manifest = parse_manifest(serialize_manifest({"app-template": APP_TEMPLATE, "auth": AUTH}))
     assert manifest.schema_version == 1
-    assert manifest.features == {"app-template": APP_TEMPLATE, "auth": {"enabled": True}}
+    assert manifest.features == {"app-template": APP_TEMPLATE, "auth": AUTH}
 
 
 @pytest.mark.parametrize("content", [
@@ -57,6 +58,8 @@ def test_schema_round_trip_preserves_feature_entries_and_yaml_types():
     b"schema_version: true\nfeatures: {}\n",
     b"schema_version: 1\nfeatures: []\n",
     b"schema_version: 1\nfeatures:\n  app-template:\n    version: latest\n    verified_commit: abc\n",
+    b"schema_version: 1\nfeatures:\n  database:\n    version: 1.0.0\n",
+    b"schema_version: 1\nfeatures:\n  auth:\n    enabled: true\n",
 ])
 def test_schema_rejects_unknown_or_incomplete_manifest(content):
     with pytest.raises(ProjectManifestError):
@@ -84,14 +87,14 @@ def test_feature_write_merges_independent_concurrent_manifest_updates():
         store.writes += 1
         store.file = StoredFile(
             store.file.path,
-            serialize_manifest({**before.features, "auth": {"enabled": True}}),
+            serialize_manifest({**before.features, "auth": AUTH}),
             f"file-{store.writes}",
         )
 
     remote.before_write = add_auth
     manifests.set_feature("my-app", "app-template", APP_TEMPLATE, expected_value=None)
     _, parsed = manifests.read("my-app")
-    assert parsed.features == {"auth": {"enabled": True}, "app-template": APP_TEMPLATE}
+    assert parsed.features == {"auth": AUTH, "app-template": APP_TEMPLATE}
 
 
 def test_feature_write_rejects_a_concurrent_edit_to_the_same_feature():

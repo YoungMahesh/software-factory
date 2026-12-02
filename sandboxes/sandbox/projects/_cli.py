@@ -9,19 +9,23 @@ import sys
 from sandbox.config import resolve_factory_credentials, resolve_factory_root
 from sandbox.config_store import CentralConfigStore, ConfigStoreError
 from sandbox.env_store import resolve_gh_token
+from sandbox.projects._checkout import fetch_default_branch_checkout
+from sandbox.projects._commands import run_detect, run_migrate
 from sandbox.projects._github import ProjectGitHubError, get_default_branch_revision
 from sandbox.projects._manifest import (
     ProjectManifestError,
     ProjectManifestStore,
     validate_repo_name,
 )
+from sandbox.projects._provision_cli import add_provision_parser, run_provision
 from sandbox.projects._receipts import InventoryReceipt, InventoryReceiptStore
+from sandbox.projects._registry import load_registry
 
 
 def create_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(
         prog="modal-sandbox projects",
-        description="Connect repositories to Software Factory and retry pending feature inventory writes.",
+        description="Connect repositories to Software Factory, detect what they use, and manage the feature inventory.",
     )
     commands = parser.add_subparsers(dest="command", metavar="<command>")
     connect = commands.add_parser("connect", help="Register one existing repository as a Factory Project.")
@@ -31,6 +35,18 @@ def create_parser() -> argparse.ArgumentParser:
     retry = commands.add_parser("retry", help="Retry only a pending Project Feature Manifest update.")
     retry.add_argument("receipt", help="Receipt ID printed by the operation that could not update config.")
     retry.add_argument("--token", default=None, help="GitHub token (defaults to GH_TOKEN).")
+    detect = commands.add_parser("detect", help="Read-only: list the services a repository's code uses and its manifest state.")
+    detect.add_argument("repo", help="Bare GitHub repository name in GH_ORG_NAME.")
+    detect.add_argument("--json", action="store_true", help="Print the report as JSON.")
+    detect.add_argument("--org", default=None, help="GitHub organization hosting the repository and config store.")
+    detect.add_argument("--token", default=None, help="GitHub token (defaults to GH_TOKEN).")
+    migrate = commands.add_parser(
+        "migrate-manifests", help="Rewrite legacy app-template manifest entries into feature entries.")
+    migrate.add_argument("repos", nargs="*", help="Repositories to migrate (default: every connected project).")
+    migrate.add_argument("--dry-run", action="store_true", help="Show what would change without writing.")
+    migrate.add_argument("--org", default=None, help="GitHub organization hosting the config store.")
+    migrate.add_argument("--token", default=None, help="GitHub token (defaults to GH_TOKEN).")
+    add_provision_parser(commands)
     return parser
 
 
@@ -66,6 +82,24 @@ def _connect(repo: str, owner_arg: str | None, token_arg: str | None,
     return 0
 
 
+def _detect(args: argparse.Namespace) -> int:
+    owner, token = _credentials(args.token, args.org)
+    repo = validate_repo_name(args.repo)
+    return run_detect(
+        owner=owner, repo=repo, as_json=args.json, revision=get_default_branch_revision(owner, repo, token),
+        manifests=ProjectManifestStore(CentralConfigStore(owner, token)), registry=load_registry(),
+        fetch=lambda commit, dest: fetch_default_branch_checkout(owner, repo, commit, token, dest),
+    )
+
+
+def _migrate(args: argparse.Namespace) -> int:
+    owner, token = _credentials(args.token, args.org)
+    return run_migrate(
+        manifests=ProjectManifestStore(CentralConfigStore(owner, token)), registry=load_registry(),
+        repos=args.repos, dry_run=args.dry_run,
+    )
+
+
 def _retry(receipt_id: str, token_arg: str | None, receipt_store: InventoryReceiptStore) -> int:
     receipt = receipt_store.load(receipt_id)
     owner, token = _credentials(token_arg, receipt.owner)
@@ -95,6 +129,12 @@ def main(argv: list[str] | None = None, *, receipt_store: InventoryReceiptStore 
     try:
         if args.command == "connect":
             return _connect(args.repo, args.org, args.token, receipts)
+        if args.command == "provision":
+            return run_provision(args, *_credentials(args.token, args.org))
+        if args.command == "detect":
+            return _detect(args)
+        if args.command == "migrate-manifests":
+            return _migrate(args)
         return _retry(args.receipt, args.token, receipts)
     except (ProjectGitHubError, FileNotFoundError, ValueError, RuntimeError) as exc:
         print(f"Error: {exc}", file=sys.stderr)

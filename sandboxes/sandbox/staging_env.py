@@ -1,0 +1,203 @@
+"""Staging Credentials file (``staging.env``) in a repository's Central Config Store folder.
+
+ADR 0136: a Factory Project's Resource Plane credentials live in ``env/<repo>/staging.env``, encrypted with SOPS.
+Only ``deploy-app`` and an explicit operator pull read it. Sandbox bundles, environment-map delivery and clone
+helpers never do (``sandbox.env_store`` refuses the name), and only ``projects provision`` writes it.
+
+Nothing here puts a value into an exception message or a log line.
+"""
+
+from __future__ import annotations
+
+from collections.abc import Callable
+from dataclasses import dataclass
+import os
+from pathlib import Path
+import re
+import tempfile
+
+from sandbox.config_store import (
+    CentralConfigStore,
+    ConfigStoreError,
+    ConfigStoreHTTPError,
+    DEFAULT_CONFIG_REPO,
+)
+
+STAGING_ENV_NAME = "staging.env"
+_ENV_PREFIX = "env"
+_FILE_NAME = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._-]{0,99}$")
+
+Decrypt = Callable[[str], str]
+Encrypt = Callable[[str], str]
+
+
+class StagingEnvError(RuntimeError):
+    """A Staging Credentials operation failed. The message never contains a credential value."""
+
+
+class StagingEnvConflict(StagingEnvError):
+    """``staging.env`` changed (or appeared) between the read and the conditional write."""
+
+
+def is_staging_env_name(filename: str | os.PathLike[str]) -> bool:
+    """True for any spelling of the staging file name: any directory part, any letter case."""
+    base = str(filename).replace("\\", "/").rsplit("/", 1)[-1]
+    return base.strip().lower() == STAGING_ENV_NAME
+
+
+def staging_env_path(repo: str) -> str:
+    return f"{_ENV_PREFIX}/{_checked_repo(repo)}/{STAGING_ENV_NAME}"
+
+
+def _checked_repo(repo: str) -> str:
+    from sandbox.projects._manifest import validate_repo_name
+
+    return validate_repo_name(repo)
+
+
+@dataclass(frozen=True)
+class StagingEnv:
+    """The decrypted file and the version it was read at (``sha`` is None when the file does not exist)."""
+
+    values: dict[str, str]
+    sha: str | None
+
+
+def _sops_decrypt(age_key: str | None) -> Decrypt:
+    def decrypt(ciphertext: str) -> str:
+        from sandbox.env_store import decrypt_sops_payload
+
+        return decrypt_sops_payload(ciphertext, age_private_key=age_key, target_filename=STAGING_ENV_NAME)
+
+    return decrypt
+
+
+def _sops_encrypt(recipient: str | None) -> Encrypt:
+    def encrypt(plaintext: str) -> str:
+        from sandbox.env_store_push import DEFAULT_AGE_RECIPIENT, run_sops_encrypt
+
+        # The plaintext only ever touches a 0600 temporary file that is removed immediately.
+        fd, src_name = tempfile.mkstemp(suffix=".env")
+        src, out = Path(src_name), Path(src_name + ".enc")
+        try:
+            with os.fdopen(fd, "w", encoding="utf-8") as handle:
+                handle.write(plaintext)
+            run_sops_encrypt(src, out, recipient or DEFAULT_AGE_RECIPIENT, filename_override=STAGING_ENV_NAME)
+            return out.read_text(encoding="utf-8")
+        finally:
+            src.unlink(missing_ok=True)
+            out.unlink(missing_ok=True)
+
+    return encrypt
+
+
+def read_staging_env(
+    store: CentralConfigStore, repo: str, *, age_key: str | None = None, decrypt: Decrypt | None = None,
+) -> StagingEnv:
+    """Read and decrypt ``env/<repo>/staging.env``; a missing file is an empty ``StagingEnv`` with ``sha=None``."""
+    from sandbox.env_store import parse_env_text, resolve_age_key
+
+    stored = store.read(staging_env_path(repo))
+    if stored is None:
+        return StagingEnv({}, None)
+    try:
+        plaintext = (decrypt or _sops_decrypt(resolve_age_key(age_key)))(stored.content.decode("utf-8"))
+    except Exception as exc:  # noqa: BLE001 - sops stderr and decoder errors may echo content
+        raise StagingEnvError(f"Could not decrypt {STAGING_ENV_NAME} for {repo} ({type(exc).__name__}).") from None
+    return StagingEnv(parse_env_text(plaintext), stored.sha)
+
+
+def write_staging_env(
+    store: CentralConfigStore, repo: str, values: dict[str, str], *, expected_sha: str | None,
+    recipient: str | None = None, encrypt: Encrypt | None = None, message: str | None = None,
+) -> None:
+    """Encrypt and write conditionally: ``expected_sha=None`` creates only, otherwise replaces that exact version."""
+    from sandbox.env_store import is_encrypted_sops_payload, serialize_env_dict
+
+    path = staging_env_path(repo)
+    plaintext = serialize_env_dict(values)
+    try:
+        ciphertext = (encrypt or _sops_encrypt(recipient))(plaintext)
+    except Exception as exc:  # noqa: BLE001
+        raise StagingEnvError(f"Could not encrypt {STAGING_ENV_NAME} for {repo} ({type(exc).__name__}).") from None
+    # Never commit anything that could be plaintext: it must look like SOPS output and hide every longer value.
+    if not is_encrypted_sops_payload(ciphertext) or any(len(v) >= 8 and v in ciphertext for v in values.values()):
+        raise StagingEnvError(f"Refusing to write {STAGING_ENV_NAME} for {repo}: encryption output was not trusted.")
+    try:
+        store.write(path, ciphertext.encode("utf-8"), message or f"chore({repo}): update {STAGING_ENV_NAME}",
+                    expected_sha=expected_sha)
+    except ConfigStoreHTTPError as exc:
+        if exc.creation_collision:
+            raise StagingEnvConflict(
+                f"{STAGING_ENV_NAME} for {repo} changed while it was being written; nothing was overwritten. Run again."
+            ) from None
+        raise StagingEnvError(f"Could not write {STAGING_ENV_NAME} for {repo} (HTTP {exc.status}).") from None
+    except ConfigStoreError as exc:
+        raise StagingEnvError(f"Could not write {STAGING_ENV_NAME} for {repo}: {exc}") from None
+
+
+def read_staging_values(
+    owner: str, token: str, repo: str, *, age_key: str | None = None, config_repo: str = DEFAULT_CONFIG_REPO,
+    store: CentralConfigStore | None = None, decrypt: Decrypt | None = None,
+) -> dict[str, str]:
+    """The decrypted staging values for ``deploy-app`` and the explicit pull; empty when the project has none."""
+    return read_staging_env(store or CentralConfigStore(owner, token, config_repo), repo,
+                            age_key=age_key, decrypt=decrypt).values
+
+
+def read_env_file_text(
+    owner: str, token: str, repo: str, name: str, *, age_key: str | None = None,
+    config_repo: str = DEFAULT_CONFIG_REPO, store: CentralConfigStore | None = None, decrypt: Decrypt | None = None,
+) -> str | None:
+    """Decrypted text of one named file in ``env/<repo>/``: the explicit operator pull (ADR 0136). None if absent."""
+    from sandbox.env_store import decrypt_sops_payload, resolve_age_key
+
+    if not _FILE_NAME.fullmatch(name) or name == "env.map":
+        raise ValueError("--name must be a plain file name in the repository's config folder (not env.map).")
+    stored = (store or CentralConfigStore(owner, token, config_repo)).read(f"{_ENV_PREFIX}/{_checked_repo(repo)}/{name}")
+    if stored is None:
+        return None
+    try:
+        text = stored.content.decode("utf-8")
+        if decrypt is not None:
+            return decrypt(text)
+        return decrypt_sops_payload(text, age_private_key=resolve_age_key(age_key), target_filename=name)
+    except Exception as exc:  # noqa: BLE001 - sops stderr may echo content
+        raise StagingEnvError(f"Could not decrypt {name} for {repo} ({type(exc).__name__}).") from None
+
+
+@dataclass(frozen=True)
+class MergeResult:
+    values: dict[str, str]
+    added: tuple[str, ...]
+    kept: tuple[str, ...]
+    replaced: tuple[str, ...]
+
+    @property
+    def changed(self) -> bool:
+        return bool(self.added or self.replaced)
+
+
+def merge_staging_values(
+    existing: dict[str, str], desired: dict[str, str], *, overwrite: frozenset[str] = frozenset(),
+) -> MergeResult:
+    """Add missing keys; an existing key keeps its value unless it is named in ``overwrite``.
+
+    Keys in ``existing`` that are not in ``desired`` (an operator's own entries) are always preserved.
+    """
+    values = dict(existing)
+    added: list[str] = []
+    kept: list[str] = []
+    replaced: list[str] = []
+    for key, value in desired.items():
+        if key not in existing:
+            values[key] = value
+            added.append(key)
+        elif existing[key] == value:
+            continue
+        elif key in overwrite:
+            values[key] = value
+            replaced.append(key)
+        else:
+            kept.append(key)
+    return MergeResult(values, tuple(added), tuple(kept), tuple(replaced))

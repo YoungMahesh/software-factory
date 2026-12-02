@@ -104,7 +104,7 @@ claudeprofile status
 
 ### `modal-sandbox projects`
 
-Registers repositories explicitly in `config/projects/<repo>/features.yml` and retries pending inventory writes. A connected project can have an empty `features` mapping until a factory capability has been verified.
+Registers repositories explicitly in `config/projects/<repo>/features.yml`, retries pending inventory writes, reports what a repository's code uses, and translates legacy manifest entries. A connected project can have an empty `features` mapping until a factory capability has been verified. Every entry is keyed by a feature id from `app-template/features.json` and carries a `version` and a `verified_commit`.
 
 ```bash
 # Explicitly connect one existing repository in GH_ORG_NAME
@@ -112,14 +112,45 @@ modal-sandbox projects connect my-service
 
 # Retry only an inventory write after scaffolding or registration reported a receipt
 modal-sandbox projects retry a1b2c3d4e5f6
+
+# Read-only: which services the default branch's code uses, which features are recorded, and which entries are stale or behind
+modal-sandbox projects detect my-service
+modal-sandbox projects detect my-service --json
+
+# One-time: rewrite legacy `app-template` entries into feature entries (all connected projects, or the named ones)
+modal-sandbox projects migrate-manifests --dry-run
+modal-sandbox projects migrate-manifests
+
+# Create Resource Plane resources for a connected project and record its Staging Credentials
+modal-sandbox projects provision my-service database object-storage
+modal-sandbox projects provision my-service database auth --signup-email owner@example.com
 ```
+
+`detect` downloads the default branch's current commit through the GitHub API, reads every `package.json` and the non-test source, and writes nothing to GitHub or the Central Config Store. A service (`database`, `auth` or `object-storage`) counts as evidenced only when a client library listed for it in `app-template/features.json` is declared in a `package.json` and imported by non-test source (test files and directories such as `*.test.ts`, `__tests__/` and `tests/` are skipped). Placeholder variables, compose services and dependencies that nothing imports are not evidence. An adopted feature's `@repo/<service>` package counts the same way. The report lists the evidenced services, the adopted features, entries that are **stale** (recorded, but no evidence in code) or **behind** (older than the registry), and libraries that look like a database, authentication or storage client but are not in the registry, for the operator to classify. `styling`, `mobile` and `agent-skills` cannot be detected from code and are never reported as stale. `--json` prints the same report with the keys `repository`, `connected`, `default_branch`, `commit`, `services`, `adopted`, `stale`, `behind`, `unrecognized_libraries`, `legacy_entries` and `unknown_entries`.
+
+`migrate-manifests` replaces each `app-template` entry with one entry for every feature that template release contained (`web`, `styling`, `auth`, `database`, `mobile` and `agent-skills` for `1.0.0`), derived from the release's immutable `app-template/v<version>` tag tree in the factory repository, so the tag must be present locally (`git fetch --tags`). Each new entry keeps the old entry's `verified_commit` and takes the release version. It writes one conditional update per project, leaves every other entry and every project without an `app-template` entry untouched, never overwrites an existing entry of the same id, and is a no-op when repeated. `--dry-run` shows what would change.
 
 `connect` requires `GH_ORG_NAME` and a GitHub repository-write token (`GH_TOKEN` or `--token`). Existing project names are bare repository names in that organization. Retry receipts live under `$XDG_STATE_HOME/software-factory/project-retries/` (default `~/.local/state/software-factory/project-retries/`) and contain no GitHub token. App Template retry verifies that the default branch still points to the checked commit; rerun verification if it changed.
 
 | Option | Command | Description |
 | :--- | :--- | :--- |
-| `--org` | `connect` | Organization containing the selected repository and Central Config Store (defaults to `GH_ORG_NAME`). |
-| `--token` | `connect`, `retry` | GitHub token (defaults to `GH_TOKEN`). |
+| `--org` | `connect`, `detect`, `migrate-manifests`, `provision` | Organization containing the selected repository and Central Config Store (defaults to `GH_ORG_NAME`). |
+| `--token` | `connect`, `retry`, `detect`, `migrate-manifests`, `provision` | GitHub token (defaults to `GH_TOKEN`). |
+| `--json` | `detect` | Print the report as JSON. |
+| `--dry-run` | `migrate-manifests` | Show the translation without writing. |
+| `--signup-email` | `provision` | Email allowed to sign up; repeatable. Required for `auth` and written to `SIGNUP_ALLOWLIST`. |
+| `--overwrite` | `provision` | Replace existing `staging.env` values for the keys this run provisions (never `BETTER_AUTH_SECRET`). |
+| `--rotate-auth-secret` | `provision` | Generate a new `BETTER_AUTH_SECRET`, replacing the existing one and ending every session. |
+
+#### `projects provision`
+
+`provision <repo> <feature>...` supports `database`, `object-storage` and `auth` ([ADR 0138](../adr/0138-connecting-an-existing-repository-to-the-factory.md) step 3). The repository must already be connected. It ensures a Resource Plane Project named after the repository, then creates, or returns if they already exist, the database (repository name with hyphens changed to underscores) and the bucket (repository name) through the same internals as `create-db` and `create-s3`. A repository name that cannot be a database or bucket name is refused rather than changed. It creates empty resources and moves no data. It needs the Resource Plane domain and admin token that `create-db` uses.
+
+Credentials go only to `env/<repo>/staging.env` in the Central Config Store, SOPS-encrypted and written conditionally (create-only, or replacing the exact version it read), and never to a local `.env`. The variable names are those of [ADR 0139](../adr/0139-service-contracts-health-database-and-object-storage.md): `DATABASE_URL` for `database` (its certificate path is the Resource Plane's relative `ca.crt`; `deploy-app` supplies the container path and `RESOURCE_PLANE_CA_CERT`); `AWS_ACCESS_KEY_ID`, `AWS_SECRET_ACCESS_KEY`, `AWS_ENDPOINT_URL_S3`, `AWS_REGION` and `S3_BUCKET_NAME` for `object-storage`; and `SIGNUP_ALLOWLIST` plus a generated `BETTER_AUTH_SECRET` for `auth`. `auth` is refused without at least one `--signup-email` (an empty allowlist closes sign-up), and needs `database` provisioned in the same run or already present in `staging.env`.
+
+It is idempotent. A second run reports the existing resources and writes nothing. Existing `staging.env` values, including entries an operator added, are never changed unless `--overwrite` names them, and an existing `BETTER_AUTH_SECRET` is replaced only by `--rotate-auth-secret`. Output lists resource names and variable names only; no value, token or connection string is printed, and errors from the services it calls are scrubbed. If the write fails after resources were created, run it again.
+
+`staging.env` is not delivered to sandboxes: `ghclone`, `pull-repo-env` without `--name`, environment-map delivery and sandbox launches skip it, and `push-repo-env` refuses to write it. `deploy-app --repo` reads it on top of the project's default environment. To read it yourself, use `pull-repo-env --name staging.env --dest <file>`.
 
 ### `push-repo-env`
 Encrypts and commits repository secrets or Git authorship into the centralized `config` repository under `env/<repo>/` without leaving sensitive unencrypted keys in the workspace. Checks `env/<repo>/env.map` in `config` before pushing so monorepo `.env` files at paths other than `.env` are discovered and synchronized cleanly.
@@ -173,6 +204,9 @@ Pulls and decrypts environment secrets from `config` (`env/<repo>/`) into the lo
 ```bash
 # Pull application secrets into .env and configure local Git authorship
 pull-repo-env [-r <repo>] [-o <org>] [-d .env] [--optional]
+
+# Explicitly pull the Staging Credentials, to a file you name
+pull-repo-env -r <repo> --name staging.env --dest ./staging.env
 ```
 
 #### `pull-repo-env` Options
@@ -184,6 +218,8 @@ pull-repo-env [-r <repo>] [-o <org>] [-d .env] [--optional]
 | `-t, --token` | GitHub credential resolution | Explicit GitHub access token. |
 | `-k, --key` | Age key resolution | Explicit Age decryption key. |
 | `-d, --dest` | `.env` | Root environment destination; other mapped files use manifest destinations. |
+| `-n, --name` | None | Pull one named file from `env/<repo>/` (for example `staging.env`) to `--dest` only: no `.env`, no environment cache, no Git authorship. This is the only way to read Staging Credentials ([ADR 0136](../adr/0136-staging-credentials-are-delivered-only-to-the-staging-environment.md)). Requires `--dest`. |
+| `--force` | `False` | With `--name`, replace an existing destination file (otherwise it is kept and the command fails). |
 | `--optional`, `--ignore-missing` | `False` | Exit successfully when secrets are unavailable. |
 
 ### `ghclone`

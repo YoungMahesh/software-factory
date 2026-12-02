@@ -133,14 +133,10 @@ def generate_boto3_snippet(
     )
 
 
-def write_s3_env_vars(
-    env_file_path: Path,
-    info: S3BucketInfo,
-    prefix: str = "",
-) -> list[str]:
-    """Injects standard AWS SDK environment variables into a .env file."""
+def s3_env_vars(info: S3BucketInfo, prefix: str = "") -> dict[str, str]:
+    """The standard AWS SDK environment variables for a bucket (ADR 0139 names), in write order."""
     clean_prefix = prefix.strip()
-    key_map = {
+    return {
         f"{clean_prefix}AWS_ACCESS_KEY_ID": info.access_key_id,
         f"{clean_prefix}AWS_SECRET_ACCESS_KEY": info.secret_access_key,
         f"{clean_prefix}AWS_ENDPOINT_URL_S3": info.endpoint,
@@ -148,8 +144,15 @@ def write_s3_env_vars(
         f"{clean_prefix}S3_BUCKET_NAME": info.bucket_name,
     }
 
+
+def write_s3_env_vars(
+    env_file_path: Path,
+    info: S3BucketInfo,
+    prefix: str = "",
+) -> list[str]:
+    """Injects standard AWS SDK environment variables into a .env file."""
     updated_keys: list[str] = []
-    for key, value in key_map.items():
+    for key, value in s3_env_vars(info, prefix).items():
         update_env_file(env_file_path, key, value)
         updated_keys.append(key)
 
