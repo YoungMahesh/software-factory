@@ -219,6 +219,7 @@ nav:
     - '0131: Local Factory': adr/0131-local-factory.md
     - '0132: Settings Export and Credentials Transfer': adr/0132-settings-export-and-credentials-transfer.md
     - '0133: Sandbox Idle Timeout Equals Its 24-Hour Lifetime': adr/0133-sandbox-idle-timeout-equals-lifetime.md
+    - '0134: Factory State About a Project Lives Only in the Central Config Store': adr/0134-factory-state-lives-only-in-the-central-config-store.md
 - Agent Guidelines:
   - Domain Documentation: agents/domain.md
   - Issue Tracker: agents/issue-tracker.md

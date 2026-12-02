@@ -138,6 +138,13 @@ _Avoid_: Unqualified project
 **Hosted App**:
 An application deployed to the Factory Host and exposed through the Host Ingress Proxy. Its deployment identity and lifetime are independent of Builder Workspaces and Development Sandboxes.
 
+**Staging Environment**:
+A Factory Project's Hosted App together with the Resource Plane resources it uses. It is the project's only hosted environment, so it may hold real data; no production environment is defined.
+
+**Local Environment**:
+Where a Factory Project runs against locally run database and object-storage services on the operator's machine or a VM Sandbox, rather than against the Resource Plane.
+_Avoid_: Local Factory (the Factory Dashboard and Factory Backend on an operator's machine)
+
 **Launch Request**:
 A tracked provisioning attempt to create or relaunch a Builder Workspace. Reconnecting to an already running Builder Workspace does not create a Launch Request.
 

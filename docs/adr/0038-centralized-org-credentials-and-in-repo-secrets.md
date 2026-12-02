@@ -15,7 +15,7 @@ We decided to adopt a two-tier architecture: **Centralized Organization Credenti
    - A single SOPS-encrypted file at `secrets/github-orgs.env` stores personal access tokens for target GitHub organizations, formatted as `<ORG>_GH_TOKEN` (e.g. `SFACTORY0_GH_TOKEN=ghp_...`).
    - `sandbox/main.py` parses `--secret` (e.g. `sFactory0/software-factory` or shorthand `software-factory`), identifies the target organization, and stages `secrets/github-orgs.env` to `/root/secrets/github-orgs.env`.
    - `shared/startup.sh` decrypts `github-orgs.env` using `AGE_PRIVATE_KEY`, extracts the matching organization token into `GH_TOKEN`, and immediately scrubs the file from disk.
-   - Retired legacy `secrets_org/` and per-project host directories (`secrets/repo-horizon/`, `secrets/intrifund/`, `secrets/neon/`, `secrets/software-factory/`).
+   - Retired legacy `secrets_org/` and per-project host directories under `secrets/`.
 
 2. **In-Repo Secret Manifest (`.secrets/env.map`)**:
    - Each target repository stores its SOPS-encrypted environment files directly inside `.secrets/` in the repository root, accompanied by an `env.map` manifest.

@@ -1,0 +1,20 @@
+# Vision
+
+Why Software Factory exists and which way it is heading. Use it to check new work: a design that pulls against a principle below needs a reason, or a change to this file. This is a seed; a fuller vision comes from a dedicated session.
+
+## Purpose
+
+A factory for creating and modifying other software. It supplies the environments, persistent resources and starter template to build applications, and the means to connect existing projects to them.
+
+## Principles
+
+1. **The method is public; the projects are private.** How the factory works (its tooling, skills, documentation, decisions and glossary) is public and takes its organization and domain from configuration. Which projects it serves, and their environments, stay in the private Central Config Store. No public artifact names a connected project; examples use placeholders.
+2. **A project gets only the resources it needs.** Need is shown by how the project's code uses a resource, and the operator confirms it before anything is provisioned. A project that needs a database and no object storage receives only the database.
+3. **An integration is recorded only after it verifies.** The factory's own tools, not an agent's say-so, write the record of what a project has received, and only for work that has been checked.
+4. **A project's repository carries only what the project needs.** What the factory knows about a project lives in the Central Config Store, not in marker or declaration files inside the project.
+
+## Non-goals
+
+- **Deciding what a project's product does.** The factory supplies environments, resources and a starting point; application features and roadmaps belong to each project.
+- **Implicit enrollment.** A repository joins the factory only when an operator explicitly connects it, and connecting it never touches repositories that were not named.
+- **A production hosting platform.** The hosted environment the factory provides is a Staging Environment; production is not defined.

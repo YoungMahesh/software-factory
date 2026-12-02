@@ -20,6 +20,10 @@ GitHub issues on `sFactory0/software-factory` (using `gh` CLI). See [`docs/agent
 
 Canonical five-role triage vocabulary. See [`docs/agents/triage-labels.md`](docs/agents/triage-labels.md).
 
+### Vision
+
+[`VISION.md`](VISION.md) states why the factory exists and the principles new work is checked against. Read it before design work, and when a request seems to pull the factory in a new direction.
+
 ### Domain docs
 
 Single-context layout (`GLOSSARY.md` and `docs/adr/` at repo root). See [`docs/agents/domain.md`](docs/agents/domain.md).
