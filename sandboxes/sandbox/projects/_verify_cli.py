@@ -19,6 +19,7 @@ from sandbox.projects._github import get_default_branch_revision
 from sandbox.projects._manifest import ProjectManifestStore, validate_repo_name
 from sandbox.projects._receipts import InventoryReceiptStore
 from sandbox.projects._registry import load_registry
+from sandbox.projects._sandbox_guard import inside_sandbox
 from sandbox.projects._verify import VerifyDeps, verify_project
 from sandbox.projects._verify_report import ACK_FLAG, VerifyFailure, render_report
 
@@ -49,7 +50,7 @@ def add_verify_parser(commands: Any) -> None:
 def check_deploy_environment(environ: Mapping[str, str] | None = None, factory_root: Path | None = None) -> None:
     """Fail early, with the reason, unless this machine can deploy: never in a sandbox, and with Factory Host credentials."""
     environ = os.environ if environ is None else environ
-    if environ.get("SANDBOX_NAME"):
+    if inside_sandbox(environ):
         raise VerifyFailure("preflight", "verify deploys with the Factory Host's credentials, so it never runs inside a "
                                          "project's sandbox. Run it from your machine or a Factory Host.")
     root = factory_root or resolve_factory_root()
