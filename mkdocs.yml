@@ -225,6 +225,7 @@ nav:
     - '0137: Factory Services Are Delivered as Prebuilt Packages': adr/0137-factory-services-are-delivered-as-prebuilt-packages.md
     - '0138: Connecting an Existing Repository to the Factory': adr/0138-connecting-an-existing-repository-to-the-factory.md
     - '0139: Service Contracts: Health, Database, Authentication and Object Storage': adr/0139-service-contracts-health-database-and-object-storage.md
+    - '0140: Factory Packages Are Published to GitHub Packages for Now': adr/0140-factory-packages-are-published-to-github-packages-for-now.md
 - Agent Guidelines:
   - Domain Documentation: agents/domain.md
   - Issue Tracker: agents/issue-tracker.md
