@@ -397,7 +397,12 @@ describe.skipIf(!hasDocker)(
       // stopped database must leave it answering 200.
       secure.stop();
       seaweed.stop();
-      const degraded = await getHealth(port);
+      const degraded = await getHealth(port).catch((error) => {
+        // Say why the container stopped answering instead of only that it did.
+        const state = tryRun("docker", ["inspect", "--format", "{{json .State}}", name]).output;
+        const logs = tryRun("docker", ["logs", "--tail", "40", name]).output;
+        throw new Error(`${String(error)}\ncontainer state: ${state}\ncontainer logs:\n${logs}`);
+      });
       expect(degraded.status).toBe(200);
       expect(degraded.body.status).toBe("degraded");
       expect(degraded.body.checks).toEqual({ database: "unavailable", storage: "unavailable" });
