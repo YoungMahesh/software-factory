@@ -189,7 +189,7 @@ describe.skipIf(!hasDocker)(
       const auth = createAuth({ db, env });
       const { internalAdapter } = await auth.$context;
       await expect(
-        internalAdapter.createUser({ email: "sneaky@example.com", name: "Sneaky", emailVerified: true }),
+        internalAdapter.createUser({ email: "sneaky@example.com", name: "Sneaky", emailVerified: true }, { method: "magic-link" }),
       ).rejects.toMatchObject({ statusCode: 403 });
       expect(postgres.query(`select count(*) from factory."user" where email = 'sneaky@example.com'`)).toBe("0");
     });
