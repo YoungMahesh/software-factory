@@ -26,6 +26,7 @@ ROOT = Path(__file__).resolve().parents[2]
 CLI_REFERENCE = ROOT / "docs/guides/cli.md"
 CONTROL_PLANE_GUIDE = ROOT / "docs/guides/control-plane.md"
 CONNECTING_PROJECTS_GUIDE = ROOT / "docs/guides/connecting-projects.md"
+CONNECT_PROJECT_SKILL = ROOT / "sandboxes/shared/skills/connect-project/SKILL.md"
 
 
 @pytest.mark.parametrize(
@@ -63,18 +64,20 @@ def test_installed_commands_are_documented():
     assert not missing_readme, f"Installed commands missing from readme.md: {missing_readme}"
 
 
-def test_connecting_projects_commands_match_projects_cli_parser():
-    """Parse every executable projects command in the operator guide with the real argparse interface."""
-    guide = CONNECTING_PROJECTS_GUIDE.read_text()
+@pytest.mark.parametrize("source", [CONNECTING_PROJECTS_GUIDE, CONNECT_PROJECT_SKILL])
+def test_connecting_projects_commands_match_projects_cli_parser(source):
+    """Parse fenced and inline CLI examples, including the skill's placeholder arguments."""
+    document = source.read_text()
     parser = projects_parser()
     commands = set()
-    for block in re.findall(r"```bash\n(.*?)\n```", guide, re.DOTALL):
-        for line in block.splitlines():
-            line = line.strip()
-            if line.startswith("modal-sandbox projects "):
-                argv = shlex.split(line)[2:]
-                commands.add(argv[0])
-                parser.parse_args(argv)
+    examples = re.findall(r"`(modal-sandbox projects [^`\n]+)`", document)
+    for block in re.findall(r"```bash\n(.*?)\n```", document, re.DOTALL):
+        examples.extend(line.strip() for line in block.splitlines() if line.strip().startswith("modal-sandbox projects "))
+    for example in examples:
+        example = re.sub(r"<[^>]+>", "my-app", example)
+        argv = shlex.split(example)[2:]
+        commands.add(argv[0])
+        parser.parse_args(argv)
     assert {"connect", "detect", "provision", "sync", "verify"} <= commands
 
 

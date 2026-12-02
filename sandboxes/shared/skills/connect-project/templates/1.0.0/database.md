@@ -5,8 +5,9 @@ Checked against `@software-factory/db` exports and the integration consumer fixt
 ```ts
 // apps/web/db/index.ts
 import { createDb } from "@repo/db";
+import * as schema from "./schema";
 
-export const db = createDb({});
+export const db = createDb(schema);
 ```
 
 ```ts
@@ -19,18 +20,26 @@ export const dynamic = "force-dynamic";
 export const GET = createHealthHandler({ database: databaseCheck(db) });
 ```
 
-The package exports `createDb`, `databaseCheck`, `dbMigrations`, and `runMigrations`. The synced Drizzle config targets the project's own schema and migration folder. Run factory migrations before project migrations with `runMigrations`; keep project tables and domain logic in the project's schema. The synced local compose file uses PostgreSQL 16, matching the Resource Plane major version.
+The package exports `createDb`, `databaseCheck`, `dbMigrations`, and `runMigrations`. Keep the project's existing tables in `db/schema.ts`, which is passed directly to `createDb(schema)` so its queries retain their typed schema. The synced Drizzle config targets that project schema and the web workspace's `drizzle` migration folder. Run factory migrations before project migrations; keep project tables and domain logic in the project's schema. The synced local compose file uses PostgreSQL 16, matching the Resource Plane major version.
+
+In `apps/web/package.json`, set `"db:migrate": "node scripts/migrate.mjs"`. The factory compose migrate service invokes this workspace script. Run it with `apps/web` as the working directory so the migration path matches the synced Drizzle config; supply local environment values through the process environment or the local `.env` files.
 
 ```js
-// scripts/migrate.mjs
+// apps/web/scripts/migrate.mjs
+import fs from "node:fs";
 import path from "node:path";
 import { createDb, dbMigrations, runMigrations } from "@repo/db";
 
+for (const file of [".env", "../../.env"]) {
+  if (fs.existsSync(file) && typeof process.loadEnvFile === "function") process.loadEnvFile(file);
+}
+
+const projectMigrationsFolder = path.resolve("drizzle");
 const db = createDb({});
 try {
   await runMigrations(db, {
     factoryMigrations: [dbMigrations],
-    projectMigrationsFolder: path.resolve("drizzle"),
+    ...(fs.existsSync(projectMigrationsFolder) ? { projectMigrationsFolder } : {}),
   });
 } finally {
   await db.$client.end();
