@@ -21,6 +21,7 @@ from typing import Any
 import warnings
 
 from sandbox.config_store import CentralConfigStore, DEFAULT_CONFIG_REPO
+from sandbox.staging_env import is_staging_env_name
 
 DEFAULT_KEY_FILE = Path.home() / ".config" / "sops" / "age" / "keys.txt"
 DEFAULT_VAULT_REPO = DEFAULT_CONFIG_REPO
@@ -77,6 +78,12 @@ def parse_env_map(raw_text: str) -> list[tuple[str, str]]:
             if s and d:
                 mappings.append((s, d))
     return mappings
+
+def env_map_without_staging(raw_text: str) -> str:
+    """Drops env.map lines that name the staging file (ADR 0136); delivery never lists Staging Credentials."""
+    kept = [ln for ln in raw_text.splitlines()
+            if ln.strip().startswith("#") or "=" not in ln or not is_staging_env_name(ln.split("=", 1)[0].strip())]
+    return "\n".join(kept) + "\n"
 
 def update_env_map_content(raw_text: str | None, src_name: str, dest_rel_path: str) -> str:
     """Updates or appends a mapping in env.map content, ensuring uniqueness by src_name."""
@@ -202,7 +209,12 @@ def fetch_vault_env_raw(
     env_repo_name: str = DEFAULT_VAULT_REPO,
     target_filename: str = "default.env",
 ) -> str | None:
-    """Fetches and decrypts environment file text for a target repository from Central Config Store."""
+    """Fetches and decrypts environment file text for a target repository from Central Config Store.
+
+    Staging Credentials (``staging.env``) are refused here; ``sandbox.staging_env`` is their only reader (ADR 0136).
+    """
+    if is_staging_env_name(target_filename):
+        raise ValueError("staging.env holds Staging Credentials and is not delivered; pull it explicitly by name.")
     clean_repo = repo_name.strip().rstrip("/")
     bare_repo = clean_repo.split("/", 1)[1] if "/" in clean_repo else clean_repo
     resolved_org = resolve_gh_org(org_name)
@@ -253,7 +265,8 @@ def fetch_vault_env_bundle(
 
     env_map_path = f"{ENV_STORE_PREFIX}/{bare_repo}/env.map"
     raw_env_map = fetch_github_file(resolved_org, env_repo_name, env_map_path, token=resolved_token)
-    mappings = parse_env_map(raw_env_map) if raw_env_map else []
+    mappings = [(s, d) for s, d in (parse_env_map(raw_env_map) if raw_env_map else []) if not is_staging_env_name(s)]
+    raw_env_map = env_map_without_staging(raw_env_map) if raw_env_map else raw_env_map
     files: dict[str, str] = {}
 
     if mappings:

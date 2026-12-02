@@ -44,7 +44,11 @@ def test_create_app_and_deploy_app_work_without_github_owner(apps, monkeypatch):
 
 def test_github_mode_pulls_vault_and_owns_the_deployed_repository(apps, monkeypatch):
     source = apps.project("demo")
-    monkeypatch.setattr(_deploy, "resolve_sandbox_bundle", lambda *args, **kwargs: VaultBundle(env_dict={"BETTER_AUTH_SECRET": "vault-value"}))
+    monkeypatch.setattr(_deploy, "resolve_sandbox_bundle", lambda *args, **kwargs: VaultBundle(
+        env_dict={"BETTER_AUTH_SECRET": "vault-value", "FROM_DEFAULT": "kept"}))
+    # Staging Credentials are read on top of the default environment (ADR 0136).
+    monkeypatch.setattr(_deploy, "read_staging_values", lambda owner, token, repo: {
+        "BETTER_AUTH_SECRET": "staging-value", "STAGING_ONLY": "present"})
 
     def sync(_config, owner, name, branch, remote_dir, token):
         assert (owner, name, branch) == ("test-org", "demo", "main")
@@ -53,7 +57,9 @@ def test_github_mode_pulls_vault_and_owns_the_deployed_repository(apps, monkeypa
     monkeypatch.setattr(_deploy, "sync_github_app_on_vps", sync)
     result = deploy_app(apps.request(repo="test-org/demo"), repo_root=apps.factory)
     assert result.source_mode == "github"
-    assert "BETTER_AUTH_SECRET=vault-value" in (apps.remote_base / "demo/.env").read_text()
+    deployed_env = (apps.remote_base / "demo/.env").read_text()
+    assert "BETTER_AUTH_SECRET=staging-value" in deployed_env and "vault-value" not in deployed_env
+    assert "FROM_DEFAULT=kept" in deployed_env and "STAGING_ONLY=present" in deployed_env
     assert json.loads((apps.registry / "demo.json").read_text())["owner"] == "test-org"
 
 

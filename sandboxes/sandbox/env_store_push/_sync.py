@@ -6,6 +6,7 @@ from pathlib import Path
 import sys
 from typing import Any
 
+from sandbox.staging_env import STAGING_ENV_NAME, is_staging_env_name
 from sandbox.env_store_push._transport import (
     NonInteractivePromptError,
     PushFileOutcome,
@@ -14,6 +15,12 @@ from sandbox.env_store_push._transport import (
     _resolve_repo_context,
     commit_to_env_store,
     ensure_gitignore,
+)
+
+
+_STAGING_PUSH_REFUSED = (
+    f"{STAGING_ENV_NAME} holds Staging Credentials (ADR 0136) and is written only by "
+    "'modal-sandbox projects provision', never by push-repo-env or env.map."
 )
 
 
@@ -181,6 +188,9 @@ def _push_single_file(
     if not is_sops_supported_format(dest_name) and not allow_binary and not matched_from_map:
         return PushResult(False, final_repo, "", message=_unsupported_ext_message(dest_name))
 
+    if is_staging_env_name(dest_name):
+        return PushResult(False, final_repo, "", message=_STAGING_PUSH_REFUSED, org_name=final_org)
+
     from sandbox.env_store import ENV_STORE_PREFIX
 
     ensure_gitignore(repo_dir)
@@ -231,6 +241,8 @@ def _push_from_env_map(
 
     if mappings:
         for src_name, dest_rel in mappings:
+            if is_staging_env_name(src_name):
+                continue
             norm = _normalize_map_dest(repo_root, dest_rel)
             if norm is None:
                 return PushResult(
