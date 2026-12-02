@@ -13,9 +13,51 @@ modal-sandbox projects detect my-app
 
 `connect` registers only `my-app`. `detect` reads its default branch and reports the services evidenced by imported client libraries, features already adopted, stale or behind entries, and unrecognized libraries. It makes no changes. Treat unknown libraries as a question for the operator. `database`, `auth`, and `object-storage` are detectable; `styling`, `mobile`, and `agent-skills` require operator choice. See the command details in the [CLI reference](cli.md#central-config-store-cli-utilities-configenv).
 
+## Compare before replacing
+
+Adoption replaces a project's own implementation of a service with the factory's. Before you confirm the feature list, compare the two, so a practice in which the project is better can reach the factory ([ADR 0142](../adr/0142-the-factory-absorbs-better-practices-from-the-projects-it-connects.md)). Do this at a project's first Adoption of each feature and whenever you want to; `detect` never starts it. A Comparison never blocks an Adoption: whatever it finds, you continue to the next section. If replacing a service would be a clear step backwards, decline that feature and the project keeps its own implementation of it.
+
+Practices are re-implemented in the factory's own code and words, never copied. A Comparison covers what the factory owns, not the project's product logic. The report stays private in the Central Config Store (`projects/my-app/comparison.yml`); a proposal becomes a public issue on the factory repository.
+
+**List the checklist and compare.** Open the factory's side in `app-template/` of the factory repository (a package area `web`, `db`, `auth`, `storage` or `styling` is `app-template/packages/<area>`; `template`, `payload`, `skills`, `docs` and `tooling` are the matching starter files) next to the project's own code:
+
+```bash
+modal-sandbox projects compare areas
+```
+
+**Write and store the report.** Write one finding for each area that has a counterpart in the project, with a verdict (`same`, `factory-better`, `project-better` or `differs-equal`) and a short reason. A proposal comes only from a `project-better` or `differs-equal` area, names one criterion (`removes-dependency`, `safer-default`, `tests` or `contracts`), gives a generic scenario or test as evidence and says why every project gains. Write at most five. The [report format](https://github.com/YoungMahesh/software-factory/blob/main/sandboxes/shared/skills/connect-project/comparison-report.md) has a complete example, and the [CLI reference](cli.md#projects-compare) lists every field and limit. Keep the file outside the project's repository, then store and read it back:
+
+```bash
+modal-sandbox projects compare save my-app comparison-report.yml
+modal-sandbox projects compare show my-app
+```
+
+**Check each proposal.** The tool composes the issue from the stored proposal, so write it with invented example names and no project name, code, comment or secret. A refusal names the rule; edit the proposal in the report, save and check again:
+
+```bash
+modal-sandbox projects compare check my-app auth-revoke-sessions-on-password-change
+```
+
+`check` fails closed. Once the project has `staging.env` (after `provision`), `check` refuses inside a sandbox because that file is never decrypted there; run it from your machine.
+
+**Decide.** Run `file` once to print the exact public text and its sha256; nothing is filed. Read the text, then run it again with that sha256 to create the issue:
+
+```bash
+modal-sandbox projects compare file my-app auth-revoke-sessions-on-password-change
+modal-sandbox projects compare file my-app auth-revoke-sessions-on-password-change --confirm <sha256>
+```
+
+To drop a proposal, record the decision instead. A declined proposal is remembered and is not proposed again by a later Comparison; a deferred one may be:
+
+```bash
+modal-sandbox projects compare decide my-app auth-revoke-sessions-on-password-change declined
+```
+
+`decide` and `file` run only from your machine or a Factory Host, never inside a sandbox, so an agent cannot decide or file for you. If `file` creates the issue but cannot record it, it prints the issue URL and exits 2; do not file again, finish the record with `modal-sandbox projects compare file my-app auth-revoke-sessions-on-password-change --record-filed <issue-url>`. The text you approve is the real control: the guard catches the project's name, copied text and secret values, not a paraphrase that reveals the project's own business logic, so read every word before you confirm. `areas` and `show` also accept `--json`.
+
 ## Confirm and provision
 
-Show the detection report, dependencies, and resource effects to the operator. Ask them to confirm the exact feature list before provisioning. A connection request alone does not approve features.
+Show the detection report, the Comparison's verdicts, dependencies, and resource effects to the operator. Ask them to confirm the exact feature list before provisioning. A connection request alone does not approve features.
 
 Provision only confirmed resource-backed features. `auth` needs at least one allowed sign-up email and also requires `database`:
 

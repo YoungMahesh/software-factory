@@ -8,6 +8,7 @@ import tomllib
 from urllib.parse import unquote, urlsplit
 
 import pytest
+import yaml
 
 from sandbox.app_deploy._cli import build_deploy_app_parser
 from sandbox.caddy_deploy import build_caddy_parser
@@ -19,6 +20,7 @@ from sandbox.dashboard_deploy import (
 from sandbox.web import app as web_app
 from sandbox.infra_deploy import create_parser as infra_parser
 from sandbox.projects._cli import create_parser as projects_parser
+from sandbox.projects._comparison import parse_report
 from scripts.create_app import create_parser as scaffold_parser
 
 
@@ -27,6 +29,7 @@ CLI_REFERENCE = ROOT / "docs/guides/cli.md"
 CONTROL_PLANE_GUIDE = ROOT / "docs/guides/control-plane.md"
 CONNECTING_PROJECTS_GUIDE = ROOT / "docs/guides/connecting-projects.md"
 CONNECT_PROJECT_SKILL = ROOT / "sandboxes/shared/skills/connect-project/SKILL.md"
+COMPARISON_REPORT_REFERENCE = ROOT / "sandboxes/shared/skills/connect-project/comparison-report.md"
 
 
 @pytest.mark.parametrize(
@@ -78,7 +81,70 @@ def test_connecting_projects_commands_match_projects_cli_parser(source):
         argv = shlex.split(example)[2:]
         commands.add(argv[0])
         parser.parse_args(argv)
-    assert {"connect", "detect", "provision", "sync", "verify"} <= commands
+    assert {"connect", "detect", "provision", "sync", "verify", "compare"} <= commands
+
+
+def _compare_parser():
+    return projects_parser().parse_args(["compare", "areas"]).compare_parser
+
+
+def _compare_commands_and_flags():
+    """The `projects compare` subcommands and flags the real parser accepts."""
+    parser = _compare_parser()
+    subparsers = next(action for action in parser._actions if hasattr(action, "choices") and action.choices)
+    flags = {
+        option
+        for sub in subparsers.choices.values()
+        for action in sub._actions
+        for option in action.option_strings
+        if option.startswith("--") and option != "--help"
+    }
+    return set(subparsers.choices), flags
+
+
+@pytest.mark.parametrize("source", [CONNECTING_PROJECTS_GUIDE, CONNECT_PROJECT_SKILL, COMPARISON_REPORT_REFERENCE])
+def test_comparison_docs_mention_only_compare_commands_and_flags_the_parser_accepts(source):
+    commands, flags = _compare_commands_and_flags()
+    assert commands == {"areas", "save", "show", "decide", "check", "file"}
+    assert flags == {"--json", "--org", "--token", "--confirm", "--record-filed"}
+    document = source.read_text()
+    mentioned = re.findall(r"projects compare\s+([^\s`]+)", document)
+    unknown = sorted({word for word in mentioned if word not in commands})
+    assert not unknown, f"{source.name} mentions unknown `projects compare` subcommands: {unknown}"
+    # Every flag on a line that runs a `projects compare` command must exist on the real parser.
+    lines = [line for line in document.splitlines() if "projects compare" in line]
+    unknown_flags = sorted({flag for line in lines for flag in re.findall(r"--[a-z][a-z0-9-]*", line)} - flags)
+    assert not unknown_flags, f"{source.name} mentions unknown `projects compare` flags: {unknown_flags}"
+    # The guide walks the operator through every command; the skill needs only the ones its path touches.
+    required = {CONNECTING_PROJECTS_GUIDE: commands, CONNECT_PROJECT_SKILL: commands - {"show"}}.get(source, set())
+    assert required <= set(mentioned), f"{source.name} never mentions {sorted(required - set(mentioned))}"
+    if source is CONNECTING_PROJECTS_GUIDE:
+        assert {"--confirm", "--record-filed"} <= set(re.findall(r"--[a-z][a-z0-9-]*", "\n".join(lines)))
+
+
+def test_comparison_report_example_validates_with_the_real_parser():
+    reference = COMPARISON_REPORT_REFERENCE.read_text()
+    blocks = re.findall(r"```yaml\n(.*?)\n```", reference, re.DOTALL)
+    assert len(blocks) == 1, "The reference holds exactly one complete example report."
+    report = parse_report(yaml.safe_load(blocks[0]))
+    assert {finding.verdict for finding in report.areas} == {"same", "factory-better", "project-better", "differs-equal"}
+    assert report.proposals, "The example shows a proposal."
+    assert {proposal.id for proposal in report.proposals} >= {"auth-revoke-sessions-on-password-change"}
+
+
+def test_comparison_skill_states_the_rules_the_operator_relies_on():
+    skill = CONNECT_PROJECT_SKILL.read_text()
+    assert "(comparison-report.md)" in skill
+    for phrase in (
+        "never blocks an Adoption",
+        "declining a feature keeps the project's own implementation",
+        "never copied",
+        "The report is private",
+        "Leave the project's product logic out",
+        "A declined proposal is remembered",
+        "--confirm <sha256>",
+    ):
+        assert phrase in skill, f"connect-project skill lost the Comparison rule: {phrase}"
 
 
 def test_shared_agent_skills_listing_matches_skill_files():
