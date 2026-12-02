@@ -23,7 +23,9 @@ Run locally on 2026-12-02 with the real packed `web` package behind a throwaway 
 - A server that answers with a 302 to a signed, extension-less URL on another host, as GitHub release downloads do, installed correctly with npm 11 and pnpm 12.25.1. The lockfiles kept the original URL.
 - Earlier probes showed why the alternatives lose. GitHub Packages refuses anonymous installs (401) even for a public repository (ADR 0140). `npm install github:owner/repo#path:...` ignores the subfolder under npm and installs the whole repository with an `ssh://` URL in the lockfile, and under pnpm needs build scripts allowed and then fails with `tsc: not found`. JSR rejects `db` and `auth` as "slow types", and ships only source reachable from the entry points.
 
-Not tested: a real GitHub Release download, including a tag with slashes; installing URL dependencies inside a Docker build; yarn and bun; the whole template under pnpm 12.
+- The first release, cut on 2026-12-02 (issue #208), confirmed it on GitHub. The five packages were released at 1.0.0 by the release workflow, with tags such as `app-template/web/v1.0.0`; a tag with slashes serves its download URL, so the tag template stays as it is. `gh attestation verify` passes for every tarball (signed by `app-template-release.yml` from the tagged commit). With no token, npm 11 and pnpm 12.25.1 installed all five from their real URLs under `@repo/*`, and a reinstall from the lockfile in a clean directory with a fresh cache or store worked; the installed packages carried their `payload/` folders.
+
+Not tested: yarn and bun; a Docker build that downloads the real release URLs (the integration tests build from locally served tarballs); the factory's own `sandboxes/shared/image.py`, which still pins pnpm 10.31.0 for sandboxes.
 
 ## Consequences
 
