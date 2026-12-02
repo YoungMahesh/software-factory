@@ -1,0 +1,64 @@
+name: App Template Packages
+
+# Tests the prebuilt Factory Feature packages and runs the integration test:
+# pack, install into a fresh Next app, build, apply migrations against
+# PostgreSQL 16, start the server and read /api/health (with and without TLS and
+# with the database stopped), and build the consumer in Docker. Nothing is
+# published from here.
+
+on:
+  pull_request:
+    paths:
+      - "app-template/packages/**"
+      - "app-template/integration/**"
+      - "app-template/scripts/**"
+      - "app-template/features.json"
+      - ".github/workflows/app-template-*.yml"
+  push:
+    branches: [main]
+    paths:
+      - "app-template/packages/**"
+      - "app-template/integration/**"
+      - "app-template/scripts/**"
+      - "app-template/features.json"
+      - ".github/workflows/app-template-*.yml"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: app-template-packages-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  packages:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 10.31.0
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+      - name: Package unit tests
+        run: |
+          set -euo pipefail
+          for name in web db; do
+            (cd "app-template/packages/$name" \
+              && pnpm install --frozen-lockfile --ignore-workspace \
+              && pnpm run typecheck \
+              && pnpm test)
+          done
+      - name: Integration test
+        working-directory: app-template/integration
+        env:
+          # Fail instead of skipping when Docker is missing.
+          REQUIRE_DOCKER_INTEGRATION: "1"
+        run: |
+          pnpm install --frozen-lockfile --ignore-workspace
+          pnpm run typecheck
+          pnpm test

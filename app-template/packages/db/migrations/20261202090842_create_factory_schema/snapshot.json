@@ -1,0 +1,15 @@
+{
+  "id": "e392e6fa-0cd0-4b7c-b0ac-7896da978155",
+  "prevIds": [
+    "00000000-0000-0000-0000-000000000000"
+  ],
+  "version": "8",
+  "dialect": "postgres",
+  "ddl": [
+    {
+      "name": "factory",
+      "entityType": "schemas"
+    }
+  ],
+  "renames": []
+}
