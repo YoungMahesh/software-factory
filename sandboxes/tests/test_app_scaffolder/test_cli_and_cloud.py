@@ -100,6 +100,79 @@ class TestCreateAppCliAndCloud(unittest.TestCase):
         self.assertFalse(cloud2.provision_db)
         self.assertTrue(cloud2.provision_s3)
 
+    def test_auth_defaults_with_the_database_and_requires_it(self):
+        parser = create_parser()
+        with patch("sys.stdin.isatty", return_value=False):
+            raw = ["my-app", "-y"]
+            req, _ = _resolve_options(parser.parse_args(raw), raw)
+            self.assertTrue(req.db and req.auth)
+            raw = ["my-app", "--no-db"]
+            req, _ = _resolve_options(parser.parse_args(raw), raw)
+            self.assertFalse(req.db or req.auth, "auth is on by default only together with the database")
+            raw = ["my-app", "--auth", "--no-db"]
+            with self.assertRaisesRegex(ValueError, "--auth requires --db"):
+                _resolve_options(parser.parse_args(raw), raw)
+
+    def test_create_app_reports_adopted_features_and_the_unreachable_github_message(self):
+        import io
+        from contextlib import redirect_stdout
+
+        target = self.tmp_path / "offline-app"
+        out = io.StringIO()
+        failed = subprocess.CompletedProcess(["pnpm", "install"], 1)
+        real_run = subprocess.run
+        with patch("sandbox.app_scaffolder._install.shutil.which", return_value="/usr/bin/pnpm"), \
+                patch("sandbox.app_scaffolder._install.github_reachable", return_value=False), \
+                patch("subprocess.run", side_effect=lambda cmd, **kw: failed if cmd[0] == "pnpm" else real_run(cmd, **kw)), \
+                redirect_stdout(out):
+            status = create_app_main([str(target), "-y", "--no-git", "--no-skills"])
+        self.assertEqual(status, 0)
+        text = out.getvalue()
+        self.assertIn("Adopted features: web 1.0.0, styling 1.0.0, auth 1.0.0, database 1.0.0", text)
+        self.assertIn("github.com cannot be reached", text)
+        self.assertIn("  pnpm install", text, "the next steps still tell the user to install")
+        self.assertTrue((target / "Dockerfile").is_file())
+
+    def test_github_flow_passes_the_adopted_features_and_prints_what_was_recorded(self):
+        import io
+        from contextlib import redirect_stdout
+
+        from sandbox.app_scaffolder import AppScaffoldResult, CloudWiringResult
+        from sandbox.app_scaffolder._features import AdoptedFeature
+        from sandbox.app_scaffolder._release import TemplateRelease
+        from sandbox.app_scaffolder._verification import AppTemplateVerification
+
+        target = self.tmp_path / "recorded-app"
+        release = TemplateRelease("2.0.0", "app-template/v2.0.0", "c" * 40, "d" * 64)
+        scaffolded = AppScaffoldResult(
+            project_name="recorded-app", project_dir=target, mobile_app=False, db=True, auth=False, skills=False,
+            installed_deps=True, git_initialized=True, git_committed=True, reused_existing_git=False,
+            template_dir=self.factory_root / "app-template", template_release=release, template_release_error=None,
+            git_commit="a" * 40, git_branch="main",
+            features=(AdoptedFeature("web", "1.0.0"), AdoptedFeature("styling", "1.0.0"), AdoptedFeature("database", "1.0.0")),
+        )
+        seen = {}
+
+        def wire(name, directory, options, **kwargs):
+            seen.update(options.adopted_features)
+            return CloudWiringResult(
+                github_repo="org/recorded-app", project_registered=True, recorded_features=("web", "styling"),
+                pending_features=("database",),
+            )
+
+        out = io.StringIO()
+        with patch("scripts.create_app.scaffold_app", return_value=scaffolded), \
+                patch("sandbox.app_scaffolder._verification.verify_app_template_project",
+                      return_value=AppTemplateVerification(True, ("payload files match their package versions: passed",))), \
+                patch("sandbox.app_scaffolder.wire_cloud_resources", side_effect=wire), \
+                redirect_stdout(out):
+            status = create_app_main([str(target), "--github", "--no-auth", "--no-skills", "--no-install"])
+        self.assertEqual(status, 0)
+        self.assertEqual(seen, {"web": "1.0.0", "styling": "1.0.0", "database": "1.0.0"})
+        self.assertIn("Recorded in the Project Feature Manifest: web 1.0.0, styling 1.0.0\n", out.getvalue())
+        self.assertIn("Features awaiting staging verification: database", out.getvalue())
+        self.assertIn("modal-sandbox projects verify recorded-app database", out.getvalue())
+
     def test_launch_without_github_or_repo_name_rejected(self):
         with patch("sys.stdin.isatty", return_value=False):
             with self.assertRaises(SystemExit) as ctx:

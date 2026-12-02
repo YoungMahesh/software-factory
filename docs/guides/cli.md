@@ -569,10 +569,10 @@ modal-sandbox create-app my-app --cloud
 | :--- | :--- | :--- | :--- |
 | `dir` | string | `my-base-app` | Target directory or application name (supports `.` inside empty/standalone sandbox workspaces). |
 | `--mobile-app / --no-mobile-app` | flag | `False` | Include React Native / Expo mobile client (`apps/mobile`) with parameterized identifiers. |
-| `--db / --no-db` | flag | `True` | Include Drizzle ORM + PostgreSQL setup with portable Resource Plane TLS support. |
-| `--auth / --no-auth` | flag | `True` | Include Better Auth setup with a freshly generated `BETTER_AUTH_SECRET`. |
+| `--db / --no-db` | flag | `True` | Adopt the `database` feature: `@repo/db`, the Drizzle config, the migrate script and the local PostgreSQL 16 compose file. |
+| `--auth / --no-auth` | flag | `True` with `--db` | Adopt the `auth` feature: `@repo/auth` on Better Auth, a freshly generated `BETTER_AUTH_SECRET` and an empty `SIGNUP_ALLOWLIST`. Requires `--db`; `--auth --no-db` is an error. |
 | `--skills / --no-skills` | flag | `True` | Include allowlisted agent skills from `app-template/skills.json` and `docs/agents/`. |
-| `--install / --no-install` | flag | `True` | Run `pnpm install` after scaffolding. |
+| `--install / --no-install` | flag | `True` | Run `pnpm install` after scaffolding, which downloads the factory packages from GitHub Releases, then sync their payload files. Without it, or when github.com cannot be reached, the scaffold is still complete and a message says how to finish. |
 | `--git / --no-git` | flag | `True` | Initialize Git repository (or reuse existing `.git` in standalone sandboxes) and create initial commit. |
 | `--force` | flag | `False` | Allow scaffolding into a non-empty existing directory. |
 | `-y, --default` | flag | `False` | Skip interactive prompts and apply default template options. |
@@ -593,6 +593,8 @@ modal-sandbox create-app my-app --cloud
 | `--subdomain` | string | Repo slug | Override subdomain label under `APPS_BASE_DOMAIN` when used with `--deploy`. |
 | `--base-domain` | string | `APPS_BASE_DOMAIN` | Override `APPS_BASE_DOMAIN` when used with `--deploy`. |
 | `--skip-migrate` | flag | `False` | Skip automatic Drizzle database migration when used with `--deploy`. |
+
+`create-app` adopts Factory Features as release-tarball dependencies under `@repo/*` aliases (`web` and `styling` always, `database`, `auth`, `mobile` and `agent-skills` per the options above) and, with `--github`, records locally verified `web`, `styling`, `mobile` and `agent-skills` entries with their Feature Version and the pushed commit after install, package version/URL, payload, typecheck, build and project-test checks. Database and authentication remain pending until the printed `projects verify` command passes deployment and staging health from an operator machine or Factory Host with deploy credentials; `--deploy` alone does not record them. See [Application creation](applications.md#factory-packages).
 
 ---
 

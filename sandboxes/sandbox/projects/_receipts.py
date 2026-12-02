@@ -29,6 +29,10 @@ class InventoryReceipt:
     expected_feature: dict[str, Any] | None
     project_commit: str | None
     default_branch: str | None
+    # Several features recorded together (create-app adopts a set): entries by id, and each one's value when the
+    # operation began. `feature_id`, `entry` and `expected_feature` are then unused.
+    entries: dict[str, dict[str, Any]] | None = None
+    expected_entries: dict[str, dict[str, Any] | None] | None = None
 
     @classmethod
     def create(cls, *, owner: str, repo: str, feature_id: str | None,
@@ -36,6 +40,13 @@ class InventoryReceipt:
                project_commit: str | None = None, default_branch: str | None = None) -> InventoryReceipt:
         return cls(secrets.token_hex(6), owner, repo, feature_id, entry, expected_feature,
                    project_commit, default_branch)
+
+    @classmethod
+    def create_many(cls, *, owner: str, repo: str, entries: dict[str, dict[str, Any]],
+                    expected: dict[str, dict[str, Any] | None],
+                    project_commit: str | None = None, default_branch: str | None = None) -> InventoryReceipt:
+        return cls(secrets.token_hex(6), owner, repo, None, None, None, project_commit, default_branch,
+                   dict(entries), dict(expected))
 
 
 class InventoryReceiptStore:
@@ -61,6 +72,9 @@ class InventoryReceiptStore:
             "project_commit": receipt.project_commit,
             "default_branch": receipt.default_branch,
         }
+        if receipt.entries is not None:
+            payload["entries"] = receipt.entries
+            payload["expected_entries"] = receipt.expected_entries or {}
         fd, temp_name = tempfile.mkstemp(prefix=".pending-", dir=self.directory)
         try:
             os.fchmod(fd, 0o600)
@@ -90,6 +104,8 @@ class InventoryReceiptStore:
                 expected_feature=payload.get("expected_feature"),
                 project_commit=payload.get("project_commit"),
                 default_branch=payload.get("default_branch"),
+                entries=payload.get("entries"),
+                expected_entries=payload.get("expected_entries"),
             )
         except FileNotFoundError:
             raise FileNotFoundError(f"Inventory retry receipt '{receipt_id}' was not found at {path}.") from None

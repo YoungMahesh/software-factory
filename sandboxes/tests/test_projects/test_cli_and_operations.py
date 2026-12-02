@@ -5,6 +5,8 @@ from __future__ import annotations
 import subprocess
 from types import SimpleNamespace
 
+import pytest
+
 from sandbox.app_scaffolder._cloud import (
     GitHubPushResult,
     ensure_github_repo_and_push_details,
@@ -14,6 +16,7 @@ from sandbox.config_store import ConfigStoreError, StoredCommit, StoredFile
 from sandbox.projects import InventoryReceipt, ProjectManifestStore, parse_manifest
 from sandbox.projects._cli import main as projects_main
 from sandbox.projects._github import RemoteProjectRevision, get_default_branch_revision
+from sandbox.projects._manifest import FeatureConflictError
 from sandbox.projects._operations import record_scaffold_project
 from sandbox.projects._receipts import InventoryReceiptStore
 
@@ -32,26 +35,33 @@ class MemoryStore:
         return StoredCommit(path, f"sha-{self.calls}", f"commit-{self.calls}")
 
 
-def test_new_github_repository_enrollment_writes_verified_app_template_entry(tmp_path):
+ENTRIES = {
+    "web": {"version": "1.0.0", "verified_commit": "a" * 40},
+    "database": {"version": "1.0.0", "verified_commit": "a" * 40},
+}
+
+
+def test_new_github_repository_enrollment_writes_one_verified_entry_per_adopted_feature(tmp_path):
     remote = MemoryStore()
     result = record_scaffold_project(
         owner="factory-org", config_owner="factory-org", token="token", repo="new-app", created=True,
-        feature_entry={"version": "1.0.0", "verified_commit": "a" * 40},
+        feature_entries=ENTRIES,
         project_commit="a" * 40, default_branch="main",
         manifest_store=ProjectManifestStore(remote), receipt_store=InventoryReceiptStore(tmp_path),
     )
-    assert result.registered and result.recorded_feature == "app-template"
-    assert parse_manifest(remote.file.content).features["app-template"]["version"] == "1.0.0"
+    assert result.registered and result.recorded_features == ("web", "database")
+    features = parse_manifest(remote.file.content).features
+    assert features == ENTRIES and "app-template" not in features
 
 
 def test_created_repo_is_connected_empty_if_release_verification_did_not_pass(tmp_path):
     remote = MemoryStore()
     result = record_scaffold_project(
         owner="factory-org", config_owner="factory-org", token="token", repo="new-app", created=True,
-        feature_entry=None, project_commit=None, default_branch="main",
+        feature_entries=None, project_commit=None, default_branch="main",
         manifest_store=ProjectManifestStore(remote), receipt_store=InventoryReceiptStore(tmp_path),
     )
-    assert result.registered and result.recorded_feature is None
+    assert result.registered and result.recorded_features == ()
     assert parse_manifest(remote.file.content).features == {}
 
 
@@ -59,7 +69,7 @@ def test_existing_unconnected_repository_is_not_enrolled_implicitly(tmp_path):
     remote = MemoryStore()
     result = record_scaffold_project(
         owner="factory-org", config_owner="factory-org", token="token", repo="existing", created=False,
-        feature_entry={"version": "1.0.0", "verified_commit": "a" * 40},
+        feature_entries=ENTRIES,
         project_commit="a" * 40, default_branch="main",
         manifest_store=ProjectManifestStore(remote), receipt_store=InventoryReceiptStore(tmp_path),
     )
@@ -145,7 +155,7 @@ def test_default_branch_revision_reads_branch_head_with_encoded_path():
     assert calls[-1].endswith("/commits/release%2Fcandidate")
 
 
-def test_scaffolder_records_feature_only_for_verified_default_branch_commit(tmp_path, monkeypatch):
+def test_scaffolder_records_local_features_but_defers_database_and_auth_to_staging_verification(tmp_path, monkeypatch):
     monkeypatch.setenv("GH_TOKEN", "secret")
     monkeypatch.setenv("GH_ORG_NAME", "factory-org")
     remote = MemoryStore()
@@ -156,7 +166,9 @@ def test_scaffolder_records_feature_only_for_verified_default_branch_commit(tmp_
         "demo", project_dir,
         SimpleNamespace(
             github=True, repo_name=None, org_name=None, public_repo=False, app_template_verified=True,
-            app_template_release={"version": "1.0.0"}, provision_db=False, provision_s3=False,
+            app_template_release={"version": "2.0.0"},
+            adopted_features={"web": "1.0.0", "database": "1.0.0", "auth": "1.0.0"},
+            provision_db=False, provision_s3=False,
             push_vault=False, launch=False, deploy=False,
         ),
         repo_root=tmp_path,
@@ -164,8 +176,12 @@ def test_scaffolder_records_feature_only_for_verified_default_branch_commit(tmp_
         manifest_store=ProjectManifestStore(remote),
         receipt_store=InventoryReceiptStore(tmp_path / "retry"),
     )
-    assert result.github_repo_created and result.project_registered and result.template_recorded
-    assert parse_manifest(remote.file.content).features["app-template"]["verified_commit"] == "a" * 40
+    assert result.github_repo_created and result.project_registered
+    assert result.recorded_features == ("web",)
+    assert result.pending_features == ("database", "auth")
+    features = parse_manifest(remote.file.content).features
+    assert features == {"web": ENTRIES["web"]}, "a build cannot verify the staging database connection"
+    assert "app-template" not in features
 
 
 def test_scaffolder_connects_new_repo_but_leaves_unverified_template_unrecorded(tmp_path, monkeypatch):
@@ -179,7 +195,8 @@ def test_scaffolder_connects_new_repo_but_leaves_unverified_template_unrecorded(
         "demo", project_dir,
         SimpleNamespace(
             github=True, repo_name=None, org_name=None, public_repo=False, app_template_verified=True,
-            app_template_release={"version": "1.0.0"}, provision_db=False, provision_s3=False,
+            app_template_release={"version": "2.0.0"}, adopted_features={"web": "1.0.0", "database": "1.0.0"},
+            provision_db=False, provision_s3=False,
             push_vault=False, launch=False, deploy=False,
         ),
         repo_root=tmp_path,
@@ -187,7 +204,7 @@ def test_scaffolder_connects_new_repo_but_leaves_unverified_template_unrecorded(
         manifest_store=ProjectManifestStore(remote),
         receipt_store=InventoryReceiptStore(tmp_path / "retry"),
     )
-    assert result.project_registered and not result.template_recorded
+    assert result.project_registered and not result.recorded_features
     assert parse_manifest(remote.file.content).features == {}
 
 
@@ -236,12 +253,42 @@ def test_failed_manifest_write_saves_receipt_for_inventory_only_retry(tmp_path):
     receipts = InventoryReceiptStore(tmp_path / "retry")
     result = record_scaffold_project(
         owner="factory-org", config_owner="factory-org", token="token", repo="new-app", created=True,
-        feature_entry={"version": "1.0.0", "verified_commit": "a" * 40},
+        feature_entries=ENTRIES,
         project_commit="a" * 40, default_branch="main",
         manifest_store=manifests, receipt_store=receipts,
     )
     assert result.receipt_id
     receipt = receipts.load(result.receipt_id)
-    manifests.apply_receipt(receipt.repo, receipt.feature_id, receipt.entry, receipt.expected_feature)
-    assert parse_manifest(remote.file.content).features["app-template"]["version"] == "1.0.0"
-    assert remote.calls == 2
+    assert receipt.entries == ENTRIES, "one receipt retries every adopted feature"
+    manifests.apply_receipt_entries(receipt.repo, receipt.entries, receipt.expected_entries)
+    assert parse_manifest(remote.file.content).features == ENTRIES
+    assert remote.calls == 3  # the failed registration, the registration, the one write for all features
+
+
+def test_features_are_recorded_in_one_write_and_a_legacy_entry_is_left_for_migration(tmp_path):
+    remote = MemoryStore()
+    manifests = ProjectManifestStore(remote)
+    legacy = {"version": "1.0.0", "verified_commit": "c" * 40}
+    manifests.register("old-app", initial_feature=("app-template", legacy))
+    writes_before = remote.calls
+    result = record_scaffold_project(
+        owner="factory-org", config_owner="factory-org", token="token", repo="old-app", created=False,
+        feature_entries=ENTRIES, project_commit="a" * 40, default_branch="main",
+        manifest_store=manifests, receipt_store=InventoryReceiptStore(tmp_path),
+    )
+    assert result.recorded_features == ("web", "database")
+    assert remote.calls == writes_before + 1
+    features = parse_manifest(remote.file.content).features
+    assert features["app-template"] == legacy, "migrate-manifests translates it; create-app never edits it"
+    assert "migrate-manifests" in result.notice
+
+
+def test_a_feature_changed_after_the_operation_began_is_a_conflict_and_nothing_is_written():
+    remote = MemoryStore()
+    manifests = ProjectManifestStore(remote)
+    manifests.register("old-app", initial_feature=("web", {"version": "1.0.0", "verified_commit": "d" * 40}))
+    writes_before = remote.calls
+    with pytest.raises(FeatureConflictError, match="web"):
+        manifests.set_features("old-app", ENTRIES, expected={"web": None, "database": None})
+    assert remote.calls == writes_before
+    assert parse_manifest(remote.file.content).features["web"]["verified_commit"] == "d" * 40

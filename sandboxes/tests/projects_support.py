@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+import shutil
 import tarfile
 from io import BytesIO
 from pathlib import Path
@@ -77,3 +78,21 @@ STORAGE_PROJECT = {
     "package.json": package_json("next", "@aws-sdk/client-s3"),
     "src/files.ts": "import {\n  S3Client,\n  PutObjectCommand,\n} from '@aws-sdk/client-s3';\nexport const s3 = new S3Client({});\n",
 }
+
+
+def install_scaffold_packages(project: Path, registry, template: Path, *, payload_overrides: dict[str, str] | None = None) -> None:
+    """What `pnpm install` leaves for a scaffold's `@repo/*` URL dependencies: each package under its workspace's
+    node_modules, with the template's payload (or `payload_overrides`, path -> released content, for the web package)."""
+    for manifest in sorted(project.glob("apps/*/package.json")):
+        declared = json.loads(manifest.read_text(encoding="utf-8")).get("dependencies", {})
+        for feature in registry.features.values():
+            if feature.alias not in declared:
+                continue
+            package = manifest.parent / "node_modules" / feature.alias
+            package.mkdir(parents=True)
+            (package / "package.json").write_text(json.dumps({"name": feature.package, "version": feature.version}), encoding="utf-8")
+            if feature.payload:
+                shutil.copytree(template / feature.source / "payload", package / "payload")
+                if feature.feature_id == "web":
+                    for path, content in (payload_overrides or {}).items():
+                        (package / "payload" / path).write_text(content, encoding="utf-8")

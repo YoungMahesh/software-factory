@@ -145,14 +145,6 @@ def test_object_storage_payload_is_shipped_and_pins_its_image():
     assert "latest" not in compose
 
 
-def test_existing_template_and_create_app_are_untouched_by_the_new_packages():
-    """create-app copies only theme and types, so the new packages never reach a scaffolded project."""
-    scaffolder = (REPO / "sandboxes/sandbox/app_scaffolder/_template.py").read_text(encoding="utf-8")
-    assert 'template_dir / "packages" / "theme"' in scaffolder
-    assert 'template_dir / "packages" / "types"' in scaffolder
-    assert '"packages" / "web"' not in scaffolder and '"packages" / "db"' not in scaffolder
-
-
 # --- distribution (ADR 0141) ---------------------------------------------------------------
 
 DISTRIBUTION: dict = REGISTRY["distribution"]
@@ -221,7 +213,7 @@ PNPM = "12.25.1"
 def test_the_template_pins_one_pnpm_version_everywhere():
     # base/package.json holds create-app placeholders, so it is not valid JSON yet.
     assert f'"packageManager": "pnpm@{PNPM}"' in (TEMPLATE / "base" / "package.json").read_text(encoding="utf-8")
-    dockerfiles = [TEMPLATE / "base" / "Dockerfile", TEMPLATE / "integration/fixtures/consumer/Dockerfile"]
+    dockerfiles = [TEMPLATE / "packages/web/payload/Dockerfile", TEMPLATE / "integration/fixtures/consumer/Dockerfile"]
     for dockerfile in dockerfiles:
         text = dockerfile.read_text(encoding="utf-8")
         assert f"corepack prepare pnpm@{PNPM} --activate" in text, dockerfile
@@ -241,7 +233,7 @@ def test_template_projects_decide_dependency_build_scripts_in_pnpm_workspace_yam
     projects = [*(TEMPLATE / "packages").glob("*/package.json"), TEMPLATE / "integration/fixtures/consumer/package.json", TEMPLATE / "base/package.json"]
     for manifest in projects:
         assert not re.search(r'"pnpm"\s*:', manifest.read_text(encoding="utf-8")), f"{manifest.relative_to(REPO)}: use pnpm-workspace.yaml"
-    for directory in (TEMPLATE / "base", TEMPLATE / "integration/fixtures/consumer", TEMPLATE / "packages/db", TEMPLATE / "packages/auth"):
+    for directory in (TEMPLATE / "packages/web/payload", TEMPLATE / "integration/fixtures/consumer", TEMPLATE / "packages/db", TEMPLATE / "packages/auth"):
         config = yaml.safe_load((directory / "pnpm-workspace.yaml").read_text(encoding="utf-8"))
         assert isinstance(config["allowBuilds"], dict) and config["allowBuilds"]
         assert "onlyBuiltDependencies" not in config and "ignoredBuiltDependencies" not in config
