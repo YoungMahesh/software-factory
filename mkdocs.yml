@@ -222,6 +222,7 @@ nav:
     - '0134: Factory State About a Project Lives Only in the Central Config Store': adr/0134-factory-state-lives-only-in-the-central-config-store.md
     - '0135: The App Template Is a Set of Separately Versioned Factory Features': adr/0135-app-template-as-separately-versioned-factory-features.md
     - '0136: Staging Credentials Are Delivered Only to the Staging Environment': adr/0136-staging-credentials-are-delivered-only-to-the-staging-environment.md
+    - '0137: Factory Services Are Delivered as Prebuilt Packages': adr/0137-factory-services-are-delivered-as-prebuilt-packages.md
 - Agent Guidelines:
   - Domain Documentation: agents/domain.md
   - Issue Tracker: agents/issue-tracker.md

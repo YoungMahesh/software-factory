@@ -93,8 +93,11 @@ The factory's canonical starter blueprint for new web applications with optional
 **App Template Release**:
 An immutable, explicitly versioned edition of the App Template, identified independently of a generated application's version.
 
+**Factory-Owned Code**:
+The code that provides a Factory Feature, identical in every Factory Project that has adopted the same Feature Version. It is changed only through the App Template and reaches projects by upgrade; a project never edits it. The project owns only its own logic.
+
 **Feature Version**:
-The `major.minor.patch` identifying which contract of a Factory Feature a Factory Project has integrated. It changes only when that feature's template content or tooling contract changes, so it is independent of the App Template Release that distributes it. Application-specific changes may coexist with it.
+The `major.minor.patch` identifying which contract of a Factory Feature a Factory Project has integrated. It changes only when that feature's code or contract changes, so it is independent of the App Template Release. Application-specific changes may coexist with it.
 _Avoid_: Applied Template Baseline (a single version for the whole App Template)
 
 **App Scaffolder**:

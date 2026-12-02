@@ -12,6 +12,8 @@ A factory for creating and modifying other software. It supplies the environment
 2. **A project gets only the resources it needs.** Need is shown by how the project's code uses a resource, and the operator confirms it before anything is provisioned. A project that needs a database and no object storage receives only the database.
 3. **An integration is recorded only after it verifies.** The factory's own tools, not an agent's say-so, write the record of what a project has received, and only for work that has been checked.
 4. **A project's repository carries only what the project needs.** What the factory knows about a project lives in the Central Config Store, not in marker or declaration files inside the project.
+5. **The factory is the developer of its projects.** The code that provides a factory service is the same in every project that adopts it and is changed only in the factory, so an improvement reaches every project by upgrade. A project owns only its own logic.
+6. **A project stands on its own.** Anyone can clone a project and run it locally from its documented environment variables, with no access to the factory, so a project the factory builds can be open-sourced and used like any other.
 
 ## Non-goals
 
