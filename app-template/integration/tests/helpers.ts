@@ -44,6 +44,20 @@ export function tryRun(
   };
 }
 
+/**
+ * Installs a package's dependencies and packs it into `destDir`, returning the
+ * tarball. `prepack` builds, so the tarball always carries fresh output.
+ */
+export function packPackage(name: string, destDir: string): string {
+  const cwd = path.join(PACKAGES, name);
+  fs.mkdirSync(destDir, { recursive: true });
+  run("pnpm", ["install", "--frozen-lockfile", "--ignore-workspace"], { cwd });
+  run("pnpm", ["pack", "--pack-destination", destDir], { cwd });
+  const found = fs.readdirSync(destDir).find((f) => f.startsWith(`software-factory-${name}-`));
+  if (!found) throw new Error(`no tarball for ${name} in ${destDir}`);
+  return path.join(destDir, found);
+}
+
 export function freePort(): Promise<number> {
   return new Promise((resolve, reject) => {
     const server = net.createServer();
@@ -103,12 +117,18 @@ export interface RunningServer {
 export async function startStandalone(
   consumerDir: string,
   env: NodeJS.ProcessEnv,
+  options: { port?: number } = {},
 ): Promise<RunningServer> {
-  const port = await freePort();
+  const port = options.port ?? (await freePort());
   const output: string[] = [];
+  // Vitest's markers must not reach the server: Better Auth treats a test
+  // environment as one where its origin (CSRF) check can be skipped.
+  const inherited = Object.fromEntries(
+    Object.entries(process.env).filter(([name]) => name !== "TEST" && !name.startsWith("VITEST")),
+  );
   const child: ChildProcess = spawn("node", [".next/standalone/server.js"], {
     cwd: consumerDir,
-    env: { ...process.env, ...env, PORT: String(port), HOSTNAME: "127.0.0.1", NODE_ENV: "production" },
+    env: { ...inherited, ...env, PORT: String(port), HOSTNAME: "127.0.0.1", NODE_ENV: "production" },
     stdio: ["ignore", "pipe", "pipe"],
   });
   child.stdout?.on("data", (chunk) => output.push(String(chunk)));
