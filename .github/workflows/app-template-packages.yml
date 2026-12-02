@@ -6,8 +6,10 @@ name: App Template Packages
 # with the database stopped), sign up and sign in through the auth package, build
 # the consumer in Docker, install the packed tarballs as URL dependencies with
 # npm 11 and pnpm 12, sync the packages' payload files into a project and build
-# and run it with them, and build the template web base with and without the
-# styling package. Nothing is published from here.
+# and run it with them, build the template web base with and without the
+# styling package, and scaffold an app with `create-app`, install it from the
+# packed tarballs, and build, migrate and health-check it. Nothing is published
+# from here.
 
 on:
   pull_request:
@@ -16,9 +18,11 @@ on:
       - "app-template/integration/**"
       - "app-template/scripts/**"
       - "app-template/features.json"
-      - "app-template/apps/web/base/**"
+      - "app-template/apps/web/**"
       - "app-template/base/**"
       - "sandboxes/sandbox/projects/**"
+      - "sandboxes/sandbox/app_scaffolder/**"
+      - "sandboxes/scripts/create_app.py"
       - ".github/workflows/app-template-*.yml"
   push:
     branches: [main]
@@ -27,9 +31,11 @@ on:
       - "app-template/integration/**"
       - "app-template/scripts/**"
       - "app-template/features.json"
-      - "app-template/apps/web/base/**"
+      - "app-template/apps/web/**"
       - "app-template/base/**"
       - "sandboxes/sandbox/projects/**"
+      - "sandboxes/sandbox/app_scaffolder/**"
+      - "sandboxes/scripts/create_app.py"
       - ".github/workflows/app-template-*.yml"
 
 permissions:

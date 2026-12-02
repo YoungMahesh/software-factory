@@ -31,10 +31,10 @@ def create_parser() -> argparse.ArgumentParser:
     )
     parser.add_argument("dir", nargs="?", default=None, help="Target directory or project name (default: my-base-app).")
     parser.add_argument("--mobile-app", dest="mobile_app", action=argparse.BooleanOptionalAction, default=None, help="Include React Native / Expo mobile client.")
-    parser.add_argument("--db", dest="db", action=argparse.BooleanOptionalAction, default=None, help="Include Drizzle ORM (PostgreSQL) scaffolding (default: enabled).")
-    parser.add_argument("--auth", dest="auth", action=argparse.BooleanOptionalAction, default=None, help="Include Better Auth scaffolding (default: enabled).")
+    parser.add_argument("--db", dest="db", action=argparse.BooleanOptionalAction, default=None, help="Adopt the database feature: @repo/db, Drizzle config, migrations runner and local PostgreSQL (default: enabled).")
+    parser.add_argument("--auth", dest="auth", action=argparse.BooleanOptionalAction, default=None, help="Adopt the auth feature: @repo/auth on Better Auth (requires --db; default: enabled with --db).")
     parser.add_argument("--skills", dest="skills", action=argparse.BooleanOptionalAction, default=None, help="Include allowlisted agent skills and docs (default: enabled).")
-    parser.add_argument("--install", dest="install", action=argparse.BooleanOptionalAction, default=None, help="Run pnpm install after scaffolding (default: enabled).")
+    parser.add_argument("--install", dest="install", action=argparse.BooleanOptionalAction, default=None, help="Run pnpm install after scaffolding, which downloads the factory packages from GitHub Releases (default: enabled).")
     parser.add_argument("--git", dest="git", action=argparse.BooleanOptionalAction, default=None, help="Initialize Git repository with initial commit (default: enabled).")
     parser.add_argument("--force", action="store_true", help="Allow scaffolding into a non-empty directory.")
     parser.add_argument("-y", "--default", action="store_true", help="Use default template options without prompting.")
@@ -91,9 +91,9 @@ def _resolve_options(args: argparse.Namespace, argv: list[str]) -> tuple[AppScaf
         if mobile_app is None:
             mobile_app = _prompt_bool("Include React Native / Expo mobile app?", False)
         if db is None:
-            db = _prompt_bool("Include Drizzle ORM (PostgreSQL)?", True)
+            db = _prompt_bool("Include the database feature (PostgreSQL, Drizzle)?", True)
         if auth is None:
-            auth = _prompt_bool("Include Better Auth?", True)
+            auth = _prompt_bool("Include Better Auth?", True) if db else False
         if skills is None:
             skills = _prompt_bool("Include allowlisted Agent Skills Suite?", True)
         if install is None:
@@ -104,10 +104,14 @@ def _resolve_options(args: argparse.Namespace, argv: list[str]) -> tuple[AppScaf
         target_dir_raw = target_dir_raw or "my-base-app"
         mobile_app = bool(mobile_app) if mobile_app is not None else False
         db = True if db is None else bool(db)
-        auth = True if auth is None else bool(auth)
+        # Authentication persists to the database (ADR 0139), so it defaults on only with --db.
+        auth = db if auth is None else bool(auth)
         skills = True if skills is None else bool(skills)
         install = True if install is None else bool(install)
         git = True if git is None else bool(git)
+
+    if auth and not db:
+        raise ValueError("--auth requires --db: authentication persists to the database (ADR 0139).")
 
     raw_path = Path(target_dir_raw)
     project_dir = raw_path if raw_path.is_absolute() else (Path.cwd() / raw_path)
@@ -168,24 +172,34 @@ def main(argv: list[str] | None = None) -> int:
         print(f"Creating app '{scaffold_req.project_name}' at {scaffold_req.project_dir}...")
         res = scaffold_app(scaffold_req)
         print(f"✓ Scaffolded App Template ({'web + mobile' if res.mobile_app else 'web'})")
+        print("✓ Adopted features: " + ", ".join(f"{item.feature_id} {item.version}" for item in res.features))
+        if res.install_message:
+            print(f"⚠ {res.install_message}")
+        for note in res.install_notes:
+            print(f"⚠ {note}")
+        if res.payload_resynced:
+            print(f"✓ Updated payload files to the installed package versions: {', '.join(res.payload_resynced)}")
 
         if cloud_opts.github and res.template_release:
             from sandbox.app_scaffolder._verification import verify_app_template_project
+            from sandbox.projects._registry import load_registry
 
             verification = verify_app_template_project(
                 res.project_dir,
                 dependencies_installed=res.installed_deps,
                 committed=res.git_committed,
                 expected_commit=res.git_commit,
+                registry=load_registry(res.template_dir),
             )
             cloud_opts.app_template_release = res.template_release.as_dict()
             cloud_opts.app_template_verified = verification.passed
+            cloud_opts.adopted_features = {item.feature_id: item.version for item in res.features}
             for message in verification.messages:
                 icon = "✓" if message.endswith("passed") else "⚠"
-                print(f"{icon} App Template verification: {message}")
+                print(f"{icon} Project verification: {message}")
         elif cloud_opts.github:
             cloud_opts.app_template_verified = False
-            print(f"⚠ App Template release not recorded: {res.template_release_error}")
+            print(f"⚠ Factory features not recorded: {res.template_release_error}")
 
         has_cloud = any([
             cloud_opts.github,
@@ -215,11 +229,15 @@ def main(argv: list[str] | None = None) -> int:
                 print(f"✓ Pushed GitHub repository: https://github.com/{cloud_res.github_repo}")
             if cloud_res.project_registered:
                 print(f"✓ Connected Factory Project: {cloud_res.github_repo}")
-            if cloud_res.template_recorded:
-                version = cloud_opts.app_template_release["version"] if cloud_opts.app_template_release else "unknown"
-                print(f"✓ Recorded App Template {version} in the Project Feature Manifest")
+            if cloud_res.recorded_features:
+                print("✓ Recorded in the Project Feature Manifest: " + ", ".join(
+                    f"{feature_id} {cloud_opts.adopted_features.get(feature_id, 'unknown')}"
+                    for feature_id in cloud_res.recorded_features
+                ))
             elif cloud_res.inventory_message:
                 print(f"⚠ Project inventory: {cloud_res.inventory_message}")
+            if cloud_res.inventory_notice:
+                print(f"⚠ Project inventory: {cloud_res.inventory_notice}")
             if cloud_res.database_info:
                 print(f"✓ Provisioned PostgreSQL DB: {cloud_res.database_info.name}")
             if cloud_res.s3_info:

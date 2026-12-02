@@ -169,6 +169,52 @@ class ProjectManifestStore:
                     raise ProjectManifestError(f"Factory Project '{repo}' registration was removed during update.") from exc
         raise ProjectManifestError("Project Feature Manifest kept changing; retry after other updates finish.")
 
+    def set_features(
+        self,
+        repo: str,
+        entries: dict[str, dict[str, Any]],
+        *,
+        expected: dict[str, dict[str, Any] | None] | None = None,
+        attempts: int = 5,
+    ) -> StoredCommit | None:
+        """Conditionally record several features in one write, merging concurrent changes to other features.
+
+        `expected` holds each feature's value when the operation began (None: absent); a feature that differs from
+        it, and from the entry being written, is a conflict. Returns None when everything is already recorded.
+        """
+        for feature_id, entry in entries.items():
+            validate_feature_entry(feature_id, entry)
+        stored, manifest = self.read(repo)
+        if stored is None or manifest is None:
+            raise ProjectManifestError(f"Factory Project '{repo}' is not connected; run projects connect first.")
+        baseline = expected if expected is not None else {key: manifest.features.get(key) for key in entries}
+
+        for _ in range(attempts):
+            pending = {}
+            for feature_id, entry in entries.items():
+                current_value = manifest.features.get(feature_id)
+                if current_value == entry:
+                    continue
+                if current_value != baseline.get(feature_id):
+                    raise FeatureConflictError(
+                        f"Factory Feature '{feature_id}' changed concurrently; inspect the manifest and retry."
+                    )
+                pending[feature_id] = entry
+            if not pending:
+                return None
+            try:
+                return self.store.write(
+                    self.path(repo), serialize_manifest({**manifest.features, **pending}),
+                    f"Record factory features {', '.join(pending)} for {repo}", expected_sha=stored.sha,
+                )
+            except ConfigStoreHTTPError as exc:
+                if exc.status != 409 and not exc.creation_collision:
+                    raise
+                stored, manifest = self.read(repo)
+                if stored is None or manifest is None:
+                    raise ProjectManifestError(f"Factory Project '{repo}' registration was removed during update.") from exc
+        raise ProjectManifestError("Project Feature Manifest kept changing; retry after other updates finish.")
+
     def translate_feature(
         self,
         repo: str,
@@ -202,6 +248,14 @@ class ProjectManifestStore:
                 if exc.status != 409 and not exc.creation_collision:
                     raise
         raise ProjectManifestError("Project Feature Manifest kept changing; retry after other updates finish.")
+
+    def apply_receipt_entries(self, repo: str, entries: dict[str, dict[str, Any]],
+                              expected: dict[str, dict[str, Any] | None]) -> None:
+        """Complete a saved registration plus multi-feature write without repeating project work."""
+        stored, _ = self.read(repo)
+        if stored is None:
+            self.register(repo)
+        self.set_features(repo, entries, expected=expected)
 
     def apply_receipt(self, repo: str, feature_id: str | None, entry: dict[str, Any] | None,
                       expected_value: dict[str, Any] | None) -> None:

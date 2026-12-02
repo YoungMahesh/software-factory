@@ -1,12 +1,5 @@
-import { NextResponse } from "next/server";
-import type { HealthCheckResponse } from "@repo/types";
+import { createHealthHandler } from "@repo/web";
 
-export async function GET() {
-  const payload: HealthCheckResponse = {
-    status: "ok",
-    uptime: process.uptime(),
-    timestamp: new Date().toISOString(),
-    environment: process.env.NODE_ENV ?? "development",
-  };
-  return NextResponse.json(payload);
-}
+export const dynamic = "force-dynamic";
+
+export const GET = createHealthHandler();

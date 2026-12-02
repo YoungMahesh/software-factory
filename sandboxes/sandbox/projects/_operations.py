@@ -6,6 +6,7 @@ from dataclasses import dataclass
 from typing import Any
 
 from sandbox.config_store import CentralConfigStore, ConfigStoreError
+from sandbox.projects._legacy import LEGACY_FEATURE_ID
 from sandbox.projects._manifest import (
     FeatureConflictError,
     ProjectManifestError,
@@ -13,67 +14,75 @@ from sandbox.projects._manifest import (
 )
 from sandbox.projects._receipts import InventoryReceipt, InventoryReceiptStore
 
+LEGACY_NOTICE = (
+    "The manifest still has a legacy `app-template` entry; run `modal-sandbox projects migrate-manifests` "
+    "to translate it. It was left unchanged."
+)
+
 
 @dataclass(frozen=True)
 class ScaffoldInventoryResult:
     registered: bool = False
-    recorded_feature: str | None = None
+    recorded_features: tuple[str, ...] = ()
     receipt_id: str | None = None
     skipped_reason: str | None = None
+    notice: str | None = None
 
 
 def record_scaffold_project(
     *, owner: str, config_owner: str, token: str, repo: str, created: bool,
-    feature_entry: dict[str, Any] | None, project_commit: str | None, default_branch: str | None,
+    feature_entries: dict[str, dict[str, Any]] | None, project_commit: str | None, default_branch: str | None,
     manifest_store: ProjectManifestStore | None = None,
     receipt_store: InventoryReceiptStore | None = None,
 ) -> ScaffoldInventoryResult:
-    """Enroll a newly created repo and record App Template only after verification."""
+    """Enroll a newly created repo and record the scaffold's adopted features only after verification (ADR 0135).
+
+    `feature_entries` maps each adopted feature id to its `version` and `verified_commit`; it is None when release
+    identity, verification or the default-branch checks did not pass. All entries are written in one conditional
+    write, and a failed write saves one receipt that retries exactly those entries.
+    """
     if owner.lower() != config_owner.lower():
         return ScaffoldInventoryResult(skipped_reason="Automatic Factory Project inventory is scoped to GH_ORG_NAME.")
-    if not created and feature_entry is None:
+    if not created and not feature_entries:
         return ScaffoldInventoryResult(
             skipped_reason=(
-                "App Template was not recorded because release identity, verification, or default-branch checks failed. "
+                "No features were recorded because release identity, verification, or default-branch checks failed. "
                 "Connect the repository first if it is not already a Factory Project."
             ),
         )
 
     manifests = manifest_store or ProjectManifestStore(CentralConfigStore(config_owner, token))
     receipts = receipt_store or InventoryReceiptStore()
+    entries = feature_entries or {}
     existing_file = None
-    expected_feature = None
+    expected: dict[str, dict[str, Any] | None] = {key: None for key in entries}
+    notice = None
     try:
         existing_file, current = manifests.read(repo)
         if existing_file and current:
-            expected_feature = current.features.get("app-template")
+            expected = {key: current.features.get(key) for key in entries}
+            notice = LEGACY_NOTICE if LEGACY_FEATURE_ID in current.features else None
         if not created and existing_file is None:
             return ScaffoldInventoryResult(skipped_reason="Repository is not connected; run projects connect first.")
-        if created:
-            initial = ("app-template", feature_entry) if feature_entry else None
-            manifests.register(repo, initial_feature=initial)
-            return ScaffoldInventoryResult(
-                registered=True, recorded_feature="app-template" if feature_entry else None,
-            )
-        if feature_entry is None:
-            return ScaffoldInventoryResult(registered=True, skipped_reason="App Template verification did not pass.")
-        manifests.set_feature(repo, "app-template", feature_entry, expected_value=expected_feature)
-        return ScaffoldInventoryResult(registered=True, recorded_feature="app-template")
+        if existing_file is None:
+            manifests.register(repo)
+        if not entries:
+            return ScaffoldInventoryResult(registered=True, notice=notice)
+        manifests.set_features(repo, entries, expected=expected)
+        return ScaffoldInventoryResult(registered=True, recorded_features=tuple(entries), notice=notice)
     except FeatureConflictError as exc:
-        return ScaffoldInventoryResult(registered=bool(existing_file), skipped_reason=str(exc))
+        return ScaffoldInventoryResult(registered=bool(existing_file), skipped_reason=str(exc), notice=notice)
     except (ConfigStoreError, ProjectManifestError, OSError) as exc:
-        receipt = InventoryReceipt.create(
-            owner=config_owner,
-            repo=repo,
-            feature_id="app-template" if feature_entry else None,
-            entry=feature_entry,
-            expected_feature=expected_feature,
-            project_commit=project_commit if feature_entry else None,
-            default_branch=default_branch if feature_entry else None,
+        receipt = InventoryReceipt.create_many(
+            owner=config_owner, repo=repo, entries=entries, expected=expected,
+            project_commit=project_commit if entries else None, default_branch=default_branch if entries else None,
+        ) if entries else InventoryReceipt.create(
+            owner=config_owner, repo=repo, feature_id=None, entry=None, expected_feature=None,
         )
         receipts.save(receipt)
         return ScaffoldInventoryResult(
             registered=bool(existing_file),
             receipt_id=receipt.receipt_id,
             skipped_reason=f"Central Config Store update failed: {exc}",
+            notice=notice,
         )

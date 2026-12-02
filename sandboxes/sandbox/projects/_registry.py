@@ -25,6 +25,7 @@ class RegisteredFeature:
     requires: tuple[str, ...]
     libraries: tuple[str, ...]
     payload: tuple[str, ...] = ()
+    source: str | None = None
 
     @property
     def alias(self) -> str | None:
@@ -33,10 +34,36 @@ class RegisteredFeature:
             return None
         return "@repo/" + self.package.rsplit("/", 1)[-1]
 
+    @property
+    def package_dir(self) -> str | None:
+        """The directory name under `packages/`, which names the release tag and the tarball (ADR 0141)."""
+        return self.source.rsplit("/", 1)[-1] if self.source else None
+
+
+@dataclass(frozen=True)
+class Distribution:
+    """Where the packages are released (ADR 0141, decision 2): a GitHub Release asset per package version."""
+
+    repository: str
+    tag_template: str
+    asset_template: str
+
+    def tarball_url(self, package_dir: str, version: str) -> str:
+        fill = lambda template: template.replace("{name}", package_dir).replace("{version}", version)  # noqa: E731
+        return f"https://github.com/{self.repository}/releases/download/{fill(self.tag_template)}/{fill(self.asset_template)}"
+
 
 @dataclass(frozen=True)
 class FeatureRegistry:
     features: dict[str, RegisteredFeature]
+    distribution: Distribution | None = None
+
+    def tarball_url(self, feature_id: str) -> str:
+        """The URL a project's package.json uses for the feature's package, computed from the registry's version."""
+        feature = self.features[feature_id]
+        if self.distribution is None or feature.package_dir is None:
+            raise FeatureRegistryError(f"Feature '{feature_id}' has no released package to depend on.")
+        return self.distribution.tarball_url(feature.package_dir, feature.version)
 
     def __contains__(self, feature_id: object) -> bool:
         return feature_id in self.features
@@ -58,12 +85,22 @@ def parse_registry(content: str) -> FeatureRegistry:
                 requires=tuple(entry.get("requires") or ()),
                 libraries=tuple(entry.get("libraries") or ()),
                 payload=tuple(entry.get("payload") or ()),
+                source=entry.get("source"),
+            )
+        block = raw.get("distribution")
+        distribution = None
+        if block is not None:
+            if block["type"] != "github-release":
+                raise KeyError(f"unsupported distribution type {block['type']!r}")
+            distribution = Distribution(
+                repository=str(block["repository"]), tag_template=str(block["tagTemplate"]),
+                asset_template=str(block["assetTemplate"]),
             )
     except (json.JSONDecodeError, KeyError, TypeError, AttributeError) as exc:
         raise FeatureRegistryError(f"Feature registry {REGISTRY_FILE} is malformed: {exc}") from exc
     if not features:
         raise FeatureRegistryError(f"Feature registry {REGISTRY_FILE} lists no features.")
-    return FeatureRegistry(features)
+    return FeatureRegistry(features, distribution)
 
 
 def load_registry(template_dir: Path | None = None) -> FeatureRegistry:

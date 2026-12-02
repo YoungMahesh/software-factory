@@ -158,11 +158,15 @@ export interface RunningServer {
   logs(): string;
 }
 
-/** Starts the Next standalone server of a built consumer and waits for it to answer. */
+/**
+ * Starts the Next standalone server of a built consumer and waits for it to answer.
+ * `entry` is the server file relative to `consumerDir`; a workspace app's is `apps/web/server.js`
+ * inside its `.next/standalone` folder.
+ */
 export async function startStandalone(
   consumerDir: string,
   env: NodeJS.ProcessEnv,
-  options: { port?: number } = {},
+  options: { port?: number; entry?: string } = {},
 ): Promise<RunningServer> {
   const port = options.port ?? (await freePort());
   const output: string[] = [];
@@ -171,7 +175,7 @@ export async function startStandalone(
   const inherited = Object.fromEntries(
     Object.entries(process.env).filter(([name]) => name !== "TEST" && !name.startsWith("VITEST")),
   );
-  const child: ChildProcess = spawn("node", [".next/standalone/server.js"], {
+  const child: ChildProcess = spawn("node", [options.entry ?? ".next/standalone/server.js"], {
     cwd: consumerDir,
     env: { ...inherited, ...env, PORT: String(port), HOSTNAME: "127.0.0.1", NODE_ENV: "production" },
     stdio: ["ignore", "pipe", "pipe"],

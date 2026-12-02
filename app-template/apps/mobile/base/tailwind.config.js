@@ -1,4 +1,4 @@
-import { warmCanvasPreset } from "@repo/theme";
+import { warmCanvasPreset } from "@repo/styling";
 import nativewindPreset from "nativewind/preset";
 
 /** @type {import('tailwindcss').Config} */

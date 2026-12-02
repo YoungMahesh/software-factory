@@ -43,7 +43,8 @@ class CloudWiringResult:
     launch_response: LaunchResponse | None = None
     deploy_result: Any = None
     github_repo_created: bool = False
-    template_recorded: bool = False
+    recorded_features: tuple[str, ...] = ()
+    inventory_notice: str | None = None
     project_registered: bool = False
     inventory_receipt_id: str | None = None
     inventory_message: str | None = None
@@ -319,28 +320,32 @@ def wire_cloud_resources(
             )
         result.github_repo = pushed.full_name
         result.github_repo_created = pushed.created
-        entry = None
+        entries = None
         release = options.app_template_release
         if (
-            options.app_template_verified and release and release.get("version")
+            options.app_template_verified and release and release.get("version") and options.adopted_features
             and pushed.project_commit and pushed.project_commit == pushed.default_branch_commit
             and pushed.branch and pushed.branch == pushed.default_branch
         ):
-            entry = {"version": release["version"], "verified_commit": pushed.project_commit}
+            entries = {
+                feature_id: {"version": version, "verified_commit": pushed.project_commit}
+                for feature_id, version in options.adopted_features.items()
+            }
         inventory = record_scaffold_project(
             owner=owner,
             config_owner=default_org or owner,
             token=gh_token or "",
             repo=bare_repo,
             created=pushed.created,
-            feature_entry=entry,
+            feature_entries=entries,
             project_commit=pushed.project_commit,
             default_branch=pushed.default_branch,
             manifest_store=manifest_store,
             receipt_store=receipt_store,
         )
         result.project_registered = inventory.registered
-        result.template_recorded = inventory.recorded_feature == "app-template"
+        result.recorded_features = inventory.recorded_features
+        result.inventory_notice = inventory.notice
         result.inventory_receipt_id = inventory.receipt_id
         result.inventory_message = inventory.skipped_reason
         if result.inventory_receipt_id and inventory_pending_fn:

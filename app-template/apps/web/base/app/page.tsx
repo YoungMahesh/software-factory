@@ -28,8 +28,8 @@ export default function HomePage() {
             <h3 className="font-semibold text-ink text-base mb-1">Shared Packages</h3>
             <p className="text-sm text-muted mb-2">Centralized styling and shared contracts.</p>
             <div className="flex flex-wrap gap-2 text-xs font-mono">
-              <span className="px-2 py-0.5 rounded bg-surface-card border border-hairline">@repo/theme</span>
-              <span className="px-2 py-0.5 rounded bg-surface-card border border-hairline">@repo/types</span>
+              <span className="px-2 py-0.5 rounded bg-surface-card border border-hairline">@repo/styling</span>
+              <span className="px-2 py-0.5 rounded bg-surface-card border border-hairline">@repo/web</span>
             </div>
           </div>
         </div>

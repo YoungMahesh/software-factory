@@ -87,12 +87,12 @@ def test_the_web_workspace_file_is_a_pnpm_12_workspace_with_an_explicit_build_po
     assert not {"onlyBuiltDependencies", "ignoredBuiltDependencies"} & set(workspace)
 
 
-def test_the_web_workspace_file_matches_what_the_template_base_ships():
-    assert text("web", "pnpm-workspace.yaml") == (TEMPLATE / "base" / "pnpm-workspace.yaml").read_text(encoding="utf-8")
-
-
-def test_the_web_dockerignore_matches_what_the_template_base_ships():
-    assert text("web", ".dockerignore") == (TEMPLATE / "base" / ".dockerignore").read_text(encoding="utf-8")
+@pytest.mark.parametrize("feature_id", sorted(WITH_PAYLOAD))
+def test_the_template_base_keeps_no_copy_of_a_payload_file(feature_id):
+    """The package's payload is the one copy: `create-app` writes it into the project (ADR 0137, decision 3)."""
+    for path in FEATURES[feature_id]["payload"]:
+        for starter in ("base", "apps/web/base", "apps/web/glue-db", "apps/web/glue-auth"):
+            assert not (TEMPLATE / starter / path).exists(), f"{starter}/{path} duplicates the {feature_id} payload"
 
 
 def test_the_local_postgres_definition_uses_the_resource_planes_major_version():

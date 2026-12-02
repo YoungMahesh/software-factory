@@ -1,6 +1,6 @@
 # Application Creation and Deployment
 
-`create-app` materializes the canonical `app-template/` blueprint into an independent application repository. It supports a Next.js 16 web app, optional Expo mobile client, Drizzle database setup, Better Auth, shared theme/types packages, and allowlisted agent skills.
+`create-app` materializes the canonical `app-template/` blueprint into an independent application repository. It supports a Next.js 16 web app, optional Expo mobile client, Drizzle database setup, Better Auth, the factory's released packages (`@repo/web`, `@repo/styling`, `@repo/db`, `@repo/auth`), and allowlisted agent skills.
 
 ## Local scaffolding
 
@@ -21,11 +21,29 @@ create-app my-app --mobile-app -y
 create-app . -y
 ```
 
+### Factory packages
+
+A scaffolded app owns only its starter pages, its own tables and a few glue files (the database setup, the auth setup, the route files that re-export factory handlers and the migrate script), which `create-app` writes once. Everything the factory owns arrives as packages: `create-app` writes each adopted package as a dependency of `apps/web` under an `@repo/*` alias, and `pnpm install` downloads it from the factory repository's GitHub Releases ([ADR 0141](../adr/0141-factory-packages-are-distributed-as-release-tarballs.md)). There is no registry, no `.npmrc` and no token; the URLs and versions are computed from `app-template/features.json`, and `pnpm-lock.yaml` records the URL and a `sha512` of each tarball.
+
+| Option | Adopts | Package |
+| :--- | :--- | :--- |
+| always | `web`, `styling` | `@repo/web`, `@repo/styling` |
+| `--db` (default) | `database` | `@repo/db` |
+| `--auth` (default with `--db`) | `auth` | `@repo/auth` (requires `--db`: authentication persists to the database) |
+| `--mobile-app` | `mobile` | `@repo/web` and `@repo/styling` in `apps/mobile` |
+| `--skills` (default) | `agent-skills` | none |
+
+The `Dockerfile`, `.dockerignore`, `docker-compose.yml`, `pnpm-workspace.yaml`, `docker-compose.db.yml` and `apps/web/drizzle.config.ts` are the packages' payload files. They are written from the App Template's own packages first, so the project is complete before any download, and after a successful install `create-app` runs the payload sync against the installed packages, which wins if a file differs. Run `modal-sandbox projects sync <app> --check` at any time to confirm the files still match. Do not edit them: per-project differences come from environment variables only. The web app is named `<app>-web`, because `@repo/web` is the factory's package.
+
+When github.com cannot be reached, or `pnpm install` fails, `create-app` still writes a complete local scaffold and says so: it prints that github.com cannot be reached (the packages are GitHub Release tarballs, with no registry and no token), that the dependencies are not installed, and the commands to finish: `pnpm install`, then `modal-sandbox projects sync <app>`. The scaffold has no lockfile until that install succeeds.
+
+Local services: `docker compose -f docker-compose.db.yml up -d --wait` starts PostgreSQL 16 on `127.0.0.1:5432`, which the default `DATABASE_URL` in `.env` names. `pnpm db:generate` writes the project's own migrations to `apps/web/drizzle`, and `pnpm --filter ./apps/web db:migrate` applies the factory's migrations first and then the project's. With `--auth`, `.env` has an empty `SIGNUP_ALLOWLIST`, which refuses every sign-up until you list the emails that may register.
+
 Configure `DATABASE_URL` before using database-backed features. The generated app loads app-local and repository-root `.env` values. `--no-install` skips dependency installation. `--force` permits an existing nonempty destination; inspect that directory before using it. See the [CLI option reference](cli.md#application-scaffolding-create-app).
 
 The template directory is a blueprint excluded from the factory pnpm workspace. Build and run the generated application in its destination, rather than running pnpm against `app-template/` itself. Sandboxes receive a copy of the blueprint at `/opt/app-template`.
 
-The App Template has its own `app-template/VERSION`, starting at `1.0.0`; publish each immutable release with a matching `app-template/v<VERSION>` Git tag. When `create-app --github` creates a new GitHub repository, it registers that repository as a Factory Project. Existing repositories remain unregistered until connected individually with `modal-sandbox projects connect <repo>`. For a connected repository, create-app records an App Template release only when the input template matches its tag and dependency installation, `pnpm typecheck`, `pnpm build`, and the pushed default-branch revision are verified. Failed Central Config Store writes leave a retry receipt; run the printed `modal-sandbox projects retry <receipt>` command to retry the inventory update alone. `create-app` returns status 2 when project work succeeds while inventory is pending.
+The App Template has its own `app-template/VERSION` (`2.0.0`: the starter now depends on the released packages instead of copying them); publish each immutable release with a matching `app-template/v<VERSION>` Git tag. The tree attestation covers the starter content only: `packages/`, `integration/`, `scripts/` and `features.json` are not part of it, so changing a package does not make a published template release look modified. When `create-app --github` creates a new GitHub repository, it registers that repository as a Factory Project. Existing repositories remain unregistered until connected individually with `modal-sandbox projects connect <repo>`. For a connected repository, create-app records each adopted feature (`web`, `styling` and, as selected, `database`, `auth`, `mobile`, `agent-skills`) with its Feature Version and the pushed commit, in one write, only when the starter matches its tag and dependency installation, the payload-file check, `pnpm typecheck`, `pnpm build`, and the pushed default-branch revision are verified. A legacy `app-template` entry in an existing manifest is left unchanged; run `modal-sandbox projects migrate-manifests` for it. Failed Central Config Store writes leave a retry receipt; run the printed `modal-sandbox projects retry <receipt>` command to retry the inventory update alone. `create-app` returns status 2 when project work succeeds while inventory is pending.
 
 ## Optional cloud wiring
 

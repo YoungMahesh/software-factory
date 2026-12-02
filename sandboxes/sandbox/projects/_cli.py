@@ -112,10 +112,13 @@ def _retry(receipt_id: str, token_arg: str | None, receipt_store: InventoryRecei
         if remote.default_branch != receipt.default_branch or remote.commit_sha != receipt.project_commit:
             raise ValueError(
                 f"{receipt.owner}/{receipt.repo}'s default branch changed after verification. "
-                "Run the required checks again before recording this App Template release."
+                "Run the required checks again before recording these features."
             )
     manifests = ProjectManifestStore(CentralConfigStore(owner, token))
-    manifests.apply_receipt(receipt.repo, receipt.feature_id, receipt.entry, receipt.expected_feature)
+    if receipt.entries is not None:
+        manifests.apply_receipt_entries(receipt.repo, receipt.entries, receipt.expected_entries or {})
+    else:
+        manifests.apply_receipt(receipt.repo, receipt.feature_id, receipt.entry, receipt.expected_feature)
     receipt_store.remove(receipt_id)
     print(f"Completed pending inventory update for {owner}/{receipt.repo}.")
     return 0

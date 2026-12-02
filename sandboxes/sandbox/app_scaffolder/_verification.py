@@ -6,6 +6,8 @@ import subprocess
 from dataclasses import dataclass
 from pathlib import Path
 
+from sandbox.projects._registry import FeatureRegistry
+
 
 @dataclass(frozen=True)
 class AppTemplateVerification:
@@ -14,8 +16,12 @@ class AppTemplateVerification:
 
 
 def verify_app_template_project(project_dir: Path, *, dependencies_installed: bool,
-                                committed: bool, expected_commit: str | None) -> AppTemplateVerification:
-    """Run typecheck/build and require a clean committed revision."""
+                                committed: bool, expected_commit: str | None,
+                                registry: FeatureRegistry | None = None) -> AppTemplateVerification:
+    """Run typecheck/build and require a clean committed revision.
+
+    With a `registry`, the payload files must also match the installed packages' (ADR 0138, step 5).
+    """
     messages: list[str] = []
     if not dependencies_installed:
         messages.append("dependency installation did not complete successfully")
@@ -23,6 +29,20 @@ def verify_app_template_project(project_dir: Path, *, dependencies_installed: bo
     if not committed or not expected_commit:
         messages.append("the scaffolded project has no verified commit")
         return AppTemplateVerification(False, tuple(messages))
+
+    if registry is not None:
+        from sandbox.projects._sync import SyncError, sync_project
+
+        try:
+            drift = sync_project(project_dir, registry, check=True).differing
+        except SyncError as exc:
+            messages.append(f"payload files could not be compared with the installed packages: {exc}")
+            return AppTemplateVerification(False, tuple(messages))
+        if drift:
+            names = ", ".join(change.path for change in drift)
+            messages.append(f"payload files differ from their package versions: {names}")
+            return AppTemplateVerification(False, tuple(messages))
+        messages.append("payload files match their package versions: passed")
 
     for label, command in (("typecheck", ["pnpm", "typecheck"]), ("production build", ["pnpm", "build"])):
         result = subprocess.run(command, cwd=str(project_dir), capture_output=True, text=True, check=False)
