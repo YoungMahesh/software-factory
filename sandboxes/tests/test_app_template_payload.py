@@ -87,6 +87,10 @@ def test_the_web_workspace_file_is_a_pnpm_12_workspace_with_an_explicit_build_po
     assert not {"onlyBuiltDependencies", "ignoredBuiltDependencies"} & set(workspace)
 
 
+def test_the_web_workspace_file_matches_what_the_template_base_ships():
+    assert text("web", "pnpm-workspace.yaml") == (TEMPLATE / "base" / "pnpm-workspace.yaml").read_text(encoding="utf-8")
+
+
 def test_the_web_dockerignore_matches_what_the_template_base_ships():
     assert text("web", ".dockerignore") == (TEMPLATE / "base" / ".dockerignore").read_text(encoding="utf-8")
 

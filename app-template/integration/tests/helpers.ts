@@ -1,4 +1,4 @@
-import { execFileSync, spawn, spawnSync, type ChildProcess } from "node:child_process";
+import { execFile, execFileSync, spawn, spawnSync, type ChildProcess } from "node:child_process";
 import fs from "node:fs";
 import http from "node:http";
 import net from "node:net";
@@ -46,13 +46,36 @@ export function tryRun(
 }
 
 /**
+ * Runs a command without blocking the event loop, for commands that talk to a
+ * server running in this process. Resolves with the exit status and the
+ * combined output instead of rejecting.
+ */
+export function tryRunAsync(
+  command: string,
+  args: string[],
+  options: { cwd?: string; env?: NodeJS.ProcessEnv } = {},
+): Promise<{ status: number; output: string }> {
+  return new Promise((resolve) => {
+    execFile(
+      command,
+      args,
+      { cwd: options.cwd, env: { ...process.env, ...options.env }, encoding: "utf8", maxBuffer: 64 * 1024 * 1024 },
+      (error, stdout, stderr) => {
+        const status = error ? (typeof error.code === "number" ? error.code : 1) : 0;
+        resolve({ status, output: `${stdout}${stderr}` });
+      },
+    );
+  });
+}
+
+/**
  * Installs a package's dependencies and packs it into `destDir`, returning the
  * tarball. `prepack` builds, so the tarball always carries fresh output.
  */
 export function packPackage(name: string, destDir: string): string {
   const cwd = path.join(PACKAGES, name);
   fs.mkdirSync(destDir, { recursive: true });
-  run("pnpm", ["install", "--frozen-lockfile", "--ignore-workspace"], { cwd });
+  run("pnpm", ["install", "--frozen-lockfile"], { cwd });
   run("pnpm", ["pack", "--pack-destination", destDir], { cwd });
   const found = fs.readdirSync(destDir).find((f) => f.startsWith(`software-factory-${name}-`));
   if (!found) throw new Error(`no tarball for ${name} in ${destDir}`);
