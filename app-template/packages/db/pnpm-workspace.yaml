@@ -1,0 +1,6 @@
+# pnpm 12 fails an install that leaves a dependency's build script undecided.
+# esbuild (a dependency of drizzle-kit) runs fine without its postinstall, so it
+# is denied. pnpm reads this file only without `--ignore-workspace`, so install
+# in this directory with plain `pnpm install`.
+allowBuilds:
+  esbuild: false

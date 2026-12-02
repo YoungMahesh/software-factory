@@ -28,12 +28,5 @@
   },
   "engines": {
     "node": ">=20.9.0"
-  },
-  "pnpm": {
-    "onlyBuiltDependencies": [],
-    "ignoredBuiltDependencies": [
-      "sharp",
-      "unrs-resolver"
-    ]
   }
 }

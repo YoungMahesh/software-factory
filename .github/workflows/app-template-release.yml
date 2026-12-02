@@ -1,15 +1,22 @@
 name: App Template Package Release
 
-# Releases one Factory Feature package (ADR 0137) when its tag is pushed:
+# Releases one Factory Feature package (ADR 0141) when its tag is pushed:
 #   app-template/<name>/vX.Y.Z   for example  app-template/web/v1.0.0
 # The existing template tag app-template/vX.Y.Z has no package name in it and
 # does not match.
 #
-# Publishing is OFF. Unless the repository variable APP_TEMPLATE_NPM_PUBLISH is
-# set to the exact value "true", the final step is `npm publish --dry-run`, which
-# builds and validates the tarball without sending anything to the registry.
-# Do not set the variable until the operator has claimed the npm scope and
-# stored NPM_TOKEN (tracking issue #200, slice S10a).
+# A release is the `npm pack` tarball attached to a GitHub Release of this
+# repository; projects depend on its URL, which app-template/features.json
+# (the `distribution` block) computes. No registry is involved.
+#
+# Two jobs:
+#   build    read-only. Checks the tag, typechecks, tests, packs, asserts the
+#            tarball is prebuilt only and keeps it as a workflow artifact.
+#   release  runs only when the repository variable APP_TEMPLATE_PUBLISH is
+#            exactly "true". Attests the tarball and creates the GitHub Release.
+#            It never replaces an existing release or asset.
+# Do not set the variable until the first release is meant to happen
+# (tracking issue #200, slice S10a).
 
 on:
   push:
@@ -24,12 +31,16 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
-  release:
+  build:
     runs-on: ubuntu-latest
     timeout-minutes: 20
     permissions:
       contents: read
-      id-token: write # npm provenance
+    outputs:
+      tag: ${{ steps.tag.outputs.tag }}
+      version: ${{ steps.tag.outputs.version }}
+      asset: ${{ steps.tag.outputs.asset }}
+      sha256: ${{ steps.pack.outputs.sha256 }}
     steps:
       - uses: actions/checkout@v4
         with:
@@ -39,6 +50,7 @@ jobs:
         id: tag
         env:
           TAG: ${{ github.ref_name }}
+          REPOSITORY: ${{ github.repository }}
         run: |
           set -euo pipefail
           if [[ ! "$TAG" =~ ^app-template/([a-z][a-z0-9-]*)/v([0-9]+\.[0-9]+\.[0-9]+)$ ]]; then
@@ -62,22 +74,38 @@ jobs:
             echo "Version mismatch: tag $version, package.json $package_version, features.json ${registry_version:-<unregistered>}" >&2
             exit 1
           fi
+          # The tag and the asset name are computed from features.json, the
+          # record every project URL is derived from, and must match the pushed tag.
+          expected="$(NAME="$name" VERSION="$version" node -e "
+            const d = require('./app-template/features.json').distribution;
+            const fill = (t) => t.replaceAll('{name}', process.env.NAME).replaceAll('{version}', process.env.VERSION);
+            if (d.type !== 'github-release') throw new Error('unsupported distribution type ' + d.type);
+            if (d.repository !== process.env.REPOSITORY) throw new Error('distribution.repository ' + d.repository + ' is not ' + process.env.REPOSITORY);
+            process.stdout.write(fill(d.tagTemplate) + ' ' + fill(d.assetTemplate));
+          ")"
+          expected_tag="${expected% *}"
+          asset="${expected#* }"
+          if [[ "$expected_tag" != "$TAG" ]]; then
+            echo "Tag $TAG is not the tag features.json computes ($expected_tag)" >&2
+            exit 1
+          fi
           echo "name=$name" >> "$GITHUB_OUTPUT"
           echo "dir=$dir" >> "$GITHUB_OUTPUT"
           echo "version=$version" >> "$GITHUB_OUTPUT"
+          echo "tag=$TAG" >> "$GITHUB_OUTPUT"
+          echo "asset=$asset" >> "$GITHUB_OUTPUT"
 
       - uses: pnpm/action-setup@v4
         with:
-          version: 10.31.0
+          version: 12.25.1
 
       - uses: actions/setup-node@v4
         with:
           node-version: 20
-          registry-url: https://registry.npmjs.org
 
       - name: Install
         working-directory: ${{ steps.tag.outputs.dir }}
-        run: pnpm install --frozen-lockfile --ignore-workspace
+        run: pnpm install --frozen-lockfile
 
       - name: Typecheck
         working-directory: ${{ steps.tag.outputs.dir }}
@@ -88,21 +116,80 @@ jobs:
         run: pnpm test
 
       - name: Build and pack
+        id: pack
         working-directory: ${{ steps.tag.outputs.dir }}
-        run: pnpm pack --pack-destination "$RUNNER_TEMP/pack"
-
-      - name: Assert the tarball is prebuilt only
-        run: node app-template/scripts/assert-prebuilt.mjs "$RUNNER_TEMP"/pack/*.tgz
-
-      - name: Publish (dry run unless publishing is enabled)
         env:
-          PUBLISH_ENABLED: ${{ vars.APP_TEMPLATE_NPM_PUBLISH }}
-          NODE_AUTH_TOKEN: ${{ secrets.NPM_TOKEN }}
+          ASSET: ${{ steps.tag.outputs.asset }}
         run: |
           set -euo pipefail
-          flags=(--provenance --access public)
-          if [[ "$PUBLISH_ENABLED" != "true" ]]; then
-            flags+=(--dry-run)
-            echo "Publishing is disabled (APP_TEMPLATE_NPM_PUBLISH is not \"true\"): dry run only."
+          mkdir -p "$RUNNER_TEMP/raw" "$RUNNER_TEMP/pack"
+          pnpm pack --pack-destination "$RUNNER_TEMP/raw"
+          tarballs=("$RUNNER_TEMP"/raw/*.tgz)
+          if [[ "${#tarballs[@]}" -ne 1 ]]; then
+            echo "Expected exactly one tarball, found ${#tarballs[@]}" >&2
+            exit 1
           fi
-          npm publish "$RUNNER_TEMP"/pack/*.tgz "${flags[@]}"
+          mv "${tarballs[0]}" "$RUNNER_TEMP/pack/$ASSET"
+          echo "sha256=$(sha256sum "$RUNNER_TEMP/pack/$ASSET" | cut -d' ' -f1)" >> "$GITHUB_OUTPUT"
+
+      - name: Assert the tarball is prebuilt only
+        env:
+          ASSET: ${{ steps.tag.outputs.asset }}
+        run: node app-template/scripts/assert-prebuilt.mjs "$RUNNER_TEMP/pack/$ASSET"
+
+      - name: Keep the tarball as a workflow artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: tarball
+          path: ${{ runner.temp }}/pack/${{ steps.tag.outputs.asset }}
+          if-no-files-found: error
+          retention-days: 30
+
+  release:
+    # Publishing stays off until the repository variable is exactly "true".
+    if: ${{ vars.APP_TEMPLATE_PUBLISH == 'true' }}
+    needs: build
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: write # create the release
+      id-token: write # build provenance
+      attestations: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: tarball
+          path: ${{ runner.temp }}/tarball
+
+      - name: Check the tarball is the one the build job packed
+        env:
+          ASSET: ${{ needs.build.outputs.asset }}
+          EXPECTED_SHA256: ${{ needs.build.outputs.sha256 }}
+        run: |
+          set -euo pipefail
+          cd "$RUNNER_TEMP/tarball"
+          echo "$EXPECTED_SHA256  $ASSET" | sha256sum --check -
+
+      - uses: actions/attest-build-provenance@v4
+        with:
+          subject-path: ${{ runner.temp }}/tarball/${{ needs.build.outputs.asset }}
+
+      - name: Create the GitHub Release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ needs.build.outputs.tag }}
+          ASSET: ${{ needs.build.outputs.asset }}
+          VERSION: ${{ needs.build.outputs.version }}
+        run: |
+          set -euo pipefail
+          # A version's bytes are fixed once released: never replace a release
+          # or an asset, so an existing release is an error.
+          if gh release view "$TAG" --repo "$GITHUB_REPOSITORY" > /dev/null 2>&1; then
+            echo "A release for $TAG already exists; refusing to change it." >&2
+            exit 1
+          fi
+          gh release create "$TAG" "$RUNNER_TEMP/tarball/$ASSET" \
+            --repo "$GITHUB_REPOSITORY" \
+            --verify-tag \
+            --title "$TAG" \
+            --notes "Factory package tarball $ASSET (version $VERSION). Verify with: gh attestation verify $ASSET --repo $GITHUB_REPOSITORY"

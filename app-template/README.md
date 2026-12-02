@@ -23,7 +23,7 @@ See [application creation and deployment](../docs/guides/applications.md) for lo
 
 ## Factory feature packages
 
-Factory-Owned Code ([ADR 0137](../docs/adr/0137-factory-services-are-delivered-as-prebuilt-packages.md)) is delivered as separately versioned npm packages, one per Factory Feature, built from `packages/<name>/`. Each ships **prebuilt output only**: compiled JavaScript, `.d.ts` files and, where it has them, migrations. No TypeScript source ships, so a consumer needs no `transpilePackages`. A package's `version` is its Feature Version.
+Factory-Owned Code ([ADR 0137](../docs/adr/0137-factory-services-are-delivered-as-prebuilt-packages.md)) is delivered as separately versioned packages, one per Factory Feature, built from `packages/<name>/` and distributed as release tarballs ([ADR 0141](../docs/adr/0141-factory-packages-are-distributed-as-release-tarballs.md)). Each ships **prebuilt output only**: compiled JavaScript, `.d.ts` files and, where it has them, migrations. No TypeScript source ships, so a consumer needs no `transpilePackages`. A package's `version` is its Feature Version.
 
 | Feature | Package directory | Contents |
 | --- | --- | --- |
@@ -35,7 +35,15 @@ Factory-Owned Code ([ADR 0137](../docs/adr/0137-factory-services-are-delivered-a
 
 The other features of the registry (`mobile`, `agent-skills`) are not built yet. The `theme` and `types` directories remain the copied-in packages that `create-app` uses today; `create-app` copies only those two and is unchanged.
 
-Project source imports the packages as `@repo/web`, `@repo/db`, `@repo/auth`, `@repo/styling` and `@repo/storage`. The project's `package.json` maps each alias to the published package, for example `"@repo/db": "npm:@software-factory/db@1.0.0"`, so only the dependency lines name the npm scope. The scope is provisional until the first publish.
+Project source imports the packages as `@repo/web`, `@repo/db`, `@repo/auth`, `@repo/styling` and `@repo/storage`. A package is not published to any registry: each release is the `npm pack` tarball attached to a GitHub Release of the factory repository, and the project's `package.json` maps the alias to the tarball's URL, so only the dependency lines say where a package comes from:
+
+`<repository>` is `distribution.repository` of `features.json`:
+
+```json
+"@repo/web": "https://github.com/<repository>/releases/download/app-template/web/v1.0.0/web-1.0.0.tgz"
+```
+
+The URL is computed from the `distribution` block of `features.json` (see [Registry](#registry)). Installs are anonymous while the repository is public: there is no token, no `.npmrc` and no registry configuration. The package names stay `@software-factory/<name>`; they identify the package inside the tarball and claim nothing on any registry. Upgrading a feature is changing the URL in a reviewed pull request; there are no semver ranges. The project's lockfile records the URL and a `sha512` of the tarball, and an install fails if the bytes at the URL change, which needs npm 11 or pnpm 12 (pnpm 10.31 records only the hash and cannot reinstall from its lockfile, which is why the template is on pnpm 12). `gh attestation verify <tarball> --repo <repository>` checks that a downloaded tarball was built by the release workflow; installing does not check it.
 
 ### Health and database contracts
 
@@ -88,18 +96,33 @@ The package's `payload/docker-compose.storage.yml` is the factory-owned local ob
 
 ### Registry
 
-`features.json` lists, for each feature id: `package` (npm name, or `null` when it has none yet), `source` (directory under `app-template/`), `version`, `requires` (feature ids), `payload` (project-relative files the sync command copies in) and `libraries` (client libraries that `projects detect` accepts as evidence of need). `sandboxes/tests/test_app_template_packages.py` validates the schema and that every dependency resolves.
+`features.json` has a top-level `distribution` block and a `features` map. `distribution` says where the packages are released:
+
+```json
+"distribution": {
+  "type": "github-release",
+  "repository": "<owner>/<repo>",
+  "tagTemplate": "app-template/{name}/v{version}",
+  "assetTemplate": "{name}-{version}.tgz"
+}
+```
+
+`{name}` is the package directory name under `packages/` (`web`, `db`, `auth`, `styling`, `storage`), not the feature id, and `{version}` is the feature's `version`. The tarball URL of a feature version is `https://github.com/<repository>/releases/download/<tag>/<asset>`, with the tag and the asset filled from the templates: for `web` at `1.0.0` it is `https://github.com/<repository>/releases/download/app-template/web/v1.0.0/web-1.0.0.tgz`. GitHub serves release downloads for a tag with slashes (a public repository with `@scope/name@x.y.z` release tags does), so the tag is the one the release workflow is triggered by; changing a template changes the URL of every project's dependency line. `sandboxes/tests/test_app_template_packages.py` validates the block and computes the URL of every feature that has a package.
+
+Each entry of `features` lists, for each feature id: `package` (package name, or `null` when it has none yet), `source` (directory under `app-template/`), `version`, `requires` (feature ids), `payload` (project-relative files the sync command copies in) and `libraries` (client libraries that `projects detect` accepts as evidence of need). `sandboxes/tests/test_app_template_packages.py` validates the schema and that every dependency resolves.
 
 ### Developing and releasing
 
-Each package is its own project outside the root workspace; install with `pnpm install --ignore-workspace` inside it, then `pnpm typecheck`, `pnpm test` and `pnpm build` (`pnpm pack` builds first through `prepack`).
+The template uses pnpm 12.25.1 (`packageManager`, the Dockerfiles and the CI workflows). Each package is its own project outside the root workspace; install with `pnpm install` inside it, then `pnpm typecheck`, `pnpm test` and `pnpm build` (`pnpm pack` builds first through `prepack`). pnpm 12 reads which dependency build scripts may run from `pnpm-workspace.yaml` (`allowBuilds`), not from `package.json`, and fails an install that leaves one undecided; `packages/db`, `packages/auth`, `base/` and the integration fixture each carry that file. Do not pass `--ignore-workspace`: it also skips that file. A new lockfile must be written by pnpm 12, which refuses versions published in the last day (`minimumReleaseAge`).
 
 `integration/` packs the packages, installs the tarballs into a fresh Next app under `@repo/*` aliases, builds it, applies the factory and project migrations to a PostgreSQL 16 container, starts the local object storage from the storage package's payload, starts the standalone server and checks `/api/health` with the database and object storage up, either stopped, and the database reached over TLS with `RESOURCE_PLANE_CA_CERT`, signs up an allowlisted email, refuses another with 403 and signs in, then builds the app in Docker from the tarballs. A second suite builds the template web base with and without the styling package. The auth tests of `packages/auth` also run against PostgreSQL 16. It needs Docker and network access, and skips itself with a stated reason where Docker is missing:
 
 ```bash
 cd app-template/integration
-pnpm install --ignore-workspace
+pnpm install
 pnpm test   # REQUIRE_DOCKER_INTEGRATION=1 fails instead of skipping
 ```
 
-Pushing a tag `app-template/<name>/vX.Y.Z` runs `.github/workflows/app-template-release.yml`, which checks the tag against `package.json` and `features.json`, installs, typechecks, tests, packs, asserts the tarball is prebuilt only, and then runs `npm publish --provenance --access public`. **The workflow publishes nothing unless the repository variable `APP_TEMPLATE_NPM_PUBLISH` is exactly `true`; otherwise that step is a `--dry-run`.** The variable is unset until the operator has claimed the npm scope and stored the publish token.
+A third suite, `tests/url-install.test.ts`, needs no Docker. It serves the packed `web` and `db` tarballs from a local HTTP server at the URLs `features.json` computes (a 302 to an extension-less location on another host name, as GitHub does) and installs them as URL dependencies under `@repo/*` with npm 11 and pnpm 12. It checks that each lockfile records the URL and a `sha512`, that a clean directory reinstalls from the lockfile with a fresh cache (`npm ci`, `pnpm install --frozen-lockfile`), and that the same URL serving different bytes fails with the manager's integrity error. It uses the `npm` and `pnpm` on `PATH` and fails if they are not npm 11 and pnpm 12.
+
+Pushing a tag `app-template/<name>/vX.Y.Z` runs `.github/workflows/app-template-release.yml` in two jobs. `build` has read-only permissions: it checks that the tag, `package.json`, `features.json` and the tag `distribution` computes agree, installs, typechecks, tests, packs, renames the tarball to the asset name, asserts it is prebuilt only and keeps it as a workflow artifact. `release` needs `build`, has `contents: write`, `id-token: write` and `attestations: write`, attests the tarball with `actions/attest-build-provenance` and creates the GitHub Release with `gh release create`; it fails if a release for the tag exists and never replaces a release or an asset, so a version's bytes are fixed once released. **The `release` job runs only when the repository variable `APP_TEMPLATE_PUBLISH` is exactly `true`; otherwise the workflow only builds, tests and packs, and creates no release.** The variable stays unset until the first release is meant to happen.

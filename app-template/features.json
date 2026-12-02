@@ -1,6 +1,12 @@
 {
-  "$comment": "Registry of Factory Features (ADR 0135, ADR 0137). Field meanings are in app-template/README.md.",
+  "$comment": "Registry of Factory Features (ADR 0135, ADR 0137, ADR 0141). Field meanings are in app-template/README.md.",
   "schemaVersion": 1,
+  "distribution": {
+    "type": "github-release",
+    "repository": "sFactory0/software-factory",
+    "tagTemplate": "app-template/{name}/v{version}",
+    "assetTemplate": "{name}-{version}.tgz"
+  },
   "features": {
     "web": {
       "package": "@software-factory/web",

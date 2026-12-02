@@ -110,7 +110,7 @@ describe.skipIf(!hasDocker)(
       fs.copyFileSync(tarballs.db, path.join(consumer, "vendor/db.tgz"));
       fs.copyFileSync(tarballs.auth, path.join(consumer, "vendor/auth.tgz"));
       fs.copyFileSync(tarballs.storage, path.join(consumer, "vendor/storage.tgz"));
-      run("pnpm", ["install", "--ignore-workspace"], { cwd: consumer });
+      run("pnpm", ["install"], { cwd: consumer });
 
       // The aliases resolve to the factory packages, with no TypeScript source.
       for (const [alias, pkg] of [["web", "@software-factory/web"], ["db", "@software-factory/db"], ["auth", "@software-factory/auth"], ["storage", "@software-factory/storage"]]) {

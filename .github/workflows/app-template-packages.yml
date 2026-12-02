@@ -4,7 +4,8 @@ name: App Template Packages
 # pack, install into a fresh Next app, build, apply migrations against
 # PostgreSQL 16, start the server and read /api/health (with and without TLS and
 # with the database stopped), sign up and sign in through the auth package, build
-# the consumer in Docker, and build the template web base with and without the
+# the consumer in Docker, install the packed tarballs as URL dependencies with
+# npm 11 and pnpm 12, and build the template web base with and without the
 # styling package. Nothing is published from here.
 
 on:
@@ -45,7 +46,7 @@ jobs:
           persist-credentials: false
       - uses: pnpm/action-setup@v4
         with:
-          version: 10.31.0
+          version: 12.25.1
       - uses: actions/setup-node@v4
         with:
           node-version: 20
@@ -54,7 +55,7 @@ jobs:
           set -euo pipefail
           for name in web db; do
             (cd "app-template/packages/$name" \
-              && pnpm install --frozen-lockfile --ignore-workspace \
+              && pnpm install --frozen-lockfile \
               && pnpm run typecheck \
               && pnpm test)
           done
@@ -66,7 +67,7 @@ jobs:
           set -euo pipefail
           for name in auth styling; do
             (cd "app-template/packages/$name" \
-              && pnpm install --frozen-lockfile --ignore-workspace \
+              && pnpm install --frozen-lockfile \
               && pnpm run typecheck \
               && pnpm test)
           done
@@ -76,7 +77,7 @@ jobs:
           REQUIRE_DOCKER_INTEGRATION: "1"
         working-directory: app-template/packages/storage
         run: |
-          pnpm install --frozen-lockfile --ignore-workspace
+          pnpm install --frozen-lockfile
           pnpm run typecheck
           pnpm test
       # Vitest 5's reporter needs Map.groupBy (Node 21+) to print failures; the
@@ -84,12 +85,15 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: 22
+      # The URL-install test needs npm 11 and pnpm 12 (ADR 0141): Node 22 ships npm 10.
+      - name: Install npm 11
+        run: npm install --global npm@11
       - name: Integration test
         working-directory: app-template/integration
         env:
           # Fail instead of skipping when Docker is missing.
           REQUIRE_DOCKER_INTEGRATION: "1"
         run: |
-          pnpm install --frozen-lockfile --ignore-workspace
+          pnpm install --frozen-lockfile
           pnpm run typecheck
           pnpm test

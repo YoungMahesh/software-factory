@@ -1,13 +1,13 @@
 FROM node:20-alpine AS base
 RUN apk add --no-cache libc6-compat openssl
-RUN corepack enable && corepack prepare pnpm@10.31.0 --activate
+RUN corepack enable && corepack prepare pnpm@12.25.1 --activate
 WORKDIR /app
 
 FROM base AS builder
 COPY . .
 ENV NEXT_TELEMETRY_DISABLED=1
 # The factory packages come from tarballs in vendor/, as they would from the registry.
-RUN pnpm install --ignore-workspace
+RUN pnpm install
 ENV NODE_ENV=production
 RUN pnpm build
 RUN mkdir -p /app/public
