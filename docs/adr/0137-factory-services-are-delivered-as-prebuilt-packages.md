@@ -1,6 +1,6 @@
 # Factory Services Are Delivered as Prebuilt Packages
 
-**Status**: Accepted design; implementation pending. Amends [ADR 0135](0135-app-template-as-separately-versioned-factory-features.md); extends [ADR 0134](0134-factory-state-lives-only-in-the-central-config-store.md) and [ADR 0136](0136-staging-credentials-are-delivered-only-to-the-staging-environment.md).
+**Status**: Accepted design; implementation pending. Amends [ADR 0135](0135-app-template-as-separately-versioned-factory-features.md); extends [ADR 0134](0134-factory-state-lives-only-in-the-central-config-store.md) and [ADR 0136](0136-staging-credentials-are-delivered-only-to-the-staging-environment.md). Where the packages are published is amended by [ADR 0140](0140-factory-packages-are-published-to-github-packages-for-now.md).
 
 Software Factory is the developer of its projects. The code that provides a Factory Feature, such as the database layer, authentication, object storage, styling and the shared types, is Factory-Owned Code. It is identical in every project that adopts a given Feature Version, changed only in the factory, and delivered by upgrade. A project owns only its own logic, which keeps provisioning, verification, inventory and upgrades quick, and keeps a project open-sourceable like any other.
 
