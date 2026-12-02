@@ -76,6 +76,7 @@ nav:
 - User Guides:
   - CLI Reference: guides/cli.md
   - Application Creation & Deployment: guides/applications.md
+  - Connecting Existing Projects: guides/connecting-projects.md
   - Factory Backend: guides/control-plane.md
   - Deployment Backend: guides/deployment-backend.md
   - Resource Plane VPS Deployment: guides/resource-plane-deployment.md

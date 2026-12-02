@@ -1,7 +1,9 @@
 """Keep current user documentation aligned with executable public interfaces."""
 
 from pathlib import Path
+import json
 import re
+import shlex
 import tomllib
 from urllib.parse import unquote, urlsplit
 
@@ -16,12 +18,15 @@ from sandbox.dashboard_deploy import (
 )
 from sandbox.web import app as web_app
 from sandbox.infra_deploy import create_parser as infra_parser
+from sandbox.projects._cli import create_parser as projects_parser
 from scripts.create_app import create_parser as scaffold_parser
 
 
 ROOT = Path(__file__).resolve().parents[2]
 CLI_REFERENCE = ROOT / "docs/guides/cli.md"
 CONTROL_PLANE_GUIDE = ROOT / "docs/guides/control-plane.md"
+CONNECTING_PROJECTS_GUIDE = ROOT / "docs/guides/connecting-projects.md"
+CONNECT_PROJECT_SKILL = ROOT / "sandboxes/shared/skills/connect-project/SKILL.md"
 
 
 @pytest.mark.parametrize(
@@ -57,6 +62,45 @@ def test_installed_commands_are_documented():
     missing_readme = [name for name in project["project"]["scripts"] if name not in readme_text]
     assert not missing_cli, f"Installed commands missing from CLI reference: {missing_cli}"
     assert not missing_readme, f"Installed commands missing from readme.md: {missing_readme}"
+
+
+@pytest.mark.parametrize("source", [CONNECTING_PROJECTS_GUIDE, CONNECT_PROJECT_SKILL])
+def test_connecting_projects_commands_match_projects_cli_parser(source):
+    """Parse fenced and inline CLI examples, including the skill's placeholder arguments."""
+    document = source.read_text()
+    parser = projects_parser()
+    commands = set()
+    examples = re.findall(r"`(modal-sandbox projects [^`\n]+)`", document)
+    for block in re.findall(r"```bash\n(.*?)\n```", document, re.DOTALL):
+        examples.extend(line.strip() for line in block.splitlines() if line.strip().startswith("modal-sandbox projects "))
+    for example in examples:
+        example = re.sub(r"<[^>]+>", "my-app", example)
+        argv = shlex.split(example)[2:]
+        commands.add(argv[0])
+        parser.parse_args(argv)
+    assert {"connect", "detect", "provision", "sync", "verify"} <= commands
+
+
+def test_shared_agent_skills_listing_matches_skill_files():
+    listing = (ROOT / "docs/index.md").read_text()
+    skill_dirs = (ROOT / "sandboxes/shared/skills")
+    skill_names = {
+        path.parent.name for path in skill_dirs.glob("*/SKILL.md")
+    }
+    missing = sorted(name for name in skill_names if f"`{name}`" not in listing)
+    assert not missing, f"Shared Agent Skills missing from docs/index.md: {missing}"
+
+
+def test_connect_project_tarball_example_uses_feature_distribution_templates():
+    guide = CONNECTING_PROJECTS_GUIDE.read_text()
+    registry = json.loads((ROOT / "app-template/features.json").read_text())
+    distribution = registry["distribution"]
+    web = registry["features"]["web"]
+    tag = distribution["tagTemplate"].format(name="web", version=web["version"])
+    asset = distribution["assetTemplate"].format(name="web", version=web["version"])
+    expected = f'"@repo/web": "https://github.com/<distribution.repository>/releases/download/{tag}/{asset}"'
+    assert expected in guide
+    assert "`<distribution.repository>` with the config value" in guide
 
 
 def test_public_docs_do_not_reference_private_org_repo():
