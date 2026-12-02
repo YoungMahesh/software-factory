@@ -127,6 +127,23 @@ The inventory of Factory Features implemented in a Factory Project. It records i
 **Inventory Retry Receipt**:
 A retained record of a pending Project Feature Manifest update after successful implementation. It supports completing the inventory update without repeating the implementation or provisioning.
 
+**Adoption**:
+The integration of Factory Features into a Factory Project after its Project Connection, from detecting what the project needs to verifying the result. Project Connection is only the registration that precedes it.
+_Avoid_: Onboarding, connecting (which is registration only)
+
+**Comparison**:
+The step of Adoption, before the operator confirms which Factory Features to adopt, in which a Factory Project's own implementation of something the factory owns is compared with the factory's. It produces a Comparison Report.
+
+**Comparison Report**:
+The private record of one Comparison: for each area of what the factory owns that has a counterpart in the project, whether the two are the same, one is better, or they differ equally, and why. It is kept in the Central Config Store and never published.
+
+**Absorption**:
+The factory adapting something it owns to a better practice (an idea, architecture or convention) found in a connected Factory Project. The practice is re-implemented in the factory's own code and words, never copied from the project, and then reaches every Factory Project by upgrade.
+_Avoid_: Learning, merge, port, import
+
+**Absorption Proposal**:
+The anonymized, operator-approved public statement proposing one Absorption, written only in the factory's own terms with no project name and no project code.
+
 **Builder Workspace**:
 A development workspace created through the Builder, with its own coding conversation, hosted in a Development Sandbox that the operator selects or launches for it; existing UI and API terminology calls this a Factory App. Its identity is separate from its Target Repository and any Hosted App, and its tracking ends when its sandbox terminates. Removing it settles its conversation and leaves the Target Repository, its worktree, and every other conversation in the sandbox untouched.
 _Avoid_: Factory App (except existing UI/API names), Builder project, prompt project
