@@ -44,7 +44,7 @@ jobs:
       - uses: actions/checkout@v4
         with:
           persist-credentials: false
-      # Not pnpm/action-setup: it refuses a `version` that differs from the
+      # Not the pnpm setup action: it refuses a `version` that differs from the
       # factory root's packageManager (pnpm 10.31.0), which stays as it is.
       - name: Install pnpm 12
         run: npm install --global pnpm@12.25.1
