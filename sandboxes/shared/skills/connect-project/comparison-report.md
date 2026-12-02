@@ -36,7 +36,7 @@ proposals:
 
 ## Rules
 
-- `compared_commit` is the full lowercase SHA of the default-branch commit you compared (`projects detect` prints it).
+- `compared_commit` is the full lowercase SHA of the default-branch commit you compared (`modal-sandbox projects detect <repo> --json` prints it as `commit`; the plain output shows only its first 12 characters).
 - `areas`: one finding per area, at most once each, only for an area that has a counterpart in the project. Area ids are the ones `projects compare areas` prints: `web`, `db`, `auth`, `storage`, `styling`, `template`, `payload`, `skills`, `docs`, `tooling`. `verdict` is `same`, `factory-better`, `project-better` or `differs-equal`. `reason` is required (at most 300 characters); `evidence` is optional (at most 1000).
 - `proposals`: at most five. A proposal's area needs a finding with verdict `project-better` or `differs-equal`. A `criterion` is exactly one of:
   - `removes-dependency`: the same behavior with fewer dependencies or less code.
