@@ -43,7 +43,7 @@ def create_parser() -> argparse.ArgumentParser:
             "  modal-sandbox infra <deploy|dashboard|deployer|deployment-backend|caddy>   Manage Factory Host stacks\n"
             "  modal-sandbox deployment <status|pause|resume|refresh-config|backup|restore|import|recover>   Operate Deployment Backend\n"
             "  modal-sandbox state <migrate|backup|restore>   Migrate JSON state and backup/restore SQLite\n"
-            "  modal-sandbox projects <connect|detect|provision|retry|migrate-manifests> Register projects, detect services, manage inventory\n"
+            "  modal-sandbox projects <connect|detect|provision|sync|retry|migrate-manifests> Register projects, detect services, sync payload files\n"
             "  modal-sandbox create-app [OPTIONS]             Scaffold a new Next.js / Expo application\n"
             "  modal-sandbox deploy-app [OPTIONS]             Deploy a Hosted App to the VPS"
         ),

@@ -1,7 +1,7 @@
 {
   "name": "@software-factory/web",
   "version": "1.0.0",
-  "description": "Software Factory web feature: health handler and shared types. Prebuilt: compiled JavaScript and type declarations only.",
+  "description": "Software Factory web feature: health handler, shared types and the Dockerfile, compose file and workspace files synced into a project. Prebuilt: compiled JavaScript, type declarations and payload files only.",
   "license": "MIT",
   "repository": {
     "type": "git",
@@ -20,7 +20,8 @@
     "./package.json": "./package.json"
   },
   "files": [
-    "dist"
+    "dist",
+    "payload"
   ],
   "engines": {
     "node": ">=20.9.0"

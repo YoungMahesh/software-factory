@@ -104,7 +104,7 @@ claudeprofile status
 
 ### `modal-sandbox projects`
 
-Registers repositories explicitly in `config/projects/<repo>/features.yml`, retries pending inventory writes, reports what a repository's code uses, and translates legacy manifest entries. A connected project can have an empty `features` mapping until a factory capability has been verified. Every entry is keyed by a feature id from `app-template/features.json` and carries a `version` and a `verified_commit`.
+Registers repositories explicitly in `config/projects/<repo>/features.yml`, retries pending inventory writes, reports what a repository's code uses, syncs factory payload files into a project checkout, and translates legacy manifest entries. A connected project can have an empty `features` mapping until a factory capability has been verified. Every entry is keyed by a feature id from `app-template/features.json` and carries a `version` and a `verified_commit`.
 
 ```bash
 # Explicitly connect one existing repository in GH_ORG_NAME
@@ -124,6 +124,10 @@ modal-sandbox projects migrate-manifests
 # Create Resource Plane resources for a connected project and record its Staging Credentials
 modal-sandbox projects provision my-service database object-storage
 modal-sandbox projects provision my-service database auth --signup-email owner@example.com
+
+# In the project checkout, after installing its dependencies: copy the factory packages' payload files (explicit; never run on install)
+modal-sandbox projects sync my-service --dir ./my-service
+modal-sandbox projects sync my-service --dir ./my-service --check
 ```
 
 `detect` downloads the default branch's current commit through the GitHub API, reads every `package.json` and the non-test source, and writes nothing to GitHub or the Central Config Store. A service (`database`, `auth` or `object-storage`) counts as evidenced only when a client library listed for it in `app-template/features.json` is declared in a `package.json` and imported by non-test source (test files and directories such as `*.test.ts`, `__tests__/` and `tests/` are skipped). Placeholder variables, compose services and dependencies that nothing imports are not evidence. An adopted feature's `@repo/<service>` package counts the same way. The report lists the evidenced services, the adopted features, entries that are **stale** (recorded, but no evidence in code) or **behind** (older than the registry), and libraries that look like a database, authentication or storage client but are not in the registry, for the operator to classify. `styling`, `mobile` and `agent-skills` cannot be detected from code and are never reported as stale. `--json` prints the same report with the keys `repository`, `connected`, `default_branch`, `commit`, `services`, `adopted`, `stale`, `behind`, `unrecognized_libraries`, `legacy_entries` and `unknown_entries`.
@@ -141,6 +145,8 @@ modal-sandbox projects provision my-service database auth --signup-email owner@e
 | `--signup-email` | `provision` | Email allowed to sign up; repeatable. Required for `auth` and written to `SIGNUP_ALLOWLIST`. |
 | `--overwrite` | `provision` | Replace existing `staging.env` values for the keys this run provisions (never `BETTER_AUTH_SECRET`). |
 | `--rotate-auth-secret` | `provision` | Generate a new `BETTER_AUTH_SECRET`, replacing the existing one and ending every session. |
+| `--dir` | `sync` | The project checkout (default: `./<repo>` if that directory exists, otherwise the current directory). |
+| `--check` | `sync` | Change nothing; list every payload file that differs from its package version or is missing, and exit non-zero if there is any. |
 
 #### `projects provision`
 
@@ -151,6 +157,31 @@ Credentials go only to `env/<repo>/staging.env` in the Central Config Store, SOP
 It is idempotent. A second run reports the existing resources and writes nothing. Existing `staging.env` values, including entries an operator added, are never changed unless `--overwrite` names them, and an existing `BETTER_AUTH_SECRET` is replaced only by `--rotate-auth-secret`. Output lists resource names and variable names only; no value, token or connection string is printed, and errors from the services it calls are scrubbed. If the write fails after resources were created, run it again.
 
 `staging.env` is not delivered to sandboxes: `ghclone`, `pull-repo-env` without `--name`, environment-map delivery and sandbox launches skip it, and `push-repo-env` refuses to write it. `deploy-app --repo` reads it on top of the project's default environment. To read it yourself, use `pull-repo-env --name staging.env --dest <file>`.
+
+#### `projects sync`
+
+`sync <repo> [--dir <path>] [--check]` copies the payload files of the factory packages a project has installed into its checkout ([ADR 0137](../adr/0137-factory-services-are-delivered-as-prebuilt-packages.md) decision 3, [ADR 0138](../adr/0138-connecting-an-existing-repository-to-the-factory.md) step 4). It is a local command: it reads no credentials, calls neither GitHub nor the Central Config Store, and never runs on install. Install the project's dependencies first.
+
+A package's `payload/<path>` file is copied to `<path>` in the project. The packages and their files are the `payload` lists of `app-template/features.json`:
+
+| Feature | Files |
+| :--- | :--- |
+| `web` | `Dockerfile`, `.dockerignore`, `docker-compose.yml` (the `web` service and the `migrate` profile service that runs the web workspace's `db:migrate`), `pnpm-workspace.yaml` |
+| `database` | `apps/web/drizzle.config.ts`, `docker-compose.db.yml` (local PostgreSQL 16, the Resource Plane's major version) |
+| `object-storage` | `docker-compose.storage.yml` (local SeaweedFS) |
+
+The packages are found by reading every `package.json` in the checkout (skipping `node_modules`): a dependency named `@repo/<service>` that is not a `workspace:` link and resolves, from the declaring `package.json` upward, to an installed package with the registry's name (`@software-factory/<service>`). The payload comes from that installed package, so a project is synced to the version it has installed, and the output shows when it is older or newer than the registry's. Only the files the registry lists are copied; other files in a package's `payload/` are reported and left alone. Files are written atomically and only below the checkout, a symlink in `node_modules` or the project is never followed outside it, and every file is read before the first write, so an error such as a declared package that is not installed, a package that lacks a listed file, or two versions of one package in a workspace leaves the project unchanged.
+
+```text
+$ modal-sandbox projects sync my-service --dir ./my-service
+Factory packages: web 1.0.0, database 1.0.0
+  added    Dockerfile (web)
+  updated  pnpm-workspace.yaml (web)
+  added    apps/web/drizzle.config.ts (database)
+Synced 3 of 6 payload files.
+```
+
+It is idempotent: a second run reports that nothing changed and does not rewrite a file. `--check` changes nothing, prints each file that `differs` or is `missing`, and exits 1 when there is any (exit 0 and "All N payload files match their package versions." otherwise), which is how a project is shown to be up to date. A project with no factory packages installed prints that and exits 0.
 
 ### `push-repo-env`
 Encrypts and commits repository secrets or Git authorship into the centralized `config` repository under `env/<repo>/` without leaving sensitive unencrypted keys in the workspace. Checks `env/<repo>/env.map` in `config` before pushing so monorepo `.env` files at paths other than `.env` are discovered and synchronized cleanly.

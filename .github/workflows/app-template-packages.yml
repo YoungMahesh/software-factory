@@ -5,7 +5,8 @@ name: App Template Packages
 # PostgreSQL 16, start the server and read /api/health (with and without TLS and
 # with the database stopped), sign up and sign in through the auth package, build
 # the consumer in Docker, install the packed tarballs as URL dependencies with
-# npm 11 and pnpm 12, and build the template web base with and without the
+# npm 11 and pnpm 12, sync the packages' payload files into a project and build
+# and run it with them, and build the template web base with and without the
 # styling package. Nothing is published from here.
 
 on:
@@ -17,6 +18,7 @@ on:
       - "app-template/features.json"
       - "app-template/apps/web/base/**"
       - "app-template/base/**"
+      - "sandboxes/sandbox/projects/**"
       - ".github/workflows/app-template-*.yml"
   push:
     branches: [main]
@@ -27,6 +29,7 @@ on:
       - "app-template/features.json"
       - "app-template/apps/web/base/**"
       - "app-template/base/**"
+      - "sandboxes/sandbox/projects/**"
       - ".github/workflows/app-template-*.yml"
 
 permissions:
@@ -89,6 +92,12 @@ jobs:
       # The URL-install test needs npm 11 and pnpm 12 (ADR 0141): Node 22 ships npm 10.
       - name: Install npm 11
         run: npm install --global npm@11
+      # tests/payload-sync.test.ts runs the real `modal-sandbox projects sync`.
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Install the factory CLI
+        run: pip install .
       - name: Integration test
         working-directory: app-template/integration
         env:

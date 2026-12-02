@@ -4,11 +4,17 @@
 //   node assert-prebuilt.mjs <package>.tgz [...]
 //
 // A package may contain compiled JavaScript, `.d.ts` declarations and, where it
-// has them, migrations. It must not contain TypeScript source, so a project
-// needs no `transpilePackages` and its typecheck never covers factory source.
+// has them, migrations and payload files. It must not contain TypeScript source,
+// so a project needs no `transpilePackages` and its typecheck never covers
+// factory source.
+//
+// The one exception is `package/payload/**`: payload files (such as the Drizzle
+// config) are copied into a project by `modal-sandbox projects sync` and never
+// imported from the package, so a `.ts` file there is not package source.
 import { execFileSync } from "node:child_process";
 
 const FORBIDDEN_SOURCE = /(?<!\.d)\.(ts|tsx|mts|cts)$/;
+const PAYLOAD_DIR = "package/payload/";
 const FORBIDDEN_DIRS = ["package/src/", "package/tests/", "package/node_modules/"];
 const REQUIRED = ["package/package.json", "package/dist/index.js", "package/dist/index.d.ts"];
 
@@ -18,7 +24,10 @@ export function checkTarball(tarball) {
   const entries = listing.split("\n").filter(Boolean);
   const problems = [];
   for (const entry of entries) {
-    if (FORBIDDEN_SOURCE.test(entry)) {
+    if (entry.startsWith("/") || entry.split("/").includes("..")) {
+      problems.push(`Path escapes the package: ${entry}`);
+    }
+    if (FORBIDDEN_SOURCE.test(entry) && !entry.startsWith(PAYLOAD_DIR)) {
       problems.push(`TypeScript source in package: ${entry}`);
     }
     if (FORBIDDEN_DIRS.some((dir) => entry.startsWith(dir))) {

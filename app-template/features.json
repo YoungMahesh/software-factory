@@ -42,7 +42,7 @@
       "source": "packages/db",
       "version": "1.0.0",
       "requires": ["web"],
-      "payload": ["apps/web/drizzle.config.ts"],
+      "payload": ["apps/web/drizzle.config.ts", "docker-compose.db.yml"],
       "libraries": [
         "pg",
         "postgres",
