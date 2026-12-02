@@ -1,6 +1,6 @@
 # Connecting an Existing Repository to the Factory
 
-**Status**: Accepted design; implementation pending. Extends [ADR 0102](0102-factory-project-inventory-and-app-template-releases.md), which left capability integrations as later work; builds on [ADR 0134](0134-factory-state-lives-only-in-the-central-config-store.md), [ADR 0135](0135-app-template-as-separately-versioned-factory-features.md), [ADR 0136](0136-staging-credentials-are-delivered-only-to-the-staging-environment.md) and [ADR 0137](0137-factory-services-are-delivered-as-prebuilt-packages.md).
+**Status**: Accepted design; implementation pending. Extends [ADR 0102](0102-factory-project-inventory-and-app-template-releases.md), which left capability integrations as later work; builds on [ADR 0134](0134-factory-state-lives-only-in-the-central-config-store.md), [ADR 0135](0135-app-template-as-separately-versioned-factory-features.md), [ADR 0136](0136-staging-credentials-are-delivered-only-to-the-staging-environment.md) and [ADR 0137](0137-factory-services-are-delivered-as-prebuilt-packages.md). The flow gains a Comparison step ([ADR 0142](0142-the-factory-absorbs-better-practices-from-the-projects-it-connects.md)).
 
 Bringing an existing repository onto the factory's services is a sequence of separate steps run by `modal-sandbox projects`, not a single action. Project Connection stays exactly what ADR 0102 defines: registration, with no change to application code. Everything after it integrates Factory Features, and each feature is recorded only after it verifies.
 
@@ -19,6 +19,8 @@ Bringing an existing repository onto the factory's services is a sequence of sep
 5. After the operator merges, `verify <repo> <feature>...` checks the merged default-branch commit. It runs the common gate (install, typecheck, production build and the project's own tests), confirms the payload files match their package versions, deploys to the Staging Environment, and reads the health route's `checks`. Only then does it record `version` and `verified_commit`. A failed manifest write keeps the retry receipt of ADR 0102.
 
 Nothing is recorded from a branch.
+
+[ADR 0142](0142-the-factory-absorbs-better-practices-from-the-projects-it-connects.md) inserts a **Comparison** between steps 2 and 3, so the flow is: connect, detect, Comparison, operator confirmation, provision, replace code, verify. The Comparison compares the project's own implementation of what the factory owns with the factory's, before anything is replaced, and may lead the operator to keep the project's own or to approve an Absorption Proposal. The step numbers above are unchanged.
 
 ## Where `verify` runs
 
