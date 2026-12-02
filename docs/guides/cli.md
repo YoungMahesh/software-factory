@@ -106,7 +106,7 @@ claudeprofile status
 
 For the operator workflow that connects an existing repository and adopts approved features, see [Connecting an Existing Project](connecting-projects.md).
 
-Registers repositories explicitly in `config/projects/<repo>/features.yml`, retries pending inventory writes, reports what a repository's code uses, syncs factory payload files into a project checkout, verifies a merged project and records its features, and translates legacy manifest entries. A connected project can have an empty `features` mapping until a factory capability has been verified. Every entry is keyed by a feature id from `app-template/features.json` and carries a `version` and a `verified_commit`.
+Registers repositories explicitly in `config/projects/<repo>/features.yml`, retries pending inventory writes, reports what a repository's code uses, syncs factory payload files into a project checkout, verifies a merged project and records its features, stores a project's private Comparison Report and the operator's decisions on its proposals, and translates legacy manifest entries. A connected project can have an empty `features` mapping until a factory capability has been verified. Every entry is keyed by a feature id from `app-template/features.json` and carries a `version` and a `verified_commit`.
 
 ```bash
 # Explicitly connect one existing repository in GH_ORG_NAME
@@ -135,6 +135,16 @@ modal-sandbox projects sync my-service --dir ./my-service --check
 modal-sandbox projects verify my-service
 modal-sandbox projects verify my-service database object-storage
 modal-sandbox projects verify my-service --acknowledge-test-failures
+
+# The Comparison step of an Adoption: the checklist, then the private Comparison Report the agent wrote
+modal-sandbox projects compare areas
+modal-sandbox projects compare areas --json
+modal-sandbox projects compare save my-service comparison-report.yml
+modal-sandbox projects compare show my-service
+modal-sandbox projects compare show my-service --json
+
+# The operator's decision on a proposal (never inside a sandbox)
+modal-sandbox projects compare decide my-service auth-revoke-sessions-on-password-change declined
 ```
 
 `detect` downloads the default branch's current commit through the GitHub API, reads every `package.json` and the non-test source, and writes nothing to GitHub or the Central Config Store. A service (`database`, `auth` or `object-storage`) counts as evidenced only when a client library listed for it in `app-template/features.json` is declared in a `package.json` and imported by non-test source (test files and directories such as `*.test.ts`, `__tests__/` and `tests/` are skipped). Placeholder variables, compose services and dependencies that nothing imports are not evidence. An adopted feature's `@repo/<service>` package counts the same way. The report lists the evidenced services, the adopted features, entries that are **stale** (recorded, but no evidence in code) or **behind** (older than the registry), and libraries that look like a database, authentication or storage client but are not in the registry, for the operator to classify. `styling`, `mobile` and `agent-skills` cannot be detected from code and are never reported as stale. `--json` prints the same report with the keys `repository`, `connected`, `default_branch`, `commit`, `services`, `adopted`, `stale`, `behind`, `unrecognized_libraries`, `legacy_entries` and `unknown_entries`.
@@ -145,9 +155,9 @@ modal-sandbox projects verify my-service --acknowledge-test-failures
 
 | Option | Command | Description |
 | :--- | :--- | :--- |
-| `--org` | `connect`, `detect`, `migrate-manifests`, `provision`, `verify` | Organization containing the selected repository and Central Config Store (defaults to `GH_ORG_NAME`). |
-| `--token` | `connect`, `retry`, `detect`, `migrate-manifests`, `provision`, `verify` | GitHub token (defaults to `GH_TOKEN`). |
-| `--json` | `detect` | Print the report as JSON. |
+| `--org` | `connect`, `detect`, `migrate-manifests`, `provision`, `verify`, `compare save`, `compare show`, `compare decide` | Organization containing the selected repository and Central Config Store (defaults to `GH_ORG_NAME`). |
+| `--token` | `connect`, `retry`, `detect`, `migrate-manifests`, `provision`, `verify`, `compare save`, `compare show`, `compare decide` | GitHub token (defaults to `GH_TOKEN`). |
+| `--json` | `detect`, `compare areas`, `compare show` | Print the report as JSON. |
 | `--dry-run` | `migrate-manifests` | Show the translation without writing. |
 | `--signup-email` | `provision` | Email allowed to sign up; repeatable. Required for `auth` and written to `SIGNUP_ALLOWLIST`. |
 | `--overwrite` | `provision` | Replace existing `staging.env` values for the keys this run provisions (never `BETTER_AUTH_SECRET`). |
@@ -156,6 +166,8 @@ modal-sandbox projects verify my-service --acknowledge-test-failures
 | `--check` | `sync` | Change nothing; list every payload file that differs from its package version or is missing, and exit non-zero if there is any. |
 | `[feature...]` | `verify` | Features to verify and record. Default: every factory package the project has installed. |
 | `--acknowledge-test-failures` | `verify` | Record even though the project's own tests fail, acknowledging that they already failed before this change. The flag is printed in the output. |
+| `<report-file>` | `compare save` | The Comparison Report, as YAML or JSON. |
+| `<proposal-id> declined\|deferred` | `compare decide` | The proposal's id (printed by `compare save` and `compare show`) and the operator's decision. |
 
 #### `projects provision`
 
@@ -226,6 +238,39 @@ Per-feature result:
 ```
 
 Exit codes: 0 when every selected feature is recorded (or already was), 1 when a stage failed and nothing was recorded, 2 when verification passed but the manifest write is pending a retry. `deploy-app` deploys the branch's head, so a push that lands during a run is caught by the head checks before the deploy and before the write rather than recorded.
+
+#### `projects compare`
+
+The Comparison step of an Adoption ([ADR 0142](../adr/0142-the-factory-absorbs-better-practices-from-the-projects-it-connects.md)): before the operator confirms which features to adopt, the agent compares the project's own implementation of what the factory owns with the factory's and writes a **Comparison Report**. These commands list the checklist, validate and store the report, read it back and record the operator's decisions. The agent does the comparing; the commands own the format and the record. The report is private factory knowledge about a project: it is stored only in the Central Config Store at `projects/<repo>/comparison.yml`, next to the project's manifest, and never in the project's repository or the public one. A project must be connected before its first report is saved.
+
+`areas [--json]` prints the checklist: ten fixed area ids, what each covers, and for a package area the registry's package and version. The package areas are `web`, `db`, `auth`, `storage` and `styling` (the packages in `app-template/features.json`); the others are `template` (the starter template), `payload` (Dockerfile, compose files, workspace file), `skills`, `docs` and `tooling` (package manager, scripts, linting, typechecking, testing, CI). It reads only the local registry, so it needs no credentials.
+
+`save <repo> <report-file>` validates the report, then writes it conditionally on the version it read. The report file is YAML or JSON:
+
+```yaml
+compared_commit: "<full SHA of the default-branch commit that was compared>"
+areas:                       # one finding per area that has a counterpart in the project
+  - area: auth               # one of the area ids; each at most once
+    verdict: project-better  # same | factory-better | project-better | differs-equal
+    reason: "Sessions are revoked on password change."   # required, at most 300 characters
+    evidence: "Optional: a scenario or test, at most 1000 characters."
+proposals:                   # at most 5
+  - area: auth               # needs a finding with verdict project-better or differs-equal
+    title: "Revoke sessions on password change"          # at most 80 characters
+    criterion: safer-default # removes-dependency | safer-default | tests | contracts
+    evidence: "What shows it: a scenario or test, at most 2000 characters."
+    generality: "Why it helps every project that adopts the feature, not only this one (at most 600 characters)."
+```
+
+Every field is strict: an unknown field, a value outside its list, a missing required field or an over-long text is refused, and all problems are listed at once. A proposal's id is derived from its area and title (`auth-revoke-sessions-on-password-change`), so it stays the same in every later Comparison of the project; leave `id` out (if given, it must equal the derived id). A report never carries a proposal's status: it is `draft` until the tool records a decision (`status` may be left out or be `draft`, and `issue_url` is not accepted). More than five proposals are refused; keep the rest as notes in the area findings. A report with the same content as the stored one is a no-op.
+
+The stored file keeps exactly two things: the `latest` Comparison Report, and a `decisions` mapping of every decision ever recorded, keyed by proposal id (`declined`, `deferred` or `filed`, the last with the public issue URL). A later `save` replaces `latest` and never changes `decisions`, so a decision survives every later Comparison. A proposal whose id was **declined** is refused with the reason and nothing is written; a **deferred** one may be proposed again; one already **filed** is refused too, because it is public. A proposal's status in `show` always comes from `decisions`.
+
+`show <repo> [--json]` prints the latest report with each proposal's recorded status, and the decisions on proposals that the latest report no longer contains (`--json` keys: `repository`, `latest`, `decisions`). It exits 1 when no Comparison is saved.
+
+`decide <repo> <proposal-id> declined|deferred` records the operator's decision on a proposal in the latest report or in the decisions. It never runs inside a project's sandbox (it refuses when `SANDBOX_NAME` is set, the same check as `verify`), because the decision is the operator's and not the agent's say-so. An operator may change a recorded `declined` or `deferred` decision with `decide`; a `filed` proposal's record never changes. `save`, `show` and `areas` do run in a sandbox.
+
+Writes follow the manifest store's rules ([ADR 0102](../adr/0102-factory-project-inventory-and-app-template-releases.md)): they are conditional on the version read. A concurrent change to decisions is merged (and, for `save`, checked again against the report); a concurrent save of another Comparison, or a concurrent decision on the same proposal, is a conflict and nothing is written (run `show`, then repeat). Every refusal, whether an invalid report, a proposal over the cap, a declined proposal proposed again or a conflict, leaves the stored file unchanged. Filing a public Absorption Proposal and the leak check are a separate step and not part of these commands.
 
 ### `push-repo-env`
 Encrypts and commits repository secrets or Git authorship into the centralized `config` repository under `env/<repo>/` without leaving sensitive unencrypted keys in the workspace. Checks `env/<repo>/env.map` in `config` before pushing so monorepo `.env` files at paths other than `.env` are discovered and synchronized cleanly.

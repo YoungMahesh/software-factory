@@ -10,6 +10,7 @@ from sandbox.config import resolve_factory_credentials, resolve_factory_root
 from sandbox.config_store import CentralConfigStore, ConfigStoreError
 from sandbox.env_store import resolve_gh_token
 from sandbox.projects._checkout import fetch_default_branch_checkout
+from sandbox.projects._compare_cli import add_compare_parser, run_compare
 from sandbox.projects._commands import run_detect, run_migrate
 from sandbox.projects._github import ProjectGitHubError, get_default_branch_revision
 from sandbox.projects._manifest import (
@@ -51,6 +52,7 @@ def create_parser() -> argparse.ArgumentParser:
     add_provision_parser(commands)
     add_sync_parser(commands)
     add_verify_parser(commands)
+    add_compare_parser(commands)
     return parser
 
 
@@ -142,6 +144,8 @@ def main(argv: list[str] | None = None, *, receipt_store: InventoryReceiptStore 
             return run_sync(args)
         if args.command == "verify":
             return run_verify(args, lambda: _credentials(args.token, args.org))
+        if args.command == "compare":
+            return run_compare(args, lambda: _credentials(args.token, args.org))
         if args.command == "detect":
             return _detect(args)
         if args.command == "migrate-manifests":
