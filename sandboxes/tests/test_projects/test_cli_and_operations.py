@@ -155,7 +155,7 @@ def test_default_branch_revision_reads_branch_head_with_encoded_path():
     assert calls[-1].endswith("/commits/release%2Fcandidate")
 
 
-def test_scaffolder_records_feature_only_for_verified_default_branch_commit(tmp_path, monkeypatch):
+def test_scaffolder_records_local_features_but_defers_database_and_auth_to_staging_verification(tmp_path, monkeypatch):
     monkeypatch.setenv("GH_TOKEN", "secret")
     monkeypatch.setenv("GH_ORG_NAME", "factory-org")
     remote = MemoryStore()
@@ -166,7 +166,8 @@ def test_scaffolder_records_feature_only_for_verified_default_branch_commit(tmp_
         "demo", project_dir,
         SimpleNamespace(
             github=True, repo_name=None, org_name=None, public_repo=False, app_template_verified=True,
-            app_template_release={"version": "2.0.0"}, adopted_features={"web": "1.0.0", "database": "1.0.0"},
+            app_template_release={"version": "2.0.0"},
+            adopted_features={"web": "1.0.0", "database": "1.0.0", "auth": "1.0.0"},
             provision_db=False, provision_s3=False,
             push_vault=False, launch=False, deploy=False,
         ),
@@ -176,9 +177,10 @@ def test_scaffolder_records_feature_only_for_verified_default_branch_commit(tmp_
         receipt_store=InventoryReceiptStore(tmp_path / "retry"),
     )
     assert result.github_repo_created and result.project_registered
-    assert result.recorded_features == ("web", "database")
+    assert result.recorded_features == ("web",)
+    assert result.pending_features == ("database", "auth")
     features = parse_manifest(remote.file.content).features
-    assert features == ENTRIES, "each feature carries its own version and the pushed commit"
+    assert features == {"web": ENTRIES["web"]}, "a build cannot verify the staging database connection"
     assert "app-template" not in features
 
 

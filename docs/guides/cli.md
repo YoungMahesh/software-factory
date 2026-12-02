@@ -592,7 +592,7 @@ modal-sandbox create-app my-app --cloud
 | `--base-domain` | string | `APPS_BASE_DOMAIN` | Override `APPS_BASE_DOMAIN` when used with `--deploy`. |
 | `--skip-migrate` | flag | `False` | Skip automatic Drizzle database migration when used with `--deploy`. |
 
-`create-app` adopts Factory Features as release-tarball dependencies under `@repo/*` aliases (`web` and `styling` always, `database`, `auth`, `mobile` and `agent-skills` per the options above) and, with `--github`, records each one in the Project Feature Manifest with its Feature Version and the pushed commit. See [Application creation](applications.md#factory-packages).
+`create-app` adopts Factory Features as release-tarball dependencies under `@repo/*` aliases (`web` and `styling` always, `database`, `auth`, `mobile` and `agent-skills` per the options above) and, with `--github`, records locally verified `web`, `styling`, `mobile` and `agent-skills` entries with their Feature Version and the pushed commit after install, package version/URL, payload, typecheck, build and project-test checks. Database and authentication remain pending until the printed `projects verify` command passes deployment and staging health from an operator machine or Factory Host with deploy credentials; `--deploy` alone does not record them. See [Application creation](applications.md#factory-packages).
 
 ---
 

@@ -44,6 +44,7 @@ class CloudWiringResult:
     deploy_result: Any = None
     github_repo_created: bool = False
     recorded_features: tuple[str, ...] = ()
+    pending_features: tuple[str, ...] = ()
     inventory_notice: str | None = None
     project_registered: bool = False
     inventory_receipt_id: str | None = None
@@ -320,6 +321,12 @@ def wire_cloud_resources(
             )
         result.github_repo = pushed.full_name
         result.github_repo_created = pushed.created
+        # A build cannot prove a staging connection (ADR 0135). Auth depends on the database,
+        # so both stay pending until the operator runs the deploy-and-health verification gate.
+        result.pending_features = tuple(
+            feature_id for feature_id in options.adopted_features
+            if feature_id in {"database", "auth", "object-storage"}
+        )
         entries = None
         release = options.app_template_release
         if (
@@ -330,6 +337,7 @@ def wire_cloud_resources(
             entries = {
                 feature_id: {"version": version, "verified_commit": pushed.project_commit}
                 for feature_id, version in options.adopted_features.items()
+                if feature_id not in result.pending_features
             }
         inventory = record_scaffold_project(
             owner=owner,

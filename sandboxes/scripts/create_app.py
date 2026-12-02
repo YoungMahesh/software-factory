@@ -238,6 +238,11 @@ def main(argv: list[str] | None = None) -> int:
                 print(f"⚠ Project inventory: {cloud_res.inventory_message}")
             if cloud_res.inventory_notice:
                 print(f"⚠ Project inventory: {cloud_res.inventory_notice}")
+            if cloud_res.pending_features:
+                repo = cloud_res.github_repo.rsplit("/", 1)[-1]
+                print("⚠ Features awaiting staging verification: " + ", ".join(cloud_res.pending_features))
+                print("  From the operator's machine or Factory Host with deploy credentials, run: "
+                      f"modal-sandbox projects verify {repo} {' '.join(cloud_res.pending_features)}")
             if cloud_res.database_info:
                 print(f"✓ Provisioned PostgreSQL DB: {cloud_res.database_info.name}")
             if cloud_res.s3_info:

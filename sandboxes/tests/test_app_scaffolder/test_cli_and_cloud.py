@@ -156,7 +156,8 @@ class TestCreateAppCliAndCloud(unittest.TestCase):
         def wire(name, directory, options, **kwargs):
             seen.update(options.adopted_features)
             return CloudWiringResult(
-                github_repo="org/recorded-app", project_registered=True, recorded_features=("web", "styling", "database"),
+                github_repo="org/recorded-app", project_registered=True, recorded_features=("web", "styling"),
+                pending_features=("database",),
             )
 
         out = io.StringIO()
@@ -168,7 +169,9 @@ class TestCreateAppCliAndCloud(unittest.TestCase):
             status = create_app_main([str(target), "--github", "--no-auth", "--no-skills", "--no-install"])
         self.assertEqual(status, 0)
         self.assertEqual(seen, {"web": "1.0.0", "styling": "1.0.0", "database": "1.0.0"})
-        self.assertIn("Recorded in the Project Feature Manifest: web 1.0.0, styling 1.0.0, database 1.0.0", out.getvalue())
+        self.assertIn("Recorded in the Project Feature Manifest: web 1.0.0, styling 1.0.0\n", out.getvalue())
+        self.assertIn("Features awaiting staging verification: database", out.getvalue())
+        self.assertIn("modal-sandbox projects verify recorded-app database", out.getvalue())
 
     def test_launch_without_github_or_repo_name_rejected(self):
         with patch("sys.stdin.isatty", return_value=False):

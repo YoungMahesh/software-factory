@@ -18,7 +18,7 @@ class AppTemplateVerification:
 def verify_app_template_project(project_dir: Path, *, dependencies_installed: bool,
                                 committed: bool, expected_commit: str | None,
                                 registry: FeatureRegistry | None = None) -> AppTemplateVerification:
-    """Run typecheck/build and require a clean committed revision.
+    """Run project checks and require a clean committed revision.
 
     With a `registry`, the payload files must also match the installed packages' (ADR 0138, step 5).
     """
@@ -32,11 +32,28 @@ def verify_app_template_project(project_dir: Path, *, dependencies_installed: bo
 
     if registry is not None:
         from sandbox.projects._sync import SyncError, sync_project
+        from sandbox.projects._verify_features import select_targets
+        from sandbox.projects._verify_report import VerifyFailure
 
         try:
-            drift = sync_project(project_dir, registry, check=True).differing
+            report = sync_project(project_dir, registry, check=True)
+
+            # Check installed names, versions and dependency URLs rather than claiming the registry's
+            # version when a different package happens to typecheck under the same alias.
+            if report.skipped:
+                messages.append("factory package could not be verified: " + "; ".join(report.skipped))
+                return AppTemplateVerification(False, tuple(messages))
+            targets = select_targets([], report.packages, registry, project_dir)
+            for target in targets:
+                if target.version != registry.features[target.feature_id].version:
+                    messages.append(f"{target.feature_id} installed version differs from the scaffold's selected version")
+                    return AppTemplateVerification(False, tuple(messages))
+            drift = report.differing
         except SyncError as exc:
             messages.append(f"payload files could not be compared with the installed packages: {exc}")
+            return AppTemplateVerification(False, tuple(messages))
+        except VerifyFailure as exc:
+            messages.append(f"factory package could not be verified: {exc}")
             return AppTemplateVerification(False, tuple(messages))
         if drift:
             names = ", ".join(change.path for change in drift)
@@ -44,7 +61,8 @@ def verify_app_template_project(project_dir: Path, *, dependencies_installed: bo
             return AppTemplateVerification(False, tuple(messages))
         messages.append("payload files match their package versions: passed")
 
-    for label, command in (("typecheck", ["pnpm", "typecheck"]), ("production build", ["pnpm", "build"])):
+    for label, command in (("typecheck", ["pnpm", "typecheck"]), ("production build", ["pnpm", "build"]),
+                           ("project tests", ["pnpm", "test"])):
         result = subprocess.run(command, cwd=str(project_dir), capture_output=True, text=True, check=False)
         if result.returncode:
             detail = (result.stderr or result.stdout).strip().splitlines()
