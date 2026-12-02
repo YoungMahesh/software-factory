@@ -145,6 +145,11 @@ modal-sandbox projects compare show my-service --json
 
 # The operator's decision on a proposal (never inside a sandbox)
 modal-sandbox projects compare decide my-service auth-revoke-sessions-on-password-change declined
+
+# Check a proposal's public text for leaks, then file it as a public issue (file never runs in a sandbox)
+modal-sandbox projects compare check my-service auth-revoke-sessions-on-password-change
+modal-sandbox projects compare file my-service auth-revoke-sessions-on-password-change
+modal-sandbox projects compare file my-service auth-revoke-sessions-on-password-change --confirm <sha256>
 ```
 
 `detect` downloads the default branch's current commit through the GitHub API, reads every `package.json` and the non-test source, and writes nothing to GitHub or the Central Config Store. A service (`database`, `auth` or `object-storage`) counts as evidenced only when a client library listed for it in `app-template/features.json` is declared in a `package.json` and imported by non-test source (test files and directories such as `*.test.ts`, `__tests__/` and `tests/` are skipped). Placeholder variables, compose services and dependencies that nothing imports are not evidence. An adopted feature's `@repo/<service>` package counts the same way. The report lists the evidenced services, the adopted features, entries that are **stale** (recorded, but no evidence in code) or **behind** (older than the registry), and libraries that look like a database, authentication or storage client but are not in the registry, for the operator to classify. `styling`, `mobile` and `agent-skills` cannot be detected from code and are never reported as stale. `--json` prints the same report with the keys `repository`, `connected`, `default_branch`, `commit`, `services`, `adopted`, `stale`, `behind`, `unrecognized_libraries`, `legacy_entries` and `unknown_entries`.
@@ -155,8 +160,8 @@ modal-sandbox projects compare decide my-service auth-revoke-sessions-on-passwor
 
 | Option | Command | Description |
 | :--- | :--- | :--- |
-| `--org` | `connect`, `detect`, `migrate-manifests`, `provision`, `verify`, `compare save`, `compare show`, `compare decide` | Organization containing the selected repository and Central Config Store (defaults to `GH_ORG_NAME`). |
-| `--token` | `connect`, `retry`, `detect`, `migrate-manifests`, `provision`, `verify`, `compare save`, `compare show`, `compare decide` | GitHub token (defaults to `GH_TOKEN`). |
+| `--org` | `connect`, `detect`, `migrate-manifests`, `provision`, `verify`, `compare save`, `compare show`, `compare decide`, `compare check`, `compare file` | Organization containing the selected repository and Central Config Store (defaults to `GH_ORG_NAME`). |
+| `--token` | `connect`, `retry`, `detect`, `migrate-manifests`, `provision`, `verify`, `compare save`, `compare show`, `compare decide`, `compare check`, `compare file` | GitHub token (defaults to `GH_TOKEN`). |
 | `--json` | `detect`, `compare areas`, `compare show` | Print the report as JSON. |
 | `--dry-run` | `migrate-manifests` | Show the translation without writing. |
 | `--signup-email` | `provision` | Email allowed to sign up; repeatable. Required for `auth` and written to `SIGNUP_ALLOWLIST`. |
@@ -168,6 +173,9 @@ modal-sandbox projects compare decide my-service auth-revoke-sessions-on-passwor
 | `--acknowledge-test-failures` | `verify` | Record even though the project's own tests fail, acknowledging that they already failed before this change. The flag is printed in the output. |
 | `<report-file>` | `compare save` | The Comparison Report, as YAML or JSON. |
 | `<proposal-id> declined\|deferred` | `compare decide` | The proposal's id (printed by `compare save` and `compare show`) and the operator's decision. |
+| `<proposal-id>` | `compare check`, `compare file` | The proposal in the latest saved report whose public text is checked or filed. |
+| `--confirm <sha256>` | `compare file` | The sha256 `file` printed for the exact text. The issue is filed only when it equals the sha256 of the text as it is now. |
+| `--record-filed <issue-url>` | `compare file` | Only record an issue that was already created, when a run filed it but could not record it. Checks nothing and calls no GitHub API. |
 
 #### `projects provision`
 
@@ -270,7 +278,32 @@ The stored file keeps exactly two things: the `latest` Comparison Report, and a 
 
 `decide <repo> <proposal-id> declined|deferred` records the operator's decision on a proposal in the latest report or in the decisions. It never runs inside a project's sandbox (it refuses when `SANDBOX_NAME` is set, the same check as `verify`), because the decision is the operator's and not the agent's say-so. An operator may change a recorded `declined` or `deferred` decision with `decide`; a `filed` proposal's record never changes. `save`, `show` and `areas` do run in a sandbox.
 
-Writes follow the manifest store's rules ([ADR 0102](../adr/0102-factory-project-inventory-and-app-template-releases.md)): they are conditional on the version read. A concurrent change to decisions is merged (and, for `save`, checked again against the report); a concurrent save of another Comparison, or a concurrent decision on the same proposal, is a conflict and nothing is written (run `show`, then repeat). Every refusal, whether an invalid report, a proposal over the cap, a declined proposal proposed again or a conflict, leaves the stored file unchanged. Filing a public Absorption Proposal and the leak check are a separate step and not part of these commands.
+Writes follow the manifest store's rules ([ADR 0102](../adr/0102-factory-project-inventory-and-app-template-releases.md)): they are conditional on the version read. A concurrent change to decisions is merged (and, for `save`, checked again against the report); a concurrent save of another Comparison, or a concurrent decision on the same proposal, is a conflict and nothing is written (run `show`, then repeat). Every refusal, whether an invalid report, a proposal over the cap, a declined proposal proposed again or a conflict, leaves the stored file unchanged.
+
+##### Checking and filing a proposal
+
+`check <repo> <proposal-id>` and `file <repo> <proposal-id> [--confirm <sha256>]` turn a proposal in the latest report into a public Absorption Proposal on the factory repository ([ADR 0142](../adr/0142-the-factory-absorbs-better-practices-from-the-projects-it-connects.md) decisions 4 and 5): the project is private and the method is public, so a proposal is filed only through these commands, which check it for leaks first.
+
+The public text is composed from the stored proposal and nothing else: its `title`, `area`, `criterion`, `evidence` and `generality`, filled into a fixed template (the headings of `.github/ISSUE_TEMPLATE/absorption-proposal.md`: Area, Practice, Criterion, Evidence, Why it applies to every project). There is no separate draft file: the text the guard checks, the operator approves and GitHub receives is this one text. An agent whose proposal is refused edits the proposal in its report and runs `save` again.
+
+**Hard refusals** (nothing is filed and no text is printed):
+
+| Rule | What it refuses |
+| :--- | :--- |
+| `project-name` | The repository name in any spelling: hyphen, underscore, space, dot, camel, Pascal and run-together, in any case, also inside a longer word and across a line break. Hidden characters (zero-width, soft hyphen) and look-alike forms (NFKC) are removed before matching. |
+| `organization-name` | The organization's name, the same way, when it is project-specific: it is checked unless it is the owner of the repository named in `distribution.repository` of `app-template/features.json`. |
+| `copied-line` | A line of 40 characters or more (whitespace collapsed) that appears in any text file of the project's default branch: code, comments, docs, config, tests, SQL and string literals. Also when the draft line holds a whole project line or sits inside a longer one. |
+| `copied-run` | A run of 8 consecutive words (case and punctuation ignored, across line breaks) that appears in any text file of the default branch. |
+| `secret-value` | Any value of 6 characters or more from the project's decrypted environment files in the Central Config Store (`env/<repo>/`, `staging.env` included, in env, JSON, YAML and other formats; `env.map` holds no secrets), and the GitHub token in use. |
+| `env-unreadable` | An environment file that exists but cannot be decrypted or read (no age key, a folder, a name that cannot be read). The guard fails closed: it refuses rather than skip the file. Inside a sandbox `staging.env` is never decrypted ([ADR 0136](../adr/0136-staging-credentials-are-delivered-only-to-the-staging-environment.md)), so a project that has one is refused there; run `check` from your machine or a Factory Host. |
+
+Text that also appears in the factory's own public repository (the default branch of `distribution.repository`) is not copied project text, so a line or run found there is allowed; the rest of a draft is still checked. The thresholds are the constants `MIN_LINE_CHARS`, `MIN_TOKEN_RUN` and `MIN_SECRET_CHARS` in `sandboxes/sandbox/projects/_leak_text.py` and `_leak_secrets.py`, and are starting values. A refusal names the rule, the draft line and the field it came from, and for a copied match the project's file and line; it shows at most 8 characters of a matched line (none when the line holds a secret value) and never a secret value. The guard cannot catch a paraphrase that reveals a project's unique business logic: the operator reading the exact text is the real control.
+
+A **warning** never blocks: `project-vocabulary` lists words in the draft that the project's files use and the factory's public repository does not (table, route and component names, for example), so the operator can judge them.
+
+`check` runs the guard, prints the exact text and its sha256 and files nothing. It runs in a sandbox. `file` re-runs every check, prints the exact text and its sha256, and creates the issue only when `--confirm` equals that sha256 and every check passed. The sha256 covers the printed text as it is: the repository, the labels, the title and the body, so changing one character changes it (`sha256sum` of the text between the two lines of dashes gives the same value). The usual run is therefore two steps: `file <repo> <proposal-id>` prints the text and the sha256 and files nothing; the operator reads the text and runs it again with `--confirm <sha256>`. The issue is created on the repository named in `distribution.repository` of `app-template/features.json` with the labels `enhancement`, `absorption-proposal` and `needs-triage`, and the proposal is recorded as `filed` with the issue's URL in the private report. `file` only ever creates a new issue: it never edits or comments on an existing one. Like `decide`, it never runs inside a project's sandbox (it refuses when `SANDBOX_NAME` is set, before it reads any credential): the agent drafts and checks, the operator files. A `declined` proposal is not filed (reopen it with `decide <proposal-id> deferred` first), and a `filed` one is not filed again.
+
+If the issue is created but recording it fails, `file` says so, prints the issue URL, exits with 2 and tells you to finish with `file <repo> <proposal-id> --record-filed <issue-url>`. Do not run `file` again for that proposal: nothing records that the issue exists until the record is written. If the request to GitHub itself fails in a way that leaves it unknown whether the issue was created, look for it under the `absorption-proposal` label before filing again. `check` and `file` exit 0 when the checks pass (and the issue is filed or `file` is only showing the text), 1 when a rule refuses or the confirmation does not match, and 2 when the filing happened but could not be recorded.
 
 ### `push-repo-env`
 Encrypts and commits repository secrets or Git authorship into the centralized `config` repository under `env/<repo>/` without leaving sensitive unencrypted keys in the workspace. Checks `env/<repo>/env.map` in `config` before pushing so monorepo `.env` files at paths other than `.env` are discovered and synchronized cleanly.
