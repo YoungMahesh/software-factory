@@ -104,7 +104,7 @@ claudeprofile status
 
 ### `modal-sandbox projects`
 
-Registers repositories explicitly in `config/projects/<repo>/features.yml` and retries pending inventory writes. A connected project can have an empty `features` mapping until a factory capability has been verified.
+Registers repositories explicitly in `config/projects/<repo>/features.yml`, retries pending inventory writes, reports what a repository's code uses, and translates legacy manifest entries. A connected project can have an empty `features` mapping until a factory capability has been verified. Every entry is keyed by a feature id from `app-template/features.json` and carries a `version` and a `verified_commit`.
 
 ```bash
 # Explicitly connect one existing repository in GH_ORG_NAME
@@ -112,14 +112,28 @@ modal-sandbox projects connect my-service
 
 # Retry only an inventory write after scaffolding or registration reported a receipt
 modal-sandbox projects retry a1b2c3d4e5f6
+
+# Read-only: which services the default branch's code uses, which features are recorded, and which entries are stale or behind
+modal-sandbox projects detect my-service
+modal-sandbox projects detect my-service --json
+
+# One-time: rewrite legacy `app-template` entries into feature entries (all connected projects, or the named ones)
+modal-sandbox projects migrate-manifests --dry-run
+modal-sandbox projects migrate-manifests
 ```
+
+`detect` downloads the default branch's current commit through the GitHub API, reads every `package.json` and the non-test source, and writes nothing to GitHub or the Central Config Store. A service (`database`, `auth` or `object-storage`) counts as evidenced only when a client library listed for it in `app-template/features.json` is declared in a `package.json` and imported by non-test source (test files and directories such as `*.test.ts`, `__tests__/` and `tests/` are skipped). Placeholder variables, compose services and dependencies that nothing imports are not evidence. An adopted feature's `@repo/<service>` package counts the same way. The report lists the evidenced services, the adopted features, entries that are **stale** (recorded, but no evidence in code) or **behind** (older than the registry), and libraries that look like a database, authentication or storage client but are not in the registry, for the operator to classify. `styling`, `mobile` and `agent-skills` cannot be detected from code and are never reported as stale. `--json` prints the same report with the keys `repository`, `connected`, `default_branch`, `commit`, `services`, `adopted`, `stale`, `behind`, `unrecognized_libraries`, `legacy_entries` and `unknown_entries`.
+
+`migrate-manifests` replaces each `app-template` entry with one entry for every feature that template release contained (`web`, `styling`, `auth`, `database`, `mobile` and `agent-skills` for `1.0.0`), derived from the release's immutable `app-template/v<version>` tag tree in the factory repository, so the tag must be present locally (`git fetch --tags`). Each new entry keeps the old entry's `verified_commit` and takes the release version. It writes one conditional update per project, leaves every other entry and every project without an `app-template` entry untouched, never overwrites an existing entry of the same id, and is a no-op when repeated. `--dry-run` shows what would change.
 
 `connect` requires `GH_ORG_NAME` and a GitHub repository-write token (`GH_TOKEN` or `--token`). Existing project names are bare repository names in that organization. Retry receipts live under `$XDG_STATE_HOME/software-factory/project-retries/` (default `~/.local/state/software-factory/project-retries/`) and contain no GitHub token. App Template retry verifies that the default branch still points to the checked commit; rerun verification if it changed.
 
 | Option | Command | Description |
 | :--- | :--- | :--- |
-| `--org` | `connect` | Organization containing the selected repository and Central Config Store (defaults to `GH_ORG_NAME`). |
-| `--token` | `connect`, `retry` | GitHub token (defaults to `GH_TOKEN`). |
+| `--org` | `connect`, `detect`, `migrate-manifests` | Organization containing the selected repository and Central Config Store (defaults to `GH_ORG_NAME`). |
+| `--token` | `connect`, `retry`, `detect`, `migrate-manifests` | GitHub token (defaults to `GH_TOKEN`). |
+| `--json` | `detect` | Print the report as JSON. |
+| `--dry-run` | `migrate-manifests` | Show the translation without writing. |
 
 ### `push-repo-env`
 Encrypts and commits repository secrets or Git authorship into the centralized `config` repository under `env/<repo>/` without leaving sensitive unencrypted keys in the workspace. Checks `env/<repo>/env.map` in `config` before pushing so monorepo `.env` files at paths other than `.env` are discovered and synchronized cleanly.
