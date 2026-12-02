@@ -219,6 +219,12 @@ nav:
     - '0131: Local Factory': adr/0131-local-factory.md
     - '0132: Settings Export and Credentials Transfer': adr/0132-settings-export-and-credentials-transfer.md
     - '0133: Sandbox Idle Timeout Equals Its 24-Hour Lifetime': adr/0133-sandbox-idle-timeout-equals-lifetime.md
+    - '0134: Factory State About a Project Lives Only in the Central Config Store': adr/0134-factory-state-lives-only-in-the-central-config-store.md
+    - '0135: The App Template Is a Set of Separately Versioned Factory Features': adr/0135-app-template-as-separately-versioned-factory-features.md
+    - '0136: Staging Credentials Are Delivered Only to the Staging Environment': adr/0136-staging-credentials-are-delivered-only-to-the-staging-environment.md
+    - '0137: Factory Services Are Delivered as Prebuilt Packages': adr/0137-factory-services-are-delivered-as-prebuilt-packages.md
+    - '0138: Connecting an Existing Repository to the Factory': adr/0138-connecting-an-existing-repository-to-the-factory.md
+    - '0139: Service Contracts: Health, Database, Authentication and Object Storage': adr/0139-service-contracts-health-database-and-object-storage.md
 - Agent Guidelines:
   - Domain Documentation: agents/domain.md
   - Issue Tracker: agents/issue-tracker.md
