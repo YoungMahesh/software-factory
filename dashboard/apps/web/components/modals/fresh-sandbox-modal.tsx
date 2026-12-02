@@ -173,262 +173,265 @@ function FreshSandboxModalContent({
           </button>
         </div>
 
-        <fieldset disabled={submitting} className="flex-1 min-h-0 min-w-0 w-full overflow-y-auto py-4 space-y-4">
-          <div className="grid grid-cols-2 gap-2 bg-surface-soft p-1 rounded-xl border border-hairline text-xs font-medium">
-            <button
-              type="button"
-              onClick={() => setMode("repo")}
-              className={`py-2 px-2 rounded-lg transition-colors flex items-center justify-center gap-1.5 ${
-                mode === "repo"
-                  ? "bg-primary text-on-primary shadow-xs"
-                  : "text-muted hover:text-ink"
-              }`}
-            >
-              <Code2 className="w-3.5 h-3.5 flex-shrink-0" />
-              <span className="truncate">Repository Sandbox</span>
-            </button>
-            <button
-              type="button"
-              onClick={() => setMode("standalone")}
-              className={`py-2 px-2 rounded-lg transition-colors flex items-center justify-center gap-1.5 ${
-                mode === "standalone"
-                  ? "bg-primary text-on-primary shadow-xs"
-                  : "text-muted hover:text-ink"
-              }`}
-            >
-              <Box className="w-3.5 h-3.5 flex-shrink-0" />
-              <span className="truncate">Standalone Sandbox</span>
-            </button>
-          </div>
+        {/* Fieldsets have a browser-managed content box; let a regular flex child own scrolling. */}
+        <div className="flex-1 min-h-0 min-w-0 w-full overflow-y-auto overscroll-contain py-4">
+          <fieldset disabled={submitting} className="min-w-0 w-full space-y-4">
+            <div className="grid grid-cols-2 gap-2 bg-surface-soft p-1 rounded-xl border border-hairline text-xs font-medium">
+              <button
+                type="button"
+                onClick={() => setMode("repo")}
+                className={`py-2 px-2 rounded-lg transition-colors flex items-center justify-center gap-1.5 ${
+                  mode === "repo"
+                    ? "bg-primary text-on-primary shadow-xs"
+                    : "text-muted hover:text-ink"
+                }`}
+              >
+                <Code2 className="w-3.5 h-3.5 flex-shrink-0" />
+                <span className="truncate">Repository Sandbox</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => setMode("standalone")}
+                className={`py-2 px-2 rounded-lg transition-colors flex items-center justify-center gap-1.5 ${
+                  mode === "standalone"
+                    ? "bg-primary text-on-primary shadow-xs"
+                    : "text-muted hover:text-ink"
+                }`}
+              >
+                <Box className="w-3.5 h-3.5 flex-shrink-0" />
+                <span className="truncate">Standalone Sandbox</span>
+              </button>
+            </div>
 
-          <div>
-            <label className="block text-xs font-medium text-muted mb-1">
-              Target Modal Profile Workspace
-            </label>
-            <select
-              value={profile}
-              onChange={(e) => setProfile(e.target.value)}
-              className="w-full bg-surface-soft border border-hairline rounded-lg px-3 py-2 text-base sm:text-sm text-ink focus:outline-none focus:border-primary"
-            >
-              {profiles.map((p) => (
-                <option key={p.name} value={p.name}>
-                  {p.name}
-                  {p.active ? " (active)" : ""}
-                </option>
-              ))}
-            </select>
-          </div>
+            <div>
+              <label className="block text-xs font-medium text-muted mb-1">
+                Target Modal Profile Workspace
+              </label>
+              <select
+                value={profile}
+                onChange={(e) => setProfile(e.target.value)}
+                className="w-full bg-surface-soft border border-hairline rounded-lg px-3 py-2 text-base sm:text-sm text-ink focus:outline-none focus:border-primary"
+              >
+                {profiles.map((p) => (
+                  <option key={p.name} value={p.name}>
+                    {p.name}
+                    {p.active ? " (active)" : ""}
+                  </option>
+                ))}
+              </select>
+            </div>
 
-          {mode === "repo" ? (
-            <div className="space-y-3">
-              <div>
-                <label className="block text-xs font-medium text-muted mb-1">
-                  Target Repository (-r / --repo) <span className="text-error">*</span>
-                </label>
-                <input
-                  type="text"
-                  value={repo}
-                  onChange={(e) => setRepo(e.target.value)}
-                  placeholder="software-factory"
-                  className="w-full bg-surface-soft border border-hairline rounded-lg px-3 py-2 text-base sm:text-sm text-ink font-mono focus:outline-none focus:border-primary"
-                />
-              </div>
-
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                <div>
-                  <label className="block text-xs font-medium text-muted mb-1">Git Branch</label>
-                  <input
-                    type="text"
-                    value={githubBranch}
-                    onChange={(e) => setGithubBranch(e.target.value)}
-                    placeholder="main"
-                    className="w-full bg-surface-soft border border-hairline rounded-lg px-3 py-2 text-base sm:text-sm text-ink font-mono focus:outline-none focus:border-primary"
-                  />
-                </div>
+            {mode === "repo" ? (
+              <div className="space-y-3">
                 <div>
                   <label className="block text-xs font-medium text-muted mb-1">
-                    App Name (optional)
+                    Target Repository (-r / --repo) <span className="text-error">*</span>
                   </label>
                   <input
                     type="text"
-                    value={name}
-                    onChange={(e) => setName(e.target.value)}
-                    placeholder="Derived from repo"
-                    className="w-full bg-surface-soft border border-hairline rounded-lg px-3 py-2 text-base sm:text-sm text-ink focus:outline-none focus:border-primary"
+                    value={repo}
+                    onChange={(e) => setRepo(e.target.value)}
+                    placeholder="software-factory"
+                    className="w-full bg-surface-soft border border-hairline rounded-lg px-3 py-2 text-base sm:text-sm text-ink font-mono focus:outline-none focus:border-primary"
                   />
                 </div>
-              </div>
 
-              <div className="space-y-2 pt-1">
-                <label className="flex items-center gap-2 text-xs text-body cursor-pointer select-none">
-                  <input
-                    type="checkbox"
-                    checked={testing}
-                    onChange={(e) => setTesting(e.target.checked)}
-                    className="rounded border-hairline text-primary focus:ring-0"
-                  />
-                  <span>Target repository with test- prefix in default org</span>
-                </label>
-                <label className="flex items-center gap-2 text-xs text-body cursor-pointer select-none">
-                  <input
-                    type="checkbox"
-                    checked={fullClone}
-                    onChange={(e) => setFullClone(e.target.checked)}
-                    className="rounded border-hairline text-primary focus:ring-0"
-                  />
-                  <span>Full Git clone (bypass depth 50 limit)</span>
-                </label>
-              </div>
-            </div>
-          ) : (
-            <div>
-              <label className="block text-xs font-medium text-muted mb-1">
-                Sandbox App Name (--name) <span className="text-error">*</span>
-              </label>
-              <input
-                type="text"
-                value={name}
-                onChange={(e) => setName(e.target.value)}
-                placeholder="e.g. dev-sandbox"
-                className="w-full bg-surface-soft border border-hairline rounded-lg px-3 py-2 text-base sm:text-sm text-ink focus:outline-none focus:border-primary"
-              />
-              <p className="text-[11px] text-muted mt-1">
-                Initializes clean environment with empty git repository at /root/&lt;name&gt;
-              </p>
-            </div>
-          )}
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                  <div>
+                    <label className="block text-xs font-medium text-muted mb-1">Git Branch</label>
+                    <input
+                      type="text"
+                      value={githubBranch}
+                      onChange={(e) => setGithubBranch(e.target.value)}
+                      placeholder="main"
+                      className="w-full bg-surface-soft border border-hairline rounded-lg px-3 py-2 text-base sm:text-sm text-ink font-mono focus:outline-none focus:border-primary"
+                    />
+                  </div>
+                  <div>
+                    <label className="block text-xs font-medium text-muted mb-1">
+                      App Name (optional)
+                    </label>
+                    <input
+                      type="text"
+                      value={name}
+                      onChange={(e) => setName(e.target.value)}
+                      placeholder="Derived from repo"
+                      className="w-full bg-surface-soft border border-hairline rounded-lg px-3 py-2 text-base sm:text-sm text-ink focus:outline-none focus:border-primary"
+                    />
+                  </div>
+                </div>
 
-          <div className="p-3 bg-surface-soft border border-hairline rounded-xl space-y-2">
-            <label className="flex items-center justify-between gap-3 text-xs text-ink cursor-pointer select-none">
+                <div className="space-y-2 pt-1">
+                  <label className="flex items-center gap-2 text-xs text-body cursor-pointer select-none">
+                    <input
+                      type="checkbox"
+                      checked={testing}
+                      onChange={(e) => setTesting(e.target.checked)}
+                      className="rounded border-hairline text-primary focus:ring-0"
+                    />
+                    <span>Target repository with test- prefix in default org</span>
+                  </label>
+                  <label className="flex items-center gap-2 text-xs text-body cursor-pointer select-none">
+                    <input
+                      type="checkbox"
+                      checked={fullClone}
+                      onChange={(e) => setFullClone(e.target.checked)}
+                      className="rounded border-hairline text-primary focus:ring-0"
+                    />
+                    <span>Full Git clone (bypass depth 50 limit)</span>
+                  </label>
+                </div>
+              </div>
+            ) : (
               <div>
-                <div className="font-medium">Linux VM Sandbox Mode</div>
-                <div className="text-muted text-[11px]">
-                  Enables virtualized hardware and Docker daemon
-                </div>
-              </div>
-              <input
-                type="checkbox"
-                checked={vm}
-                onChange={(e) => {
-                  const checked = e.target.checked;
-                  setVm(checked);
-                  if (checked && !memory) setMemory(1);
-                }}
-                className="rounded border-hairline text-primary focus:ring-0 flex-shrink-0"
-              />
-            </label>
-            {vm && (
-              <div className="pt-2 border-t border-hairline">
-                <label className="block text-[11px] font-medium text-muted mb-1">
-                  RAM Memory (GB)
+                <label className="block text-xs font-medium text-muted mb-1">
+                  Sandbox App Name (--name) <span className="text-error">*</span>
                 </label>
                 <input
-                  type="number"
-                  min={1}
-                  max={16}
-                  value={memory ?? ""}
-                  onChange={(e) =>
-                    setMemory(e.target.value ? Number.parseInt(e.target.value, 10) : null)
-                  }
-                  placeholder="1"
-                  className="w-full sm:w-24 bg-canvas border border-hairline rounded px-2.5 py-1.5 sm:py-1 text-base sm:text-xs text-ink"
+                  type="text"
+                  value={name}
+                  onChange={(e) => setName(e.target.value)}
+                  placeholder="e.g. dev-sandbox"
+                  className="w-full bg-surface-soft border border-hairline rounded-lg px-3 py-2 text-base sm:text-sm text-ink focus:outline-none focus:border-primary"
                 />
+                <p className="text-[11px] text-muted mt-1">
+                  Initializes clean environment with empty git repository at /root/&lt;name&gt;
+                </p>
               </div>
             )}
-          </div>
 
-          {t3 && t3Connect.status === "signed_in" && (
-            <label className="flex items-start gap-2 rounded-lg border border-hairline bg-surface-soft px-3 py-2.5 text-xs text-body">
-              <input type="checkbox" checked={t3ConnectRequested} onChange={(event) => setT3ConnectChoice(event.currentTarget.checked)} />
-              <span><span className="font-medium text-ink">Link to T3 Connect</span><span className="block text-muted">Request an account link when this sandbox starts.</span></span>
-            </label>
-          )}
-
-          <div className="space-y-2">
-            <span className="block text-xs font-medium text-muted">Integrated Tooling</span>
-            <div className="grid grid-cols-1 sm:grid-cols-3 gap-2 text-xs text-ink">
-              <label className="flex items-center gap-2 bg-surface-soft p-2.5 rounded-lg border border-hairline cursor-pointer">
+            <div className="p-3 bg-surface-soft border border-hairline rounded-xl space-y-2">
+              <label className="flex items-center justify-between gap-3 text-xs text-ink cursor-pointer select-none">
+                <div>
+                  <div className="font-medium">Linux VM Sandbox Mode</div>
+                  <div className="text-muted text-[11px]">
+                    Enables virtualized hardware and Docker daemon
+                  </div>
+                </div>
                 <input
                   type="checkbox"
-                  checked={t3}
-                  onChange={(e) => setT3(e.target.checked)}
-                  className="rounded border-hairline text-primary focus:ring-0"
+                  checked={vm}
+                  onChange={(e) => {
+                    const checked = e.target.checked;
+                    setVm(checked);
+                    if (checked && !memory) setMemory(1);
+                  }}
+                  className="rounded border-hairline text-primary focus:ring-0 flex-shrink-0"
                 />
-                <span>T3 Code Server</span>
               </label>
-              <label className="flex items-center gap-2 bg-surface-soft p-2.5 rounded-lg border border-hairline cursor-pointer">
-                <input
-                  type="checkbox"
-                  checked={modalSdk}
-                  onChange={(e) => setModalSdk(e.target.checked)}
-                  className="rounded border-hairline text-primary focus:ring-0"
-                />
-                <span>Modal SDK</span>
-              </label>
-              <label className="flex items-center gap-2 bg-surface-soft p-2.5 rounded-lg border border-hairline cursor-pointer">
-                <input
-                  type="checkbox"
-                  checked={sops}
-                  onChange={(e) => setSops(e.target.checked)}
-                  className="rounded border-hairline text-primary focus:ring-0"
-                />
-                <span>SOPS</span>
-              </label>
-            </div>
-            <BlockedNotice featureId="central-config-store" />
-          </div>
-
-          {t3 && <LaunchSignInPreview view={signInView} profile={profile}
-            disabled={submitting} onRefresh={() => void signInObserver.load(profile, t3)} />}
-
-          {(logs.length > 0 || submitting) && (
-            <div className="space-y-1.5 pt-1">
-              <div className="flex items-center justify-between text-xs text-muted">
-                <span className="flex items-center gap-1.5 font-medium">
-                  {submitting && <Loader2 className="w-3.5 h-3.5 animate-spin text-primary" />}
-                  <span>Launch Progress &amp; Logs</span>
-                </span>
-                {logs.length > 0 && (
-                  <button
-                    type="button"
-                    onClick={async () => {
-                      await copyToClipboard(logs.join("\n"));
-                      onToast("Launch logs copied!");
-                    }}
-                    className="text-xs text-primary hover:text-primary-active font-medium"
-                  >
-                    Copy Logs
-                  </button>
-                )}
-              </div>
-              <div
-                id="fresh-launch-log-box"
-                ref={logBoxRef}
-                className="bg-surface-dark text-on-dark rounded-lg p-3 font-mono text-xs h-36 overflow-y-auto border border-surface-dark-elevated space-y-1 select-text break-words"
-              >
-                {logs.map((line, idx) => (
-                  <div
-                    key={idx}
-                    className={
-                      line.includes("❌") || line.toLowerCase().includes("error")
-                        ? "text-error font-semibold"
-                        : line.includes("✓") || line.includes("✨")
-                          ? "text-success"
-                          : "text-on-dark"
+              {vm && (
+                <div className="pt-2 border-t border-hairline">
+                  <label className="block text-[11px] font-medium text-muted mb-1">
+                    RAM Memory (GB)
+                  </label>
+                  <input
+                    type="number"
+                    min={1}
+                    max={16}
+                    value={memory ?? ""}
+                    onChange={(e) =>
+                      setMemory(e.target.value ? Number.parseInt(e.target.value, 10) : null)
                     }
-                  >
-                    {line}
-                  </div>
-                ))}
-                {submitting && (
-                  <div className="text-accent-amber animate-pulse text-[11px]">
-                    Provisioning sandbox in background...
-                  </div>
-                )}
-              </div>
+                    placeholder="1"
+                    className="w-full sm:w-24 bg-canvas border border-hairline rounded px-2.5 py-1.5 sm:py-1 text-base sm:text-xs text-ink"
+                  />
+                </div>
+              )}
             </div>
-          )}
-        </fieldset>
+
+            {t3 && t3Connect.status === "signed_in" && (
+              <label className="flex items-start gap-2 rounded-lg border border-hairline bg-surface-soft px-3 py-2.5 text-xs text-body">
+                <input type="checkbox" checked={t3ConnectRequested} onChange={(event) => setT3ConnectChoice(event.currentTarget.checked)} />
+                <span><span className="font-medium text-ink">Link to T3 Connect</span><span className="block text-muted">Request an account link when this sandbox starts.</span></span>
+              </label>
+            )}
+
+            <div className="space-y-2">
+              <span className="block text-xs font-medium text-muted">Integrated Tooling</span>
+              <div className="grid grid-cols-1 sm:grid-cols-3 gap-2 text-xs text-ink">
+                <label className="flex items-center gap-2 bg-surface-soft p-2.5 rounded-lg border border-hairline cursor-pointer">
+                  <input
+                    type="checkbox"
+                    checked={t3}
+                    onChange={(e) => setT3(e.target.checked)}
+                    className="rounded border-hairline text-primary focus:ring-0"
+                  />
+                  <span>T3 Code Server</span>
+                </label>
+                <label className="flex items-center gap-2 bg-surface-soft p-2.5 rounded-lg border border-hairline cursor-pointer">
+                  <input
+                    type="checkbox"
+                    checked={modalSdk}
+                    onChange={(e) => setModalSdk(e.target.checked)}
+                    className="rounded border-hairline text-primary focus:ring-0"
+                  />
+                  <span>Modal SDK</span>
+                </label>
+                <label className="flex items-center gap-2 bg-surface-soft p-2.5 rounded-lg border border-hairline cursor-pointer">
+                  <input
+                    type="checkbox"
+                    checked={sops}
+                    onChange={(e) => setSops(e.target.checked)}
+                    className="rounded border-hairline text-primary focus:ring-0"
+                  />
+                  <span>SOPS</span>
+                </label>
+              </div>
+              <BlockedNotice featureId="central-config-store" />
+            </div>
+
+            {t3 && <LaunchSignInPreview view={signInView} profile={profile}
+              disabled={submitting} onRefresh={() => void signInObserver.load(profile, t3)} />}
+
+            {(logs.length > 0 || submitting) && (
+              <div className="space-y-1.5 pt-1">
+                <div className="flex items-center justify-between text-xs text-muted">
+                  <span className="flex items-center gap-1.5 font-medium">
+                    {submitting && <Loader2 className="w-3.5 h-3.5 animate-spin text-primary" />}
+                    <span>Launch Progress &amp; Logs</span>
+                  </span>
+                  {logs.length > 0 && (
+                    <button
+                      type="button"
+                      onClick={async () => {
+                        await copyToClipboard(logs.join("\n"));
+                        onToast("Launch logs copied!");
+                      }}
+                      className="text-xs text-primary hover:text-primary-active font-medium"
+                    >
+                      Copy Logs
+                    </button>
+                  )}
+                </div>
+                <div
+                  id="fresh-launch-log-box"
+                  ref={logBoxRef}
+                  className="bg-surface-dark text-on-dark rounded-lg p-3 font-mono text-xs h-36 overflow-y-auto border border-surface-dark-elevated space-y-1 select-text break-words"
+                >
+                  {logs.map((line, idx) => (
+                    <div
+                      key={idx}
+                      className={
+                        line.includes("❌") || line.toLowerCase().includes("error")
+                          ? "text-error font-semibold"
+                          : line.includes("✓") || line.includes("✨")
+                            ? "text-success"
+                            : "text-on-dark"
+                      }
+                    >
+                      {line}
+                    </div>
+                  ))}
+                  {submitting && (
+                    <div className="text-accent-amber animate-pulse text-[11px]">
+                      Provisioning sandbox in background...
+                    </div>
+                  )}
+                </div>
+              </div>
+            )}
+          </fieldset>
+        </div>
 
         <BlockedNotice featureId="launch-sandbox" className="pt-2" />
 
