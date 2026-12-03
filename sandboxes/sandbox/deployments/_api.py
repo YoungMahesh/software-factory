@@ -29,14 +29,14 @@ def enqueue(payload=None):
         raise HTTPException(503, str(exc)) from exc
     database = store()
     try:
-        record = database.create_dashboard_deploy()
-        record = database.update_dashboard_deploy(record.deploy_id, commit=commit, commit_short=commit[:7])
+        record = database.jobs("dashboard").create()
+        record = database.jobs("dashboard").update(record.deploy_id, commit=commit, commit_short=commit[:7])
         modal.Function.from_name(APP_NAME, "run_dashboard_deploy", **deployment_client_kwargs()).spawn(record.deploy_id)
     except DashboardDeployConflictError as exc:
         raise HTTPException(409, str(exc)) from exc
     except Exception:
         if "record" in locals():
-            database.fail_dispatch(record.deploy_id)
+            database.jobs("dashboard").fail_dispatch(record.deploy_id)
         raise
     return record
 
@@ -55,14 +55,14 @@ def trigger(payload: DashboardDeployPayload | None = None):
 def latest():
     if uses_host_deployment_backend():
         return forward_deployment("/api/dashboard/deploy")
-    return {"deploy": store().get_latest_dashboard_deploy()}
+    return {"deploy": store().jobs("dashboard").latest()}
 
 
 @router.get("/api/dashboard/deploy/{deploy_id}", response_model=DashboardDeployRecord)
 def get(deploy_id: str):
     if uses_host_deployment_backend():
         return forward_deployment(f"/api/dashboard/deploy/{deploy_id}")
-    record = store().get_dashboard_deploy(deploy_id)
+    record = store().jobs("dashboard").get(deploy_id)
     if record is None:
         raise HTTPException(404, "Deployment not found")
     return record
@@ -79,6 +79,6 @@ def retry(deploy_id: str):
     try:
         modal.Function.from_name(APP_NAME, "run_dashboard_deploy", **deployment_client_kwargs()).spawn(record.deploy_id)
     except Exception:
-        store().fail_dispatch(record.deploy_id)
+        store().jobs("dashboard").fail_dispatch(record.deploy_id)
         raise
     return record

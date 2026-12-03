@@ -56,8 +56,8 @@ def run_dashboard_deploy(deploy_id: str):
 @app.function(image=docs_deploy_image, secrets=secrets, timeout=1200, max_containers=1)
 def run_docs_deploy(deploy_id: str):
     store = _store()
-    if not store.claim_docs_deployment(deploy_id, uuid.uuid4().hex):
-        return store.get_docs_deploy(deploy_id).model_dump()
+    if not store.jobs("docs").claim(deploy_id, uuid.uuid4().hex):
+        return store.jobs("docs").get(deploy_id).model_dump()
     return execute_docs_deploy(deploy_id, store=store).model_dump()
 
 
@@ -147,7 +147,7 @@ def recover(deploy_id: str):
     if stats.num_running_inputs or stats.backlog:
         raise RuntimeError("Deployment worker is still running or queued; wait before recovering.")
     state = DeploymentClient(modal.Function.from_name(APP_NAME, "deployment_state_operation").remote)
-    record = state.get_dashboard_deploy(deploy_id)
+    record = state.jobs("dashboard").get(deploy_id)
     if record is None:
         raise ValueError("Unknown deployment ID")
     gate_owner = state.admission_status()["owner"]
@@ -156,7 +156,7 @@ def recover(deploy_id: str):
     if gate_owner not in (None, deploy_id):
         raise RuntimeError("Another deployment owns maintenance.")
     def log(message):
-        state.update_dashboard_deploy(deploy_id, append_logs=[message])
+        state.jobs("dashboard").update(deploy_id, append_logs=[message])
     runtime = None
     if record.backend_verified:
         runtime = DeploymentRuntime(log)
@@ -182,5 +182,5 @@ def recover(deploy_id: str):
             runtime = DeploymentRuntime(log, origin=record.control_plane_url)
         runtime.open_maintenance(deploy_id)
         state.open_admission(deploy_id)
-    state.update_dashboard_deploy(deploy_id, status=terminal, current_label="Recovered through CLI",
+    state.jobs("dashboard").update(deploy_id, status=terminal, current_label="Recovered through CLI",
                                  error="Interrupted deployment recovered; inspect logs before retrying.")

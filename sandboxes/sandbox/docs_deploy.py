@@ -11,19 +11,11 @@ import sys
 import tempfile
 import threading
 from typing import Any, Callable, Literal
-import uuid
 
 from fastapi import APIRouter, HTTPException, status
 from pydantic import BaseModel, Field
 
-from sandbox._deploy_state import (
-    clone_latest_main,
-    create_deploy_job,
-    get_deploy_job,
-    get_latest_deploy_job,
-    read_full_head_commit,
-    update_deploy_job,
-)
+from sandbox._deploy_state import clone_latest_main, read_full_head_commit
 from sandbox._deploy_state import utc_now_iso
 from sandbox.caddy_wildcard import resolve_apps_base_domain
 from sandbox.env_store import resolve_gh_org, resolve_gh_token
@@ -33,7 +25,6 @@ DocsDeployStatus = Literal["queued", "cloning", "building", "deploying", "ready"
 
 DEFAULT_CLOUDFLARE_PAGES_PROJECT = "modal-sandboxes-docs"
 DEFAULT_CLOUDFLARE_PAGES_BRANCH = "main"
-_DOCS_DEPLOYS_SUBDIR = "docs-deploys"
 
 docs_deploy_router = APIRouter(tags=["docs-deploy"])
 _DOCS_DEPLOY_DISPATCHER: Callable[[str], None] | None = None
@@ -80,61 +71,6 @@ class DocsDeployStatusResponse(BaseModel):
     """Response returned by GET /api/docs/deploy."""
 
     deploy: DocsDeployRecord | None = None
-
-
-class DocsDeployStateMixin:
-    """FactoryStateStore mixin persisting DocsDeployRecord JSON files."""
-
-    def create_docs_deploy(self) -> DocsDeployRecord:
-        """Persists a new queued DocsDeployRecord if no active docs deployment is running."""
-        return create_deploy_job(
-            self,
-            subdir=_DOCS_DEPLOYS_SUBDIR,
-            model_cls=DocsDeployRecord,
-            conflict_exc_cls=DocsDeployConflictError,
-            conflict_noun="Documentation deployment",
-            build_record=lambda: DocsDeployRecord(
-                deploy_id=f"docs-{uuid.uuid4().hex[:12]}",
-                current_label="Queued documentation deploy (Cloudflare Pages)",
-            ),
-        )
-
-    def get_docs_deploy(self, deploy_id: str, *, reload: bool = True) -> DocsDeployRecord | None:
-        """Loads one DocsDeployRecord by ID."""
-        return get_deploy_job(
-            self,
-            subdir=_DOCS_DEPLOYS_SUBDIR,
-            model_cls=DocsDeployRecord,
-            deploy_id=deploy_id,
-            reload=reload,
-        )
-
-    def get_latest_docs_deploy(self, *, reload: bool = True) -> DocsDeployRecord | None:
-        """Returns the most recent DocsDeployRecord, if any."""
-        return get_latest_deploy_job(
-            self,
-            subdir=_DOCS_DEPLOYS_SUBDIR,
-            model_cls=DocsDeployRecord,
-            reload=reload,
-        )
-
-    def update_docs_deploy(
-        self,
-        deploy_id: str,
-        *,
-        append_logs: list[str] | None = None,
-        **updates: Any,
-    ) -> DocsDeployRecord:
-        """Reloads, updates fields/logs on a DocsDeployRecord, and commits."""
-        return update_deploy_job(
-            self,
-            subdir=_DOCS_DEPLOYS_SUBDIR,
-            model_cls=DocsDeployRecord,
-            deploy_id=deploy_id,
-            missing_label="Documentation deploy",
-            append_logs=append_logs,
-            **updates,
-        )
 
 
 def resolve_docs_builder() -> str:
@@ -278,7 +214,7 @@ def execute_docs_deploy(
     from sandbox.apps._store import get_default_store
 
     active_store = store or get_default_store()
-    record = active_store.get_docs_deploy(deploy_id)
+    record = active_store.jobs("docs").get(deploy_id)
     if record is None:
         raise KeyError(f"Documentation deploy '{deploy_id}' not found.")
 
@@ -313,7 +249,7 @@ def execute_docs_deploy(
         project_name = (os.environ.get("CLOUDFLARE_PAGES_PROJECT") or "").strip() or DEFAULT_CLOUDFLARE_PAGES_PROJECT
         branch = (os.environ.get("CLOUDFLARE_PAGES_BRANCH") or "").strip() or DEFAULT_CLOUDFLARE_PAGES_BRANCH
 
-        active_store.update_docs_deploy(
+        active_store.jobs("docs").update(
             deploy_id,
             status="cloning",
             target_url=target_url,
@@ -327,7 +263,7 @@ def execute_docs_deploy(
         commit_full = read_full_head_commit(repo_dir, commit_short)
         _log(f"Cloned {org_name}/software-factory@main ({commit_short}).")
 
-        active_store.update_docs_deploy(
+        active_store.jobs("docs").update(
             deploy_id,
             status="building",
             commit=commit_full,
@@ -343,7 +279,7 @@ def execute_docs_deploy(
             log_cb=_log,
         )
 
-        active_store.update_docs_deploy(
+        active_store.jobs("docs").update(
             deploy_id,
             status="deploying",
             current_label=f"Publishing {commit_short} to docs.{clean_base}",
@@ -361,7 +297,7 @@ def execute_docs_deploy(
         )
         _log(f"✅ Factory Docs deployed to {target_url} (project: {project_name}, branch: {branch}).")
 
-        return active_store.update_docs_deploy(
+        return active_store.jobs("docs").update(
             deploy_id,
             status="ready",
             target_url=target_url,
@@ -375,7 +311,7 @@ def execute_docs_deploy(
         )
     except Exception as exc:
         err_msg = f"❌ {exc}"
-        return active_store.update_docs_deploy(
+        return active_store.jobs("docs").update(
             deploy_id,
             status="failed",
             current_label="Deployment failed",
@@ -429,7 +365,7 @@ def api_trigger_docs_deploy() -> DocsDeployRecord:
         return DocsDeployRecord.model_validate(forward_deployment("/api/docs/deploy", method="POST"))
     store = _docs_store()
     try:
-        record = store.create_docs_deploy()
+        record = store.jobs("docs").create()
     except DocsDeployConflictError as exc:
         raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail=str(exc)) from exc
     _dispatch_docs_deploy(record.deploy_id)
@@ -446,7 +382,7 @@ def api_get_latest_docs_deploy() -> DocsDeployStatusResponse:
 
     if uses_host_deployment_backend():
         return DocsDeployStatusResponse.model_validate(forward_deployment("/api/docs/deploy"))
-    return DocsDeployStatusResponse(deploy=_docs_store().get_latest_docs_deploy())
+    return DocsDeployStatusResponse(deploy=_docs_store().jobs("docs").latest())
 
 
 @docs_deploy_router.get(
@@ -459,7 +395,7 @@ def api_get_docs_deploy(deploy_id: str) -> DocsDeployRecord:
 
     if uses_host_deployment_backend():
         return DocsDeployRecord.model_validate(forward_deployment(f"/api/docs/deploy/{deploy_id}"))
-    record = _docs_store().get_docs_deploy(deploy_id)
+    record = _docs_store().jobs("docs").get(deploy_id)
     if record is None:
         raise HTTPException(
             status_code=status.HTTP_404_NOT_FOUND,

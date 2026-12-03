@@ -111,14 +111,14 @@ def test_append_logs_are_bounded_and_records_keep_model_defaults(tmp_path):
     store = DeploymentStore(root_dir=tmp_path)
     store.set_submissions(True)
     job = store.enqueue("docs")
-    updated = store.update_docs_deploy(job.deploy_id, append_logs=[f"line {i}" for i in range(250)])
+    updated = store.jobs("docs").update(job.deploy_id, append_logs=[f"line {i}" for i in range(250)])
     assert len(updated.logs) == 200
     assert updated.logs[0] == "line 50"
     assert updated.commit_short is None and updated.target_url is None
     with pytest.raises(ValueError):
-        store.update_docs_deploy(job.deploy_id, status="partial")
+        store.jobs("docs").update(job.deploy_id, status="partial")
     with pytest.raises(ValueError):
-        store.update_docs_deploy(job.deploy_id, made_up_field=True)
+        store.jobs("docs").update(job.deploy_id, made_up_field=True)
 
 
 def test_target_and_recovery_conflicts_cover_all_kinds(tmp_path):

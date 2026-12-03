@@ -50,20 +50,20 @@ class TestDocsDeploy(unittest.TestCase):
         self.tmp.cleanup()
 
     def test_store_create_single_flight_stale_and_dashboard_independence(self):
-        dash = self.store.create_dashboard_deploy(control_plane_url="https://cp.modal.run")
+        dash = self.store.jobs("dashboard").create(control_plane_url="https://cp.modal.run")
         self.assertEqual(dash.status, "queued")
 
-        rec = self.store.create_docs_deploy()
+        rec = self.store.jobs("docs").create()
         self.assertTrue(rec.deploy_id.startswith("docs-"))
         self.assertEqual(rec.status, "queued")
-        self.assertEqual(self.store.get_latest_docs_deploy().deploy_id, rec.deploy_id)
+        self.assertEqual(self.store.jobs("docs").latest().deploy_id, rec.deploy_id)
 
         with self.assertRaises(DocsDeployConflictError):
-            self.store.create_docs_deploy()
+            self.store.jobs("docs").create()
 
         stale_ts = (datetime.now(timezone.utc) - timedelta(minutes=25)).isoformat()
-        self.store.update_docs_deploy(rec.deploy_id, updated_at=stale_ts)
-        rec2 = self.store.create_docs_deploy()
+        self.store.jobs("docs").update(rec.deploy_id, updated_at=stale_ts)
+        rec2 = self.store.jobs("docs").create()
         self.assertNotEqual(rec2.deploy_id, rec.deploy_id)
 
     def test_write_deploy_info_json(self):
@@ -147,7 +147,7 @@ class TestDocsDeploy(unittest.TestCase):
         self.assertEqual(env_passed["CLOUDFLARE_API_TOKEN"], "cf-secret-tok")
 
     def test_execute_docs_deploy_success_and_missing_credentials(self):
-        rec = self.store.create_docs_deploy()
+        rec = self.store.jobs("docs").create()
         env = {
             "GH_ORG_NAME": "sFactory0",
             "GH_TOKEN": "ghp_tok",
@@ -187,7 +187,7 @@ class TestDocsDeploy(unittest.TestCase):
         self.assertEqual(seen_publish[0]["account_id"], "acct-1")
         self.assertEqual(seen_publish[0]["api_token"], "cf-tok")
 
-        rec_fail = self.store.create_docs_deploy()
+        rec_fail = self.store.jobs("docs").create()
         with patch.dict(os.environ, {"GH_ORG_NAME": "sFactory0", "GH_TOKEN": "ghp_tok"}, clear=True):
             failed = execute_docs_deploy(rec_fail.deploy_id, store=self.store)
         self.assertEqual(failed.status, "failed")

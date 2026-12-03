@@ -9,12 +9,14 @@ import sqlite3
 import uuid
 from typing import Any
 
+from sandbox.deployments._kinds import DEPLOY_KINDS, kind as declared_kind
+from ._jobs import HostJobs
 from ._sqlite import database_path, initialize, connect
 from ._models import MODELS
 
 MAX_DEPLOY_LOG_LINES = 200
 
-KINDS = {"dashboard": "dash", "resources": "res", "docs": "docs"}
+KINDS = {kind.name: kind.prefix for kind in DEPLOY_KINDS}
 TERMINAL = {"ready", "failed", "partial"}
 
 
@@ -266,36 +268,18 @@ class DeploymentStore:
         with connect(self.db_path) as db:
             return {"owner": db.execute("SELECT owner FROM admission WHERE singleton=1").fetchone()[0], "active": {}, "claims": {}}
 
-    # Compatibility methods used while callers migrate from the Modal store.
-    def create_dashboard_deploy(self, target="apex", *, control_plane_url=None):
-        rec = self.enqueue("dashboard", config_id=self.control_status()["active_config"])
-        return self.update("dashboard", rec.deploy_id, target=target, control_plane_url=control_plane_url)
-    def create_docs_deploy(self): return self.enqueue("docs", config_id=self.control_status()["active_config"])
-    def create_resources_deploy(self): return self.enqueue("resources", config_id=self.control_status()["active_config"])
-    def get_dashboard_deploy(self, deploy_id, **_): return self.get("dashboard", deploy_id)
-    def get_docs_deploy(self, deploy_id, **_): return self.get("docs", deploy_id)
-    def get_resources_deploy(self, deploy_id, **_): return self.get("resources", deploy_id)
-    def get_latest_dashboard_deploy(self, **_): return self.get_latest("dashboard")
-    def get_latest_docs_deploy(self, **_): return self.get_latest("docs")
-    def get_latest_resources_deploy(self, **_): return self.get_latest("resources")
-    def update_dashboard_deploy(self, deploy_id, **fields): return self.update("dashboard", deploy_id, **fields)
-    def update_docs_deploy(self, deploy_id, **fields): return self.update("docs", deploy_id, **fields)
-    def update_resources_deploy(self, deploy_id, **fields): return self.update("resources", deploy_id, **fields)
-    def _claim_adapter(self, kind, deploy_id, owner):
-        record = self.get(kind, deploy_id)
-        if record and record.status == "cloning" and record.claimed_by == owner:
-            return True
-        return self.claim(kind, deploy_id, owner)
-    def claim_deployment(self, deploy_id, owner): return self._claim_adapter("dashboard", deploy_id, owner)
-    def claim_docs_deployment(self, deploy_id, owner): return self._claim_adapter("docs", deploy_id, owner)
-    def claim_resources_deployment(self, deploy_id, owner): return self._claim_adapter("resources", deploy_id, owner)
+    def jobs(self, name: str) -> HostJobs:
+        """The create, get, latest, update, claim and fail_dispatch verbs of one deploy kind."""
+        return HostJobs(self, declared_kind(name))
+
     def retry_dashboard(self, deploy_id):
-        old = self.get_dashboard_deploy(deploy_id)
-        latest = self.get_latest_dashboard_deploy()
+        jobs = self.jobs("dashboard")
+        old = jobs.get(deploy_id)
+        latest = jobs.latest()
         if not old or old.status != "partial" or not old.backend_verified:
             raise ValueError("Only a partial deployment with a verified backend supports dashboard-only retry.")
         if latest.deploy_id != deploy_id: raise ValueError("A newer deployment superseded this retry.")
-        new = self.create_dashboard_deploy(control_plane_url=old.control_plane_url)
-        return self.update_dashboard_deploy(new.deploy_id, commit=old.commit, config_id=old.config_id,
+        new = jobs.create(control_plane_url=old.control_plane_url)
+        return jobs.update(new.deploy_id, commit=old.commit, config_id=old.config_id,
             commit_short=old.commit_short, backend_verified=True, dashboard_only=True,
             config_secret=old.config_secret, retry_of=old.deploy_id)
