@@ -15,6 +15,7 @@ from sandbox.config import (
     DEFAULT_XFCE_PORT,
 )
 from shared.image import DEFAULT_T3_USAGE_VOLUME
+from sandbox.launch_options import MEMORY_ERROR, active_options, launch_values, option_error
 from sandbox.profile_pool import SandboxProfilesPreview
 
 
@@ -97,19 +98,15 @@ def validate_launch_request(req: LaunchRequest) -> None:
     enabled service ports that conflict with each other or the reserved web port.
     Memory, when supplied, must be at least 1 GB and requires a VM.
     """
-    if req.xfce:
+    values = launch_values(req)
+    if "vm" in active_options(values):  # --xfce implies --vm
         req.vm = True
-    if req.memory is not None:
-        if not req.vm or req.memory < 1:
-            raise ValueError("--memory must be positive GB and can only be used with --vm.")
-    if req.t3_ssh_host and not req.t3:
-        raise ValueError("--t3-ssh-host can only be used with --t3.")
-    if req.no_t3_persist and not req.t3:
-        raise ValueError("--no-t3-persist can only be used with --t3.")
-    if req.t3_usage_volume != DEFAULT_T3_USAGE_VOLUME and not req.t3:
-        raise ValueError("--t3-usage-volume can only be used with --t3.")
-    if req.no_t3_persist and req.t3_usage_volume != DEFAULT_T3_USAGE_VOLUME:
-        raise ValueError("--no-t3-persist and --t3-usage-volume cannot be used together.")
+        values["vm"] = True
+    if req.memory is not None and req.memory < 1:
+        raise ValueError(MEMORY_ERROR)
+    message = option_error(values)
+    if message:
+        raise ValueError(message)
 
     ports: list[tuple[str, int]] = []
     if req.react_native:
