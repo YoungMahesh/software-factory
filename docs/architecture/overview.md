@@ -26,7 +26,7 @@ flowchart TD
 
     subgraph ExecutionPlane["Execution Plane (Modal Cloud Infrastructure)"]
         Launcher["Unified Launcher<br/>(sandboxes/sandbox/launcher.py)"]
-        ImageBuilder["Image Factory<br/>(sandboxes/shared/image.py)"]
+        ImageBuilder["Image Factory<br/>(sandboxes/shared/image/)"]
         ProfileManager["Modal Profile Manager<br/>(sandboxes/sandbox/profiles.py)"]
         EnvStore["Host-Side Secrets Decryption<br/>(sandboxes/sandbox/env_store.py)"]
 
@@ -79,7 +79,7 @@ flowchart TD
 - **`sandboxes/sandbox/main.py`**: The primary CLI entrypoint (`modal-sandbox`). Parses runtime flags, resolves local configuration, triggers snapshots, and dispatches subcommands (including `modal-sandbox infra deploy`).
 - **`sandboxes/sandbox/web.py` & `sandboxes/sandbox/server.py`**: **Factory Backend** FastAPI service run as a single-worker uvicorn container (`factory-backend:8000`) in `/opt/sandbox-dashboard`. Exposes the REST API (`POST /api/apps`, `GET /api/sandboxes`, `GET /api/github/repos`, `GET /api/sandboxes/costs`, `POST /api/sandboxes`, `POST /launch`, `/api/internal/maintenance/*`, etc.), runs Launch Request, Quota Refresher, and Codex/Claude Sign-in login and Antigravity Sign-in login handlers in-process, and persists state in a single host-local WAL SQLite database (`/opt/sandbox-dashboard/.data/factory.db`).
 - **`sandboxes/sandbox/launcher.py`**: Unified sandbox runner orchestrating container and Linux VM creation via the Modal client SDK.
-- **`sandboxes/shared/image.py`**: Composable base and runtime image definitions with prebaked developer utilities and toolchains.
+- **`sandboxes/shared/image/`**: Composable base and runtime image definitions (the `TOOLS` table in `_tools.py` declares the staged files and their links) with prebaked developer utilities and toolchains.
 - **`sandboxes/sandbox/env_store.py`**: Retrieves and decrypts target repository secrets host-side from the Central Config Store (`config` under `env/<repo>/`) before injecting them into sandboxes via `modal.Secret`.
 - **`sandboxes/shared/startup.sh`**: Runs as the entrypoint inside the sandbox container. Starts `sshd`, executes cloudflared ingress, configures AI developer harnesses, clones target repositories, and materializes local `.env` files.
 - **Antigravity Sign-ins**: Shared saved identities and OAuth credentials persist in Factory Backend's host-local SQLite state, instead of dedicated Modal Volumes; fresh hosted T3 launches receive runtime credential copies.

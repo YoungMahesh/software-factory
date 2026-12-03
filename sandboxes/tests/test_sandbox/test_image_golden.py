@@ -137,7 +137,7 @@ def _record_base_image_layers():
 
     The Modal Image is opaque, so the test records the calls the module makes
     on it: the env, the apt packages, the staged files and the commands."""
-    import shared.image as image_mod
+    base_mod = importlib.import_module("shared.image._base")
 
     mock_image = MagicMock()
     for method in ("env", "apt_install", "run_commands", "add_local_file", "add_local_dir"):
@@ -149,7 +149,7 @@ def _record_base_image_layers():
             patch("shared.app_staging.stage_app_template_into_image", side_effect=lambda img: img),
             patch("shared.app_staging.stage_sandbox_runtime_into_image", side_effect=lambda img: img),
         ):
-            importlib.reload(image_mod)
+            importlib.reload(base_mod)
             return {
                 "from_registry": from_registry.call_args_list,
                 "env": mock_image.env.call_args_list,
@@ -158,7 +158,7 @@ def _record_base_image_layers():
                 "run_commands": [call.args for call in mock_image.run_commands.call_args_list],
             }
     finally:
-        importlib.reload(image_mod)
+        importlib.reload(base_mod)
 
 
 class TestBaseImageLayersAreUnchanged(unittest.TestCase):
