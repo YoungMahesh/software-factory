@@ -66,6 +66,18 @@ describe.skipIf(!hasDocker || !hasPython)(
     const webContainer = () => run("docker", [...compose, "ps", "-q", "web"], { cwd: project, env }).trim();
     const tarballs: Record<"web" | "db", string> = { web: "", db: "" };
 
+    // `compose up --wait` says only "unhealthy": on failure, say what the containers printed and how each health check ended.
+    const up = (composeArgs: string[], upArgs: string[], options: { cwd: string; env: NodeJS.ProcessEnv }) => {
+      const result = tryRun("docker", [...composeArgs, "up", "-d", "--wait", "--wait-timeout", "120", ...upArgs], options);
+      if (result.status === 0) return;
+      const logs = tryRun("docker", [...composeArgs, "logs", "--no-color", "--tail", "100"], options).output;
+      const ids = tryRun("docker", [...composeArgs, "ps", "-aq"], options).output.split("\n").filter(Boolean);
+      const health = ids
+        .map((id) => tryRun("docker", ["inspect", "--format", "{{.Name}} {{.State.Status}} {{json .State.Health}}", id]).output.trim())
+        .join("\n");
+      throw new Error(`docker ${composeArgs.join(" ")} up failed (${result.status}):\n${result.output.slice(-2000)}\n--- logs ---\n${logs}\n--- health ---\n${health}`);
+    };
+
     const sync = (...args: string[]) =>
       tryRun(PYTHON, ["-m", "sandbox.main", "projects", "sync", "my-app", "--dir", project, ...args], { env: PYTHON_ENV });
     const dbQuery = (sql: string) =>
@@ -163,7 +175,7 @@ describe.skipIf(!hasDocker || !hasPython)(
     });
 
     it("starts the local PostgreSQL 16 of the database package's payload", async () => {
-      run("docker", [...compose, "up", "-d", "--wait", "--wait-timeout", "120", "database"], { cwd: project, env });
+      up(compose, ["database"], { cwd: project, env });
       expect(dbQuery("show server_version_num").startsWith("16")).toBe(true);
       // The credentials are the db package's default DATABASE_URL.
       expect(dbQuery("select current_user || '/' || current_database()")).toBe("postgres/app");
@@ -190,7 +202,7 @@ describe.skipIf(!hasDocker || !hasPython)(
       expect(dbQuery("select count(*) from information_schema.tables where table_schema = 'public' and table_name = 'notes'")).toBe("1");
       expect(dbQuery("select count(*) from pg_namespace where nspname = 'factory'")).toBe("1");
 
-      run("docker", [...compose, "up", "-d", "--wait", "--wait-timeout", "120"], { cwd: project, env });
+      up(compose, [], { cwd: project, env });
       const web = webContainer();
       expect(web).not.toBe("");
       const health = await waitFor("the container to report the database ok", () => {
@@ -218,7 +230,7 @@ describe.skipIf(!hasDocker || !hasPython)(
       expect(JSON.parse(degraded.output)).toMatchObject({ status: "degraded", checks: { database: "unavailable" } });
     });
 
-    it("runs the same project on the Factory Host's network with the Host Overlay and nothing else changed", () => {
+    it("runs the same project on the Factory Host's network with the Host Overlay and nothing else changed", async () => {
       // What `deploy-app` writes beside the project's files on the host, taken from the factory's own template.
       const overlay = run(PYTHON, ["-c", "import sys; from sandbox.app_deploy._compose import HOST_OVERLAY; sys.stdout.write(HOST_OVERLAY)"], { env: PYTHON_ENV });
       fs.writeFileSync(path.join(project, "docker-compose.factory-host.yml"), overlay);
@@ -230,8 +242,14 @@ describe.skipIf(!hasDocker || !hasPython)(
       }
       const host = ["compose", "-p", `${PROJECT}-host`, "-f", "docker-compose.yml", "-f", "docker-compose.factory-host.yml"];
       const hostEnv = { ...env, APP_CONTAINER_NAME: HOST_CONTAINER };
+      // On the Factory Host the database is reached over the external network. Without one on it, `database` is
+      // unresolvable there, the health route waits its full 5 s for the database check, and that equals the container
+      // health check's own 5 s timeout: every probe times out and `up --wait` reports the container unhealthy
+      // (this is how a slow resolver failed this test in CI). So put the local PostgreSQL on that network too.
+      run("docker", ["start", DB_CONTAINER]);
+      run("docker", ["network", "connect", "--alias", "database", HOST_NETWORK, DB_CONTAINER]);
       try {
-        run("docker", [...host, "up", "-d", "--wait", "--wait-timeout", "120", "web"], { cwd: project, env: hostEnv });
+        up(host, ["web"], { cwd: project, env: hostEnv });
         const inspected = JSON.parse(run("docker", ["inspect", HOST_CONTAINER]))[0];
         expect(Object.keys(inspected.NetworkSettings.Networks)).toEqual([HOST_NETWORK]);
         // The overlay removes the published port, although WEB_PORT is set: Hosted Apps share the machine.
@@ -239,8 +257,16 @@ describe.skipIf(!hasDocker || !hasPython)(
         expect(inspected.Config.Env).toContain("RESOURCE_PLANE_CA_CERT=/app/.certs/ca.crt");
         expect(inspected.Mounts.map((m: { Destination: string; RW: boolean }) => [m.Destination, m.RW])).toEqual([["/app/.certs", false]]);
         expect(run("docker", ["exec", HOST_CONTAINER, "cat", "/app/.certs/ca.crt"])).toContain("not a real certificate");
-        expect(JSON.parse(run("docker", ["exec", HOST_CONTAINER, "curl", "-fsS", "http://127.0.0.1:3000/api/health"])).environment).toBe("production");
+        // The database is reached across the external network: the overlay's network is the one that connects them.
+        const health = await waitFor("the overlay run to report the database ok", () => {
+          const result = tryRun("docker", ["exec", HOST_CONTAINER, "curl", "-fsS", "--max-time", "10", "http://127.0.0.1:3000/api/health"]);
+          if (result.status !== 0) return undefined;
+          const body = JSON.parse(result.output);
+          return body.checks?.database === "ok" ? body : undefined;
+        }, 60_000);
+        expect(health.environment).toBe("production");
       } finally {
+        tryRun("docker", ["network", "disconnect", "--force", HOST_NETWORK, DB_CONTAINER]);
         tryRun("docker", [...host, "down", "--rmi", "local", "--volumes", "--remove-orphans"], { cwd: project, env: hostEnv });
         fs.rmSync(path.join(project, "docker-compose.factory-host.yml"), { force: true });
         fs.rmSync(path.join(project, ".certs"), { recursive: true, force: true });
