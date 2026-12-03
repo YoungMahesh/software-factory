@@ -130,6 +130,8 @@ class TestAppScaffolderTemplate(unittest.TestCase):
         for text in (env_text, (target / ".env.example").read_text(encoding="utf-8")):
             self.assertIn("postgres://postgres:postgres@database:5432/app", text)
             self.assertIn("docker compose -f docker-compose.yml -f docker-compose.db.yml up -d --build --wait", text)
+            self.assertIn("http://127.0.0.1:3000", text)
+            self.assertIn("WEB_PORT=<port>", text)
         self.assertIn("BETTER_AUTH_SECRET=", env_text)
         self.assertIn("\nSIGNUP_ALLOWLIST=\n", env_text)
         self.assertNotIn("development-insecure-secret-key-32chars!!", env_text)

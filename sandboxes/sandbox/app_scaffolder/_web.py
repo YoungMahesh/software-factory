@@ -83,6 +83,7 @@ def apply_web_app(
             "# To run the app itself in Docker with that database (docker-compose.yml, Portable Core), use the service name\n"
             f"# `database` as the host, because `localhost` inside a container is the container: {DOCKER_DATABASE_URL}\n"
             "#   docker compose -f docker-compose.yml -f docker-compose.db.yml up -d --build --wait\n"
+            "# It publishes the app on http://127.0.0.1:3000 only (WEB_PORT=<port> in this file changes the host port).\n"
             f"DATABASE_URL={LOCAL_DATABASE_URL}\n"
         )
         env_example += local_db_line

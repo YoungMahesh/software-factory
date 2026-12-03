@@ -5,7 +5,8 @@ project: `deploy-app` writes it beside the project's files on the host and passe
 to every compose command it runs (build, the migrate run, the start, the readiness and log commands, the teardown).
 
 It repeats what the `web` 1.0.0 compose file already declared inline (the network, the certificate mount and its path,
-the container name), because Compose merges the same names without duplicating them. A project still on 1.0.0 therefore
+the container name), because Compose merges the same names without duplicating them. It also removes the loopback port
+that the portable file publishes by default, since several Hosted Apps share the machine. A project still on 1.0.0 therefore
 deploys with the same containers, mounts, environment and network as before.
 """
 
@@ -26,9 +27,13 @@ HOST_OVERLAY = f"""\
 # Joins the Factory Host's shared network, mounts the Resource Plane CA certificate that
 # `deploy-app` stages in ./.certs and names its path, and names the container that the
 # Host Ingress Proxy routes to (APP_CONTAINER_NAME is set in the project's .env by `deploy-app`).
+# The port the portable file publishes on loopback is removed here, because several Hosted Apps share one
+# machine and the Host Ingress Proxy reaches the container by name on the network. `!reset` needs Docker
+# Compose 2.24 or newer; it is read only on the Factory Host, because only `deploy-app` writes this file.
 services:
   web:
     container_name: ${{APP_CONTAINER_NAME:-app-web}}
+    ports: !reset []
     environment:
       RESOURCE_PLANE_CA_CERT: /app/.certs/ca.crt
     volumes:

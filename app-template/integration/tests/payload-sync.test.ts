@@ -60,6 +60,7 @@ describe.skipIf(!hasDocker || !hasPython)(
     let webDir: string;
     let env: NodeJS.ProcessEnv;
     let createdHostNetwork = false;
+    let webPort: number;
     // The portable compose file and the local database's, one Compose project: they share a network.
     const compose = ["compose", "-p", PROJECT, "-f", "docker-compose.yml", "-f", "docker-compose.db.yml"];
     const webContainer = () => run("docker", [...compose, "ps", "-q", "web"], { cwd: project, env }).trim();
@@ -75,7 +76,8 @@ describe.skipIf(!hasDocker || !hasPython)(
       project = path.join(work, "my-app");
       webDir = path.join(project, "apps/web");
       const dbPort = await freePort();
-      env = { DATABASE_LOCAL_PORT: String(dbPort), DATABASE_CONTAINER_NAME: DB_CONTAINER };
+      webPort = await freePort();
+      env = { DATABASE_LOCAL_PORT: String(dbPort), DATABASE_CONTAINER_NAME: DB_CONTAINER, WEB_PORT: String(webPort) };
     });
 
     afterAll(() => {
@@ -200,6 +202,14 @@ describe.skipIf(!hasDocker || !hasPython)(
       expect(health.status).toBe("ok");
       expect(health.checks).toEqual({ database: "ok" });
       expect(health.environment).toBe("production");
+      // The portable file publishes the port on the loopback address only, at WEB_PORT: a clone opens in a browser.
+      expect(run("docker", ["port", web, "3000"])).toContain(`127.0.0.1:${webPort}`);
+      expect(run("docker", ["port", web, "3000"])).not.toContain("0.0.0.0");
+      const fromHost = await waitFor("the published port to answer", async () => {
+        const response = await fetch(`http://127.0.0.1:${webPort}/api/health`).catch(() => undefined);
+        return response?.ok ? response : undefined;
+      }, 30_000);
+      expect(fromHost.status).toBe(200);
 
       // The container's own health check fails on HTTP errors only: a stopped database leaves it answering 200.
       run("docker", ["stop", DB_CONTAINER]);
@@ -224,6 +234,8 @@ describe.skipIf(!hasDocker || !hasPython)(
         run("docker", [...host, "up", "-d", "--wait", "--wait-timeout", "120", "web"], { cwd: project, env: hostEnv });
         const inspected = JSON.parse(run("docker", ["inspect", HOST_CONTAINER]))[0];
         expect(Object.keys(inspected.NetworkSettings.Networks)).toEqual([HOST_NETWORK]);
+        // The overlay removes the published port, although WEB_PORT is set: Hosted Apps share the machine.
+        expect(tryRun("docker", ["port", HOST_CONTAINER]).output.trim()).toBe("");
         expect(inspected.Config.Env).toContain("RESOURCE_PLANE_CA_CERT=/app/.certs/ca.crt");
         expect(inspected.Mounts.map((m: { Destination: string; RW: boolean }) => [m.Destination, m.RW])).toEqual([["/app/.certs", false]]);
         expect(run("docker", ["exec", HOST_CONTAINER, "cat", "/app/.certs/ca.crt"])).toContain("not a real certificate");

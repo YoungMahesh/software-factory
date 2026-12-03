@@ -22,10 +22,11 @@
 # the container itself here.) Without the database file, set DATABASE_URL to any
 # PostgreSQL the container can reach.
 #
-# `web` publishes no port, because several Hosted Apps share one Factory Host. To
-# open it in a browser, add a project-owned file such as docker-compose.local.yml
-# (`services: { web: { ports: ["127.0.0.1:3000:3000"] } }`) as one more `-f`, or
-# check it with `docker compose exec web curl -fsS http://127.0.0.1:3000/api/health`.
+# `web` publishes its port on the loopback address only, so the app is not exposed
+# to your network: open http://127.0.0.1:3000 in a browser (WEB_PORT in `.env` or
+# the environment changes the host port). Or check it without a port with
+# `docker compose exec web curl -fsS http://127.0.0.1:3000/api/health`. The Factory
+# Host's overlay removes the port: several Hosted Apps share that machine.
 services:
   web:
     build:
@@ -42,6 +43,8 @@ services:
       NODE_ENV: production
       PORT: 3000
       HOSTNAME: 0.0.0.0
+    ports:
+      - "127.0.0.1:${WEB_PORT:-3000}:3000"
     healthcheck:
       test: ["CMD", "curl", "-fsS", "http://127.0.0.1:3000/api/health"]
       interval: 10s
