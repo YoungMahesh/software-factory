@@ -13,7 +13,6 @@ import pytest
 from sandbox._sandbox_startup import (
     CLAUDE_MANAGED_MEMORY, CODEX_SYSTEM_CONFIG, sandbox_defaults, sandbox_startup_args,
 )
-from sandbox.config import CLAUDE_SUBAGENT_MODEL
 from sandbox.core import LaunchRequest
 from sandbox.launcher import SandboxLauncher
 
@@ -81,11 +80,27 @@ def test_delegation_defaults_pick_the_same_models_as_native_subagents():
         "options": {"reasoningEffort": codex["agents"]["default_subagent_reasoning_effort"]},
     }
     assert _delegate_target(defaults[CLAUDE_MANAGED_MEMORY]) == {
-        "providerInstanceId": "claudeAgent", "model": CLAUDE_SUBAGENT_MODEL,
+        "providerInstanceId": "codex", "model": "gpt-6-luna",
+        "options": {"reasoningEffort": "xhigh"},
     }
     for text in (codex["developer_instructions"], defaults[CLAUDE_MANAGED_MEMORY]):
         assert "has not named a model or provider" in text
         assert "use theirs" in text
+        assert '"medium" for read-only lookups' in text
+        assert "orchestrator_capabilities" in text
+        assert "Needs decision" in text
+    claude_text = defaults[CLAUDE_MANAGED_MEMORY]
+    assert '"claudeAgent","model":"claude-haiku-5-5"' in claude_text
+
+
+def test_automation_runtime_installs_shared_managed_delegation_files():
+    root = Path(__file__).resolve().parents[2]
+    dockerfile = (root / "automation-runtime/Dockerfile").read_text()
+    assert "COPY sandboxes/shared/claude-managed-memory.md /etc/claude-code/CLAUDE.md" in dockerfile
+    assert "COPY sandboxes/shared/codex-config.toml /etc/codex/config.toml" in dockerfile
+    assert "chmod 0644 /etc/claude-code/CLAUDE.md /etc/codex/config.toml" in dockerfile
+    assert not (root / "automation-runtime/claude-managed-memory.md").exists()
+    assert not (root / "automation-runtime/codex-config.toml").exists()
 
 
 @pytest.mark.parametrize("unwritable", ["codex", "claude"])

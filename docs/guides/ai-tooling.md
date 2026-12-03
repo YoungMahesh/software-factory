@@ -66,9 +66,11 @@ Factory therefore installs one short instruction per provider, before services s
 | Parent | Instruction file | `delegate_task` target |
 | --- | --- | --- |
 | Codex | `developer_instructions` in `/etc/codex/config.toml` (source `sandboxes/shared/codex-config.toml`) | `codex`, `gpt-6-luna`, `xhigh` reasoning |
-| Claude Code | `/etc/claude-code/CLAUDE.md` (source `sandboxes/shared/claude-managed-memory.md`) | `claudeAgent`, `claude-haiku-5-5` |
+| Claude Code | `/etc/claude-code/CLAUDE.md` (source `sandboxes/shared/claude-managed-memory.md`) | `codex`, `gpt-6-luna`, `xhigh` reasoning; if unavailable, `claudeAgent`, `claude-haiku-5-5` |
 
-A model or provider you name always wins. The instruction is advisory: the agent must follow it, so it is not enforced the way the native subagent settings are. Nothing is written to Codex or Claude Sign-in volumes, and T3 itself is unchanged. Start a new session after editing either file in a running sandbox.
+A model or provider you name always wins. Both instructions use `medium` reasoning for read-only lookups. If Codex does not list `gpt-6-luna` in `orchestrator_capabilities`, Claude Code uses the Haiku fallback and says so; if neither is available, it stops and reports to the operator (an unattended run reports `Needs decision`). The instruction is advisory: the agent must follow it, so it is not enforced the way the native subagent settings are. Nothing is written to Codex or Claude Sign-in volumes, and T3 itself is unchanged. Start a new session after editing either file in a running sandbox.
+
+Automation Run containers install these same two files from `sandboxes/shared/` at `/etc/claude-code/CLAUDE.md` and `/etc/codex/config.toml`.
 
 ### Provider Sign-ins
 
