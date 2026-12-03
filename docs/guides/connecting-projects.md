@@ -78,10 +78,10 @@ For a local database major-version change, the operator first dumps the old data
 
 ## Integrate on a branch
 
-Create a branch in the project repository and install only the confirmed packaged features. Feature package names and versions come from `app-template/features.json`. Compute each GitHub Release URL from its `distribution.repository`, `distribution.tagTemplate`, and `distribution.assetTemplate`; the 1.0.0 web dependency shape is:
+Create a branch in the project repository and install only the confirmed packaged features. Feature package names and versions come from `app-template/features.json`. Compute each GitHub Release URL from its `distribution.repository`, `distribution.tagTemplate`, and `distribution.assetTemplate`; the 1.1.0 web dependency shape is:
 
 ```json
-"@repo/web": "https://github.com/<distribution.repository>/releases/download/app-template/web/v1.0.0/web-1.0.0.tgz"
+"@repo/web": "https://github.com/<distribution.repository>/releases/download/app-template/web/v1.1.0/web-1.1.0.tgz"
 ```
 
 Replace `<distribution.repository>` with the config value. Use each selected feature's `package` and `version` fields, and derive its tag and asset from the templates. Packages are prebuilt and installed anonymously from GitHub Release tarballs. No registry credentials or `.npmrc` are needed. Use pnpm 12 or newer or npm 11 or newer so the lockfile records both the tarball URL and its integrity hash. A project on pnpm 10 must regenerate its lockfile with pnpm 12.
@@ -95,7 +95,7 @@ pnpm install
 modal-sandbox projects sync my-app --dir .
 ```
 
-With npm, use `npm install` instead. Commit the updated lockfile after changing dependencies; verification later installs from that committed lockfile. `sync` copies the installed packages' payload; do not edit those factory-owned files. Write project-owned glue from the skill's versioned reference templates ([1.0.0](https://github.com/YoungMahesh/software-factory/tree/main/sandboxes/shared/skills/connect-project/templates/1.0.0) for web, auth, styling and object storage, [1.1.0](https://github.com/YoungMahesh/software-factory/tree/main/sandboxes/shared/skills/connect-project/templates/1.1.0) for database) and confirm the contracts against the selected packages. The templates cover web health, styling, database, auth, and object storage. Merge service checks into `/api/health` and retain the project's domain logic while replacing only its own implementation of each approved service.
+With npm, use `npm install` instead. Commit the updated lockfile after changing dependencies; verification later installs from that committed lockfile. `sync` copies the installed packages' payload; do not edit those factory-owned files. Write project-owned glue from the skill's versioned reference templates ([1.0.0](https://github.com/YoungMahesh/software-factory/tree/main/sandboxes/shared/skills/connect-project/templates/1.0.0) for auth, styling and object storage, [1.1.0](https://github.com/YoungMahesh/software-factory/tree/main/sandboxes/shared/skills/connect-project/templates/1.1.0) for web and database) and confirm the contracts against the selected packages. The templates cover web health, styling, database, auth, and object storage. Merge service checks into `/api/health` and retain the project's domain logic while replacing only its own implementation of each approved service.
 
 If `sync` stops with a list of existing files, those files are the project's own (they differ from the factory's version and do not start with the "Factory-owned" header) and nothing was written. Move the project's own content, such as an extra compose service, into a file of its own and run `sync` again; pass `--overwrite <path>` for a file only when its content is to be replaced by the factory's version (see [`projects sync`](cli.md#projects-sync)).
 

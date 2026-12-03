@@ -13,6 +13,8 @@ _THEME_BLOCK = re.compile(r"@theme\s*\{[^}]*\}\s*")
 STYLING_IMPORT = '@import "@repo/styling/theme.css";\n'
 # The Local Environment database of the `database` feature's docker-compose.db.yml and package default.
 LOCAL_DATABASE_URL = "postgres://postgres:postgres@localhost:5432/app"
+# The same database as a container of docker-compose.yml reaches it when both compose files run as one project.
+DOCKER_DATABASE_URL = "postgres://postgres:postgres@database:5432/app"
 
 
 def _write_json(path: Path, data: dict) -> None:
@@ -76,7 +78,14 @@ def apply_web_app(
         web_pkg["scripts"]["db:generate"] = "drizzle-kit generate"
         web_pkg["scripts"]["db:migrate"] = "node scripts/migrate.mjs"
 
-        local_db_line = f"\n# Database Connection (local: docker compose -f docker-compose.db.yml up -d --wait)\nDATABASE_URL={LOCAL_DATABASE_URL}\n"
+        local_db_line = (
+            "\n# Database Connection (local: docker compose -f docker-compose.db.yml up -d --wait)\n"
+            "# To run the app itself in Docker with that database (docker-compose.yml, Portable Core), use the service name\n"
+            f"# `database` as the host, because `localhost` inside a container is the container: {DOCKER_DATABASE_URL}\n"
+            "#   docker compose -f docker-compose.yml -f docker-compose.db.yml up -d --build --wait\n"
+            "# It publishes the app on http://127.0.0.1:3000 only (WEB_PORT=<port> in this file changes the host port).\n"
+            f"DATABASE_URL={LOCAL_DATABASE_URL}\n"
+        )
         env_example += local_db_line
         env_runtime += local_db_line
 

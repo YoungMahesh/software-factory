@@ -68,7 +68,10 @@ class TestAppScaffolderTemplate(unittest.TestCase):
         self.assertTrue((target / ".dockerignore").is_file())
         self.assertTrue((target / "docker-compose.yml").is_file())
         self.assertFalse((target / "docker-compose.db.yml").exists())
-        self.assertIn("dbhost-network", (target / "docker-compose.yml").read_text(encoding="utf-8"))
+        compose_text = (target / "docker-compose.yml").read_text(encoding="utf-8")
+        # The scaffolded compose file is the portable one; the Factory Host's network, mount and CA path are the Host Overlay's (ADR 0144).
+        for host_only in ("dbhost-network", ".certs", "RESOURCE_PLANE_CA_CERT", "container_name"):
+            self.assertNotIn(host_only, compose_text.split("services:", 1)[1])
         dockerfile_text = (target / "Dockerfile").read_text(encoding="utf-8")
         self.assertLess(dockerfile_text.index("pnpm install"), dockerfile_text.index("NODE_ENV=production"))
         self.assertFalse((target / "apps" / "mobile").exists())
@@ -123,6 +126,12 @@ class TestAppScaffolderTemplate(unittest.TestCase):
         # Random auth secret generated rather than static placeholder
         env_text = (target / ".env").read_text(encoding="utf-8")
         self.assertIn("DATABASE_URL=postgres://postgres:postgres@localhost:5432/app\n", env_text)
+        # The guidance for running the portable compose file with the local database: the service name replaces localhost.
+        for text in (env_text, (target / ".env.example").read_text(encoding="utf-8")):
+            self.assertIn("postgres://postgres:postgres@database:5432/app", text)
+            self.assertIn("docker compose -f docker-compose.yml -f docker-compose.db.yml up -d --build --wait", text)
+            self.assertIn("http://127.0.0.1:3000", text)
+            self.assertIn("WEB_PORT=<port>", text)
         self.assertIn("BETTER_AUTH_SECRET=", env_text)
         self.assertIn("\nSIGNUP_ALLOWLIST=\n", env_text)
         self.assertNotIn("development-insecure-secret-key-32chars!!", env_text)
@@ -140,7 +149,7 @@ class TestAppScaffolderTemplate(unittest.TestCase):
         mobile_pkg = json.loads((target / "apps" / "mobile" / "package.json").read_text(encoding="utf-8"))
         self.assertIn("expo-secure-store", mobile_pkg["dependencies"])
         self.assertTrue(mobile_pkg["dependencies"]["@repo/styling"].endswith("/styling-1.0.0.tgz"))
-        self.assertTrue(mobile_pkg["dependencies"]["@repo/web"].endswith("/web-1.0.0.tgz"))
+        self.assertTrue(mobile_pkg["dependencies"]["@repo/web"].endswith("/web-1.1.0.tgz"))
         self.assertNotIn("@repo/theme", mobile_pkg["dependencies"])
         self.assertNotIn("@repo/types", mobile_pkg["dependencies"])
 

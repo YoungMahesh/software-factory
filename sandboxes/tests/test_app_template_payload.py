@@ -16,6 +16,7 @@ from pathlib import Path
 import pytest
 import yaml
 from sandbox.projects._cli import main as projects_main
+from sandbox.projects._ownership import has_factory_header, is_factory_file
 from sandbox.projects._registry import load_registry
 from sandbox.projects._sync import sync_project
 
@@ -56,6 +57,15 @@ def test_the_package_includes_its_payload_folder_in_the_tarball(feature_id):
     assert "payload" in manifest["files"]
 
 
+@pytest.mark.parametrize("feature_id", sorted(WITH_PAYLOAD))
+def test_every_payload_file_opens_with_the_factory_owned_header_that_sync_recognizes(feature_id):
+    """`projects sync` treats an existing file as the factory's only with this header (ADR 0144, decision 4)."""
+    for path in FEATURES[feature_id]["payload"]:
+        data = (payload_dir(feature_id) / path).read_bytes()
+        assert has_factory_header(data), f"{feature_id}/{path} must open with a comment block that says Factory-owned"
+        assert is_factory_file(path, data)
+
+
 def test_the_web_dockerfile_uses_pnpm_12_with_a_frozen_lockfile_and_no_per_project_edit_points():
     dockerfile = text("web", "Dockerfile")
     assert re.search(r"corepack prepare pnpm@12\.\d+\.\d+ --activate", dockerfile)
@@ -75,7 +85,6 @@ def test_the_web_compose_file_has_the_web_service_and_the_migrate_profile_servic
     assert '"db:migrate"' in migrate and "./apps/web" in migrate
     assert "target: builder" in migrate
     assert "@repo/web" not in compose
-    assert "container_name: ${APP_CONTAINER_NAME:-app-web}" in compose, "the per-project name is an environment variable"
     assert not re.search(r"(PASSWORD|SECRET|TOKEN)\s*[:=]\s*[^\s$]", compose), "no literal credential in a synced file"
 
 
