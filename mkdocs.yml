@@ -234,6 +234,7 @@ nav:
     - '0144: A Factory Project Carries a Portable Core and Runs Without the Factory': adr/0144-a-factory-project-carries-a-portable-core-and-runs-without-the-factory.md
     - '0145: Single-Section Settings Sidebar Layout': adr/0145-single-section-settings-sidebar-layout.md
     - '0146: Explicit Conversation Model Fallback': adr/0146-explicit-conversation-model-fallback.md
+    - '0147: Automation Tasks Outlive Their Authoring Sandboxes': adr/0147-automation-tasks-outlive-their-authoring-sandboxes.md
 - Agent Guidelines:
   - Domain Documentation: agents/domain.md
   - Issue Tracker: agents/issue-tracker.md

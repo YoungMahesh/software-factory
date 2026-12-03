@@ -14,6 +14,8 @@ import { IssueEditor } from "@/lib/issue-editor";
 import { createOpenIssues, type OpenIssues, type OpenIssuesRequest, type OpenIssuesState } from "./open-issues";
 import { createScratchpadNotes, type ScratchpadNotes, type ScratchpadNotesState } from "./scratchpad-notes";
 import { createT3Connect, type T3Connect, type T3ConnectState } from "./t3-connect";
+import { createAutomations, type Automations, type AutomationState } from "./automations";
+import { createHostSignIns, type HostSignIns, type HostSignInsState } from "./host-sign-ins";
 
 export type { BrowserPort } from "./browser";
 
@@ -41,6 +43,8 @@ export interface Dashboard {
   settingsTransfer: SettingsTransfer;
   scratchpadNotes: ScratchpadNotes;
   openIssues: OpenIssues;
+  automations: Automations;
+  hostSignIns: HostSignIns;
   /** Begin route-scoped behaviour and first-load fetching. Returns a function that stops it. */
   start(): () => void;
 }
@@ -71,6 +75,8 @@ export interface DashboardOptions {
     settingsTransfer?: Partial<SettingsTransferState>;
     scratchpadNotes?: Partial<ScratchpadNotesState>;
     openIssues?: Partial<OpenIssuesState>;
+    automations?: Partial<AutomationState>;
+    hostSignIns?: Partial<HostSignInsState>;
   };
 }
 
@@ -125,6 +131,8 @@ export function createDashboard({
     { request: openIssuesRequest, builder, settings: factorySettings, notify: feedback.notify },
     initial.openIssues,
   );
+  const automations = createAutomations({ route, notify: feedback.notify }, initial.automations);
+  const hostSignIns = createHostSignIns({ notify: feedback.notify }, initial.hostSignIns);
 
   let bootstrapped = false;
 
@@ -167,10 +175,13 @@ export function createDashboard({
     settingsTransfer,
     scratchpadNotes,
     openIssues,
+    automations,
+    hostSignIns,
     start() {
       const stopInventory = inventory.start();
       const stopBuilder = builder.start();
       const stopT3Connect = t3Connect.start();
+      const stopAutomations = automations.start();
       const stopUnloadGuard = browser.guardUnload(() => issueEditor.dirty);
       if (!bootstrapped) {
         bootstrapped = true;
@@ -180,6 +191,7 @@ export function createDashboard({
         stopInventory();
         stopBuilder();
         stopT3Connect();
+        stopAutomations();
         issueEditor.dispose();
         stopUnloadGuard();
       };

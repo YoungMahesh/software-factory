@@ -22,6 +22,33 @@ services:
       retries: 5
       start_period: 15s
 
+  automation-worker:
+    image: ${FACTORY_AUTOMATION_WORKER_IMAGE:-ghcr.io/youngmahesh/software-factory-automation-worker:latest}
+    container_name: ${FACTORY_AUTOMATION_WORKER_CONTAINER_NAME:-factory-automation-worker}
+    restart: unless-stopped
+    env_file:
+      - .env
+    environment:
+      FACTORY_STATE_DIR: /app/.data
+      FACTORY_STATE_DB_PATH: /app/.data/factory.db
+      FACTORY_AUTOMATION_DOCKER_WORKER: "1"
+      FACTORY_AUTOMATION_HOST_STATE_DIR: ${FACTORY_AUTOMATION_HOST_STATE_DIR:?set absolute host path to the Factory state directory}
+      FACTORY_AUTOMATION_BASE_IMAGE: ${FACTORY_AUTOMATION_BASE_IMAGE:-ghcr.io/youngmahesh/software-factory-automation-runtime:latest}
+    volumes:
+      - ${FACTORY_AUTOMATION_HOST_STATE_DIR:?set absolute host path to the Factory state directory}:/app/.data
+      - /var/run/docker.sock:/var/run/docker.sock
+    depends_on:
+      factory-backend:
+        condition: service_healthy
+    networks:
+      - dbhost-network
+    healthcheck:
+      test: ["CMD", "python", "-c", "import os, pathlib, sys, time; p = pathlib.Path(os.environ.get('FACTORY_STATE_DIR', '/app/.data')) / 'automation-worker.heartbeat'; sys.exit(0 if p.exists() and time.time() - p.stat().st_mtime < 60 else 1)"]
+      interval: 15s
+      timeout: 5s
+      retries: 4
+      start_period: 20s
+
   web:
     image: ${DASHBOARD_WEB_IMAGE:-ghcr.io/youngmahesh/software-factory-dashboard-web:latest}
     container_name: ${DASHBOARD_CONTAINER_NAME:-sandbox-dashboard-web}
@@ -39,6 +66,12 @@ services:
         condition: service_healthy
     networks:
       - dbhost-network
+    healthcheck:
+      test: ["CMD", "python", "-c", "import os, pathlib, sys, time; p = pathlib.Path(os.environ.get('FACTORY_STATE_DIR', '/app/.data')) / 'automation-worker.heartbeat'; sys.exit(0 if p.exists() and time.time() - p.stat().st_mtime < 60 else 1)"]
+      interval: 15s
+      timeout: 5s
+      retries: 4
+      start_period: 20s
     healthcheck:
       test: ["CMD", "curl", "-fsS", "http://127.0.0.1:3000/api/health"]
       interval: 10s

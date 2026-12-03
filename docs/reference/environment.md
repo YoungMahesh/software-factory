@@ -54,6 +54,18 @@ Pool-wide Codex and Claude status also require an HTTPS `MODAL_SANDBOX_ENDPOINT_
 
 Runtime entries in this table are for contributor direct launches and import-once migration of an existing Factory. They are not required in the Bootstrap Configuration. New Factory Hosts configure them in the dashboard.
 
+## Automation registration environment
+
+The Factory Dashboard issues a repository-scoped credential for authoring Automation Tasks from a Development Sandbox. It is not part of the root deployment `.env`; set the values in the authoring sandbox and do not commit the secret:
+
+| Variable | Purpose |
+| :--- | :--- |
+| `FACTORY_AUTOMATIONS_URL` | Factory Backend automation API base, ending in `/api/automations` (for example `https://apps.example.com/api/automations`) |
+| `FACTORY_AUTOMATION_CREDENTIAL_ID` | Public identifier for the issued repository-scoped registration credential |
+| `FACTORY_AUTOMATION_CREDENTIAL` | Secret value shown once when issued; permits task registration and checks only for its allowed catalog repositories; revoke it from the Dashboard when no longer needed |
+
+These values authorize `modal-sandbox automations register <task.json>` and `modal-sandbox automations check <task-id>`. They do not authorize task activation, run control, or Provider Sign-in access. Scheduled execution and task/runtime state belong to the Factory Host.
+
 ## Migration from the old environment
 
 If a previous contributor run stored state in `~/.modal/factory-state/factory.db`, back it up with an explicit `state backup --db-path` and restore into `~/.software-factory/factory.db` (or your `FACTORY_DATA_DIR`) before switching to the new default. Nothing moves or deletes that old database automatically.

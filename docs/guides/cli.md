@@ -88,6 +88,19 @@ modal-sandbox --from-snapshot im-9876543210 --name resumed-dev
 
 ---
 
+## Automation Task Registration (`modal-sandbox automations`)
+
+Register and check a durable Factory Host Automation Task from a Development Sandbox. First issue a repository-scoped credential from the Factory Dashboard's **Automations** page and set the three values it displays in the sandbox environment. `FACTORY_AUTOMATIONS_URL` must end in `/api/automations`; keep `FACTORY_AUTOMATION_CREDENTIAL` private and revoke the credential when it is no longer needed.
+
+```bash
+modal-sandbox automations register task.json [--skill-file path/to/SKILL.md]
+modal-sandbox automations check <task-id>
+```
+
+`register` accepts a JSON object and creates a draft before requesting a runtime check. `check` repeats that check for an existing task. The dashboard provides activation and Provider Sign-in management; the sandbox credential cannot enable tasks. Common JSON fields are `name`, `repo`, `branch`, optional `skill`, `prompt`, `files` (relative path to text), `dockerfile` (extension only; no `FROM`), `required_tools`, `schedule_time` (`HH:MM`), `grace_minutes` (default 30), `deadline_minutes` (default 90), `models` (primary followed by ordered fallback selections, each with `provider` as `codex`, `claude`, or `antigravity`, `sign_in_id`, `model`, optional `options`), and optional `issue_labels`. `issue_labels` filters open GitHub issues into `/state/task-inputs/eligible-issues.json` for the agent to inspect; issue claims are not automated. See the [Automation runtime and recovery guide](deployment-backend.md#automation-runtime-and-recovery) for behavior and recovery.
+
+The host builds and preflights each revision's task image, runs required tool checks inside it, and pins its digest. Schedules are daily in Asia/Kolkata. Model fallback is allowed only for T3's typed `usage_limit` outcome; other failures stay failures. The offline T3 runtime fixture is reproducible with `python sandboxes/scripts/verify_automation_runtime.py --build`; it makes no live provider requests and does not verify live provider authentication.
+
 ## In-Sandbox Claude Sign-in Utility
 
 New `--t3` images include `claudeprofile`:

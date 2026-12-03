@@ -1,0 +1,224 @@
+import { createElement } from "react";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import AutomationsPage from "@/components/automations-page";
+import { createDashboard } from "@/lib/dashboard";
+import {
+  DEFAULT_AUTOMATION_MODELS,
+  addAutomationModel,
+  createAutomations,
+  formatNextExecution,
+  setAutomationReasoningOption,
+  switchAutomationProvider,
+} from "@/lib/dashboard/automations";
+import { createHostSignIns } from "@/lib/dashboard/host-sign-ins";
+import { createRoute } from "@/lib/dashboard/route";
+import { deferred, renderWithDashboard } from "./support/render";
+
+const task = {
+  id: "task-1",
+  revision: 2,
+  name: "Nightly",
+  repo: "org/repo",
+  branch: "main",
+  skill: "Use /state/task-inputs/review/SKILL.md",
+  prompt: "Fix bugs",
+  files: {},
+  dockerfile: "",
+  required_tools: [],
+  schedule_time: "09:00",
+  timezone: "Asia/Kolkata" as const,
+  grace_minutes: 30,
+  deadline_minutes: 90,
+  models: [{ provider: "codex" as const, sign_in_id: "host-1", model: "gpt-6.2-sol", options: { reasoningEffort: "high" } }],
+  enabled: false,
+};
+const response = (data: unknown) => Response.json(data);
+
+afterEach(() => vi.unstubAllGlobals());
+
+describe("Automations module", () => {
+  it("loads tasks, runs, nextRuns, credentials and sign-in choices from their endpoints", async () => {
+    const request = vi.fn(async (url: string) => {
+      if (url === "/api/automations") return response({ tasks: [task], runs: [], next_runs: { "task-1": "2026-12-04T09:00:00+05:30" } });
+      if (url === "/api/host-sign-ins") return response({ sign_ins: [{ id: "host-1", provider: "codex", name: "Work", ready: true }] });
+      if (url === "/api/automations/credentials") return response({ credentials: [{ id: "cred-1", repositories: ["org/repo"], revoked: false }] });
+      return response({ accounts: [{ id: "agy-1", name: "Google", signed_in: true }] });
+    });
+    const automations = createAutomations({ request: request as typeof fetch });
+    await automations.load();
+    expect(automations.snapshot().tasks).toEqual([task]);
+    expect(automations.snapshot().nextRuns).toEqual({ "task-1": "2026-12-04T09:00:00+05:30" });
+    expect(automations.snapshot().credentials).toHaveLength(1);
+    expect(automations.snapshot().signIns.map((s) => [s.provider, s.id, s.ready])).toEqual([
+      ["codex", "host-1", true],
+      ["antigravity", "agy-1", true],
+    ]);
+  });
+
+  it("scopes polling to /automations and refreshes immediately after mutations even during a poll", async () => {
+    const route = createRoute("/sandboxes");
+    const pendingPoll = deferred<Response>();
+    let pollCalls = 0;
+    const request = vi.fn(async (url: string, init?: RequestInit) => {
+      if (url === "/api/automations" && !init?.method) {
+        pollCalls += 1;
+        if (pollCalls === 1) return pendingPoll.promise;
+        return response({ tasks: [{ ...task, enabled: true }], runs: [] });
+      }
+      if (url === "/api/automations/task-1/enable") return response({ ...task, enabled: true });
+      return response({ sign_ins: [], accounts: [], credentials: [] });
+    });
+    const notify = vi.fn();
+    const automations = createAutomations({ route, notify, request: request as typeof fetch });
+    const stop = automations.start();
+    expect(request).not.toHaveBeenCalled();
+
+    route.set("/automations");
+    await vi.waitFor(() => expect(pollCalls).toBe(1));
+    await automations.enable("task-1", true);
+    expect(pollCalls).toBe(2);
+    expect(automations.snapshot().tasks[0]?.enabled).toBe(true);
+    expect(notify).toHaveBeenCalledWith("Automation enabled.", "success");
+
+    pendingPoll.resolve(response({ tasks: [task], runs: [] }));
+    await new Promise((resolve) => setTimeout(resolve, 10));
+    expect(automations.snapshot().tasks[0]?.enabled).toBe(true);
+    stop();
+  });
+
+  it("sends revision guards, validates JSON drafts, and issues/revokes credentials", async () => {
+    const request = vi.fn(async (url: string, init?: RequestInit) => {
+      if (url === "/api/automations/task-1" && init?.method === "PUT") return response(task);
+      if (url === "/api/automations/credentials" && init?.method === "POST") {
+        return response({ id: "cred-9", credential: "secret-val", repositories: ["org/repo"] });
+      }
+      if (url === "/api/automations") return response({ tasks: [task], runs: [] });
+      if (url === "/api/host-sign-ins") return response({ sign_ins: [] });
+      if (url === "/api/automations/credentials") return response({ credentials: [] });
+      return response({ accounts: [] });
+    });
+    const automations = createAutomations({ request: request as typeof fetch });
+    const bad = await automations.saveDraft("task-1", task, "[]", "[]", "l1", 2);
+    expect(bad.error).toContain("Files must be an object");
+
+    const ok = await automations.saveDraft("task-1", task, '{"a":"b"}', "[]", "l1, l2", 2);
+    expect(ok.error).toBe("");
+    const putBody = JSON.parse(String(request.mock.calls[0][1]?.body));
+    expect(putBody).toMatchObject({ files: { a: "b" }, issue_labels: ["l1", "l2"], enabled: false, expected_revision: 2 });
+
+    await automations.runNow("task-1");
+    expect(request.mock.calls.some(([url]) => url === "/api/automations/task-1/run")).toBe(true);
+
+    await automations.issueCredential(["org/repo"]);
+    expect(automations.snapshot().issuedCredential?.id).toBe("cred-9");
+    await automations.revokeCredential("cred-9");
+    expect(automations.snapshot().issuedCredential).toBeNull();
+  });
+
+  it("supports Codex and Claude selection without Antigravity and uses provider-specific reasoning keys", () => {
+    const signIns = [
+      { id: "host-codex", provider: "codex" as const, name: "Codex A", ready: true },
+      { id: "host-claude", provider: "claude" as const, name: "Claude A", ready: true },
+    ];
+    const added = addAutomationModel([], DEFAULT_AUTOMATION_MODELS, signIns);
+    expect(added).toEqual([
+      { provider: "codex", sign_in_id: "host-codex", model: "gpt-6.2-sol", options: { reasoningEffort: "low" } },
+    ]);
+
+    const switched = switchAutomationProvider("claude", DEFAULT_AUTOMATION_MODELS, signIns);
+    expect(switched).toEqual({
+      provider: "claude",
+      sign_in_id: "host-claude",
+      model: "claude-opus-5-5",
+      options: { effort: "medium" },
+    });
+
+    const agyChoice = DEFAULT_AUTOMATION_MODELS.find((m) => m.provider === "antigravity");
+    expect(setAutomationReasoningOption(added[0], agyChoice, "high")).toEqual({ thought_level: "high" });
+    expect(setAutomationReasoningOption(added[0], agyChoice, "")).toEqual({});
+  });
+
+  it("reports unavailable automation API without inventing successful readiness", async () => {
+    const automations = createAutomations({
+      request: vi.fn(async () => Response.json({ detail: "checker not wired" }, { status: 503 })) as typeof fetch,
+    });
+    await automations.load();
+    expect(automations.snapshot().error).toContain("checker not wired");
+    expect(automations.snapshot().tasks).toEqual([]);
+  });
+
+  it("refreshes selected run details after cancellation is requested", async () => {
+    let status = "running";
+    const run = () => ({ id: "run-1", task_id: task.id, task_revision: 2, source: "manual", status });
+    const request = vi.fn(async (url: string) => {
+      if (url.endsWith("/cancel")) {
+        status = "cancel_requested";
+        return response(run());
+      }
+      if (url === "/api/automation-runs/run-1") return response(run());
+      if (url === "/api/automations") return response({ tasks: [task], runs: [run()] });
+      return response({ sign_ins: [], accounts: [], credentials: [] });
+    });
+    const automations = createAutomations({ request: request as typeof fetch });
+    await automations.inspect("run-1");
+    await automations.cancel("run-1");
+    expect(automations.snapshot().selectedRun?.status).toBe("cancel_requested");
+  });
+
+  it("formats next scheduled IST execution time for enabled tasks", () => {
+    expect(formatNextExecution(task, {})).toBe("Paused");
+    const formatted = formatNextExecution({ ...task, enabled: true }, { "task-1": "2026-12-04T09:00:00+05:30" });
+    expect(formatted).toContain("IST");
+  });
+});
+
+describe("HostSignIns module", () => {
+  it("creates, loads, and completes host sign-ins without leaking state into React", async () => {
+    const request = vi.fn(async (url: string, init?: RequestInit) => {
+      if (url === "/api/host-sign-ins" && init?.method === "POST") return response({ id: "s1", provider: "claude", name: "Host Claude" });
+      if (url === "/api/host-sign-ins") return response({ sign_ins: [{ id: "s1", provider: "claude", name: "Host Claude", ready: false, busy: false }] });
+      return response({ attempt: { id: "a1", status: "ready" } });
+    });
+    const hostSignIns = createHostSignIns({ request: request as typeof fetch, interval: (() => 1) as unknown as typeof setInterval });
+    const stop = hostSignIns.start();
+    expect(await hostSignIns.create("claude", "Host Claude")).toBe(true);
+    expect(hostSignIns.snapshot().rows[0]?.provider).toBe("claude");
+    expect(await hostSignIns.submitClaudeCode("s1", "code#state")).toBe(true);
+    stop();
+  });
+});
+
+describe("Automations page", () => {
+  it("loads supporting files, checks, skill, and issue labels for the initially selected task", () => {
+    const configured = {
+      ...task,
+      files: { "review/SKILL.md": "Preserved task instructions" },
+      required_tools: [{ name: "git", command: ["git", "--version"] }],
+      issue_labels: ["automation-filter"],
+    };
+    const html = renderWithDashboard(
+      createElement(AutomationsPage),
+      createDashboard({ initial: { automations: { tasks: [configured], runs: [] } } }),
+    );
+    expect(html).toContain("review/SKILL.md");
+    expect(html).toContain("Preserved task instructions");
+    expect(html).toContain("--version");
+    expect(html).toContain("automation-filter");
+    expect(html).toContain("Invoked skill");
+    expect(html).not.toContain("claudeAgent");
+  });
+
+  it("renders task creation, provider options, next run time, and empty history without pretending tasks are ready", () => {
+    const html = renderWithDashboard(
+      createElement(AutomationsPage),
+      createDashboard({ initial: { automations: { tasks: [{ ...task, enabled: true }], runs: [], nextRuns: { "task-1": "2026-12-04T09:00:00+05:30" } } } }),
+    );
+    expect(html).toContain("Daily Factory Host tasks");
+    expect(html).toContain("Check / Rebuild");
+    expect(html).toContain("Not checked or blocked");
+    expect(html).toContain("Run history");
+    expect(html).toContain("Next scheduled run:");
+    expect(html).toContain("Reasoning effort");
+    expect(html).toContain("GPT-6.2 Sol");
+  });
+});

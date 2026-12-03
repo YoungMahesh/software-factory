@@ -182,6 +182,14 @@ The step of `verify` that runs a Factory Project from a fresh checkout, with no 
 **Launch Request**:
 A tracked provisioning attempt to create or relaunch a Builder Workspace. Reconnecting to an already running Builder Workspace does not create a Launch Request.
 
+### Automations
+
+**Automation Task**:
+A reusable set of instructions for unattended work on a selected Target Repository, authored from a Development Sandbox and managed through the Factory Dashboard. Its lifetime is independent of the sandbox used to create it.
+
+**Automation Run**:
+One execution of an Automation Task, with its own progress and outcome. A run may use successive Provider and model selections when a selection exhausts its quota.
+
 ### Development sandboxes
 
 **Development Sandbox**:
@@ -226,7 +234,7 @@ Persistent storage for T3 Code conversation history and usage records, retained 
 ### Agents, access, and sign-ins
 
 **T3 Code Server**:
-The sandbox service for coding-agent conversations, source workspaces, and browser or desktop access to those conversations.
+The service for coding-agent conversations, source workspaces, and browser or desktop access to those conversations. It can run in a Development Sandbox or an Automation Run's execution environment.
 
 **T3 Connect Account**:
 The shared T3 sign-in associated with a Factory Host for making Development Sandboxes available to clients signed into the same account.
@@ -235,14 +243,14 @@ The shared T3 sign-in associated with a Factory Host for making Development Sand
 A Development Sandbox's registration with a T3 Connect Account, allowing clients of that account to discover and access its T3 Code Server.
 
 **Codex Provider**:
-The OpenAI coding agent available through T3 Code in a Development Sandbox.
+The OpenAI coding agent available through T3 Code in a Development Sandbox or an Automation Run.
 
 **Claude Provider**:
-The Anthropic Claude Code coding-agent integration available through T3 Code in a Development Sandbox.
+The Anthropic Claude Code coding-agent integration available through T3 Code in a Development Sandbox or an Automation Run.
 _Avoid_: claudeAgent, Anthropic Provider
 
 **Antigravity Provider**:
-The Google Gemini coding-agent integration available through T3 Code in a Development Sandbox.
+The Google Gemini coding-agent integration available through T3 Code in a Development Sandbox or an Automation Run.
 
 **OpenCode Provider**:
 The OpenCode coding-agent integration available through T3 Code in a Development Sandbox.
@@ -261,6 +269,9 @@ _Avoid_: Unqualified account
 **Sign-in**:
 One saved credential for a Provider that sandboxes and factory operations can use, such as a Codex, Claude, Antigravity, or OpenCode Sign-in.
 _Avoid_: Unqualified profile
+
+**Factory Host Sign-in**:
+A Codex or Claude Sign-in dedicated to Automation Runs on the Factory Host, independent of a Modal Profile's Sign-in Pool. It may authenticate the same Provider Account as another Sign-in and share that account's quota.
 
 **Codex Sign-in**:
 One reusable ChatGPT sign-in session for the Codex Provider. Multiple Codex Sign-ins can belong to the same Provider Account, and each has a dedicated usage role. Sign-ins belonging to the same Provider Account share its quota.

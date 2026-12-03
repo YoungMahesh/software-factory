@@ -1,0 +1,190 @@
+"""Single-host scheduler and Docker-owning Automation worker process."""
+from __future__ import annotations
+
+from contextlib import contextmanager
+import fcntl
+import os
+from pathlib import Path
+import signal
+import threading
+import time
+import uuid
+from datetime import datetime, timezone
+
+from sandbox.automations import AutomationConflict, AutomationStore, dispatch_due
+from sandbox.apps import FactoryStateStore
+from sandbox.automations._models import Readiness
+from ._checks import RuntimeCheckQueue
+from ._integration import make_runtime_executor
+
+ACTIVE = {"preparing", "running", "checking", "publishing", "cancel_requested"}
+
+
+class AutomationWorker:
+    def __init__(self, factory_store, automation_store, executor, *, poll_seconds=5, lease_seconds=60):
+        self.factory_store = factory_store
+        self.store = automation_store
+        self.executor = executor
+        self.checks = RuntimeCheckQueue(factory_store.db_path)
+        self.poll_seconds = poll_seconds
+        self.lease_seconds = lease_seconds
+        self.owner = uuid.uuid4().hex
+        self.stop = threading.Event()
+
+    def _touch_heartbeat(self) -> None:
+        try:
+            path = Path(self.factory_store.root_dir) / "automation-worker.heartbeat"
+            path.parent.mkdir(parents=True, exist_ok=True)
+            path.write_text(f"{time.time():.3f}\n", encoding="utf-8")
+        except Exception:
+            pass
+
+    def run_once(self, now: datetime | None = None) -> bool:
+        now = now or datetime.now(timezone.utc)
+        self._touch_heartbeat()
+        dispatch_due(self.store, now=now)
+        if self._process_check():
+            return True
+        return self._process_run(now)
+
+    def _process_check(self) -> bool:
+        claimed = self.checks.claim()
+        if claimed is None:
+            return False
+        task_id, revision = claimed
+        task = self.store.get_task(task_id)
+        try:
+            if task is None or task.revision != revision:
+                return True
+            result = self.executor.check(task.model_copy(deep=True))
+            readiness = Readiness.model_validate(result["readiness"])
+            current = self.store.get_task(task_id)
+            if current and current.revision == revision:
+                pinned = result.get("image_digest") if readiness.ready else None
+                updated = current.model_copy(update={"readiness": readiness, "image_digest": pinned})
+                self.store.set_task(updated)
+        except Exception:
+            current = self.store.get_task(task_id)
+            if current and current.revision == revision:
+                self.store.set_task(current.model_copy(update={
+                    "readiness": {"ready": False, "detail": "Runtime check failed on Factory Host", "checks": []},
+                    "image_digest": None,
+                }))
+        finally:
+            self.checks.finish(task_id, revision)
+        return True
+
+    def _process_run(self, now: datetime) -> bool:
+        for run in self.store.list_runs_by_status(("queued",), oldest_first=True):
+            claimed = self.store.claim_worker_run(run.id, self.owner, now, self.lease_seconds)
+            if claimed:
+                current, fence = claimed
+                self._execute(current, fence)
+                return True
+        return False
+
+    def _heartbeat(self, run_id: str, fence: int, done: threading.Event) -> None:
+        while not done.wait(15):
+            self._touch_heartbeat()
+            if not self.store.renew_host_lease(run_id, fence, time.time(), self.lease_seconds):
+                return
+
+    @contextmanager
+    def _lease_heartbeat(self, run_id: str, fence: int):
+        done = threading.Event()
+        heartbeat = threading.Thread(target=self._heartbeat, args=(run_id, fence, done), daemon=True)
+        heartbeat.start()
+        try:
+            yield
+        finally:
+            done.set()
+            heartbeat.join(timeout=1)
+
+    def _execute(self, run, fence: int) -> None:
+        try:
+            with self._lease_heartbeat(run.id, fence):
+                task = self.store.get_run_snapshot(run.id)
+                updates = self.executor.execute(task, run, fence=fence)
+                if not isinstance(updates, dict):
+                    raise ValueError("Runtime executor returned invalid updates")
+                latest = self.store.get_run(run.id)
+                if latest and latest.status != "cancelled":
+                    self.store.update_run(run.id, fence=fence, **updates)
+        except AutomationConflict:
+            # The lease expired or a successor fenced this worker. Do not write over it.
+            pass
+        except Exception:
+            latest = self.store.get_run(run.id)
+            if latest and latest.status not in {"cancelled", "cancel_requested"}:
+                try:
+                    self.store.update_run(run.id, fence=fence, status="failed",
+                                          error="Automation runtime failed", finished_at=datetime.now(timezone.utc).isoformat())
+                except AutomationConflict:
+                    pass
+        finally:
+            self.store.release_host_lease(run.id, fence)
+
+    def recover_active(self) -> None:
+        for run in self.store.list_runs_by_status(tuple(ACTIVE), oldest_first=True):
+            now = datetime.now(timezone.utc)
+            fence = self.store.claim_host_lease(run.id, self.owner, now.timestamp(), self.lease_seconds)
+            if fence is None:
+                continue
+            task = self.store.get_run_snapshot(run.id)
+            released = False
+            try:
+                with self._lease_heartbeat(run.id, fence):
+                    updates = self.executor.recover(task, run, fence=fence)
+                    if not isinstance(updates, dict):
+                        updates = {"status": "interrupted", "error": "Runtime container was lost", "finished_at": now.isoformat()}
+                    self.store.update_run(run.id, fence=fence, **updates)
+                    refreshed = self.store.get_run(run.id)
+                if refreshed and refreshed.status in ACTIVE:
+                    released = True
+                    self._execute(refreshed, fence)
+            except AutomationConflict:
+                # A newer worker owns the lease now; leave its run state alone.
+                pass
+            except Exception:
+                try:
+                    self.store.update_run(run.id, fence=fence, status="interrupted",
+                                          error="Runtime container was lost during worker recovery",
+                                          finished_at=datetime.now(timezone.utc).isoformat())
+                except AutomationConflict:
+                    pass
+            finally:
+                if not released:
+                    self.store.release_host_lease(run.id, fence)
+
+    def serve(self) -> None:
+        self.checks.recover_claims()
+        self._touch_heartbeat()
+        while not self.stop.is_set():
+            if not self.run_once():
+                self.stop.wait(self.poll_seconds)
+
+
+def run_worker() -> None:
+    factory_store = FactoryStateStore()
+    docker_worker = os.environ.get("FACTORY_AUTOMATION_DOCKER_WORKER") == "1"
+    host_state = os.environ.get("FACTORY_AUTOMATION_HOST_STATE_DIR")
+    if docker_worker and (not host_state or not Path(host_state).is_absolute()):
+        raise RuntimeError("FACTORY_AUTOMATION_HOST_STATE_DIR must be an absolute host path for Docker runtime binds")
+    lock_path = factory_store.root_dir / "automation-worker.lock"
+    lock_path.parent.mkdir(parents=True, exist_ok=True)
+    with lock_path.open("w") as lock_file:
+        try:
+            fcntl.flock(lock_file, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        except BlockingIOError:
+            raise RuntimeError("An Automation worker already holds the host state lock") from None
+        automation_store = AutomationStore(factory_store.db_path)
+        executor = make_runtime_executor(factory_store, automation_store)
+        worker = AutomationWorker(factory_store, automation_store, executor)
+        for sig in (signal.SIGTERM, signal.SIGINT):
+            signal.signal(sig, lambda *_args: worker.stop.set())
+        worker.recover_active()
+        worker.serve()
+
+
+if __name__ == "__main__":
+    run_worker()

@@ -66,6 +66,15 @@ describe("Basic Auth middleware and helpers", () => {
       else process.env.WEB_UI_PASSWORD = prevPass;
     }
   });
+
+  it("bypasses auth only for create/check with both scoped credential headers", () => {
+    const scope = { "x-automation-credential-id": "id", "x-automation-credential": "secret" };
+    expect(middleware(new NextRequest("http://localhost:3000/api/automations", { method: "POST", headers: scope })).status).toBe(200);
+    expect(middleware(new NextRequest("http://localhost:3000/api/automations/task-1/check", { method: "POST", headers: scope })).status).toBe(200);
+    expect(middleware(new NextRequest("http://localhost:3000/api/automations/task-1/run", { method: "POST", headers: scope })).status).toBe(401);
+    expect(middleware(new NextRequest("http://localhost:3000/api/automations", { method: "POST", headers: { "x-automation-credential-id": "id" } })).status).toBe(401);
+    expect(middleware(new NextRequest("http://localhost:3000/api/automations/task-1/check", { method: "GET", headers: scope })).status).toBe(401);
+  });
 });
 
 describe("Control Plane BFF proxy", () => {
@@ -164,6 +173,20 @@ describe("Control Plane BFF proxy", () => {
     expect(res.status).toBe(200);
     expect(capturedMethod).toBe("PUT");
     expect(capturedBody).toBe(body);
+  });
+
+  it("forwards scoped automation headers alongside server-side Basic auth", async () => {
+    let captured: Headers | undefined;
+    const res = await proxyToControlPlane(new Request("http://localhost:3000/api/automations", {
+      method: "POST", headers: { "Content-Type": "application/json", "X-Automation-Credential-Id": "id", "X-Automation-Credential": "private" }, body: JSON.stringify({ repo: "org/repo" }),
+    }), ["automations"], {
+      env: { SANDBOX_CONTROL_PLANE_URL: "https://ws.modal.run", WEB_UI_USERNAME: "operator", WEB_UI_PASSWORD: "pw" } as unknown as NodeJS.ProcessEnv,
+      fetchImpl: async (_input, init) => { captured = new Headers(init?.headers); return Response.json({ id: "task" }); },
+    });
+    expect(res.status).toBe(200);
+    expect(captured?.get("authorization")).toBe(`Basic ${Buffer.from("operator:pw").toString("base64")}`);
+    expect(captured?.get("x-automation-credential-id")).toBe("id");
+    expect(captured?.get("x-automation-credential")).toBe("private");
   });
 
   it("forwards OpenCode Sign-in PUT, check, and DELETE requests with server-side auth and the upstream status", async () => {

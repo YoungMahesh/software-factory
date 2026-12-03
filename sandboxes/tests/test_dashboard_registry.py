@@ -22,6 +22,8 @@ def test_dashboard_pull_uses_package_token_instead_of_api_token(tmp_path):
     docker.write_text('''#!/usr/bin/env python3
 import os, sys
 from pathlib import Path
+with open("docker-calls.log", "a", encoding="utf-8") as calls:
+    calls.write(" ".join(sys.argv[1:]) + "\\n")
 if sys.argv[1] == "login":
     if sys.stdin.read() != os.environ["EXPECTED_REGISTRY_TOKEN"]:
         print("error from registry: denied", file=sys.stderr)
@@ -76,6 +78,45 @@ elif sys.argv[1] == "inspect":
         )
     assert code == 0
     assert (dashboard / "registry-login-ok").exists()
+    calls = (dashboard / "docker-calls.log").read_text()
+    assert "pull ghcr.io/youngmahesh/software-factory-automation-runtime:latest" in calls
+    assert "compose -p sandbox-dashboard -f docker-compose.prod.yml pull" in calls
     assert values["GHCR_TOKEN"] not in writes[".env"]
     assert values["GHCR_USERNAME"] not in writes[".env"]
     assert not (dashboard / ".ghcr.env").exists()
+
+
+def test_local_build_creates_runtime_image_before_starting_worker(tmp_path):
+    root = Path(__file__).resolve().parents[2]
+    dashboard = tmp_path / "dashboard"
+    dashboard.mkdir()
+    shutil.copy(root / "dashboard/deploy.sh", dashboard / "deploy.sh")
+    (dashboard / "docker-compose.prod.yml").touch()
+    runtime = dashboard / ".backend-src/sandboxes/automation-runtime"
+    runtime.mkdir(parents=True)
+    (runtime / "Dockerfile").touch()
+    bin_dir = tmp_path / "bin"
+    bin_dir.mkdir()
+    docker = bin_dir / "docker"
+    docker.write_text('''#!/usr/bin/env python3
+import sys
+from pathlib import Path
+with open("docker-calls.log", "a", encoding="utf-8") as calls:
+    calls.write(" ".join(sys.argv[1:]) + "\\n")
+if sys.argv[1] == "inspect":
+    print("healthy")
+''')
+    docker.chmod(0o755)
+    (dashboard / ".env").write_text("WEB_UI_USERNAME=admin\nWEB_UI_PASSWORD=secret\n")
+
+    result = subprocess.run(
+        ["bash", str(dashboard / "deploy.sh"), "--local-build"], cwd=dashboard,
+        env={"PATH": f"{bin_dir}:{os.environ['PATH']}"}, text=True,
+        capture_output=True, timeout=10,
+    )
+
+    assert result.returncode == 0, result.stdout + result.stderr
+    calls = (dashboard / "docker-calls.log").read_text()
+    assert "build --force-rm -f .backend-src/sandboxes/automation-runtime/Dockerfile" in calls
+    assert "-t factory-automation-runtime:local .backend-src/sandboxes/automation-runtime" in calls
+    assert "compose -p sandbox-dashboard -f docker-compose.prod.yml -f docker-compose.build.yml up -d --build" in calls

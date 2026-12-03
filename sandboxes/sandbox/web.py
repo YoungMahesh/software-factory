@@ -62,6 +62,9 @@ from sandbox.snapshots import (
     list_snapshots,
     record_snapshot,
 )
+from sandbox.automation_runtime._integration import host_signin_store, make_service
+from sandbox.automations import create_router as create_automations_router
+from sandbox.host_signins import create_router as create_host_signins_router
 
 logger = logging.getLogger(__name__)
 
@@ -430,6 +433,13 @@ router.include_router(dashboard_deploy_router)
 router.include_router(docs_deploy_router)
 
 
+def _automation_service():
+    return make_service(get_default_store())
+
+
+router.include_router(create_host_signins_router(lambda: host_signin_store(get_default_store())))
+
+
 def create_app(*, lifespan: Any | None = None) -> FastAPI:
     """Constructs the Factory Backend FastAPI application with maintenance middleware and host routes."""
     app_instance = FastAPI(
@@ -440,6 +450,9 @@ def create_app(*, lifespan: Any | None = None) -> FastAPI:
     )
     app_instance.include_router(host_router)
     app_instance.include_router(router)
+    # Automation registration owns request-aware dashboard/scoped auth and must
+    # not inherit the global dashboard Basic-auth dependency.
+    app_instance.include_router(create_automations_router(_automation_service, management_permission=check_authentication))
     app_instance.include_router(codex_router)
     app_instance.include_router(claude_router)
     app_instance.add_middleware(MaintenanceMiddleware)

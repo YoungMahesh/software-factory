@@ -1,0 +1,174 @@
+"""Automation use cases and repository-scoped registration authorization."""
+from __future__ import annotations
+
+import re
+import uuid
+from typing import Callable
+
+from ._models import AUTOMATION_MODELS, Readiness, Run, Task, TaskCreate, TaskUpdate, now_iso, resolve_catalog_repository
+from ._scheduler import next_run_at
+from ._store import AutomationConflict, AutomationStore
+
+_SANDBOX_REF_RE = re.compile(
+    r"(?:^|[\s(\[\"'`@])((?:file://|~/|/(?:root|home|tmp|var/tmp)/)[^\s)\"'`]+)"
+)
+
+
+def _validate_sandbox_references(text: str, files: dict[str, str]) -> None:
+    for match in _SANDBOX_REF_RE.finditer(text or ""):
+        ref = match.group(1)
+        if any(ref == f"/state/task-inputs/{name}" for name in files):
+            continue
+        raise ValueError(
+            f"Task instructions reference authoring-sandbox path {ref!r}; bundle supporting files in `files` "
+            "and reference them under `/state/task-inputs/` instead"
+        )
+
+class AutomationService:
+    """Coordinates validation and durable state; runtime callbacks are deliberately fail-closed."""
+    def __init__(self, store: AutomationStore, *, repo_catalog=None, allowed_org: str | None = None,
+                 checker: Callable | None = None, executor: Callable | None = None,
+                 sign_in_ready: Callable[[str, str], bool] | None = None):
+        self.store, self.repo_catalog, self.allowed_org = store, repo_catalog, allowed_org
+        self.checker, self.executor, self.sign_in_ready = checker, executor, sign_in_ready
+
+    def catalog_repository(self, raw: str) -> tuple[str, str]:
+        return resolve_catalog_repository(self.repo_catalog, raw, allowed_org=self.allowed_org)
+
+    def _fields(self, payload: TaskCreate | TaskUpdate) -> dict:
+        data = payload.model_dump(exclude={"expected_revision"})
+        repo, default_branch = self.catalog_repository(data["repo"])
+        data["repo"] = repo
+        data["branch"] = data.get("branch") or default_branch
+        files = data.get("files", {})
+        _validate_sandbox_references(data.get("skill", ""), files)
+        _validate_sandbox_references(data.get("prompt", ""), files)
+        return data
+
+    def create(self, payload: TaskCreate) -> Task:
+        task = Task(id=uuid.uuid4().hex, **self._fields(payload))
+        return self.store.create_task(task)
+
+    def update(self, task_id: str, payload: TaskUpdate) -> Task:
+        current = self.store.get_task(task_id)
+        if current is None: raise KeyError(task_id)
+        data = self._fields(payload)
+        candidate = Task.model_validate({**current.model_dump(), **data})
+        return self.store.save_task(candidate, payload.expected_revision)
+
+    def get(self, task_id: str) -> Task:
+        task = self.store.get_task(task_id)
+        if task is None: raise KeyError(task_id)
+        return task
+
+    def list(self) -> dict:
+        tasks = self.store.list_tasks()
+        return {
+            "tasks": tasks,
+            "runs": self.store.list_runs(),
+            "next_runs": {task.id: next_run_at(task, store=self.store) for task in tasks},
+            "models": list(AUTOMATION_MODELS),
+        }
+
+    def list_credentials(self) -> list[dict]:
+        return self.store.list_credentials()
+
+    def issue_credential(self, raw_repositories: list[str]) -> dict:
+        repositories: list[str] = []
+        for raw in raw_repositories:
+            repo, _ = self.catalog_repository(raw)
+            if repo not in repositories:
+                repositories.append(repo)
+        if not repositories:
+            raise ValueError("Select at least one catalog repository")
+        credential_id, secret = self.store.issue_credential(repositories)
+        return {"id": credential_id, "credential": secret, "repositories": repositories}
+
+    def revoke_credential(self, credential_id: str) -> None:
+        self.store.revoke_credential(credential_id)
+
+    def verify_credential(self, credential_id: str, token: str) -> set[str] | None:
+        return self.store.verify_credential(credential_id, token)
+
+    def check(self, task_id: str) -> Task:
+        task = self.get(task_id)
+        digest = None
+        if self.checker is None:
+            result = Readiness(ready=False, detail="Runtime checker is not configured", checks=[])
+        else:
+            checked = self.checker(task.model_copy(deep=True))
+            if isinstance(checked, dict) and checked.get("queued"):
+                # The queue atomically invalidates readiness before making work visible.
+                # Never overwrite a fast worker's completed result with our old snapshot.
+                current = self.get(task_id)
+                if current.revision != task.revision:
+                    raise AutomationConflict("Task revision changed during runtime check")
+                return current
+            if isinstance(checked, dict) and "readiness" in checked:
+                result = Readiness.model_validate(checked["readiness"])
+                digest = checked.get("image_digest")
+            else:
+                result = Readiness.model_validate(checked)
+        if result.ready and not digest:
+            result = result.model_copy(update={"ready": False, "detail": "Runtime checker did not return a pinned image digest"})
+        return self.store.set_task(Task.model_validate({**task.model_dump(), "readiness": result.model_dump(), "image_digest": digest}))
+
+    def enable(self, task_id: str, enabled: bool) -> Task:
+        task = self.get(task_id)
+        if enabled:
+            self._validate_actionable(task)
+        return self.store.set_task(Task.model_validate({**task.model_dump(), "enabled": enabled}))
+
+    def run_now(self, task_id: str) -> Run:
+        task = self.get(task_id)
+        self._validate_actionable(task)
+        return self.store.create_run(task, "manual")
+
+    def _validate_actionable(self, task: Task) -> None:
+        if not task.prompt.strip():
+            raise ValueError("Configure a non-empty prompt before activation or running")
+        if not task.readiness.ready or not task.image_digest:
+            raise ValueError("Task revision must pass runtime checks and pin an image digest before activation or running")
+        if not task.models or any(not model.model.strip() or not model.sign_in_id.strip() for model in task.models):
+            raise ValueError("Configure at least one Provider/model selection with a Sign-in before activation or running")
+        if self.sign_in_ready is None or any(not self.sign_in_ready(model.provider, model.sign_in_id) for model in task.models):
+            raise ValueError("Every configured Provider Sign-in must be verified before activation or running")
+
+    def cancel(self, run_id: str) -> Run:
+        run = self._run(run_id)
+        if run.status not in {"queued", "preparing", "running", "checking", "publishing", "cancel_requested"}: return run
+        if run.status == "queued":
+            return self.store.update_run(run_id, status="cancelled", finished_at=now_iso())
+        if run.status == "cancel_requested": return run
+        return self.store.update_run(run_id, status="cancel_requested")
+
+    def resume(self, run_id: str) -> Run:
+        run = self._run(run_id)
+        if run.status not in ("quota_blocked", "interrupted", "failed", "timed_out", "needs_verification"):
+            raise ValueError(f"Run in {run.status} state cannot be resumed")
+        if run.status in ("failed", "timed_out") and not run.base_commit and not self.store.get_receipt(run_id):
+            raise ValueError(f"Run in {run.status} state has no preserved workspace or publication receipt to resume")
+        snapshot = self.store.get_run_snapshot(run_id)
+        if snapshot is None:
+            raise KeyError(run_id)
+        return self.store.create_run(snapshot, "resume", resume_of=run_id)
+
+    def get_run(self, run_id: str) -> Run:
+        return self._run(run_id)
+
+    def _run(self, run_id: str) -> Run:
+        run = self.store.get_run(run_id)
+        if run is None: raise KeyError(run_id)
+        return run
+
+    def execute(self, run_id: str, *, fence: int) -> Run:
+        """Worker hook. No configured executor means an explicit failed state, never fake success."""
+        run = self._run(run_id)
+        if self.executor is None:
+            return self.store.update_run(run_id, fence=fence, status="failed", error="Automation executor is not configured", finished_at=now_iso())
+        # Executor returns only a declared terminal/update mapping; worker owns persistence.
+        updates = self.executor(self.store.get_run_snapshot(run_id), run.model_copy(deep=True))
+        if not isinstance(updates, dict) or updates.get("status") not in {"completed", "no_change", "needs_decision", "quota_blocked", "failed", "timed_out", "interrupted", "needs_verification"}:
+            raise ValueError("Automation executor returned an invalid outcome")
+        return self.store.update_run(run_id, fence=fence, **updates)
+

@@ -7,6 +7,13 @@ import {
 } from "./lib/auth";
 
 export function middleware(request: NextRequest) {
+  const path = request.nextUrl.pathname;
+  const scopedRegistrationRoute = request.method === "POST" &&
+    (path === "/api/automations" || /^\/api\/automations\/[^/]+\/check$/.test(path)) &&
+    !!request.headers.get("x-automation-credential-id")?.trim() &&
+    !!request.headers.get("x-automation-credential")?.trim();
+  if (scopedRegistrationRoute) return NextResponse.next();
+
   if (isExemptFromBasicAuth(request.nextUrl.pathname)) {
     return NextResponse.next();
   }

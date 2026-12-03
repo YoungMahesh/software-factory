@@ -216,6 +216,16 @@ The **Quotas** tab displays separate five-hour and weekly quotas (plus a monthly
 
 A Builder Workspace is a development workspace with its own coding conversation. Multiple Builder Workspaces can use the same Target Repository and share a Development Sandbox; Hosted Apps have independent deployment lifecycles. The [glossary](GLOSSARY.md) defines these concepts.
 
+## Automations
+
+Automation Tasks are authored from a Development Sandbox and stored durably by the Factory Backend in the Factory Host's SQLite database. Registration and runtime checks use a repository-scoped credential; schedule activation and Provider Sign-in management stay in the authenticated Factory Dashboard. Once a task is saved, its schedule and instructions do not depend on the authoring sandbox remaining alive.
+
+In **Automations**, issue a credential for the allowed repository, save its three environment values in the authoring sandbox, and register a JSON task with `modal-sandbox automations register task.json`. Registration saves a draft and checks it; `modal-sandbox automations check <task-id>` repeats the check. The Factory Host builds a task-specific image from the pinned automation base image, runs tool/version checks in that image, and pins its digest for the checked revision. Select a primary model and ordered fallbacks, then Enable the task in the Dashboard. Schedules are daily in Asia/Kolkata. The optional `issue_labels` filter supplies open `ready-for-agent` issues to the task; issue claims are not automated.
+
+Automation runs use dedicated **Factory Host Sign-ins** for Codex and Claude, managed in **Providers → Factory Host Sign-ins**. Antigravity uses its existing host-managed sign-ins. These are separate from Modal-backed sandbox Sign-ins, but separate logins do not add quota when they belong to the same Provider Account. The worker advances to the next model only when T3 reports a typed `usage_limit` failure; ordinary implementation or check failures do not trigger fallback. All attempts share the run deadline. Run history supports cancellation and explicit resume for eligible interrupted, failed, timed-out, or quota-blocked runs; a lost container leaves its workspace for recovery, but an in-flight attempt cannot be resumed as though it had never run.
+
+For a reproducible offline check of the bundled T3 runtime, run `python sandboxes/scripts/verify_automation_runtime.py --build` and `python sandboxes/scripts/verify_automation_executor.py`. It uses protocol fixtures with network access disabled and makes no live provider requests; it does not verify live provider authentication. Factory Backend SQLite backup covers task and run records, while recovery of active work also requires the persistent `/opt/sandbox-dashboard/.data/automations/` artifacts and the referenced Docker images. See the [Automations dashboard guide](dashboard/README.md#automations) and [runtime recovery notes](docs/guides/deployment-backend.md#automation-runtime-and-recovery).
+
 ## Persistence and applications
 
 Scaffold a new Next.js (and optional Expo) application locally with zero cloud prerequisites:
