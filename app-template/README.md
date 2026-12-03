@@ -27,7 +27,7 @@ Factory-Owned Code ([ADR 0137](../docs/adr/0137-factory-services-are-delivered-a
 
 | Feature | Package directory | Contents |
 | --- | --- | --- |
-| `web` | `packages/web` | `createHealthHandler(checks)`, the shared types (`ApiResponse`, `User`, `Session`, `HealthCheckResponse`) and the payload files `Dockerfile`, `.dockerignore`, `docker-compose.yml` and `pnpm-workspace.yaml` |
+| `web` | `packages/web` | `createHealthHandler(checks)`, the shared types (`ApiResponse`, `User`, `Session`, `HealthCheckResponse`) and the payload files `Dockerfile`, `.dockerignore`, `docker-compose.yml` (portable since `1.1.0`; the Factory Host's parts are the Host Overlay of `deploy-app`, ADR 0144) and `pnpm-workspace.yaml` |
 | `database` | `packages/db` | `resolveDatabaseConfig`, `createDb(schema)`, `databaseCheck(db)`, the `factory` Postgres schema with its migrations, `runMigrations`, and the payload files `apps/web/drizzle.config.ts` and `docker-compose.db.yml` (local PostgreSQL 16) |
 | `auth` | `packages/auth` | `createAuth({ db, schema })` on Better Auth with the Drizzle adapter, `toNextJsHandler`, the allowlist helpers, the authentication tables and `authMigrations` |
 | `styling` | `packages/styling` | The design tokens as a Tailwind v4 `@theme` block (`theme.css`) and as TypeScript (`colors`, `typography`, `spacing`, `radii`, `warmCanvasPreset`) |
@@ -40,7 +40,7 @@ Project source imports the packages as `@repo/web`, `@repo/db`, `@repo/auth`, `@
 `<repository>` is `distribution.repository` of `features.json`:
 
 ```json
-"@repo/web": "https://github.com/<repository>/releases/download/app-template/web/v1.0.0/web-1.0.0.tgz"
+"@repo/web": "https://github.com/<repository>/releases/download/app-template/web/v1.1.1/web-1.1.1.tgz"
 ```
 
 The URL is computed from the `distribution` block of `features.json` (see [Registry](#registry)). Installs are anonymous while the repository is public: there is no token, no `.npmrc` and no registry configuration. The package names stay `@software-factory/<name>`; they identify the package inside the tarball and claim nothing on any registry. Upgrading a feature is changing the URL in a reviewed pull request; there are no semver ranges. The project's lockfile records the URL and a `sha512` of the tarball, and an install fails if the bytes at the URL change, which needs npm 11 or pnpm 12 (pnpm 10.31 records only the hash and cannot reinstall from its lockfile, which is why the template is on pnpm 12). `gh attestation verify <tarball> --repo <repository>` checks that a downloaded tarball was built by the release workflow; installing does not check it.
@@ -59,7 +59,7 @@ The scaffolded app builds, migrates, answers `/api/health` and is clean for `pro
 
 ### Health and database contracts
 
-`/api/health` always answers HTTP 200 ([ADR 0139](../docs/adr/0139-service-contracts-health-database-and-object-storage.md)). Its body is `status` (`ok`, or `degraded` when any check is `unavailable`), `uptime`, `timestamp`, `environment` and a `checks` map keyed by service. A check that throws, rejects or exceeds `timeoutMs` (default 5000) counts as `unavailable`.
+`/api/health` always answers HTTP 200 ([ADR 0139](../docs/adr/0139-service-contracts-health-database-and-object-storage.md)). Its body is `status` (`ok`, or `degraded` when any check is `unavailable`), `uptime`, `timestamp`, `environment` and a `checks` map keyed by service. A check that throws, rejects or exceeds `timeoutMs` (default 3000, since `web` `1.1.1`; it was 5000) counts as `unavailable`. The checks run in parallel, so the handler answers within the slowest check, at most `timeoutMs`; the default stays below the 5 s `healthcheck.timeout` of the payload `docker-compose.yml`, so a slow dependency makes the response `degraded` in time instead of failing the container's probe.
 
 ```ts
 // app/api/health/route.ts
@@ -110,7 +110,7 @@ The package's `payload/docker-compose.storage.yml` is the factory-owned local ob
 
 ### Payload files and `projects sync`
 
-Files that must live inside the project ship in the owning package's `payload/` folder and are copied in by an explicit command, never by an install script ([ADR 0137](../docs/adr/0137-factory-services-are-delivered-as-prebuilt-packages.md) decision 3). A file `payload/<path>` is copied to `<path>` in the project. `web` ships the Dockerfile, `.dockerignore`, `docker-compose.yml` (the `web` service and the `migrate` profile service that runs the web workspace's `db:migrate`) and `pnpm-workspace.yaml`; `database` ships `apps/web/drizzle.config.ts` and `docker-compose.db.yml`; `object-storage` ships `docker-compose.storage.yml`. Per-project differences come only from environment variables, never from edits, and the registry's `payload` list names exactly the files each package ships.
+Files that must live inside the project ship in the owning package's `payload/` folder and are copied in by an explicit command, never by an install script ([ADR 0137](../docs/adr/0137-factory-services-are-delivered-as-prebuilt-packages.md) decision 3). A file `payload/<path>` is copied to `<path>` in the project. `web` ships the Dockerfile, `.dockerignore`, `docker-compose.yml` (the `web` service and the `migrate` profile service that runs the web workspace's `db:migrate`; it runs on any Docker host, and `deploy-app` adds the Factory Host's network, certificate mount and container name as its own Host Overlay) and `pnpm-workspace.yaml`; `database` ships `apps/web/drizzle.config.ts` and `docker-compose.db.yml`; `object-storage` ships `docker-compose.storage.yml`. Per-project differences come only from environment variables, never from edits, and the registry's `payload` list names exactly the files each package ships.
 
 ```bash
 modal-sandbox projects sync my-app --dir ./my-app          # copy the payload files of the installed packages

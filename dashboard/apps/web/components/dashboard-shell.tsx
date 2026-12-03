@@ -422,39 +422,43 @@ function ShellFrame({ children, externalLinks = [] }: DashboardShellProps) {
             })}
           </nav>
 
-          <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-2.5 sm:gap-3 w-full xl:w-auto">
-            <div className="relative w-full sm:w-64">
-              <Search className="w-4 h-4 absolute left-3 top-1/2 -translate-y-1/2 text-muted-soft pointer-events-none" />
-              <input
-                type="text"
-                value={searchQuery}
-                onChange={(e) => setSearchQuery(e.target.value)}
-                placeholder="Filter apps, IDs, profiles..."
-                className="w-full bg-surface-soft border border-hairline rounded-lg pl-9 pr-8 py-2 text-base sm:text-sm text-ink placeholder:text-muted-soft focus:outline-none focus:border-primary"
-              />
-              {searchQuery && (
+          {(!pathname.startsWith("/settings") || pathname.startsWith("/sandboxes")) && (
+            <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-2.5 sm:gap-3 w-full xl:w-auto">
+              {!pathname.startsWith("/settings") && (
+                <div className="relative w-full sm:w-64">
+                  <Search className="w-4 h-4 absolute left-3 top-1/2 -translate-y-1/2 text-muted-soft pointer-events-none" />
+                  <input
+                    type="text"
+                    value={searchQuery}
+                    onChange={(e) => setSearchQuery(e.target.value)}
+                    placeholder="Filter apps, IDs, profiles..."
+                    className="w-full bg-surface-soft border border-hairline rounded-lg pl-9 pr-8 py-2 text-base sm:text-sm text-ink placeholder:text-muted-soft focus:outline-none focus:border-primary"
+                  />
+                  {searchQuery && (
+                    <button
+                      type="button"
+                      onClick={() => setSearchQuery("")}
+                      aria-label="Clear filter"
+                      className="absolute right-2.5 top-1/2 -translate-y-1/2 text-muted hover:text-ink p-0.5"
+                    >
+                      <X className="w-3.5 h-3.5" />
+                    </button>
+                  )}
+                </div>
+              )}
+
+              {pathname.startsWith("/sandboxes") && (
                 <button
                   type="button"
-                  onClick={() => setSearchQuery("")}
-                  aria-label="Clear filter"
-                  className="absolute right-2.5 top-1/2 -translate-y-1/2 text-muted hover:text-ink p-0.5"
+                  onClick={openFreshLaunch}
+                  className="inline-flex items-center justify-center px-3.5 py-2.5 sm:py-2 rounded-lg bg-primary hover:bg-primary-active text-on-primary text-sm font-medium transition-colors shadow-xs flex-shrink-0"
                 >
-                  <X className="w-3.5 h-3.5" />
+                  <Plus className="w-4 h-4 mr-1.5" />
+                  <span>Launch Sandbox</span>
                 </button>
               )}
             </div>
-
-            {pathname.startsWith("/sandboxes") && (
-              <button
-                type="button"
-                onClick={openFreshLaunch}
-                className="inline-flex items-center justify-center px-3.5 py-2.5 sm:py-2 rounded-lg bg-primary hover:bg-primary-active text-on-primary text-sm font-medium transition-colors shadow-xs flex-shrink-0"
-              >
-                <Plus className="w-4 h-4 mr-1.5" />
-                <span>Launch Sandbox</span>
-              </button>
-            )}
-          </div>
+          )}
         </div>
 
         {children}

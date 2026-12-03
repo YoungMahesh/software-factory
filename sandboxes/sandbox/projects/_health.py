@@ -10,6 +10,7 @@ from __future__ import annotations
 import json
 import time
 import urllib.error
+import urllib.parse
 import urllib.request
 from collections.abc import Callable, Iterable
 from dataclasses import dataclass
@@ -35,9 +36,21 @@ class _NoRedirect(urllib.request.HTTPRedirectHandler):
         return None
 
 
+def _is_loopback_http(url: str) -> bool:
+    try:
+        parsed = urllib.parse.urlsplit(url)
+        return parsed.scheme == "http" and parsed.hostname == "127.0.0.1" and parsed.username is None and parsed.port is not None
+    except ValueError:
+        return False
+
+
 def fetch_health(url: str, *, timeout: float = 10.0) -> dict:
-    """GET the route once, without credentials and without following redirects (a redirect is not the health route)."""
-    if not url.startswith("https://"):
+    """GET the route once, without credentials and without following redirects (a redirect is not the health route).
+
+    Only https is read, except the Clean-Room Run's own port on the loopback address (`http://127.0.0.1:<port>`),
+    which is a container the run itself started and which has no certificate.
+    """
+    if not (url.startswith("https://") or _is_loopback_http(url)):
         raise HealthError("The health route is only read over https.")
     request = urllib.request.Request(url, headers={"Accept": "application/json", "User-Agent": "software-factory-verify"})
     try:

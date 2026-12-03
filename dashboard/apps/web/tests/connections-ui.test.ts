@@ -1,7 +1,10 @@
 import { createElement } from "react";
 import { describe, expect, it, vi } from "vitest";
 
-vi.mock("next/navigation", () => ({ useRouter: () => ({ push: vi.fn() }) }));
+vi.mock("next/navigation", () => ({
+  useSearchParams: () => new URLSearchParams("section=connections"),
+  useRouter: () => ({ replace: vi.fn(), push: vi.fn() }),
+}));
 import type { HostConfigItem, StoredModalProfile } from "@dashboard/types";
 import BuilderPage from "@/app/page";
 import ScratchpadPage from "@/app/scratchpad/page";
@@ -109,7 +112,7 @@ describe("gated features with nothing configured", () => {
     expect(control(html, "builder-submit-btn")).toContain('disabled=""');
     expect(html).toContain('data-blocked-feature="launch-sandbox"');
     expect(html).toContain('data-blocked-feature="repository-catalog"');
-    expect(html).toContain('href="/settings#settings-connections"');
+    expect(html).toContain('href="/settings?section=connections"');
   });
 
   it("the Scratchpad says GitHub is not connected", () => {

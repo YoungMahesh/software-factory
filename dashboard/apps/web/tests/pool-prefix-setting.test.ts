@@ -1,6 +1,12 @@
 import { createElement } from "react";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import type { HostConfigItem } from "@dashboard/types";
+
+vi.mock("next/navigation", () => ({
+  useSearchParams: () => new URLSearchParams("section=host-defaults"),
+  useRouter: () => ({ replace: vi.fn(), push: vi.fn() }),
+}));
+
 import SettingsPage from "@/app/settings/page";
 import { LocalFactoryStatusNotice } from "@/components/local-factory-status-notice";
 import { PoolPrefixSetting, poolHasSignIns } from "@/components/pool-prefix-setting";

@@ -409,6 +409,9 @@ def index_page() -> HTMLResponse:
     )
 
 
+from sandbox.model_fallback._routes import router as fallback_router
+
+router.include_router(fallback_router)
 router.include_router(apps_router)
 router.include_router(costs_router)
 router.include_router(billing_router)

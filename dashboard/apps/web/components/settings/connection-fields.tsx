@@ -4,6 +4,7 @@ import { useState, type ReactNode } from "react";
 import { Loader2 } from "lucide-react";
 import { useHostConfig } from "@/hooks/use-dashboard";
 import { formatDate } from "@/lib/format";
+import { useOptionalSettingsDrafts } from "./settings-drafts";
 
 const field =
   "w-full bg-canvas border border-hairline focus:border-primary rounded-lg px-3 py-2.5 sm:py-2 text-base sm:text-sm text-ink focus:outline-none";
@@ -54,11 +55,15 @@ interface FieldProps {
  */
 export function SecretField({ itemKey, label, help, placeholder }: FieldProps) {
   const hostConfig = useHostConfig();
+  const drafts = useOptionalSettingsDrafts();
   const item = hostConfig.credentials.find((entry) => entry.key === itemKey);
-  const [draft, setDraft] = useState("");
+  const [localDraft, setLocalDraft] = useState("");
   const [busy, setBusy] = useState<"save" | "remove" | null>(null);
   const [error, setError] = useState("");
   const id = `settings-${itemKey.replaceAll("_", "-")}`;
+  const draft = drafts ? (drafts.secretValues[itemKey] ?? "") : localDraft;
+  const setDraft = (value: string) =>
+    drafts ? drafts.setSecretValue(itemKey, value) : setLocalDraft(value);
 
   async function run(action: "save" | "remove") {
     setBusy(action);
@@ -119,11 +124,15 @@ export function SecretField({ itemKey, label, help, placeholder }: FieldProps) {
 /** A plain setting that sits beside its Connection: shown, editable, and removable once saved. */
 export function SettingField({ itemKey, label, help, placeholder }: FieldProps) {
   const hostConfig = useHostConfig();
+  const drafts = useOptionalSettingsDrafts();
   const item = hostConfig.settings.find((entry) => entry.key === itemKey);
-  const [draft, setDraft] = useState<string | null>(null);
+  const [localDraft, setLocalDraft] = useState<string | null>(null);
   const [busy, setBusy] = useState<"save" | "remove" | null>(null);
   const [error, setError] = useState("");
   const id = `settings-${itemKey.replaceAll("_", "-")}`;
+  const draft = drafts ? (itemKey in drafts.hostValues ? drafts.hostValues[itemKey] : null) : localDraft;
+  const setDraft = (value: string | null) =>
+    drafts ? drafts.setHostValue(itemKey, value) : setLocalDraft(value);
   const shown = draft ?? item?.value ?? "";
   const dirty = shown.trim() !== "" && shown.trim() !== (item?.value ?? "");
   const removable = item?.source === "saved" || item?.source === "imported";

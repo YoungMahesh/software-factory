@@ -2,7 +2,8 @@ import type { BuilderDraftState } from "./draft";
 
 /** Whether the draft says enough to launch: a repository to open or a prompt to build from. */
 export function canLaunch(draft: BuilderDraftState): boolean {
-  return Boolean(draft.repo?.trim()) || Boolean(draft.prompt.trim());
+  return (Boolean(draft.repo?.trim()) || Boolean(draft.prompt.trim()))
+    && (draft.fallback.mode !== "custom" || draft.fallback.sequence.length > 0);
 }
 
 /**
@@ -48,5 +49,6 @@ export function launchRequestBody(draft: BuilderDraftState, selectedProfile: str
     provider: draft.provider,
     model: draft.model,
     thought_level: draft.thought_level || null,
+    fallback: draft.fallback,
   };
 }

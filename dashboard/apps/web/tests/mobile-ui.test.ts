@@ -43,6 +43,9 @@ const dashboardWith = (loaded: boolean) =>
   });
 
 const baseApp: FactoryAppView = {
+  fallback: { mode: "off", sequence: [] },
+  fallback_sequence: [],
+  imported: false,
   app_id: "app-1",
   slug: "my-app",
   title: "My App",
@@ -155,6 +158,14 @@ describe("mobile-friendly Factory Dashboard UI", () => {
       expect(html.includes("Modal Profile:"), `${pathname}?${search}`).toBe(shown);
       expect(html.includes("All Profiles"), `${pathname}?${search}`).toBe(shown);
     }
+  });
+
+  it("keeps the Settings tab active on /settings and hides the global app filter input", () => {
+    mocks.pathname = "/settings";
+    mocks.search = "section=general";
+    const html = renderWithDashboard(createElement(DashboardShell, null, "Settings body"), dashboardWith(true));
+    expect(html).toMatch(/id="nav-tab-settings"[^>]*class="[^"]*bg-primary text-on-primary/);
+    expect(html).not.toContain("Filter apps, IDs, profiles...");
   });
 
   it("renders inline Modal Profile selector and waits cleanly while profiles load on the Codex and Claude tabs", () => {

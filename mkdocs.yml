@@ -82,6 +82,7 @@ nav:
   - Resource Plane VPS Deployment: guides/resource-plane-deployment.md
   - Object Storage Recovery: guides/storage-recovery.md
   - AI Developer Tooling: guides/ai-tooling.md
+  - Model Fallback: guides/model-fallback.md
   - Deploying Documentation: guides/deploying-documentation.md
 - Architecture Decisions (ADRs):
   - ADR Index & Summary: adr/index.md
@@ -231,7 +232,9 @@ nav:
     - '0142: The Factory Absorbs Better Practices from the Projects It Connects': adr/0142-the-factory-absorbs-better-practices-from-the-projects-it-connects.md
     - '0143: The Factory Host''s SSH Key Is Pinned Once in the Central Config Store': adr/0143-the-factory-hosts-ssh-key-is-pinned-once-in-the-central-config-store.md
     - '0144: A Factory Project Carries a Portable Core and Runs Without the Factory': adr/0144-a-factory-project-carries-a-portable-core-and-runs-without-the-factory.md
-    - '0145: Automation Tasks Outlive Their Authoring Sandboxes': adr/0145-automation-tasks-outlive-their-authoring-sandboxes.md
+    - '0145: Single-Section Settings Sidebar Layout': adr/0145-single-section-settings-sidebar-layout.md
+    - '0146: Explicit Conversation Model Fallback': adr/0146-explicit-conversation-model-fallback.md
+    - '0147: Automation Tasks Outlive Their Authoring Sandboxes': adr/0147-automation-tasks-outlive-their-authoring-sandboxes.md
 - Agent Guidelines:
   - Domain Documentation: agents/domain.md
   - Issue Tracker: agents/issue-tracker.md

@@ -1,5 +1,6 @@
 "use client";
 
+
 import type { FactoryAppView, SandboxCost } from "@dashboard/types";
 import { RefreshCw, Trash2 } from "lucide-react";
 import { formatDate, formatUsdCost } from "@/lib/format";
@@ -17,6 +18,7 @@ export function FactoryAppGrid({
   onRelaunch,
   onResumeSnapshot,
   onDelete,
+  renderRecovery,
 }: {
   apps: FactoryAppView[];
   sandboxCosts?: Record<string, SandboxCost>;
@@ -28,6 +30,7 @@ export function FactoryAppGrid({
   onRelaunch: (app: FactoryAppView, resume: boolean) => void;
   onResumeSnapshot: (target: SnapshotLaunchTarget) => void;
   onDelete: (app: FactoryAppView) => void;
+  renderRecovery?: (app: FactoryAppView) => React.ReactNode;
 }) {
   return (
     <section className="space-y-4">
@@ -154,6 +157,7 @@ export function FactoryAppGrid({
                   )}
                 </div>
 
+                {renderRecovery?.(app)}
                 <div className="pt-3 border-t border-hairline flex flex-col sm:flex-row sm:items-center justify-between gap-2.5 text-xs">
                   <span className="text-muted">{formatDate(app.created_at)}</span>
                   <div className="flex flex-wrap items-center gap-1.5">

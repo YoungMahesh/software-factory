@@ -5,6 +5,7 @@ import { Loader2 } from "lucide-react";
 import { useHostConfig } from "@/hooks/use-dashboard";
 import { githubAccess } from "@/lib/dashboard/connections";
 import { formatDate } from "@/lib/format";
+import { useOptionalSettingsDrafts } from "./settings-drafts";
 
 const field =
   "w-full bg-canvas border border-hairline focus:border-primary rounded-lg px-3 py-2.5 sm:py-2 text-base sm:text-sm text-ink focus:outline-none";
@@ -21,12 +22,19 @@ const SOURCE = { imported: "Imported from the environment", saved: "Saved", defa
  */
 export function GitHubAccessCard() {
   const hostConfig = useHostConfig();
+  const drafts = useOptionalSettingsDrafts();
   const { status, load } = hostConfig;
   const { token, organization } = githubAccess(hostConfig);
-  const [tokenDraft, setTokenDraft] = useState("");
-  const [orgDraft, setOrgDraft] = useState<string | null>(null);
+  const [localTokenDraft, setLocalTokenDraft] = useState("");
+  const [localOrgDraft, setLocalOrgDraft] = useState<string | null>(null);
   const [busy, setBusy] = useState<"token" | "remove-token" | "org" | null>(null);
   const [errors, setErrors] = useState<{ token?: string; org?: string }>({});
+  const tokenDraft = drafts ? (drafts.secretValues.gh_token ?? "") : localTokenDraft;
+  const setTokenDraft = (value: string) =>
+    drafts ? drafts.setSecretValue("gh_token", value) : setLocalTokenDraft(value);
+  const orgDraft = drafts ? ("gh_org_name" in drafts.hostValues ? drafts.hostValues.gh_org_name : null) : localOrgDraft;
+  const setOrgDraft = (value: string | null) =>
+    drafts ? drafts.setHostValue("gh_org_name", value) : setLocalOrgDraft(value);
   const orgShown = orgDraft ?? organization?.value ?? "";
   const orgDirty = orgShown.trim() !== "" && orgShown.trim() !== (organization?.value ?? "");
 

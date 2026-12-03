@@ -16,6 +16,9 @@ import {
   timeZoneOptions,
   validatePolicy,
 } from "@/lib/quota-policy";
+import { SettingsSection } from "./section-nav";
+import { settingsSectionMeta } from "./sections";
+import { useOptionalSettingsDrafts } from "./settings-drafts";
 
 export const QUOTA_REFRESHER_SECTION_ID = "settings-quota-refresher";
 
@@ -170,29 +173,39 @@ export function QuotaRefresherForm({
 }
 
 /**
- * Quota Refresher settings. They have their own API, so this section loads and saves on its own
- * and is independent of the Factory Settings Save above it.
+ * Quota Refresher settings (ADR 0127, ADR 0145). Preserves unsaved edits via SettingsDraftsProvider
+ * when inside Factory Settings, or owns its own load/draft state when rendered standalone.
  */
 export function QuotaRefresherSection() {
   const quotas = useOptionalQuotas();
-  const sectionRef = useRef<HTMLElement>(null);
-  const [saved, setSaved] = useState<QuotaPolicy | null>(null);
-  const [draft, setDraft] = useState<QuotaPolicy | null>(null);
-  const [loadError, setLoadError] = useState("");
+  const shared = useOptionalSettingsDrafts()?.quota ?? null;
+  const sectionRef = useRef<HTMLDivElement>(null);
+  const [localSaved, setLocalSaved] = useState<QuotaPolicy | null>(null);
+  const [localDraft, setLocalDraft] = useState<QuotaPolicy | null>(null);
+  const [localLoadError, setLocalLoadError] = useState("");
   const [attempt, setAttempt] = useState(0);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState("");
-  const [notice, setNotice] = useState("");
+  const [localNotice, setLocalNotice] = useState("");
+
+  const saved = shared ? shared.saved : localSaved;
+  const draft = shared ? shared.draft : localDraft;
+  const loadError = shared ? shared.loadError : localLoadError;
+  const notice = shared ? shared.notice : localNotice;
+  const setSaved = shared ? shared.setSaved : setLocalSaved;
+  const setDraft = shared ? shared.setDraft : setLocalDraft;
+  const setNotice = shared ? shared.setNotice : setLocalNotice;
   const loaded = saved !== null;
 
   useEffect(() => {
+    if (shared) return;
     let live = true;
     loadQuotaPolicy().then(
-      (policy) => { if (live) { setSaved(policy); setLoadError(""); } },
-      (err) => { if (live) setLoadError(err instanceof Error ? err.message : "Quota Refresher settings are unavailable."); },
+      (policy) => { if (live) { setLocalSaved(policy); setLocalLoadError(""); } },
+      (err) => { if (live) setLocalLoadError(err instanceof Error ? err.message : "Quota Refresher settings are unavailable."); },
     );
     return () => { live = false; };
-  }, [attempt]);
+  }, [attempt, shared]);
 
   // The Quota page links here; the section only exists once the page has rendered, so scroll on arrival.
   useEffect(() => {
@@ -219,40 +232,47 @@ export function QuotaRefresherSection() {
     }
   }
 
+  const meta = settingsSectionMeta("quota-refresher");
+
   return (
-    <section
+    <SettingsSection
       id={QUOTA_REFRESHER_SECTION_ID}
-      ref={sectionRef}
-      className="bg-surface-soft border border-hairline rounded-2xl p-4 sm:p-6 shadow-sm space-y-4"
+      title={meta.label}
+      groupLabel="Integrations"
+      description={meta.description}
     >
-      <div>
-        <h3 className="text-base font-semibold text-ink">Quota Refresher</h3>
-        <p className="text-xs sm:text-sm text-muted">
-          Scheduled runs check every provider&apos;s quota and send a Quota Ping only to start an unused five-hour
-          window. These settings save on their own, separately from Factory Settings.
-        </p>
+      <div
+        ref={sectionRef}
+        className="bg-surface-soft border border-hairline rounded-2xl p-4 sm:p-6 shadow-sm space-y-4"
+      >
+        {policy ? (
+          <QuotaRefresherForm
+            policy={policy}
+            dirty={dirty}
+            saving={saving}
+            error={error}
+            notice={notice}
+            onChange={(next) => { setDraft(next); setNotice(""); }}
+            onSave={() => void save()}
+          />
+        ) : loadError ? (
+          <div role="alert" className="space-y-2">
+            <p className="text-xs text-error break-words">{loadError}</p>
+            <button
+              type="button"
+              onClick={() => {
+                if (shared) shared.reload();
+                else { setLocalLoadError(""); setAttempt((n) => n + 1); }
+              }}
+              className={`${button} bg-surface-card border border-hairline text-ink hover:bg-canvas`}
+            >
+              Try again
+            </button>
+          </div>
+        ) : (
+          <p role="status" className="text-sm text-muted">Loading Quota Refresher settings…</p>
+        )}
       </div>
-      {policy ? (
-        <QuotaRefresherForm
-          policy={policy}
-          dirty={dirty}
-          saving={saving}
-          error={error}
-          notice={notice}
-          onChange={(next) => { setDraft(next); setNotice(""); }}
-          onSave={() => void save()}
-        />
-      ) : loadError ? (
-        <div role="alert" className="space-y-2">
-          <p className="text-xs text-error break-words">{loadError}</p>
-          <button type="button" onClick={() => { setLoadError(""); setAttempt((n) => n + 1); }}
-            className={`${button} bg-surface-card border border-hairline text-ink hover:bg-canvas`}>
-            Try again
-          </button>
-        </div>
-      ) : (
-        <p role="status" className="text-sm text-muted">Loading Quota Refresher settings…</p>
-      )}
-    </section>
+    </SettingsSection>
   );
 }

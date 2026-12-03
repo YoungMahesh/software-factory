@@ -16,6 +16,7 @@ from sandbox import host_key
 from sandbox.host_key import HostKeyError
 from sandbox.infra_deploy import resolve_vps_ssh_config
 from sandbox.projects._checkout import fetch_full_checkout
+from sandbox.projects._clean_room import CleanRoomTools
 from sandbox.projects._gate import run_command
 from sandbox.projects._github import get_default_branch_revision
 from sandbox.projects._manifest import ProjectManifestStore, validate_repo_name
@@ -33,10 +34,12 @@ def add_verify_parser(commands: Any) -> None:
         description=(
             "Check out the head of the project's default branch, run the common gate (install with the project's own "
             "package manager and lockfile, typecheck, production build and the project's tests), confirm the payload "
-            "files match their package versions, deploy to the Staging Environment with deploy-app, and read "
+            "files match their package versions, run the Clean-Room Run (build the project's Portable Core with "
+            "Docker, start a throwaway PostgreSQL, apply the migrations, start the app with no factory credential "
+            "and require /api/health to be ok), deploy to the Staging Environment with deploy-app, and read "
             "/api/health. Only if all of that passes does it record each feature's installed version and the verified "
-            "commit in the Project Feature Manifest. It needs the Factory Host's deploy credentials and never runs "
-            "inside a project's sandbox. With no feature, it verifies every factory package the project has installed."
+            "commit in the Project Feature Manifest. It needs Docker and the Factory Host's deploy credentials and "
+            "never runs inside a project's sandbox. With no feature, it verifies every factory package the project has installed."
         ),
     )
     parser.add_argument("repo", help="Bare GitHub repository name in GH_ORG_NAME.")
@@ -73,7 +76,7 @@ def build_deps(owner: str, repo: str, token: str) -> VerifyDeps:
         fetch=lambda commit, dest: fetch_full_checkout(owner, repo, commit, token, dest),
         run=run_command, registry=load_registry(),
         manifests=ProjectManifestStore(CentralConfigStore(owner, token)),
-        deploy=deploy_app, receipts=InventoryReceiptStore(), secrets=(token,),
+        deploy=deploy_app, clean_room=CleanRoomTools(), receipts=InventoryReceiptStore(), secrets=(token,),
     )
 
 

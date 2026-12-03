@@ -61,3 +61,6 @@ export const useAutomations = () => useModule(useDashboardModules().automations)
 
 /** Factory Host Codex and Claude sign-ins used by Automation Tasks. */
 export const useHostSignIns = () => useModule(useDashboardModules().hostSignIns);
+
+/** Saved fallback rules and enrolled conversation recovery. */
+export const useModelFallback = () => useModule(useDashboardModules().modelFallback);

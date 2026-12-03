@@ -143,6 +143,8 @@ modal-sandbox projects provision my-service database auth --signup-email owner@e
 # In the project checkout, after installing its dependencies: copy the factory packages' payload files (explicit; never run on install)
 modal-sandbox projects sync my-service --dir ./my-service
 modal-sandbox projects sync my-service --dir ./my-service --check
+# A project's own file at a payload path stops the run; replace it only by naming it (repeat the flag per file)
+modal-sandbox projects sync my-service --dir ./my-service --overwrite docker-compose.yml
 
 # From a machine with deploy credentials, after the project's pull request is merged: verify, deploy to staging, then record
 modal-sandbox projects verify my-service
@@ -202,13 +204,13 @@ It is idempotent. A second run reports the existing resources and writes nothing
 
 #### `projects sync`
 
-`sync <repo> [--dir <path>] [--check]` copies the payload files of the factory packages a project has installed into its checkout ([ADR 0137](../adr/0137-factory-services-are-delivered-as-prebuilt-packages.md) decision 3, [ADR 0138](../adr/0138-connecting-an-existing-repository-to-the-factory.md) step 4). It is a local command: it reads no credentials, calls neither GitHub nor the Central Config Store, and never runs on install. Install the project's dependencies first.
+`sync <repo> [--dir <path>] [--check] [--overwrite <path>]...` copies the payload files of the factory packages a project has installed into its checkout ([ADR 0137](../adr/0137-factory-services-are-delivered-as-prebuilt-packages.md) decision 3, [ADR 0138](../adr/0138-connecting-an-existing-repository-to-the-factory.md) step 4). It is a local command: it reads no credentials, calls neither GitHub nor the Central Config Store, and never runs on install. Install the project's dependencies first.
 
 A package's `payload/<path>` file is copied to `<path>` in the project. The packages and their files are the `payload` lists of `app-template/features.json`:
 
 | Feature | Files |
 | :--- | :--- |
-| `web` | `Dockerfile`, `.dockerignore`, `docker-compose.yml` (the `web` service and the `migrate` profile service that runs the web workspace's `db:migrate`), `pnpm-workspace.yaml` |
+| `web` | `Dockerfile`, `.dockerignore`, `docker-compose.yml` (portable: the `web` service and the `migrate` profile service that runs the web workspace's `db:migrate`; the Factory Host's network, mount and container name are the Host Overlay of `deploy-app`), `pnpm-workspace.yaml` |
 | `database` | `apps/web/drizzle.config.ts`, `docker-compose.db.yml` (local PostgreSQL 16, the Resource Plane's major version) |
 | `object-storage` | `docker-compose.storage.yml` (local SeaweedFS) |
 
@@ -223,11 +225,34 @@ Factory packages: web 1.0.0, database 1.0.0
 Synced 3 of 6 payload files.
 ```
 
-It is idempotent: a second run reports that nothing changed and does not rewrite a file. `--check` changes nothing, prints each file that `differs` or is `missing`, and exits 1 when there is any (exit 0 and "All N payload files match their package versions." otherwise), which is how a project is shown to be up to date. A project with no factory packages installed prints that and exits 0.
+It is idempotent: a second run reports that nothing changed and does not rewrite a file. `--check` changes nothing, prints each file that `differs`, is `missing` or is `not-factory`, and exits 1 when there is any (exit 0 and "All N payload files match their package versions." otherwise), which is how a project is shown to be up to date. A project with no factory packages installed prints that and exits 0.
+
+**A project's own files are never replaced silently** ([ADR 0144](../adr/0144-a-factory-project-carries-a-portable-core-and-runs-without-the-factory.md) decision 4). Each payload file that already exists in the project is sorted first:
+
+| Existing file | Result |
+| :--- | :--- |
+| identical to the factory's | nothing to do (`same`) |
+| differs and starts with the `Factory-owned` header (a leading `#` or `//` comment block that contains that word) | the factory's older copy: updated, as in any upgrade (`updated`) |
+| differs, and is exactly a version the factory released without a header (`.dockerignore` and `pnpm-workspace.yaml` of `web` 1.0.0, recognized by their SHA-256 digests) | the factory's older copy, so a project that was already synced is not blocked: updated |
+| differs and has no header (or is a symlink) | the project's own file: **refused** |
+
+No marker file is added to the project; the header and the digests are the only signals. The whole run is decided before anything is written, so one refused file means that no file is written, not even the ones that would have been fine. The refusal goes to stderr, exits 1, names each file and shows what to do:
+
+```text
+$ modal-sandbox projects sync my-service --dir ./my-service
+Error: sync stopped before writing anything. These existing files differ from the factory's version and do not start with the "Factory-owned" header, so they are the project's own:
+  docker-compose.yml
+Move the project's own content into its own file, then run sync again:
+  modal-sandbox projects sync my-service
+To replace them with the factory's version anyway (the project's content in them is lost unless it is committed):
+  modal-sandbox projects sync my-service --overwrite docker-compose.yml
+```
+
+Move the project's own content (for example an extra compose service) into a file of its own, commit it, and run sync again. To replace the file with the factory's version without keeping the content, pass `--overwrite <path>` once for each file (the payload path, such as `docker-compose.yml`); the output then shows `overwritten`. The flag is per file rather than one switch so that the operator accepts each loss by name, and so that a file that a later package version starts to ship cannot be replaced without being named. `--overwrite` with a path that is not a payload file is an error, and `--overwrite` does nothing with `--check`. `projects verify` fails on a `not-factory` file with the same advice.
 
 #### `projects verify`
 
-`verify <repo> [feature...] [--acknowledge-test-failures]` checks a merged project and then records its features ([ADR 0138](../adr/0138-connecting-an-existing-repository-to-the-factory.md) step 5, [ADR 0135](../adr/0135-app-template-as-separately-versioned-factory-features.md) decisions 2 and 4). It deploys, so it runs only from a machine that holds the Factory Host's deploy credentials (an operator's machine or a Factory Host) and never inside the project's sandbox. It fails at once, naming what is missing, when `RESOURCE_PLANE_SSH_HOST`, the SSH key, `APPS_BASE_DOMAIN` or the GitHub token and organization are not configured, or when it detects a sandbox (`SANDBOX_NAME` is set). The repository must already be connected, and its `staging.env` should already hold the credentials of the resource-backed features (`projects provision`).
+`verify <repo> [feature...] [--acknowledge-test-failures]` checks a merged project and then records its features ([ADR 0138](../adr/0138-connecting-an-existing-repository-to-the-factory.md) step 5, [ADR 0135](../adr/0135-app-template-as-separately-versioned-factory-features.md) decisions 2 and 4). It deploys, so it runs only from a machine that holds the Factory Host's deploy credentials (an operator's machine or a Factory Host) and never inside the project's sandbox. It also needs Docker with the Compose plugin (`docker compose`) where it runs, for the Clean-Room Run below; there is no flag to skip it. It fails at once, naming what is missing, when `RESOURCE_PLANE_SSH_HOST`, the SSH key, `APPS_BASE_DOMAIN` or the GitHub token and organization are not configured, when Docker or its Compose plugin does not answer, or when it detects a sandbox (`SANDBOX_NAME` is set). The repository must already be connected, and its `staging.env` should already hold the credentials of the resource-backed features (`projects provision`).
 
 It always works on the head of the repository's default branch, takes no branch or commit argument, and records that commit. The stages run in this order, and the first failure stops the run:
 
@@ -236,9 +261,10 @@ It always works on the head of the repository's default branch, takes no branch 
 3. **Payload files.** The equivalent of `sync --check`: any payload file that differs from, or is missing against, its installed package version refuses to record.
 4. **Features.** With no `feature` argument, every factory package the project has installed is verified; otherwise exactly the features named, each of which must be installed (`mobile` and `agent-skills` have no package and cannot be verified here). Each feature's version is the version installed in the project, which is what `sync` reads from `node_modules`, so a project that is behind records the older version it has actually applied, never the registry's newer one. That version must be one the registry knows: a plain `major.minor.patch` that is not newer than the registry's, whose dependency line in `package.json` is exactly the release tarball URL the registry computes for it.
 5. **Typecheck, build, tests.** The root `package.json` must define `typecheck` and `build` scripts, and they run as `<manager> run typecheck` and `<manager> run build`. `<manager> run test` runs the project's tests; a project with no `test` script (or only the `npm init` placeholder) has no tests, and the output says so. Failing tests block recording unless `--acknowledge-test-failures` is passed; the flag is printed when the run starts and again in the result, which says whether the tests failed. The project's commands run with a minimal environment (tool paths and proxy settings, a throwaway `HOME`, `CI=1`, `COREPACK_ENABLE_DOWNLOAD_PROMPT=0`) and never see the operator's GitHub token, SSH key, age key or Staging Credentials. Corepack keeps its downloaded package managers in `$XDG_CACHE_HOME/software-factory/corepack` (default `~/.cache/software-factory/corepack`, created with mode 0700 and holding no credentials), so a run does not download pnpm again; a `COREPACK_HOME` you set yourself is used instead. The package manager's version is read from the last line of `<manager> --version`, so a first-run download notice before it is ignored. They are still the project's own code running on this machine, so verify only projects you trust.
-6. **Deploy.** The default branch's head is checked again, then `deploy-app --repo <org>/<repo> --branch <default branch>` deploys it to the Staging Environment. A project that records no `auth` feature is told its Staging Environment is publicly reachable.
-7. **Health.** `GET /api/health` over HTTPS (redirects are not followed) must answer a JSON body ([ADR 0139](../adr/0139-service-contracts-health-database-and-object-storage.md)). Each resource-backed feature's check must be `ok`: `database` needs `checks.database`, `object-storage` needs `checks.storage`. `checks.database` is also `unavailable` while the database's factory migrations are not applied (`db` 1.1.0 and later), and the failure then says to run the app's compose `migrate` service. A `degraded` status caused by an unrelated check does not block. A just-started app gets about a minute of retries. Only check names and statuses are printed.
-8. **Record.** The default branch is checked a final time. If it moved (or was renamed) the run stops and records nothing. Otherwise `version` and `verified_commit` of exactly the verified features are written in one conditional write through the manifest writer, merging with other features' entries and refusing to overwrite a feature that changed since the run began.
+6. **Clean-Room Run** ([ADR 0144](../adr/0144-a-factory-project-carries-a-portable-core-and-runs-without-the-factory.md) decision 5). The same fresh checkout is run in Docker from the project's committed Portable Core alone, to prove that it runs without the factory. The Docker commands get an environment of tool paths, the real `HOME` and the `DOCKER_*` settings the Docker client needs, and nothing else: no GitHub token, SSH key, age key, Resource Plane or Staging variable, and no proxy URL. A throwaway `.env` is written into the checkout from the project's committed `.env.example` (an empty one when it has none) and never from an operator's or the factory's `.env`: every variable whose name says it is a secret (`SECRET`, `TOKEN`, `PASSWORD`, `PRIVATE`, `CREDENTIAL`, `SALT`, `API_KEY`, `ACCESS_KEY` or a `KEY` word) gets a random value, and with the `database` feature `DATABASE_URL` points at the service `database` of the project's own `docker-compose.db.yml`, a throwaway PostgreSQL 16 in the same Compose project (a unique project name, container name and random loopback ports, so nothing collides with a database or app already on the machine). The stages run in this order and the first failure stops the run: **build** (`docker compose --profile migrate build`), **migrate** (start the throwaway database, then `run --rm migrate`; left out without the `database` feature), **start** (`up -d --wait web`) and **health** (`GET http://127.0.0.1:<random port>/api/health` must answer, with `checks.database` `ok` when the project has the `database` feature; a just-started app gets about two minutes of retries). Each stage is bounded by a timeout. Whatever happens, including a failed stage, an error, Ctrl-C or SIGTERM, `docker compose down -v --remove-orphans --rmi local` then removes every container, network, volume and image the run made; if that cleanup itself fails, the output prints the command that finishes it. The result table gets a `clean-room` step; a failure names the stage and prints a short output tail with the throwaway secrets, the GitHub token and URL credentials hidden, and the project is not recorded. A project without a `Dockerfile` and `docker-compose.yml` (the `web` feature's Docker files) has nothing to run, so the step is reported `SKIPPED` with that reason, the way a project with no `test` script has its tests reported. The run starts no object storage, so `checks.storage` is not required here (it is still required at the Health stage below). The project's code runs inside the containers, not on the host.
+7. **Deploy.** The default branch's head is checked again, then `deploy-app --repo <org>/<repo> --branch <default branch>` deploys it to the Staging Environment. A project that records no `auth` feature is told its Staging Environment is publicly reachable.
+8. **Health.** `GET /api/health` over HTTPS (redirects are not followed) must answer a JSON body ([ADR 0139](../adr/0139-service-contracts-health-database-and-object-storage.md)). Each resource-backed feature's check must be `ok`: `database` needs `checks.database`, `object-storage` needs `checks.storage`. `checks.database` is also `unavailable` while the database's factory migrations are not applied (`db` 1.1.0 and later), and the failure then says to run the app's compose `migrate` service. A `degraded` status caused by an unrelated check does not block. A just-started app gets about a minute of retries. Only check names and statuses are printed.
+9. **Record.** The default branch is checked a final time. If it moved (or was renamed) the run stops and records nothing. Otherwise `version` and `verified_commit` of exactly the verified features are written in one conditional write through the manifest writer, merging with other features' entries and refusing to overwrite a feature that changed since the run began.
 
 Every failure before the write leaves the manifest as it was. If the write fails for a reason such as an outage or repeated write contention, nothing is written, one retry receipt per feature is saved ([ADR 0102](../adr/0102-factory-project-inventory-and-app-template-releases.md)), the exit code is 2, and the output prints `modal-sandbox projects retry <receipt>` for each; a retry checks that the default branch still points at the verified commit. The output always ends with a per-feature result, for example:
 
@@ -250,6 +276,7 @@ Verification of factory-org/my-service @ 3f9c1e0a7b2d (main)
   typecheck  PASSED   pnpm run typecheck
   build      PASSED   pnpm run build
   tests      PASSED   pnpm run test
+  clean-room PASSED   web built, database migrated, app started, /api/health ok (checks.database) status ok; everything removed
   deploy     PASSED   https://my-service.apps.example.com
   health     PASSED   checks.database
 Staging Environment: https://my-service.apps.example.com
@@ -729,7 +756,7 @@ modal-sandbox create-app my-app --cloud
 ## Deploying Hosted Apps (`deploy-app`)
 
 ### `deploy-app` / `modal-sandbox deploy-app`
-Deploys a scaffolded app from the host workstation over SSH (`RESOURCE_PLANE_SSH_KEY`) to `/root/<repo-name>` on the Resource Plane VPS, runs its container on `dbhost-network`, and exposes `https://<repo-name>.<APPS_BASE_DOMAIN>` through Caddy's wildcard TLS block without per-app Let's Encrypt calls.
+Deploys a scaffolded app from the host workstation over SSH (`RESOURCE_PLANE_SSH_KEY`) to `/root/<repo-name>` on the Resource Plane VPS, runs its container on `dbhost-network` (through the Host Overlay `docker-compose.factory-host.yml`, which it writes beside the project's portable `docker-compose.yml` and passes with `-f` to every compose command), and exposes `https://<repo-name>.<APPS_BASE_DOMAIN>` through Caddy's wildcard TLS block without per-app Let's Encrypt calls.
 
 ```bash
 # Deploy current local app directory to /root/<repo-name>

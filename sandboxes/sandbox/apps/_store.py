@@ -25,6 +25,7 @@ from sandbox.profile_pool import ProfilePoolStateMixin
 from sandbox.issues import IssueStateMixin
 from sandbox.quotas import QuotaStateMixin
 from sandbox.writing_model import FactorySettingsMixin
+from sandbox.model_fallback._state import FallbackStateMixin
 
 logger = logging.getLogger(__name__)
 
@@ -37,6 +38,7 @@ class FactoryStateStore(
     ProfilePoolStateMixin,
     IssueStateMixin,
     FactorySettingsMixin,
+    FallbackStateMixin,
 ):
     """Thread-safe WAL SQLite persistence for Factory Backend domain state."""
 

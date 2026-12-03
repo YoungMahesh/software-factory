@@ -41,7 +41,7 @@ def test_dependencies_are_the_release_urls_the_registry_computes(tmp_path):
     assert REGISTRY.features["database"].version in dependencies["@repo/db"]
     mobile = json.loads((result.project_dir / "apps" / "mobile" / "package.json").read_text(encoding="utf-8"))
     assert mobile["dependencies"]["@repo/styling"] == REGISTRY.tarball_url("styling", "1.0.0")
-    assert mobile["dependencies"]["@repo/web"] == REGISTRY.tarball_url("web", "1.0.0")
+    assert mobile["dependencies"]["@repo/web"] == REGISTRY.tarball_url("web", REGISTRY.features["web"].version)
 
 
 def test_no_registry_file_token_or_vendored_package_is_written(tmp_path):
