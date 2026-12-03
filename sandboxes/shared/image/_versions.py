@@ -10,6 +10,7 @@ SOPS_VERSION = "v3.13.3"
 
 # T3 Code release and the Codex and Claude Code CLIs it drives
 T3_VERSION = "0.1.11"
+T3_SHA256 = "2b691c07f5bcb5adea4a863d5324aae7db21bd6d82280cec7787836dcaa013e1"
 CODEX_VERSION = "0.171.0"
 CLAUDE_CODE_VERSION = "2.1.332"
 T3_TAR_URL = f"https://github.com/pingdotgg/t3code/releases/download/v{T3_VERSION}/t3-{T3_VERSION}-linux-x64.tar.gz"

@@ -20,6 +20,7 @@ from ._versions import (
     T3_ANTIGRAVITY_URL,
     T3_ANTIGRAVITY_VERSION_DIR,
     T3_INSTALL_COMPLETE_JSON,
+    T3_SHA256,
     T3_TAR_URL,
 )
 
@@ -130,7 +131,10 @@ def _t3_runtime_layer(image: modal.Image) -> modal.Image:
         "chmod 755 /usr/local/bin/claudeprofile",
         f"npm install -g @openai/codex@{CODEX_VERSION} @anthropic-ai/claude-code@{CLAUDE_CODE_VERSION}",
         "mkdir -p /opt/t3",
-        f"curl -fsSL {T3_TAR_URL} | tar -xz -C /opt/t3 --strip-components=1",
+        f"curl -fsSL {T3_TAR_URL} -o /tmp/t3.tar.gz",
+        f"echo '{T3_SHA256}  /tmp/t3.tar.gz' | sha256sum -c -",
+        "tar -xzf /tmp/t3.tar.gz -C /opt/t3 --strip-components=1",
+        "rm -f /tmp/t3.tar.gz",
         "ln -sf /opt/t3/t3 /usr/local/bin/t3",
         T3_PATCH_SCRIPT,
         f"mkdir -p {T3_ANTIGRAVITY_VERSION_DIR}",
