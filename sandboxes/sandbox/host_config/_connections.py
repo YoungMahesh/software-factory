@@ -9,15 +9,11 @@ caller keeps its existing derivation.
 from collections.abc import Callable, MutableMapping
 
 from ._launch import drop_stale_aliases, on_factory_host
+from ._registry import REGISTRY
 from ._service import HostConfig
 
-# Launch variable -> registry key, for every Connection this module overlays.
-_VARIABLES = {
-    "CLOUDFLARE_TUNNEL_TOKEN": "tunnel_token",
-    "AGE_PRIVATE_KEY": "age_private_key",
-    "RESOURCE_PLANE_ADMIN_TOKEN": "resource_plane_admin_token",
-    "RESOURCE_PLANE_DOMAIN": "resource_plane_domain",
-}
+# Launch variable -> registry key, for every Connection this module overlays (the keys declared ``connection=True``).
+_VARIABLES = {key.launch_env: key.name for key in REGISTRY.keys if key.connection}
 
 
 def age_private_key() -> str | None:

@@ -55,6 +55,8 @@ class Key:
     generated: bool = False
     # Called with (current effective value, new value) before a change is stored; raises Rejected or Unavailable.
     guard: Callable[[str | None, str], None] | None = None
+    # Overlaid on a Factory Host by the Connection readers: the launch variable takes the stored value, or is removed.
+    connection: bool = False
 
     def __post_init__(self) -> None:
         if self.generated and not self.secret:
@@ -83,7 +85,35 @@ class Registry:
         return tuple(key for key in self.keys if key.secret)
 
 
-REGISTRY = Registry((
+def _require_unique(kind: str, values) -> None:
+    seen: set[str] = set()
+    for value in values:
+        if value in seen:
+            raise ValueError(f"{kind} {value!r} is declared more than once")
+        seen.add(value)
+
+
+def validate_registry(registry: Registry) -> Registry:
+    """Refuse a registry whose rows contradict each other or refer to a key that is not registered (ADR 0148, decision 3)."""
+    names = [key.name for key in registry.keys]
+    _require_unique("host configuration key", names)
+    for key in registry.keys:
+        if not key.name or not key.label:
+            raise ValueError(f"host configuration key {key.name!r} needs a name and a label")
+        if key.connection and not key.launch_env:
+            raise ValueError(f"connection {key.name!r} needs a launch variable")
+    _require_unique("launch variable", [key.launch_env for key in registry.keys if key.launch_env])
+    _require_unique("seed variable", [variable for key in registry.keys for variable in key.seed_env])
+    # The Sign-in Pool readers (_pools) name these keys by provider.
+    for provider in DEFAULT_PREFIXES:
+        for suffix in ("pool_prefix", "status_secret"):
+            reference = f"{provider}_{suffix}"
+            if reference not in names:
+                raise ValueError(f"the {provider} Sign-in Pool refers to {reference!r}, which is not registered")
+    return registry
+
+
+REGISTRY = validate_registry(Registry((
     Key("git_name", "Git name", type="text", seed_env=("DEFAULT_GIT_NAME",), launch_env="DEFAULT_GIT_NAME", validate=validators.person_name),
     Key("git_email", "Git email", type="email", seed_env=("DEFAULT_GIT_EMAIL",), launch_env="DEFAULT_GIT_EMAIL", validate=validators.email),
     # No maintainer default: the dashboard proposes the browser's timezone until one is saved.
@@ -104,9 +134,9 @@ REGISTRY = Registry((
     Key("gh_org_name", "GitHub organization", type="github-org", seed_env=("GH_ORG_NAME", "GH_ORG"), launch_env="GH_ORG_NAME", validate=validators.github_org),
     Key("gh_token", "GitHub token", type="github-token", secret=True, seed_env=("GH_TOKEN", "GITHUB_TOKEN"), launch_env="GH_TOKEN", validate=validators.github_token, verify=verify_github_token),
     # Connections without a cheap read-only check: shape is validated locally and nothing is verified over the network.
-    Key("tunnel_token", "Cloudflare tunnel token", type="tunnel-token", secret=True, seed_env=("CLOUDFLARE_TUNNEL_TOKEN",), launch_env="CLOUDFLARE_TUNNEL_TOKEN", validate=connection_validators.tunnel_token),
-    Key("age_private_key", "Configuration-store decryption key", type="age-private-key", secret=True, seed_env=("AGE_PRIVATE_KEY", "SOPS_AGE_KEY"), launch_env="AGE_PRIVATE_KEY", validate=connection_validators.age_private_key),
-    Key("resource_plane_admin_token", "Resource Plane admin token", type="resource-plane-token", secret=True, seed_env=("RESOURCE_PLANE_ADMIN_TOKEN",), launch_env="RESOURCE_PLANE_ADMIN_TOKEN", validate=connection_validators.admin_token),
+    Key("tunnel_token", "Cloudflare tunnel token", type="tunnel-token", secret=True, seed_env=("CLOUDFLARE_TUNNEL_TOKEN",), launch_env="CLOUDFLARE_TUNNEL_TOKEN", validate=connection_validators.tunnel_token, connection=True),
+    Key("age_private_key", "Configuration-store decryption key", type="age-private-key", secret=True, seed_env=("AGE_PRIVATE_KEY", "SOPS_AGE_KEY"), launch_env="AGE_PRIVATE_KEY", validate=connection_validators.age_private_key, connection=True),
+    Key("resource_plane_admin_token", "Resource Plane admin token", type="resource-plane-token", secret=True, seed_env=("RESOURCE_PLANE_ADMIN_TOKEN",), launch_env="RESOURCE_PLANE_ADMIN_TOKEN", validate=connection_validators.admin_token, connection=True),
     # An optional override; without one the Resource Plane is resources.<APPS_BASE_DOMAIN>, derived where it is used.
-    Key("resource_plane_domain", "Resource Plane domain", type="resource-plane-domain", seed_env=("RESOURCE_PLANE_DOMAIN",), launch_env="RESOURCE_PLANE_DOMAIN", validate=validators.domain, derived=derived_resource_plane_domain),
-))
+    Key("resource_plane_domain", "Resource Plane domain", type="resource-plane-domain", seed_env=("RESOURCE_PLANE_DOMAIN",), launch_env="RESOURCE_PLANE_DOMAIN", validate=validators.domain, derived=derived_resource_plane_domain, connection=True),
+)))
