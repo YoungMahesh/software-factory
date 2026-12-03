@@ -4,7 +4,7 @@ export const GENERAL_SECTION_ID = "settings-general";
 export const CONNECTIONS_SECTION_ID = "settings-connections";
 export const BACKUP_TRANSFER_SECTION_ID = "settings-backup-transfer";
 
-/** Active section header and card container (ADR 0143). */
+/** Active section header and card container (ADR 0145). */
 export function SettingsSection({
   id,
   title,

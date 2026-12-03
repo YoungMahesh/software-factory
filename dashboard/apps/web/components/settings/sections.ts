@@ -32,7 +32,7 @@ export const SETTINGS_GROUPS: readonly { id: SettingsGroupId; label: string }[] 
   { id: "data", label: "Data" },
 ];
 
-/** Ordered registry of Factory Settings sections (ADR 0143). First entry is the default. */
+/** Ordered registry of Factory Settings sections (ADR 0145). First entry is the default. */
 export const SETTINGS_SECTIONS: readonly SettingsSectionMeta[] = [
   {
     id: "general",

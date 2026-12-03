@@ -119,7 +119,7 @@ function SettingRow({ item }: { item: HostConfigItem }) {
 }
 
 /**
- * Host Configuration defaults (ADR 0130, decision 3; ADR 0143): git identity, timezone, and the
+ * Host Configuration defaults (ADR 0130, decision 3; ADR 0145): git identity, timezone, and the
  * sandbox SSH public key. Each value saves on its own.
  */
 export function HostDefaultsSection() {

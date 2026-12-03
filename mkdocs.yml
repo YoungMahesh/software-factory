@@ -229,7 +229,7 @@ nav:
     - '0140: Factory Packages Are Published to GitHub Packages for Now': adr/0140-factory-packages-are-published-to-github-packages-for-now.md
     - '0141: Factory Packages Are Distributed as Release Tarballs': adr/0141-factory-packages-are-distributed-as-release-tarballs.md
     - '0142: The Factory Absorbs Better Practices from the Projects It Connects': adr/0142-the-factory-absorbs-better-practices-from-the-projects-it-connects.md
-    - '0143: Single-Section Settings Sidebar Layout': adr/0143-single-section-settings-sidebar-layout.md
+    - '0145: Single-Section Settings Sidebar Layout': adr/0145-single-section-settings-sidebar-layout.md
 - Agent Guidelines:
   - Domain Documentation: agents/domain.md
   - Issue Tracker: agents/issue-tracker.md

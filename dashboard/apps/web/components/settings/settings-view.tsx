@@ -113,7 +113,7 @@ function SettingsContent({ initialSection }: { initialSection?: SettingsSectionI
   );
 }
 
-/** T3Code-style two-pane Factory Settings workspace (ADR 0143). */
+/** T3Code-style two-pane Factory Settings workspace (ADR 0145). */
 export function SettingsView({ initialSection }: { initialSection?: SettingsSectionId } = {}) {
   return (
     <SettingsDraftsProvider>

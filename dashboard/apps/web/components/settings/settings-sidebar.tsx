@@ -37,7 +37,7 @@ export interface SettingsSidebarProps {
   onSelect: (id: SettingsSectionId, focusTargetId?: string) => void;
 }
 
-/** T3Code-style grouped settings navigation sidebar with client-side search and mobile switcher (ADR 0143). */
+/** T3Code-style grouped settings navigation sidebar with client-side search and mobile switcher (ADR 0145). */
 export function SettingsSidebar({
   activeId,
   searchQuery,

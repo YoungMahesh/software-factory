@@ -14,7 +14,7 @@ const unset = (facts: ChecklistFacts, key: string) => {
 };
 
 /**
- * The Host Defaults settings (ADR 0130, decision 3; ADR 0143): none has a maintainer default on a host.
+ * The Host Defaults settings (ADR 0130, decision 3; ADR 0145): none has a maintainer default on a host.
  * The tunnel domain has no rule here: it matters only once a tunnel token (a Connection) is saved, so its
  * rule lives with the Connections (`connections.ts`).
  */

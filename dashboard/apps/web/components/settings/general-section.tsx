@@ -22,7 +22,7 @@ const field =
 const button =
   "inline-flex items-center justify-center gap-2 px-4 py-2.5 sm:py-2 rounded-lg text-sm font-semibold transition-colors disabled:opacity-50";
 
-/** General Factory Settings: Writing Model, Default Repository, and running-sandbox application (ADR 0143). */
+/** General Factory Settings: Writing Model, Default Repository, and running-sandbox application (ADR 0145). */
 export function GeneralSettingsSection() {
   const settings = useFactorySettings();
   const drafts = useOptionalSettingsDrafts();

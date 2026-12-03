@@ -173,7 +173,7 @@ export function QuotaRefresherForm({
 }
 
 /**
- * Quota Refresher settings (ADR 0127, ADR 0143). Preserves unsaved edits via SettingsDraftsProvider
+ * Quota Refresher settings (ADR 0127, ADR 0145). Preserves unsaved edits via SettingsDraftsProvider
  * when inside Factory Settings, or owns its own load/draft state when rendered standalone.
  */
 export function QuotaRefresherSection() {

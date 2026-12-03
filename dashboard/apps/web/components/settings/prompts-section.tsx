@@ -14,7 +14,7 @@ export const PROMPTS_SECTION_ID = "settings-prompts";
 const button =
   "inline-flex items-center justify-center gap-2 px-4 py-2.5 sm:py-2 rounded-lg text-sm font-semibold transition-colors disabled:opacity-50";
 
-/** Prompts section: Work on Issues Template and Issue Improvement Prompt, saved independently of General (ADR 0143). */
+/** Prompts section: Work on Issues Template and Issue Improvement Prompt, saved independently of General (ADR 0145). */
 export function PromptsSection() {
   const settings = useFactorySettings();
   const drafts = useOptionalSettingsDrafts();
