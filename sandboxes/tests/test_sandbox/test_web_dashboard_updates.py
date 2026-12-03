@@ -79,7 +79,13 @@ class TestSandboxWebDashboardUpdates(unittest.TestCase):
             "t3_port",
             "t3_ssh_host",
             "no_t3_persist",
-            "browser",
+            "builderDraft.browser",
+            "Headless Google Chrome",
+            "T3 Code Server",
+            "Persist T3 Usage Volume",
+            "T3 Usage Volume",
+            "T3 Server Port",
+            "T3 SSH Host",
         ):
             self.assertNotIn(removed_token, builder_src)
 

@@ -51,7 +51,7 @@ function FreshSandboxModalContent({
   const [memory, setMemory] = useState<number | null>(1);
   // Follows the sign-in state until the operator touches the checkbox, then keeps their choice.
   const [t3ConnectChoice, setT3ConnectChoice] = useState<boolean | null>(null);
-  const t3ConnectRequested = t3ConnectChoice ?? t3ConnectDefaultEnabled(t3Connect, true);
+  const t3ConnectRequested = t3ConnectChoice ?? t3ConnectDefaultEnabled(t3Connect);
   const [modalSdk, setModalSdk] = useState(true);
   const [sops, setSops] = useState(true);
   const [submitting, setSubmitting] = useState(false);
@@ -61,7 +61,7 @@ function FreshSandboxModalContent({
   const reviewedSignIns = reviewedSignInPreview(signInView, profile);
 
   useEffect(() => {
-    void signInObserver.load(profile, true);
+    void signInObserver.load(profile);
     return () => signInObserver.cancel();
   }, [signInObserver, profile]);
 
@@ -104,7 +104,7 @@ function FreshSandboxModalContent({
           vm,
           memory: vm ? memory : null,
           no_cloudflare: false,
-          t3_connect: resolveT3ConnectLaunchRequest(t3Connect, true, t3ConnectRequested),
+          t3_connect: resolveT3ConnectLaunchRequest(t3Connect, t3ConnectRequested),
           modal: modalSdk,
           sops,
         }),
@@ -135,7 +135,7 @@ function FreshSandboxModalContent({
       const msg = err instanceof Error ? err.message : String(err);
       streamLogs.push(`❌ ${msg}`);
       setLogs([...streamLogs]);
-      await signInObserver.load(profile, true);
+      await signInObserver.load(profile);
     } finally {
       setSubmitting(false);
     }
@@ -373,7 +373,7 @@ function FreshSandboxModalContent({
             </div>
 
             <LaunchSignInPreview view={signInView} profile={profile}
-              disabled={submitting} onRefresh={() => void signInObserver.load(profile, true)} />
+              disabled={submitting} onRefresh={() => void signInObserver.load(profile)} />
 
             {(logs.length > 0 || submitting) && (
               <div className="space-y-1.5 pt-1">

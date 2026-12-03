@@ -44,12 +44,12 @@ describe("launch Sign-in preview", () => {
     const pending = deferred<Response>();
     const request = vi.fn<typeof fetch>().mockResolvedValueOnce(response(preview)).mockReturnValueOnce(pending.promise);
     const observer = createSignInPreviewObserver(request, (next) => { view = next; });
-    await observer.load("one", true);
+    await observer.load("one");
     const reviewed = reviewedSignInPreview(view, "one");
     expect(FreshSandboxLaunchPayloadSchema.parse({ profile_preview: reviewed }).profile_preview).toEqual(preview);
     expect(request.mock.calls[0][0]).toBe("/api/sandboxes/launch-profiles?profile=one");
     expect(request.mock.calls[0][1]?.cache).toBe("no-store");
-    const refresh = observer.load("one", true);
+    const refresh = observer.load("one");
     expect(reviewedSignInPreview(view, "one")).toBeNull();
     pending.resolve(response(preview));
     await refresh;
@@ -61,9 +61,9 @@ describe("launch Sign-in preview", () => {
     const pending = deferred<Response>();
     const request = vi.fn<typeof fetch>().mockReturnValueOnce(pending.promise).mockResolvedValueOnce(response(preview));
     const observer = createSignInPreviewObserver(request, (next) => { view = next; });
-    const oldLoad = observer.load("one", true);
+    const oldLoad = observer.load("one");
     const oldSignal = request.mock.calls[0][1]?.signal;
-    await observer.load("two", true);
+    await observer.load("two");
     pending.resolve(response({ ...preview, codex: { ...preview.codex, label: "A" } }));
     await oldLoad;
     expect(oldSignal?.aborted).toBe(true);
@@ -71,23 +71,22 @@ describe("launch Sign-in preview", () => {
     expect(reviewedSignInPreview(view, "one")).toBeNull();
   });
 
-  it("blocks launch on errors, supports retry, and does not read when T3 is disabled", async () => {
+  it("blocks launch on errors and supports retry", async () => {
     let view = emptySignInPreview;
     const request = vi.fn<typeof fetch>().mockResolvedValueOnce(new Response('{"detail":"Unavailable"}', { status: 503 }))
       .mockResolvedValueOnce(response(preview));
     const observer = createSignInPreviewObserver(request, (next) => { view = next; });
-    await observer.load("one", true);
+    await observer.load("one");
     expect(reviewedSignInPreview(view, "one")).toBeNull();
     expect(view.error).toContain("Unavailable");
     const html = renderToStaticMarkup(createElement(LaunchSignInPreview, {
       view, profile: "one", disabled: false, onRefresh: vi.fn(),
     }));
     expect(html).toContain('role="alert"');
-    await observer.load("one", true);
+    await observer.load("one");
     expect(reviewedSignInPreview(view, "one")).toEqual(preview);
-    await observer.load("one", false);
     expect(request).toHaveBeenCalledTimes(2);
-    expect(view.preview).toBeNull();
+    expect(view.preview).toEqual(preview);
   });
 
   it("discards results after modal cleanup and rejects malformed backend responses", async () => {
@@ -95,12 +94,12 @@ describe("launch Sign-in preview", () => {
     const pending = deferred<Response>();
     const request = vi.fn<typeof fetch>().mockReturnValueOnce(pending.promise).mockResolvedValueOnce(response({}));
     const observer = createSignInPreviewObserver(request, publish);
-    const loading = observer.load("one", true);
+    const loading = observer.load("one");
     observer.cancel();
     pending.resolve(response(preview));
     await loading;
     expect(publish).toHaveBeenCalledTimes(1);
-    await observer.load("one", true);
+    await observer.load("one");
     expect(publish.mock.lastCall?.[0].preview).toBeNull();
     expect(publish.mock.lastCall?.[0].error).not.toBe("");
   });
