@@ -57,7 +57,7 @@ where = ["sandboxes"]
 include = ["sandbox*", "shared*", "scripts*"]
 
 [tool.setuptools.package-data]
-shared = ["*", "skills/**/*"]
+shared = ["*", "skills/**/*", "startup.d/**/*"]
 "shared.model_fallback" = ["*.mjs"]
 
 [tool.pytest.ini_options]

@@ -11,7 +11,12 @@ from shared.app_staging import (
 )
 
 from ._paths import SHARED_DIR
-from ._tools import BASE_IMAGE_FILES, BASE_TOOL_COMMANDS
+from ._tools import (
+    BASE_IMAGE_FILES,
+    BASE_TOOL_COMMANDS,
+    LOCAL_STARTUP_STAGES_DIR,
+    REMOTE_STARTUP_STAGES_DIR,
+)
 from ._versions import NODE_MAJOR, PNPM_VERSION, RUFF_VERSION, SOPS_VERSION
 
 SHARED_SSH_PUB_KEY = SHARED_DIR / "ssh-key.pub"
@@ -157,6 +162,8 @@ base_image = (
 )
 
 base_image = add_local_files_if_present(base_image, BASE_IMAGE_FILES)
+# startup.sh refuses to start without the stage scripts that sit beside it, so a missing directory fails the build.
+base_image = base_image.add_local_dir(LOCAL_STARTUP_STAGES_DIR, REMOTE_STARTUP_STAGES_DIR, copy=True)
 base_image = base_image.run_commands(*BASE_TOOL_COMMANDS)
 base_image = base_image.add_local_dir(
     SHARED_DIR / "skills", "/root/.agents/skills", copy=True
