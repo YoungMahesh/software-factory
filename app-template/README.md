@@ -40,7 +40,7 @@ Project source imports the packages as `@repo/web`, `@repo/db`, `@repo/auth`, `@
 `<repository>` is `distribution.repository` of `features.json`:
 
 ```json
-"@repo/web": "https://github.com/<repository>/releases/download/app-template/web/v1.1.0/web-1.1.0.tgz"
+"@repo/web": "https://github.com/<repository>/releases/download/app-template/web/v1.1.1/web-1.1.1.tgz"
 ```
 
 The URL is computed from the `distribution` block of `features.json` (see [Registry](#registry)). Installs are anonymous while the repository is public: there is no token, no `.npmrc` and no registry configuration. The package names stay `@software-factory/<name>`; they identify the package inside the tarball and claim nothing on any registry. Upgrading a feature is changing the URL in a reviewed pull request; there are no semver ranges. The project's lockfile records the URL and a `sha512` of the tarball, and an install fails if the bytes at the URL change, which needs npm 11 or pnpm 12 (pnpm 10.31 records only the hash and cannot reinstall from its lockfile, which is why the template is on pnpm 12). `gh attestation verify <tarball> --repo <repository>` checks that a downloaded tarball was built by the release workflow; installing does not check it.
@@ -59,7 +59,7 @@ The scaffolded app builds, migrates, answers `/api/health` and is clean for `pro
 
 ### Health and database contracts
 
-`/api/health` always answers HTTP 200 ([ADR 0139](../docs/adr/0139-service-contracts-health-database-and-object-storage.md)). Its body is `status` (`ok`, or `degraded` when any check is `unavailable`), `uptime`, `timestamp`, `environment` and a `checks` map keyed by service. A check that throws, rejects or exceeds `timeoutMs` (default 5000) counts as `unavailable`.
+`/api/health` always answers HTTP 200 ([ADR 0139](../docs/adr/0139-service-contracts-health-database-and-object-storage.md)). Its body is `status` (`ok`, or `degraded` when any check is `unavailable`), `uptime`, `timestamp`, `environment` and a `checks` map keyed by service. A check that throws, rejects or exceeds `timeoutMs` (default 3000, since `web` `1.1.1`; it was 5000) counts as `unavailable`. The checks run in parallel, so the handler answers within the slowest check, at most `timeoutMs`; the default stays below the 5 s `healthcheck.timeout` of the payload `docker-compose.yml`, so a slow dependency makes the response `degraded` in time instead of failing the container's probe.
 
 ```ts
 // app/api/health/route.ts

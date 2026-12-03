@@ -8,7 +8,7 @@ import { createHealthHandler } from "@repo/web"; // alias for @software-factory/
 export const GET = createHealthHandler({ database: async () => "ok" });
 ```
 
-`GET /api/health` always answers HTTP 200. `status` is `degraded` when any check is `unavailable`. See [`app-template/README.md`](../../README.md) and ADR 0139.
+`GET /api/health` always answers HTTP 200. `status` is `degraded` when any check is `unavailable`. Each check gets `timeoutMs` (default 3000) and the checks run in parallel, so the worst case is the slowest check, never more than the timeout. The default is below the container health check's 5 s `timeout` in the payload `docker-compose.yml`, so a dependency that hangs makes the answer `degraded`, in time, instead of failing the probe; a test reads the compose value so the two cannot drift apart. See [`app-template/README.md`](../../README.md) and ADR 0139.
 
 ## Payload files
 
@@ -30,3 +30,7 @@ What only the Factory Host needs is the factory's own **Host Overlay**, `docker-
 ## Version 1.1.0
 
 `1.1.0` splits the compose file of `1.0.0` (which declared `dbhost-network`, the `.certs` mount, `RESOURCE_PLANE_CA_CERT` and `container_name` inline) into the portable file above and the Host Overlay, and gives `.dockerignore` and `pnpm-workspace.yaml` a "Factory-owned" header. It is a minor release: no package export, contract name or payload file path changes, and a project that stays on the `1.0.0` compose file keeps deploying, because the overlay repeats names that Compose merges (`sandboxes/tests/test_app_host_overlay.py` proves the merged result is the same). To adopt it, change the dependency URL to the `1.1.0` tarball, run `pnpm install`, `modal-sandbox projects sync <repo> --dir .`, deploy and run `modal-sandbox projects verify <repo>`.
+
+## Version 1.1.1
+
+`1.1.1` lowers the health handler's default per-check timeout from 5000 to 3000 ms (`HealthHandlerOptions.timeoutMs` still overrides it). In `1.0.0` and `1.1.0` a dependency check that took the full 5 s (a database host that cannot be reached, say) made the handler answer after 5 s, the same time as the container health check's `timeout`, so the probe failed and five failed probes marked the container `unhealthy` (issue #263). Now the answer, still HTTP 200, `degraded`, with that check `unavailable`, arrives about 2 s before the probe gives up. It is a patch release: no export, contract name or payload file changes (the compose `timeout` stays `5s`). To adopt it, change the dependency URL to the `1.1.1` tarball, run `pnpm install` and deploy; `sync` has nothing new to copy.
