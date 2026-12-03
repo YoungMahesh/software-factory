@@ -183,7 +183,7 @@ def test_a_project_with_no_test_script_has_no_tests_to_fail_and_says_so(tmp_path
 def test_a_payload_mismatch_refuses_to_record_and_never_deploys(tmp_path):
     harness = Harness(tmp_path, files=project_files(drift=("database",)))
     report = run(harness)
-    assert report.failed_stage == "payload" and "apps/web/drizzle.config.ts (differs)" in report.message
+    assert report.failed_stage == "payload" and "apps/web/drizzle.config.ts (not-factory)" in report.message and "--overwrite <path>" in report.message
     assert harness.manifest_unchanged() and harness.deploy.requests == []
     assert "pnpm run typecheck" not in harness.runner.commands
 

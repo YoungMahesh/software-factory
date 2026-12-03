@@ -73,5 +73,5 @@ def test_sync_check_is_clean_for_the_scaffold_and_detects_a_later_edit(tmp_path,
     assert {package.feature_id for package in report.packages} == {
         item.feature_id for item in result.features if REGISTRY.features[item.feature_id].package
     }
-    (result.project_dir / "Dockerfile").write_text("# edited\n", encoding="utf-8")
+    (result.project_dir / "Dockerfile").write_text("# Factory-owned, edited\n", encoding="utf-8")
     assert [change.path for change in sync_project(result.project_dir, REGISTRY, check=True).differing] == ["Dockerfile"]
