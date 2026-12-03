@@ -473,7 +473,7 @@ Backups are written with mode `0600`. A plain backup contains all credentials an
 
 Every SSH command to the Factory Host (`deploy-app`, `projects verify`, `infra deploy` and the other `infra` subcommands, the admin-token sync, Host Ingress) checks the host's key strictly against a **Pinned Host Key** ([ADR 0143](../adr/0143-the-factory-hosts-ssh-key-is-pinned-once-in-the-central-config-store.md)). Pin it once; every machine and sandbox then gets the pin from the Central Config Store.
 
-The Deployment Backend workers and API, and the Modal deploy functions, are headless: they cannot read the Central Config Store, so they keep their previous `accept-new` SSH behavior for now and do not need the pin. Everything else (operator CLI paths and Development Sandboxes) is strict.
+The Deployment Backend workers and API are headless: they cannot read the Central Config Store, so they keep their previous `accept-new` SSH behavior for now and do not need the pin. Everything else (operator CLI paths and Development Sandboxes) is strict.
 
 ### `modal-sandbox host pin`
 

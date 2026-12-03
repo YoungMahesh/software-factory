@@ -325,13 +325,6 @@ def execute_docs_deploy(
 def _docs_store():
     if _DOCS_DEPLOY_STORE is not None:
         return _DOCS_DEPLOY_STORE
-    if (
-        os.environ.get("FACTORY_MAINTENANCE_TRACKING") == "1"
-        or os.environ.get("DEPLOYMENT_BACKEND_MODE") == "1"
-        or os.environ.get("FACTORY_BACKEND_LOCAL") == "1"
-    ):
-        from sandbox.deployments._api import store
-        return store()
     from sandbox.deployments._state import DeploymentState
     return DeploymentState()
 
@@ -339,11 +332,6 @@ def _docs_store():
 def _dispatch_docs_deploy(deploy_id: str) -> None:
     if _DOCS_DEPLOY_DISPATCHER is not None:
         _DOCS_DEPLOY_DISPATCHER(deploy_id)
-        return
-    if os.environ.get("FACTORY_MAINTENANCE_TRACKING") == "1" or os.environ.get("FACTORY_BACKEND_LOCAL") == "1":
-        import modal
-        from sandbox.deployments._configuration import APP_NAME, deployment_client_kwargs
-        modal.Function.from_name(APP_NAME, "run_docs_deploy", **deployment_client_kwargs()).spawn(deploy_id)
         return
     threading.Thread(
         target=execute_docs_deploy,
@@ -359,8 +347,6 @@ def _dispatch_docs_deploy(deploy_id: str) -> None:
 )
 def api_trigger_docs_deploy() -> DocsDeployRecord:
     """Queues an async Zensical build and Cloudflare Pages deployment from GitHub main."""
-    from sandbox.apps._store import get_default_store
-
     if uses_host_deployment_backend():
         return DocsDeployRecord.model_validate(forward_deployment("/api/docs/deploy", method="POST"))
     store = _docs_store()
@@ -378,8 +364,6 @@ def api_trigger_docs_deploy() -> DocsDeployRecord:
 )
 def api_get_latest_docs_deploy() -> DocsDeployStatusResponse:
     """Returns the latest documentation deployment record, if one exists."""
-    from sandbox.apps._store import get_default_store
-
     if uses_host_deployment_backend():
         return DocsDeployStatusResponse.model_validate(forward_deployment("/api/docs/deploy"))
     return DocsDeployStatusResponse(deploy=_docs_store().jobs("docs").latest())
@@ -391,8 +375,6 @@ def api_get_latest_docs_deploy() -> DocsDeployStatusResponse:
 )
 def api_get_docs_deploy(deploy_id: str) -> DocsDeployRecord:
     """Returns current durable status and logs for one documentation deployment."""
-    from sandbox.apps._store import get_default_store
-
     if uses_host_deployment_backend():
         return DocsDeployRecord.model_validate(forward_deployment(f"/api/docs/deploy/{deploy_id}"))
     record = _docs_store().jobs("docs").get(deploy_id)

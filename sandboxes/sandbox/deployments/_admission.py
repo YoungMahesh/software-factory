@@ -8,10 +8,7 @@ import os
 import threading
 import uuid
 
-import modal
 from starlette.responses import JSONResponse
-
-from ._configuration import APP_NAME
 
 _current = contextvars.ContextVar("backend_activity", default=None)
 _send_override = None
@@ -84,16 +81,10 @@ class LocalMaintenanceTracker:
 local_tracker = LocalMaintenanceTracker()
 
 
-def _operation():
-    return modal.Function.from_name(APP_NAME, "deployment_state_operation")
-
-
 def send(operation, *args, **kwargs):
     if _send_override:
         return _send_override(operation, *args, **kwargs)
-    if os.environ.get("FACTORY_BACKEND_LOCAL") == "1":
-        return local_tracker.dispatch(operation, *args, **kwargs)
-    return _operation().remote(operation, args, kwargs)
+    return local_tracker.dispatch(operation, *args, **kwargs)
 
 
 def current_activity():

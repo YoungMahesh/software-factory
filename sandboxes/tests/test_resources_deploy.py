@@ -7,8 +7,6 @@ import os
 from pathlib import Path
 from unittest.mock import Mock, patch
 
-from fastapi import Depends, FastAPI
-from fastapi.testclient import TestClient
 import pytest
 
 from sandbox.dashboard_self_deploy import DashboardDeployConflictError
@@ -18,10 +16,8 @@ from sandbox.resources_deploy import (
     ResourcesDeployRecord,
     execute_resources_deploy,
     redact_deploy_log_line,
-    resources_deploy_router,
     verify_resources_health,
 )
-from sandbox.web import check_authentication
 
 COMMIT = "c" * 40
 OLD_COMMIT = "d" * 40
@@ -251,41 +247,3 @@ def test_verify_resources_health_checks_commit_and_services():
             clock=lambda: next(bad_ticks),
             sleep=lambda _s: None,
         )
-
-
-def test_resources_api_routes_queue_conflict_and_status(store, monkeypatch):
-    from sandbox import resources_deploy
-
-    monkeypatch.setenv("WEB_UI_USERNAME", "operator")
-    monkeypatch.setenv("WEB_UI_PASSWORD", "password")
-    monkeypatch.setattr(resources_deploy, "_store", lambda: store)
-    monkeypatch.setattr(resources_deploy, "configuration", _valid_config)
-    monkeypatch.setattr(resources_deploy, "resolve_main", lambda _cfg: COMMIT)
-
-    app = FastAPI()
-    app.include_router(resources_deploy_router, dependencies=[Depends(check_authentication)])
-    client = TestClient(app)
-
-    assert client.post("/api/resources/deploy").status_code == 401
-    assert client.get("/api/resources/deploy", auth=("operator", "password")).json() == {"deploy": None}
-
-    with patch("sandbox.resources_deploy.modal.Function.from_name") as worker:
-        created = client.post("/api/resources/deploy", auth=("operator", "password"))
-        assert created.status_code == 202
-        body = created.json()
-        assert body["commit"] == COMMIT
-        assert body["commit_short"] == COMMIT[:7]
-        worker.return_value.spawn.assert_called_once_with(body["deploy_id"])
-
-        conflict = client.post("/api/resources/deploy", auth=("operator", "password"))
-        assert conflict.status_code == 409
-
-    latest = client.get("/api/resources/deploy", auth=("operator", "password"))
-    assert latest.status_code == 200
-    assert latest.json()["deploy"]["deploy_id"] == body["deploy_id"]
-
-    by_id = client.get(f"/api/resources/deploy/{body['deploy_id']}", auth=("operator", "password"))
-    assert by_id.status_code == 200
-    assert by_id.json()["commit"] == COMMIT
-
-    assert client.get("/api/resources/deploy/missing-id", auth=("operator", "password")).status_code == 404

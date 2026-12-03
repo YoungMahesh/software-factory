@@ -76,7 +76,6 @@ def test_local_factory_with_a_configured_deployment_backend_still_forwards(monke
 
 def test_authenticated_deploy_routes_forward_dashboard_resources_and_docs_to_host(monkeypatch):
     monkeypatch.setenv("FACTORY_BACKEND_LOCAL", "1")
-    monkeypatch.delenv("DEPLOYMENT_BACKEND_MODE", raising=False)
     app = FastAPI()
     authenticated = APIRouter(dependencies=[Depends(check_authentication)])
     authenticated.include_router(dashboard_deploy_router)
@@ -115,7 +114,6 @@ def test_authenticated_deploy_routes_forward_dashboard_resources_and_docs_to_hos
 def test_unconfigured_local_factory_deploy_routes_keep_503(path, monkeypatch):
     monkeypatch.setenv("FACTORY_BACKEND_LOCAL", "1")
     monkeypatch.setenv("FACTORY_LOCAL_FACTORY", "1")
-    monkeypatch.delenv("DEPLOYMENT_BACKEND_MODE", raising=False)
     monkeypatch.delenv("DEPLOYMENT_BACKEND_URL", raising=False)
     app = FastAPI()
     authenticated = APIRouter(dependencies=[Depends(check_authentication)])

@@ -5,7 +5,6 @@ from __future__ import annotations
 from dataclasses import dataclass, field
 import os
 from pathlib import Path
-from typing import Any
 
 # Modal's default timeout for Sandbox.create is 300s (5 minutes) if omitted; max allowed is 24 hours.
 TIMEOUT_SECS = 24 * 60 * 60  # 24 hours, Modal's maximum
@@ -359,25 +358,3 @@ def collect_control_plane_secrets_dict(
                     secrets["RESOURCE_PLANE_SSH_PRIVATE_KEY"] = key_text
 
     return secrets
-
-
-def compile_control_plane_secrets(
-    repo_root: Path | None = None,
-    extra_secrets: dict[str, str] | None = None,
-) -> list[Any]:
-    """Compiles discovered control plane environment secrets into a modal.Secret list."""
-    import modal
-    from sandbox.deployments._configuration import encode_configuration
-    snapshot = os.environ.get("FACTORY_CONFIG_SECRET")
-    if snapshot:
-        from sandbox.provenance import resolve_host_software_factory_provenance
-        metadata = resolve_host_software_factory_provenance(repo_root)
-        metadata.update({"FACTORY_MAINTENANCE_TRACKING": "1", "FACTORY_CONFIG_SECRET": snapshot})
-        return [modal.Secret.from_name(snapshot), modal.Secret.from_dict(metadata)]
-    secrets_dict = collect_control_plane_secrets_dict(repo_root=repo_root)
-    if extra_secrets:
-        secrets_dict.update(extra_secrets)
-    encoded = encode_configuration(secrets_dict)
-    metadata = {k: v for k, v in secrets_dict.items() if k.startswith("SOFTWARE_FACTORY_")}
-    metadata["FACTORY_MAINTENANCE_TRACKING"] = "1"
-    return [modal.Secret.from_dict(encoded), modal.Secret.from_dict(metadata)]
