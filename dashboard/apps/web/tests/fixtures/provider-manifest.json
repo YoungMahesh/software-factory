@@ -1,0 +1,40 @@
+[
+  {
+    "id": "codex",
+    "title": "Codex",
+    "pool": {
+      "labels": ["A", "B", "C"],
+      "sandbox_labels": ["A", "C"],
+      "refresher_label": "B",
+      "prefix_setting_key": "CODEX_PROFILE_VOLUME_PREFIX"
+    },
+    "quota": true,
+    "automation": true
+  },
+  {
+    "id": "claude",
+    "title": "Claude",
+    "pool": {
+      "labels": ["A", "B", "C"],
+      "sandbox_labels": ["A", "C"],
+      "refresher_label": "B",
+      "prefix_setting_key": "CLAUDE_PROFILE_VOLUME_PREFIX"
+    },
+    "quota": true,
+    "automation": true
+  },
+  {
+    "id": "antigravity",
+    "title": "Antigravity",
+    "pool": null,
+    "quota": true,
+    "automation": true
+  },
+  {
+    "id": "opencode",
+    "title": "OpenCode",
+    "pool": null,
+    "quota": true,
+    "automation": false
+  }
+]

@@ -7,6 +7,7 @@ export * from "./settings";
 export * from "./issues";
 export * from "./quotas";
 export * from "./provider-sign-ins";
+export * from "./providers";
 export * from "./codex-sign-ins";
 export * from "./claude-sign-ins";
 export * from "./t3-connect";
