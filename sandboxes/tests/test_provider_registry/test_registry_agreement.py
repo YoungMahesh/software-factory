@@ -35,3 +35,13 @@ def test_pool_adapters_name_the_same_provider_and_title_as_their_row():
 
 def test_title_maps_are_derived_from_the_registry():
     assert titles() == {"codex": "Codex", "claude": "Claude", "antigravity": "Antigravity", "opencode": "OpenCode"}
+
+
+def test_every_pool_provider_maps_to_exactly_one_host_configuration_prefix_key():
+    from sandbox.host_config import REGISTRY
+    from sandbox.providers import pool_setting_key
+
+    for row in with_pool():
+        seeded = [key.name for key in REGISTRY.keys if row.pool.prefix_env in key.seed_env]
+        assert seeded == [pool_setting_key(row.id)]
+    assert {pool_setting_key(row.id) for row in with_pool()} == {"codex_pool_prefix", "claude_pool_prefix"}
