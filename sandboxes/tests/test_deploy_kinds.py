@@ -54,14 +54,12 @@ def test_wire_operation_names_are_the_historical_names_plus_docs_dispatch_failur
     assert RPC_OPERATIONS["get_latest_resources_deploy"] == ("resources", "latest")
 
 
-def test_deployment_state_no_longer_exposes_per_kind_methods_except_pipeline_names():
-    retained = {"claim_deployment", "get_dashboard_deploy", "update_dashboard_deploy"}
-    removed = {name for name in HISTORICAL_OPERATIONS if name not in retained and name.endswith("_deploy")}
-    removed |= {"fail_dispatch", "fail_resources_dispatch", "claim_docs_deployment", "claim_resources_deployment"}
-    for name in removed:
-        assert not hasattr(DeploymentState, name), name
-    for name in retained:
-        assert hasattr(DeploymentState, name), name
+def test_no_store_keeps_the_per_kind_method_names():
+    """ADR 0151 decision 2: no one-line aliases for the old per-kind methods, on either store."""
+    removed = HISTORICAL_OPERATIONS | {"fail_docs_dispatch"}
+    for store_class in (DeploymentState, DeploymentStore):
+        for name in removed:
+            assert not hasattr(store_class, name), f"{store_class.__name__}.{name}"
 
 
 def test_host_store_derives_its_kinds_from_the_table():
