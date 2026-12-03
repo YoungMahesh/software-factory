@@ -85,6 +85,29 @@ def gate_environment(home: Path, source: Mapping[str, str] | None = None) -> dic
     return env
 
 
+# What the Docker CLI and `docker compose` need to find the daemon and their plugins. Nothing else: not a proxy URL
+# (it may carry a password), not a Node or package-manager setting, not a token or key.
+_DOCKER_BASICS = frozenset({"PATH", "USER", "LANG", "LC_ALL", "TERM", "TZ", "TMPDIR"})
+_DOCKER_SETTINGS = frozenset({
+    "DOCKER_HOST", "DOCKER_CONTEXT", "DOCKER_CONFIG", "DOCKER_CERT_PATH", "DOCKER_TLS_VERIFY", "XDG_RUNTIME_DIR",
+})
+DOCKER_ENV_KEYS = _DOCKER_BASICS | _DOCKER_SETTINGS | {"HOME"}
+
+
+def docker_environment(source: Mapping[str, str] | None = None) -> dict[str, str]:
+    """The environment of the Clean-Room Run's Docker commands: the gate's tool basics plus Docker's own settings.
+
+    It is narrower than `gate_environment`. The real HOME is kept, because the Docker client reads its configuration
+    and Compose plugin from there, and the commands run no project code on the host: the project's code runs in the
+    containers, which receive only what the compose files and the throwaway `.env` give them. No factory credential
+    (GitHub token, SSH key, age key, Resource Plane or Staging variable) is ever passed.
+    """
+    source = os.environ if source is None else source
+    env = {key: value for key, value in source.items() if key in _DOCKER_BASICS | _DOCKER_SETTINGS}
+    env["HOME"] = source.get("HOME") or str(Path.home())
+    return env
+
+
 def _corepack_cache(source: Mapping[str, str]) -> Path | None:
     """A Corepack cache that outlives the throwaway HOME, so a run does not download the package manager again.
 
