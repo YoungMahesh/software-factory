@@ -11,6 +11,7 @@ import tempfile
 from typing import Callable
 
 from sandbox.config import parse_env_file
+from sandbox import host_key
 from sandbox.provenance import resolve_host_software_factory_provenance
 
 DEFAULT_REMOTE_DIR = "/opt/resource-plane"
@@ -41,13 +42,24 @@ def materialize_ssh_private_key(private_key: str) -> Path:
 
 
 def build_ssh_cmd(config: VpsSshConfig, remote_cmd: str | None = None) -> list[str]:
-    """Builds SSH commands, wrapping host deployment operations in remote flock."""
+    """Builds SSH commands, wrapping host deployment operations in remote flock.
+
+    Every command checks the Factory Host's key strictly against the pinned ``known_hosts`` (ADR 0143). It raises
+    ``HostKeyError`` before any connection when nothing is pinned or the pin cannot be read.
+    """
+    known_hosts = host_key.ensure_known_hosts(config)
     cmd = [
         "ssh",
         "-p",
         str(config.port),
         "-i",
         str(config.key_path),
+        "-o",
+        "StrictHostKeyChecking=yes",
+        "-o",
+        f"UserKnownHostsFile={host_key.ssh_option_value(known_hosts)}",
+        "-o",
+        "GlobalKnownHostsFile=/dev/null",
         f"{config.user}@{config.host}",
     ]
     if remote_cmd:

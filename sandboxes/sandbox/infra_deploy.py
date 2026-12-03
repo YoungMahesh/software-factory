@@ -25,6 +25,7 @@ from sandbox._infra_helpers import (
     resolve_resources_commit as _resolve_resources_commit,
 )
 from sandbox._remote_token import read_remote_admin_token
+from sandbox.host_key import HostKeyError, explain_ssh_failure
 from sandbox.config import parse_env_file, resolve_factory_root, resolve_web_ui_credentials
 from sandbox.source_transfer import stream_source_archive
 
@@ -119,12 +120,20 @@ def resolve_vps_ssh_config(
 
 def check_ssh_connection(config: VpsSshConfig, timeout: int = 15) -> bool:
     """Verifies basic SSH connectivity to the remote host."""
-    cmd = build_ssh_cmd(config, "exit 0")
+    try:
+        cmd = build_ssh_cmd(config, "exit 0")
+    except HostKeyError as exc:
+        print(f"❌ {exc}", file=sys.stderr)
+        return False
     try:
         res = subprocess.run(cmd, timeout=timeout, capture_output=True, text=True, check=False)
-        return res.returncode == 0
     except (subprocess.TimeoutExpired, OSError):
         return False
+    if res.returncode != 0:
+        note = explain_ssh_failure(res.stderr or "", config.host, config.port)
+        if note:
+            print(f"❌ {note}", file=sys.stderr)
+    return res.returncode == 0
 
 
 def check_remote_docker(config: VpsSshConfig, timeout: int = 20) -> tuple[bool, str]:

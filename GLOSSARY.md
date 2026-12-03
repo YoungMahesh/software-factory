@@ -364,8 +364,12 @@ A separate, passphrase-encrypted file that moves Connections and the host-held A
 _Avoid_: Credentials export, secrets backup
 
 **Central Config Store**:
-The factory's shared repository for encrypted repository environments, Host Ingress Proxy configuration, Raw Notes, and Project Feature Manifests.
+The factory's shared repository for encrypted repository environments, Host Ingress Proxy configuration, Raw Notes, Project Feature Manifests, and the Pinned Host Key.
 _Avoid_: Central secrets repo, env-store, caddy-store
+
+**Pinned Host Key**:
+The Factory Host's public SSH host key, confirmed once by the operator with `modal-sandbox host pin` and kept in the Central Config Store. Every SSH command to the Factory Host checks strictly against it; a changed key is refused and never refreshed automatically.
+_Avoid_: trusted key, accepted host key, known host
 
 **Environment Mapping Manifest**:
 A repository-specific mapping from stored environment files to their destination paths in an application workspace.

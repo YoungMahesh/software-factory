@@ -34,6 +34,15 @@ def block_unmocked_http():
 
 
 @pytest.fixture(autouse=True)
+def pinned_factory_host(tmp_path_factory, monkeypatch):
+    """Every Factory Host SSH command needs a pinned key. Unit tests use a fixed file and never reach the store."""
+    path = tmp_path_factory.mktemp("pinned-known-hosts") / "known_hosts"  # not tmp_path: tests list that directory
+    path.write_text("")
+    monkeypatch.setattr("sandbox.host_key.ensure_known_hosts", lambda config: path)
+    return path
+
+
+@pytest.fixture(autouse=True)
 def mock_profile_claims():
     """Launches in unit tests claim no Profiles; pool behaviour is tested through the pool itself."""
     with patch("sandbox.launcher.sandbox_claims", side_effect=lambda *args, **kwargs: nullcontext(SimpleNamespace(bind=lambda sandbox_id: None, label=lambda provider: None))) as claims:
