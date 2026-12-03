@@ -379,17 +379,6 @@ class TestConfigModule(unittest.TestCase):
         self.assertEqual(cfg.codex_status_secret, "status_sec_abc")
         self.assertEqual(cfg.claude_status_secret, "claude_sec_xyz")
 
-    def test_compile_control_plane_secrets(self):
-        from sandbox.config import compile_control_plane_secrets
-        import modal
-
-        secrets = compile_control_plane_secrets(extra_secrets={"TEST_CP_SECRET": "1"})
-        self.assertIsInstance(secrets, list)
-        self.assertEqual(len(secrets), 2)
-        self.assertIsInstance(secrets[0], modal.Secret)
-
-
-
 class TestSandboxLifetime(unittest.TestCase):
     def test_idle_timeout_equals_the_24_hour_lifetime(self):
         from sandbox.config import IDLE_TIMEOUT_SECS, TIMEOUT_SECS

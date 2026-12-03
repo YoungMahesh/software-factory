@@ -3,7 +3,6 @@
 from __future__ import annotations
 
 import io
-import os
 from pathlib import Path
 import shlex
 import subprocess
@@ -13,7 +12,6 @@ import time
 
 from dotenv import dotenv_values
 import httpx
-import modal
 
 from sandbox._dashboard_env import (
     DASHBOARD_TARGET,
@@ -33,7 +31,7 @@ from sandbox.dashboard_deploy import (
 )
 from sandbox.dashboard_self_deploy import ensure_headless_ssh_config
 from sandbox.infra_deploy import VpsSshConfig, build_ssh_cmd, resolve_vps_ssh_config
-from ._configuration import configuration, encode_configuration, snapshot_id, snapshot_secret, write_snapshot
+from ._configuration import configuration, snapshot_id, write_snapshot, load_snapshot
 from ._ghcr import build_stack_images, ensure_stack_images, ghcr_registry_env
 from ._source import checkout, validate_commit
 
@@ -58,24 +56,6 @@ class DeploymentRuntime:
             raise ValueError("Missing required deployment settings: " + ", ".join(missing))
         self.domain = resolve_apps_base_domain(None, dotenv=self.values)
         resolve_cloudflare_dns_token(None, dotenv=self.values)
-        self.host_runtime = os.environ.get("FACTORY_DEPLOYMENT_HOST") == "1"
-        self.client = self.environment = None
-        if not self.host_runtime:
-            from ._configuration import deployment_identity
-            self.identity = deployment_identity(self.values)
-            self.client = modal.Client.from_credentials(
-                self.identity["MODAL_TOKEN_ID"], self.identity["MODAL_TOKEN_SECRET"]
-            )
-            self.environment = self.identity["MODAL_ENVIRONMENT"]
-            local_state = modal.Function.from_name("sandbox-deployment-backend", "deployment_state_operation")
-            target_state = modal.Function.from_name(
-                "sandbox-deployment-backend", "deployment_state_operation",
-                client=self.client, environment_name=self.environment,
-            )
-            local_state.hydrate()
-            target_state.hydrate()
-            if local_state.object_id != target_state.object_id:
-                raise ValueError("Deployment Backend and its deployment identity must use the same Modal workspace/environment.")
         self.log = log
         self.origin = (origin or f"https://{self.domain}").rstrip("/")
         self.auth = (self.values["WEB_UI_USERNAME"], self.values["WEB_UI_PASSWORD"])
@@ -111,9 +91,7 @@ class DeploymentRuntime:
         return data
 
     def snapshot(self, values: dict[str, str]) -> str:
-        if self.host_runtime:
-            return write_snapshot(values)
-        return snapshot_secret(values, self.client, self.environment)
+        return write_snapshot(values)
 
     def previous_configuration(self) -> dict[str, str]:
         with tempfile.TemporaryDirectory(prefix="factory-env-probe-") as tmp:
@@ -226,25 +204,12 @@ class DeploymentRuntime:
     def _secret_tag(values: dict[str, str]) -> str:
         return snapshot_id(values)
 
-    def _resolve_backend_values(self, cfg: VpsSshConfig, config_secret: str) -> tuple[dict[str, str], bool]:
+    def _resolve_backend_values(self, config_secret: str) -> tuple[dict[str, str], bool]:
         if self._previous_values and config_secret == self._secret_tag(self._previous_values):
             return self._previous_values, True
         if config_secret == self._secret_tag(self.values):
             return self.values, False
-        if getattr(self, "host_runtime", False):
-            from ._configuration import load_snapshot
-            return load_snapshot(config_secret), True
-        for candidate in (f"{cfg.remote_dir}/.env.previous", f"{cfg.remote_dir}/.env"):
-            res = self._run_ssh(
-                cfg,
-                f"if [ -f {shlex.quote(candidate)} ]; then cat {shlex.quote(candidate)}; fi",
-                timeout=30,
-            )
-            if res.returncode == 0 and res.stdout.strip():
-                parsed = {k: v for k, v in dotenv_values(stream=io.StringIO(res.stdout)).items() if v is not None}
-                if self._secret_tag(parsed) == config_secret:
-                    return parsed, True
-        raise RuntimeError(f"Configuration snapshot '{config_secret}' could not be recovered from the VPS.")
+        return load_snapshot(config_secret), True
 
     def deploy_backend(self, root: Path, config_secret: str) -> None:
         commit = read_full_head_commit(root, "")
@@ -259,7 +224,7 @@ class DeploymentRuntime:
 
         with tempfile.TemporaryDirectory(prefix="factory-backend-deploy-") as tmp:
             cfg = self._vps_config(Path(tmp) / "vps-key")
-            values, is_restore = self._resolve_backend_values(cfg, config_secret)
+            values, is_restore = self._resolve_backend_values(config_secret)
             dash_src = root / "dashboard"
             if not sync_dashboard_to_vps(cfg, dash_src):
                 raise RuntimeError("Failed syncing dashboard compose files to VPS.")

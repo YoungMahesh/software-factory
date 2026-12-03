@@ -11,9 +11,8 @@ import time
 from typing import Any, Callable, Literal, Sequence
 import uuid
 
-from fastapi import APIRouter, HTTPException
+from fastapi import APIRouter
 import httpx
-import modal
 from pydantic import BaseModel, Field
 
 from sandbox._deploy_state import utc_now_iso
@@ -24,10 +23,10 @@ from sandbox.caddy_wildcard import (
     resolve_cloudflare_dns_token,
 )
 from sandbox.dashboard_self_deploy import ensure_headless_ssh_config
-from sandbox._deployment_forwarding import forward_deployment, uses_host_deployment_backend
-from sandbox.deployments._configuration import APP_NAME, configuration, deployment_client_kwargs
+from sandbox._deployment_forwarding import forward_deployment
+from sandbox.deployments._configuration import configuration
 from sandbox.deployments._ghcr import ensure_stack_images, ghcr_registry_env
-from sandbox.deployments._source import checkout, resolve_main, validate_commit
+from sandbox.deployments._source import checkout, validate_commit
 from sandbox.infra_deploy import (
     VpsSshConfig,
     build_ssh_cmd,
@@ -165,16 +164,6 @@ def verify_resources_health(
                 f"Resources Dashboard health verification failed at {health_url}: {last_detail}"
             )
         sleep(poll_interval)
-
-
-def _store():
-    from sandbox.deployments._state import DeploymentClient
-
-    return DeploymentClient(
-        lambda operation, args, kwargs: modal.Function.from_name(
-            APP_NAME, "deployment_state_operation", **deployment_client_kwargs()
-        ).remote(operation, args, kwargs)
-    )
 
 
 def execute_resources_deploy(
@@ -357,32 +346,6 @@ def execute_resources_deploy(
         )
 
 
-def enqueue_resources() -> ResourcesDeployRecord:
-    """Pins remote main and dispatches a single-unit Resources Dashboard deployment."""
-    try:
-        values = configuration()
-        commit = resolve_main(values)
-    except (ValueError, RuntimeError) as exc:
-        raise HTTPException(503, str(exc)) from exc
-
-    database = _store()
-    try:
-        record = database.jobs("resources").create()
-        record = database.jobs("resources").update(
-            record.deploy_id,
-            commit=commit,
-            commit_short=commit[:7],
-        )
-        modal.Function.from_name(APP_NAME, "run_resources_deploy", **deployment_client_kwargs()).spawn(record.deploy_id)
-    except ResourcesDeployConflictError as exc:
-        raise HTTPException(409, str(exc)) from exc
-    except Exception:
-        if "record" in locals():
-            database.jobs("resources").fail_dispatch(record.deploy_id)
-        raise
-    return record
-
-
 @resources_deploy_router.post(
     "/api/resources/deploy",
     response_model=ResourcesDeployRecord,
@@ -390,9 +353,7 @@ def enqueue_resources() -> ResourcesDeployRecord:
 )
 def trigger_resources_deploy() -> ResourcesDeployRecord:
     """Queues an async Resources Dashboard build and deploy from GitHub main."""
-    if uses_host_deployment_backend():
-        return ResourcesDeployRecord.model_validate(forward_deployment("/api/resources/deploy", method="POST"))
-    return enqueue_resources()
+    return ResourcesDeployRecord.model_validate(forward_deployment("/api/resources/deploy", method="POST"))
 
 
 @resources_deploy_router.get(
@@ -401,9 +362,7 @@ def trigger_resources_deploy() -> ResourcesDeployRecord:
 )
 def get_latest_resources_deploy() -> ResourcesDeployStatusResponse:
     """Returns the latest Resources Dashboard deployment record, if one exists."""
-    if uses_host_deployment_backend():
-        return ResourcesDeployStatusResponse.model_validate(forward_deployment("/api/resources/deploy"))
-    return ResourcesDeployStatusResponse(deploy=_store().jobs("resources").latest())
+    return ResourcesDeployStatusResponse.model_validate(forward_deployment("/api/resources/deploy"))
 
 
 @resources_deploy_router.get(
@@ -412,9 +371,4 @@ def get_latest_resources_deploy() -> ResourcesDeployStatusResponse:
 )
 def get_resources_deploy(deploy_id: str) -> ResourcesDeployRecord:
     """Returns current durable status and logs for one Resources Dashboard deployment."""
-    if uses_host_deployment_backend():
-        return ResourcesDeployRecord.model_validate(forward_deployment(f"/api/resources/deploy/{deploy_id}"))
-    record = _store().jobs("resources").get(deploy_id)
-    if record is None:
-        raise HTTPException(404, f"Resources Dashboard deploy '{deploy_id}' not found")
-    return record
+    return ResourcesDeployRecord.model_validate(forward_deployment(f"/api/resources/deploy/{deploy_id}"))

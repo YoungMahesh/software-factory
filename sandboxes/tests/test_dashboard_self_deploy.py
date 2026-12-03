@@ -3,16 +3,12 @@
 from pathlib import Path
 from unittest.mock import Mock, patch
 
-from fastapi import Depends, FastAPI
-from fastapi.testclient import TestClient
 import pytest
 
-from sandbox.deployments._api import router
-from sandbox.deployments._configuration import encode_configuration, deployment_identity
+from sandbox.deployments._configuration import encode_configuration
 from sandbox.deployments._pipeline import execute
 from sandbox.deployments._state import DeploymentState, dispatch
 from sandbox.dashboard_self_deploy import DashboardDeployConflictError
-from sandbox.web import check_authentication
 
 NEW, OLD = "a" * 40, "b" * 40
 
@@ -196,34 +192,6 @@ def test_configuration_preserves_unknown_keys_and_requires_explicit_identity():
     assert "CUSTOM_SETTING" in encoded["DEPLOYMENT_FACTORY_CONFIG"]
     assert "SOFTWARE_FACTORY_COMMIT" not in encoded["DEPLOYMENT_FACTORY_CONFIG"]
     assert encoded["FACTORY_CONFIG_ID"] == encode_configuration(dict(reversed(list(values.items()))))["FACTORY_CONFIG_ID"]
-    with pytest.raises(ValueError):
-        deployment_identity(values)
-    identity = deployment_identity({"MODAL_TOKENS": '[{"name":"prod","token_id":"id","token_secret":"secret","active":true}]'})
-    assert identity["MODAL_TOKEN_ID"] == "id"
-
-
-def test_api_pins_main_at_enqueue_and_status_does_not_use_factory_state(store, monkeypatch):
-    from sandbox.deployments import _api
-    monkeypatch.setenv("WEB_UI_USERNAME", "operator")
-    monkeypatch.setenv("WEB_UI_PASSWORD", "password")
-    monkeypatch.setenv("DEPLOYMENT_BACKEND_MODE", "1")
-    monkeypatch.setenv("DEPLOYMENT_FACTORY_CONFIG", '{"GH_ORG_NAME":"example","GH_TOKEN":"token"}')
-    monkeypatch.setattr(_api, "store", lambda: store)
-    monkeypatch.setattr(_api, "resolve_main", lambda values: NEW)
-    app = FastAPI()
-    app.include_router(router, dependencies=[Depends(check_authentication)])
-    client = TestClient(app)
-    assert client.post("/api/dashboard/deploy").status_code == 401
-    with patch("sandbox.deployments._api.modal.Function.from_name") as worker:
-        response = client.post("/api/dashboard/deploy", auth=("operator", "password"))
-        assert response.status_code == 202
-        data = response.json()
-        assert data["commit"] == NEW
-        worker.return_value.spawn.assert_called_once_with(data["deploy_id"])
-        latest = client.get("/api/dashboard/deploy", auth=("operator", "password")).json()
-        assert latest["deploy"]["commit"] == NEW
-
-
 def test_incompatible_selected_source_fails_before_maintenance(store):
     result, runtime = run(store, job(store), fail_preflight=True)
     assert result.status == "failed"

@@ -9,7 +9,7 @@ import httpx
 
 
 def uses_host_deployment_backend() -> bool:
-    return os.environ.get("FACTORY_BACKEND_LOCAL") == "1" and os.environ.get("DEPLOYMENT_BACKEND_MODE") != "1"
+    return os.environ.get("FACTORY_BACKEND_LOCAL") == "1"
 
 
 def is_unconfigured_local_factory() -> bool:
