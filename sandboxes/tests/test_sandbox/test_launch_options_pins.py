@@ -135,7 +135,9 @@ def test_help_text_is_pinned(monkeypatch):
     monkeypatch.setenv("COLUMNS", "100")
     parser = create_parser()
     parser.prog = "modal-sandbox"  # argv[0] differs by how pytest is invoked
-    assert parser.format_help() == (FIXTURES / "launch_help.txt").read_text()
+    help_text = parser.format_help()
+    assert help_text == (FIXTURES / "launch_help.txt").read_text()
+    assert "Delegate execution to the hosted Modal control plane function." in help_text
 
 
 # --- request and command line checks: which option counts as "set" and which error comes first ---
