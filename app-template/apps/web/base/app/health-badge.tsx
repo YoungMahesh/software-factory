@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import type { HealthCheckResponse } from "@repo/types";
+import type { HealthCheckResponse } from "@repo/web";
 
 export function HealthStatusBadge() {
   const [status, setStatus] = useState<string>("checking...");

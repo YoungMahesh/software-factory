@@ -256,7 +256,7 @@ base_image = (
         "curl -fsSL https://deb.nodesource.com/setup_24.x | bash -",
         "apt-get install -y nodejs",
         "corepack enable pnpm",
-        "corepack prepare pnpm@10.31.0 --activate",
+        "corepack prepare pnpm@12.25.1 --activate",
         # Install SOPS
         *SOPS_INSTALL_COMMANDS,
         # Install Cloudflared

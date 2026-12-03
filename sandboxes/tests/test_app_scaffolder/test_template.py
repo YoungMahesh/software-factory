@@ -63,10 +63,15 @@ class TestAppScaffolderTemplate(unittest.TestCase):
         next_cfg = (target / "apps" / "web" / "next.config.ts").read_text(encoding="utf-8")
         self.assertIn("loadWorkspaceEnv()", next_cfg)
         self.assertIn('output: "standalone"', next_cfg)
+        # The web feature's payload files are written from the package, not kept as a second copy in the starter.
         self.assertTrue((target / "Dockerfile").is_file())
         self.assertTrue((target / ".dockerignore").is_file())
         self.assertTrue((target / "docker-compose.yml").is_file())
-        self.assertIn("dbhost-network", (target / "docker-compose.yml").read_text(encoding="utf-8"))
+        self.assertFalse((target / "docker-compose.db.yml").exists())
+        compose_text = (target / "docker-compose.yml").read_text(encoding="utf-8")
+        # The scaffolded compose file is the portable one; the Factory Host's network, mount and CA path are the Host Overlay's (ADR 0144).
+        for host_only in ("dbhost-network", ".certs", "RESOURCE_PLANE_CA_CERT", "container_name"):
+            self.assertNotIn(host_only, compose_text.split("services:", 1)[1])
         dockerfile_text = (target / "Dockerfile").read_text(encoding="utf-8")
         self.assertLess(dockerfile_text.index("pnpm install"), dockerfile_text.index("NODE_ENV=production"))
         self.assertFalse((target / "apps" / "mobile").exists())
@@ -77,11 +82,13 @@ class TestAppScaffolderTemplate(unittest.TestCase):
         web_pkg = json.loads((target / "apps" / "web" / "package.json").read_text(encoding="utf-8"))
         self.assertNotIn("drizzle-orm", web_pkg["dependencies"])
         self.assertNotIn("better-auth", web_pkg["dependencies"])
+        self.assertEqual(sorted(a for a in web_pkg["dependencies"] if a.startswith("@repo/")), ["@repo/styling", "@repo/web"])
+        self.assertEqual([item.feature_id for item in res.features], ["web", "styling"])
         self.assertNotIn("DATABASE_URL", (target / ".env").read_text(encoding="utf-8"))
 
     def test_full_stack_scaffold_with_mobile_db_auth_and_random_secret(self):
         target = self.tmp_path / "Full-Stack-App"
-        scaffold_app(
+        res = scaffold_app(
             AppScaffoldRequest(
                 project_name="Full-Stack-App",
                 project_dir=target,
@@ -103,22 +110,30 @@ class TestAppScaffolderTemplate(unittest.TestCase):
 
         web_pkg = json.loads((target / "apps" / "web" / "package.json").read_text(encoding="utf-8"))
         self.assertIn("drizzle-orm", web_pkg["dependencies"])
-        self.assertIn("pg", web_pkg["dependencies"])
+        self.assertNotIn("pg", web_pkg["dependencies"], "the database package owns its driver")
         self.assertIn("better-auth", web_pkg["dependencies"])
-        self.assertEqual(web_pkg["scripts"]["db:migrate"], "drizzle-kit migrate")
+        self.assertEqual(web_pkg["scripts"]["db:migrate"], "node scripts/migrate.mjs")
+        self.assertEqual(
+            [item.feature_id for item in res.features],
+            ["web", "styling", "auth", "database", "mobile", "agent-skills"],
+        )
 
-        # Portable TLS and monorepo .env support
-        db_cfg = (target / "apps" / "web" / "db" / "config.ts").read_text(encoding="utf-8")
-        self.assertIn("findFallbackCaCert", db_cfg)
-        self.assertIn(".config", db_cfg)
-        self.assertIn("resource-plane", db_cfg)
-        self.assertIn("resolveDatabaseConfig", (target / "apps" / "web" / "db" / "index.ts").read_text(encoding="utf-8"))
+        # Local Environment database of the database feature's compose file; sign-up is closed until emails are set.
         self.assertIn("resolveDatabaseConfig", (target / "apps" / "web" / "drizzle.config.ts").read_text(encoding="utf-8"))
+        self.assertIn("createDb(schema)", (target / "apps" / "web" / "db" / "index.ts").read_text(encoding="utf-8"))
+        self.assertTrue((target / "docker-compose.db.yml").is_file())
 
         # Random auth secret generated rather than static placeholder
         env_text = (target / ".env").read_text(encoding="utf-8")
-        self.assertIn("DATABASE_URL=", env_text)
+        self.assertIn("DATABASE_URL=postgres://postgres:postgres@localhost:5432/app\n", env_text)
+        # The guidance for running the portable compose file with the local database: the service name replaces localhost.
+        for text in (env_text, (target / ".env.example").read_text(encoding="utf-8")):
+            self.assertIn("postgres://postgres:postgres@database:5432/app", text)
+            self.assertIn("docker compose -f docker-compose.yml -f docker-compose.db.yml up -d --build --wait", text)
+            self.assertIn("http://127.0.0.1:3000", text)
+            self.assertIn("WEB_PORT=<port>", text)
         self.assertIn("BETTER_AUTH_SECRET=", env_text)
+        self.assertIn("\nSIGNUP_ALLOWLIST=\n", env_text)
         self.assertNotIn("development-insecure-secret-key-32chars!!", env_text)
         self.assertNotIn("replace-with-32-char-random-secret", env_text)
         self.assertEqual((target / ".env").stat().st_mode & 0o777, 0o600)
@@ -133,6 +148,10 @@ class TestAppScaffolderTemplate(unittest.TestCase):
 
         mobile_pkg = json.loads((target / "apps" / "mobile" / "package.json").read_text(encoding="utf-8"))
         self.assertIn("expo-secure-store", mobile_pkg["dependencies"])
+        self.assertTrue(mobile_pkg["dependencies"]["@repo/styling"].endswith("/styling-1.0.0.tgz"))
+        self.assertTrue(mobile_pkg["dependencies"]["@repo/web"].endswith("/web-1.1.1.tgz"))
+        self.assertNotIn("@repo/theme", mobile_pkg["dependencies"])
+        self.assertNotIn("@repo/types", mobile_pkg["dependencies"])
 
         if shutil.which("node"):
             serve_apk = target / "apps" / "mobile" / "scripts" / "serve-apk.js"

@@ -1,7 +1,24 @@
-import { createElement } from "react";
-import { describe, expect, it } from "vitest";
+import { createElement, isValidElement, type ReactElement } from "react";
+import { renderToStaticMarkup } from "react-dom/server";
+import { beforeEach, describe, expect, it, vi } from "vitest";
 import type { HostConfigItem } from "@dashboard/types";
+
+const nav = vi.hoisted(() => ({ search: "", replace: vi.fn() }));
+vi.mock("next/navigation", () => ({
+  useSearchParams: () => new URLSearchParams(nav.search),
+  useRouter: () => ({ replace: nav.replace, push: vi.fn() }),
+}));
+
 import SettingsPage from "@/app/settings/page";
+import {
+  SETTINGS_GROUPS,
+  SETTINGS_SECTIONS,
+  filterSettingsSections,
+  resolveSectionFromHash,
+  resolveSettingsSection,
+  settingsSectionHref,
+} from "@/components/settings/sections";
+import { SettingsSidebar } from "@/components/settings/settings-sidebar";
 import { createDashboard } from "@/lib/dashboard";
 import type { HostConfigState } from "@/lib/dashboard/host-config";
 import { renderWithDashboard } from "./support/render";
@@ -36,48 +53,201 @@ const freshHost = (): HostConfigState => ({
   ],
 });
 
-function render(hostConfig: Partial<HostConfigState>, timezone: () => string | null = () => "Europe/Berlin") {
+function render(
+  hostConfig: Partial<HostConfigState>,
+  {
+    section = "host-defaults",
+    timezone = () => "Europe/Berlin",
+  }: { section?: string; timezone?: () => string | null } = {},
+) {
+  nav.search = section ? `section=${section}` : "";
   return renderWithDashboard(
     createElement(SettingsPage),
     createDashboard({ timezone, initial: { hostConfig } }),
   );
 }
+
 const control = (html: string, id: string) => html.match(new RegExp(`<(?:input|textarea|button)[^>]*id="${id}"[^>]*>`))?.[0] ?? "";
 
-describe("Factory Settings sections", () => {
-  it("lists the five sections in order, each reachable from the in-page navigation", () => {
-    const html = render(freshHost());
-    const nav = html.match(/<nav[^>]*aria-label="Factory Settings sections"[\s\S]*?<\/nav>/)?.[0] ?? "";
-    expect([...nav.matchAll(/>([^<]+)<\/a>/g)].map((m) => m[1])).toEqual([
-      "General",
-      "Connections",
-      "Model Fallback",
-      "Quota Refresher",
-      "Backup and Transfer",
+type Element = ReactElement<Record<string, unknown>>;
+function findAll(node: unknown, match: (element: Element) => boolean): Element[] {
+  if (Array.isArray(node)) return node.flatMap((child) => findAll(child, match));
+  if (!isValidElement<Record<string, unknown>>(node)) return [];
+  return [...(match(node) ? [node] : []), ...findAll(node.props.children, match)];
+}
+
+beforeEach(() => {
+  nav.search = "";
+  nav.replace.mockClear();
+});
+
+describe("Factory Settings section registry, routing, and search", () => {
+  it("defines the seven sections under Workspace, Integrations, and Data", () => {
+    expect(SETTINGS_GROUPS.map((g) => g.label)).toEqual(["Workspace", "Integrations", "Data"]);
+    expect(SETTINGS_SECTIONS.map((s) => [s.group, s.id, s.label])).toEqual([
+      ["workspace", "general", "General"],
+      ["workspace", "prompts", "Prompts"],
+      ["workspace", "host-defaults", "Host Defaults"],
+      ["integrations", "connections", "Connections"],
+      ["integrations", "model-fallback", "Model Fallback"],
+      ["integrations", "quota-refresher", "Quota Refresher"],
+      ["data", "backup-transfer", "Backup & Transfer"],
     ]);
-    const ids = ["settings-general", "settings-connections", "settings-model-fallback", "settings-quota-refresher", "settings-backup-transfer"];
-    const positions = ids.map((id) => html.indexOf(`id="${id}"`));
-    expect(positions.every((p) => p > -1)).toBe(true);
-    expect(positions).toEqual([...positions].sort((a, b) => a - b));
-    for (const id of ids) expect(nav).toContain(`href="#${id}"`);
   });
 
-  it("keeps the existing Factory Settings inside General, before the host defaults", () => {
-    const html = render(freshHost());
-    const general = html.indexOf('id="settings-general"');
-    const connections = html.indexOf('id="settings-connections"');
-    for (const id of ["settings-host-defaults"]) {
-      expect(html.indexOf(`id="${id}"`)).toBeGreaterThan(general);
-      expect(html.indexOf(`id="${id}"`)).toBeLessThan(connections);
+  it("resolves ?section= and legacy #settings-* hashes to the owning section", () => {
+    expect(resolveSettingsSection(null)).toBe("general");
+    expect(resolveSettingsSection("unknown")).toBe("general");
+    expect(resolveSettingsSection("prompts")).toBe("prompts");
+    expect(resolveSettingsSection("model-fallback")).toBe("model-fallback");
+    expect(resolveSettingsSection(null, "#settings-connections")).toBe("connections");
+    expect(resolveSettingsSection(null, "#settings-modal-profiles")).toBe("connections");
+    expect(resolveSettingsSection(null, "#settings-model-fallback")).toBe("model-fallback");
+    expect(resolveSettingsSection(null, "#settings-quota-refresher")).toBe("quota-refresher");
+    expect(resolveSettingsSection(null, "#settings-host-defaults")).toBe("host-defaults");
+    expect(resolveSettingsSection(null, "#settings-host-ssh_public_key")).toBe("host-defaults");
+    expect(resolveSettingsSection(null, "#settings-issue-improvement")).toBe("prompts");
+    expect(resolveSettingsSection(null, "#settings-work-on-issues")).toBe("prompts");
+    expect(resolveSettingsSection(null, "#settings-backup-transfer")).toBe("backup-transfer");
+    expect(resolveSectionFromHash("#unrecognized")).toBeNull();
+    expect(settingsSectionHref("prompts", "settings-issue-improvement")).toBe(
+      "/settings?section=prompts#settings-issue-improvement",
+    );
+  });
+
+  it("filters sections and sub-entries by keywords", () => {
+    expect(filterSettingsSections("")).toHaveLength(7);
+    const ssh = filterSettingsSections("ssh key");
+    expect(ssh.map((r) => r.section.id)).toEqual(["host-defaults"]);
+    expect(ssh[0].matchingEntries.map((e) => e.id)).toEqual(["settings-host-ssh_public_key"]);
+
+    const tunnel = filterSettingsSections("tunnel");
+    expect(tunnel.map((r) => r.section.id)).toEqual(["connections"]);
+    expect(tunnel[0].matchingEntries.map((e) => e.id)).toEqual(["settings-cloudflare-tunnel"]);
+
+    const fallback = filterSettingsSections("fallback");
+    expect(fallback.map((r) => r.section.id)).toEqual(["model-fallback", "backup-transfer"]);
+    expect(fallback[0].matchingEntries.map((e) => e.id)).toEqual(["settings-model-fallback"]);
+
+    const integrations = filterSettingsSections("integrations");
+    expect(integrations.map((r) => r.section.id)).toEqual(["connections", "model-fallback", "quota-refresher"]);
+    expect(integrations.every((r) => r.matchingEntries.length === 0)).toBe(true);
+
+    const workspace = filterSettingsSections("workspace");
+    expect(workspace.map((r) => r.section.id)).toEqual(["general", "prompts", "host-defaults", "connections"]);
+    expect(workspace[3].matchingEntries.map((e) => e.id)).toEqual(["settings-modal-profiles"]);
+
+    const combined = filterSettingsSections("host ssh");
+    expect(combined.map((r) => r.section.id)).toEqual(["host-defaults"]);
+    expect(combined[0].matchingEntries.map((e) => e.id)).toEqual(["settings-host-ssh_public_key"]);
+
+    expect(filterSettingsSections("nonexistent-xyz")).toEqual([]);
+  });
+});
+
+describe("Factory Settings single-section layout", () => {
+  const SECTION_MARKERS: Record<string, string> = {
+    general: 'id="settings-general"',
+    prompts: 'id="settings-prompts"',
+    "host-defaults": 'id="settings-host-defaults"',
+    connections: 'id="settings-connections"',
+    "model-fallback": 'id="settings-model-fallback"',
+    "quota-refresher": 'id="settings-quota-refresher"',
+    "backup-transfer": 'id="settings-backup-transfer"',
+  };
+
+  it("renders the grouped sidebar, search input, mobile section picker, and defaults to General", () => {
+    const html = render(freshHost(), { section: "" });
+    const navHtml = html.match(/<nav[^>]*aria-label="Factory Settings sections"[\s\S]*?<\/nav>/)?.[0] ?? "";
+    expect(navHtml).toContain("Workspace");
+    expect(navHtml).toContain("Integrations");
+    expect(navHtml).toContain("Data");
+    for (const section of SETTINGS_SECTIONS) {
+      expect(navHtml).toContain(`id="settings-nav-${section.id}"`);
+    }
+    expect(html).toContain('id="settings-search"');
+    expect(html).toContain('id="settings-mobile-section"');
+    expect(html).toMatch(/id="settings-nav-general"[^>]*aria-current="page"/);
+    expect(html).toContain('id="settings-general"');
+  });
+
+  it.each(Object.entries(SECTION_MARKERS))("mounts only %s when ?section=%s is active", (id, marker) => {
+    const html = render(freshHost(), { section: id });
+    expect(html).toContain(marker);
+    for (const [otherId, otherMarker] of Object.entries(SECTION_MARKERS)) {
+      if (otherId !== id) expect(html).not.toContain(otherMarker);
     }
   });
 
+  it("shows unsaved indicators in sidebar and mobile picker, and handles search sub-entry jumps", () => {
+    const onSelect = vi.fn();
+    const onSearchChange = vi.fn();
+    const dirty = {
+      general: false,
+      prompts: true,
+      "host-defaults": false,
+      connections: false,
+      "model-fallback": false,
+      "quota-refresher": false,
+      "backup-transfer": false,
+    };
+    const unfiltered = renderToStaticMarkup(
+      createElement(SettingsSidebar, {
+        activeId: "general",
+        searchQuery: "",
+        lastSavedText: "Dec 3",
+        dirtySections: dirty,
+        onSearchChange,
+        onSelect,
+      }),
+    );
+    expect(unfiltered).toContain('data-unsaved-section="prompts"');
+    expect(unfiltered).toContain("Workspace · Prompts (unsaved)");
+
+    const filtered = renderToStaticMarkup(
+      createElement(SettingsSidebar, {
+        activeId: "general",
+        searchQuery: "ssh",
+        lastSavedText: "Dec 3",
+        dirtySections: dirty,
+        onSearchChange,
+        onSelect,
+      }),
+    );
+    expect(filtered).toContain("Sandbox SSH public key");
+    expect(filtered).not.toContain('id="settings-nav-connections"');
+    expect(filtered).toContain("Workspace · General");
+
+    const tree = SettingsSidebar({
+      activeId: "general",
+      searchQuery: "ssh",
+      lastSavedText: "Dec 3",
+      dirtySections: {
+        general: false,
+        prompts: false,
+        "host-defaults": false,
+        connections: false,
+        "model-fallback": false,
+        "quota-refresher": false,
+        "backup-transfer": false,
+      },
+      onSearchChange,
+      onSelect,
+    });
+    const jumpButton = findAll(tree, (el) => el.type === "button" && el.props.children === "Sandbox SSH public key")[0];
+    (jumpButton.props.onClick as () => void)();
+    expect(onSelect).toHaveBeenCalledWith("host-defaults", "settings-host-ssh_public_key");
+  });
+});
+
+describe("Host Defaults section", () => {
   it("shows the host defaults without waiting for Factory Settings", () => {
     const html = render(freshHost());
-    expect(html).toContain("Loading settings");
-    for (const label of ["Git name", "Git email", "Timezone", "Tunnel domain", "Sandbox SSH public key"]) {
+    expect(html).toContain('id="settings-host-defaults"');
+    for (const label of ["Git name", "Git email", "Timezone", "Sandbox SSH public key"]) {
       expect(html).toContain(`>${label}</label>`);
     }
+    expect(html).not.toContain(">Tunnel domain</label>");
   });
 
   it("starts the timezone from the browser while none is stored, and leaves Save available", () => {
@@ -86,13 +256,12 @@ describe("Factory Settings sections", () => {
     expect(html).toContain("Suggested from your browser, not saved yet");
     expect(control(html, "settings-host-timezone-save")).not.toContain('disabled=""');
     expect(control(html, "settings-host-timezone-remove")).toBe("");
-    // Nothing is proposed or typed for the other fields, so there is nothing to save yet.
     expect(control(html, "settings-host-git_name")).toContain('value=""');
     expect(control(html, "settings-host-git_name-save")).toContain('disabled=""');
   });
 
   it("starts empty, with Save disabled, when the browser cannot name a timezone", () => {
-    const html = render(freshHost(), () => null);
+    const html = render(freshHost(), { timezone: () => null });
     expect(control(html, "settings-host-timezone")).toContain('value=""');
     expect(control(html, "settings-host-timezone-save")).toContain('disabled=""');
   });
@@ -123,12 +292,12 @@ describe("Factory Settings sections", () => {
     const html = render({ status: "unavailable", settings: [], credentials: [] });
     expect(html).toContain("Host defaults could not be loaded");
     expect(html).toContain("Try again");
-    expect(html).toContain('id="settings-quota-refresher"');
   });
 
-  it("keeps Provider Sign-ins on Providers and encrypted Credentials Transfer controls", () => {
-    const html = render(freshHost());
-    expect(html).toContain('href="/providers"');
-    expect(html).toMatch(/id="settings-backup-transfer"[\s\S]*Re-enter dashboard password/);
+  it("keeps Provider Sign-ins on Providers and encrypted Credentials Transfer on Backup & Transfer", () => {
+    const connectionsHtml = render(freshHost(), { section: "connections" });
+    expect(connectionsHtml).toContain('href="/providers"');
+    const backupHtml = render(freshHost(), { section: "backup-transfer" });
+    expect(backupHtml).toMatch(/id="settings-backup-transfer"[\s\S]*Re-enter dashboard password/);
   });
 });

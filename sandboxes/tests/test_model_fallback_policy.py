@@ -179,3 +179,47 @@ def test_final_check_rejects_new_stop_wait_or_error_markers_before_dispatch(tmp_
     tick(store, "sandbox", rpc, NOW)
     assert reads == 2
     assert store.get("sandbox", "thread")["enabled"] is False
+
+
+def test_reset_beyond_sandbox_lifetime_pauses_once_without_looping(tmp_path):
+    store = Store(tmp_path / "runtime.sqlite")
+    state = configure(store, "sandbox", {
+        "thread_id": "thread", "origin": selection(),
+        "sequence": [selection("b", "secondary")], "expires_at": NOW + 60,
+    })
+    state["blocked"] = {"b:secondary": {"reset": NOW + 300, "identity": "b"}}
+    store.save("sandbox", state)
+    future = datetime.fromtimestamp(NOW + 300, timezone.utc).isoformat()
+    snapshot = {"threads": [thread(usageLimitResetAt=future)], "providers": [provider("a", "primary"), provider("b", "secondary")]}
+
+    tick(store, "sandbox", lambda req: deepcopy(snapshot), NOW)
+    paused = store.get("sandbox", "thread")
+    assert paused["enabled"] is False and paused["status"] == "paused"
+    history_len = len(paused["history"])
+
+    tick(store, "sandbox", lambda req: (_ for _ in ()).throw(AssertionError("Disabled enrollment must not inspect")), NOW + 15)
+    assert len(store.get("sandbox", "thread")["history"]) == history_len
+
+
+def test_available_candidate_clears_stale_reset_and_continues(tmp_path):
+    store = Store(tmp_path / "runtime.sqlite")
+    state = configure(store, "sandbox", {
+        "thread_id": "thread", "origin": selection(),
+        "sequence": [selection("b", "secondary")], "expires_at": NOW + 60,
+    })
+    state["reset_at"] = NOW + 300
+    store.save("sandbox", state)
+    snapshot = {"threads": [thread()], "providers": [provider("a", "primary"), provider("b", "secondary")]}
+    commands = []
+
+    def rpc(req):
+        if req["action"] == "inspect":
+            return deepcopy(snapshot)
+        commands.append(req["command"])
+        return {"sequence": 1}
+
+    tick(store, "sandbox", rpc, NOW)
+    assert [c["type"] for c in commands] == ["message.dispatch"]
+    updated = store.get("sandbox", "thread")
+    assert updated["current"] == selection("b", "secondary")
+    assert "reset_at" not in updated

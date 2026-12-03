@@ -43,7 +43,7 @@ describe("Connections in the Setup Checklist", () => {
       "Connect GitHub",
     ]);
     for (const entry of entries.filter((e) => ["modal-profile", "github"].includes(e.id))) {
-      expect(entry.action).toEqual({ label: "Open Connections", href: "/settings#settings-connections" });
+      expect(entry.action).toEqual({ label: "Open Connections", href: "/settings?section=connections" });
       expect(entry.message).toMatch(/Connections/);
     }
   });

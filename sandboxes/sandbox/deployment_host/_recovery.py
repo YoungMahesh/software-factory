@@ -10,6 +10,7 @@ import time
 
 import httpx
 
+from sandbox.host_key import use_headless_policy
 from ._store import DeploymentStore
 from ._execution import bound_environment
 from sandbox.caddy_wildcard import resolve_apps_base_domain
@@ -192,6 +193,7 @@ def main(argv=None):
     command.add_argument("deploy_id")
     command.add_argument("--outcome", required=True, help="Verified final outcome; docs: published|not_published")
     args = parser.parse_args(argv)
+    use_headless_policy()  # runs inside the worker image, like the worker (ADR 0143)
     store = DeploymentStore()
     if args.command == "list":
         for record in store.list_jobs():

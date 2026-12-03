@@ -1,0 +1,6 @@
+# pnpm 12 reads build-script decisions from here, not from package.json, and
+# fails an install that leaves one undecided. None of these needs to run.
+allowBuilds:
+  esbuild: false
+  sharp: false
+  unrs-resolver: false

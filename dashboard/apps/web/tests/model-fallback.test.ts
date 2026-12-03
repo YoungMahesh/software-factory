@@ -1,7 +1,12 @@
+import { createElement } from "react";
 import { afterEach, describe, expect, it, vi } from "vitest";
+import { ModelFallbackSection } from "../components/settings/model-fallback-section";
+import { SettingsDraftsProvider, fallbackPoliciesEqual } from "../components/settings/settings-drafts";
+import { createDashboard } from "../lib/dashboard";
 import { createModelFallback } from "../lib/dashboard/model-fallback";
 import { initialDraft } from "../lib/dashboard/builder/draft";
 import { launchRequestBody } from "../lib/dashboard/builder/launch-request";
+import { renderWithDashboard } from "./support/render";
 
 const policy = { enabled: true, rules: [{ provider: "codex", model: "primary", sequence: [
   { provider: "codex", instance_id: "codex", model: "secondary", options: { reasoningEffort: "high" } },
@@ -85,4 +90,22 @@ it("keeps the selected starting model visible when switching sandbox catalogs", 
   const { fallbackStartingModels } = await import("../lib/fallback-models");
   const choices = fallbackStartingModels([], null, [], { provider: "codex", model: "selected-model" });
   expect(choices[0]).toMatchObject({ provider: "codex", model: "selected-model" });
+});
+
+it("renders ModelFallbackSection inside SettingsDraftsProvider with Integrations badge and disabled clean Save", async () => {
+  vi.stubGlobal("fetch", vi.fn(async (url: string) => {
+    if (url === "/api/model-fallback") return response(policy);
+    return response({});
+  }));
+  const dashboard = createDashboard();
+  await dashboard.modelFallback.loadPolicy();
+  const html = renderWithDashboard(
+    createElement(SettingsDraftsProvider, null, createElement(ModelFallbackSection)),
+    dashboard,
+  );
+  expect(html).toContain('id="settings-model-fallback"');
+  expect(html).toContain("Integrations");
+  expect(html).toMatch(/id="settings-model-fallback-save-btn"[^>]*disabled=""/);
+  expect(fallbackPoliciesEqual(policy, { ...policy })).toBe(true);
+  expect(fallbackPoliciesEqual(policy, { ...policy, enabled: false })).toBe(false);
 });

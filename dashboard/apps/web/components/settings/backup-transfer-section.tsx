@@ -116,7 +116,8 @@ export function BackupTransferSection() {
   return (
     <SettingsSection
       id={BACKUP_TRANSFER_SECTION_ID}
-      title="Backup and Transfer"
+      title="Backup & Transfer"
+      groupLabel="Data"
       description="Move your configuration to another Factory Dashboard."
     >
       <div id="settings-export" className={card}>

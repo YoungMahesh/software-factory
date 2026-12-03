@@ -4,11 +4,16 @@ import type { CheckStatus, HealthCheckResponse } from "./types.js";
 export type HealthCheck = () => CheckStatus | Promise<CheckStatus>;
 
 export interface HealthHandlerOptions {
-  /** Longest a single check may take before it counts as `unavailable`. Default 5000. */
+  /**
+   * Longest a single check may take before it counts as `unavailable`. Default
+   * 3000: shorter than the container health check's `timeout` (5 s), so a slow
+   * dependency makes the response `degraded` in time instead of failing the probe.
+   */
   timeoutMs?: number;
 }
 
-const DEFAULT_TIMEOUT_MS = 5000;
+/** Must stay below the compose `healthcheck.timeout` of the payload `docker-compose.yml` (5 s). */
+const DEFAULT_TIMEOUT_MS = 3000;
 
 async function runCheck(
   check: HealthCheck,
@@ -38,6 +43,10 @@ async function runCheck(
  * HTTP errors only, never stops a Hosted App during a temporary outage of a
  * dependency. The body reports the outage: `status` is `degraded` when any
  * check is `unavailable`, and `ok` otherwise.
+ *
+ * The checks run in parallel and each is bounded by `timeoutMs` (default 3000,
+ * below the container health check's 5 s timeout), so the worst case for the
+ * handler is the slowest check, never the sum of the checks.
  *
  * @example
  * export const GET = createHealthHandler({ database: databaseCheck(db) });

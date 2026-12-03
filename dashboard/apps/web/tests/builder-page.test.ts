@@ -148,7 +148,7 @@ describe("Builder page", () => {
       expect(html).toContain("2 items to set up");
       expect(html).toContain('data-checklist-item="git-identity"');
       expect(html).toContain("Commit authorship in new sandboxes");
-      expect(html).toContain('href="/settings#settings-host-defaults"');
+      expect(html).toContain('href="/settings?section=host-defaults"');
       expect(html.indexOf("Setup Checklist")).toBeLessThan(html.indexOf("What do you want to build?"));
     });
 

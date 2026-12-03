@@ -24,6 +24,9 @@ def _published_template(tmp_path: Path) -> Path:
     (template / "base").mkdir(parents=True)
     (template / "VERSION").write_text("1.0.0\n", encoding="utf-8")
     (template / "base" / "index.txt").write_text("template\n", encoding="utf-8")
+    for name in ("packages/web/src/index.ts", "integration/tests/a.test.ts", "scripts/assert.mjs", "features.json"):
+        (template / name).parent.mkdir(parents=True, exist_ok=True)
+        (template / name).write_text("published\n", encoding="utf-8")
     _git(root, "init", "-b", "main")
     _git(root, "config", "user.name", "Test")
     _git(root, "config", "user.email", "test@example.com")
@@ -47,6 +50,29 @@ def test_template_release_requires_exact_immutable_tag_tree(tmp_path):
     assert "differs" in reason
 
 
+def test_only_starter_content_is_attested_not_packages_integration_scripts_or_the_registry(tmp_path):
+    template = _published_template(tmp_path)
+    (template / "packages" / "web" / "src" / "index.ts").write_text("changed\n", encoding="utf-8")
+    (template / "packages" / "db" / "src").mkdir(parents=True)
+    (template / "packages" / "db" / "src" / "new.ts").write_text("new package\n", encoding="utf-8")
+    (template / "integration" / "tests" / "a.test.ts").write_text("changed\n", encoding="utf-8")
+    (template / "integration" / "tests" / "b.test.ts").write_text("new\n", encoding="utf-8")
+    (template / "scripts" / "assert.mjs").write_text("changed\n", encoding="utf-8")
+    (template / "features.json").write_text("changed\n", encoding="utf-8")
+    release, reason = inspect_template_release(template)
+    assert reason is None and release is not None and release.version == "1.0.0"
+
+    # The digest is the starter's alone, so the staged image attestation survives the same changes.
+    pristine = create_staging_attestation(template)
+    assert pristine and pristine["tree_sha256"] == release.tree_sha256
+
+    # A starter file with a name that merely resembles an excluded one still counts.
+    (template / "base" / "scripts").mkdir()
+    (template / "base" / "scripts" / "x.sh").write_text("starter\n", encoding="utf-8")
+    changed, reason = inspect_template_release(template)
+    assert changed is None and "differs" in reason
+
+
 def test_staged_release_attestation_detects_template_content_changes(tmp_path):
     source = _published_template(tmp_path)
     release = create_staging_attestation(source)
@@ -68,5 +94,7 @@ def test_staged_release_attestation_detects_template_content_changes(tmp_path):
 
 
 def test_app_template_version_is_a_dedicated_release_file():
+    # 2.0.0: the starter content changed incompatibly when create-app moved to the released packages, and the
+    # `app-template/v1.0.0` tag must stay available for the pre-package tree that `migrate-manifests` reads.
     repo_root = Path(__file__).resolve().parents[3]
-    assert (repo_root / "app-template" / "VERSION").read_text(encoding="utf-8").strip() == "1.0.0"
+    assert (repo_root / "app-template" / "VERSION").read_text(encoding="utf-8").strip() == "2.0.0"

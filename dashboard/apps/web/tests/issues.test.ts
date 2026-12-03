@@ -182,7 +182,7 @@ function creationDisabled(html: string) {
 describe("Issue review form", () => {
   it("points to the Issue Improvement Prompt in Factory Settings next to Improve", () => {
     for (const record of [{ ...base, improved: false }, base]) {
-      expect(render(record)).toMatch(/<a[^>]*href="\/settings#settings-issue-improvement"[^>]*>[^<]*improvement prompt[^<]*<\/a>/i);
+      expect(render(record)).toMatch(/<a[^>]*href="\/settings\?section=prompts#settings-issue-improvement"[^>]*>[^<]*improvement prompt[^<]*<\/a>/i);
     }
   });
   it("requires improvement, target review, and explicit acknowledgment of unknown facts", () => {

@@ -1,6 +1,13 @@
 import { createElement } from "react";
-import { describe, expect, it } from "vitest";
+import { beforeEach, describe, expect, it, vi } from "vitest";
 import type { FactorySettingsView } from "@dashboard/types";
+
+const nav = vi.hoisted(() => ({ search: "" }));
+vi.mock("next/navigation", () => ({
+  useSearchParams: () => new URLSearchParams(nav.search),
+  useRouter: () => ({ replace: vi.fn(), push: vi.fn() }),
+}));
+
 import SettingsPage from "@/app/settings/page";
 import { createDashboard } from "@/lib/dashboard";
 import { renderWithDashboard } from "./support/render";
@@ -25,7 +32,9 @@ const repo = (full_name: string) => ({ full_name, name: full_name.split("/")[1],
 function render(
   saved: FactorySettingsView | null,
   repos: { full_name: string }[] = [],
+  section = "general",
 ): string {
+  nav.search = section ? `section=${section}` : "";
   return renderWithDashboard(
     createElement(SettingsPage),
     createDashboard({
@@ -39,7 +48,11 @@ function render(
   );
 }
 
-describe("Factory Settings page", () => {
+beforeEach(() => {
+  nav.search = "";
+});
+
+describe("Factory Settings General section", () => {
   it("waits cleanly until settings load", () => {
     const html = render(null);
     expect(html).toContain("Factory Settings");
@@ -47,7 +60,7 @@ describe("Factory Settings page", () => {
     expect(html).not.toContain("settings-save-btn");
   });
 
-  it("shows the saved Writing Model, per-provider readiness, Default Repository and last-saved time", () => {
+  it("shows the saved Writing Model, per-provider readiness, Default Repository and last-saved time without other sections", () => {
     const html = render(settings, [
       { full_name: "sFactory0/software-factory" },
       { full_name: "sFactory0/app" },
@@ -61,12 +74,30 @@ describe("Factory Settings page", () => {
     expect(html).toContain("sFactory0/software-factory");
     expect(html).toContain("Apply to running sandboxes");
     expect(html).not.toMatch(/Last saved:[^<]*<span[^>]*>[^<]*not saved yet/);
-    // Single shared Basic Auth login: no actor is ever shown.
     expect(html).not.toMatch(/saved by|operator:/i);
+    expect(html).not.toContain('id="settings-prompts"');
+    expect(html).not.toContain('id="settings-quota-refresher"');
+  });
+
+  it("explains defaults before anything is saved and keeps Save disabled until something changes", () => {
+    const html = render({ ...settings, updated_at: null });
+    expect(html).toContain("not saved yet — using defaults");
+    expect(html).toMatch(/id="settings-save-btn"[^>]*disabled=""/);
+  });
+});
+
+describe("Factory Settings Prompts section", () => {
+  it("shows only Prompts controls when ?section=prompts is selected", () => {
+    const html = render(settings, [], "prompts");
+    expect(html).toContain('id="settings-prompts"');
+    expect(html).toContain('id="settings-prompts-save-btn"');
+    expect(html).toMatch(/id="settings-prompts-save-btn"[^>]*disabled=""/);
+    expect(html).not.toContain('id="settings-writing-model"');
+    expect(html).not.toContain('id="settings-host-defaults"');
   });
 
   it("shows the shared Work on Issues Template with its placeholder and Reset to default", () => {
-    const html = render(settings);
+    const html = render(settings, [], "prompts");
     expect(html).toContain("Work on Issues");
     expect(html).toMatch(/id="settings-work-on-issues-template"[^>]*>Work on these:\n\{\{issues\}\}<\/textarea>/);
     expect(html).toContain("Open in Builder");
@@ -75,48 +106,24 @@ describe("Factory Settings page", () => {
     expect(html).not.toContain("cannot be empty");
   });
 
-  it("mounts the Quota Refresher section after Work on Issues, with its own Save", () => {
-    const html = render(settings);
-    const workOnIssues = html.indexOf('id="settings-work-on-issues"');
-    const quotaRefresher = html.indexOf('id="settings-quota-refresher"');
-    expect(workOnIssues).toBeGreaterThan(-1);
-    expect(quotaRefresher).toBeGreaterThan(workOnIssues);
-    expect(html).toContain("Loading Quota Refresher settings…");
-    expect(html).toContain('id="settings-save-btn"');
-    expect(html.indexOf('id="settings-save-btn"')).toBeLessThan(quotaRefresher);
-  });
-
-  it("keeps the Quota Refresher section reachable while Factory Settings load", () => {
-    const html = render(null);
-    expect(html).toContain("Loading settings");
-    expect(html).toContain('id="settings-quota-refresher"');
-  });
-
   it("disables Reset to default when the template already is the default", () => {
-    const html = render({ ...settings, work_on_issues_template: "Default:\n{{issues}}" });
+    const html = render({ ...settings, work_on_issues_template: "Default:\n{{issues}}" }, [], "prompts");
     expect(html).toMatch(/id="settings-work-on-issues-reset"[^>]*disabled=""/);
   });
 
   it("shows the shared Issue Improvement Prompt with its limit and Reset to default", () => {
-    const html = render(settings);
+    const html = render(settings, [], "prompts");
     expect(html).toContain("Issue Improvement Prompt");
     expect(html).toMatch(/id="settings-issue-improvement-prompt"[^>]*>Be terse and specific\.<\/textarea>/);
     expect(html).toMatch(/id="settings-issue-improvement-prompt"[^>]*maxLength="8000"/);
     expect(html).toContain("22 / 8,000");
-    // The reply format is fixed in code, so the page says so instead of offering it.
     expect(html).toMatch(/JSON reply|reply format/i);
     expect(html).toMatch(/id="settings-issue-improvement-reset"[^>]*>Reset to default/);
     expect(html).not.toMatch(/id="settings-issue-improvement-reset"[^>]*disabled=""/);
   });
 
   it("disables the prompt's Reset to default when it already is the default", () => {
-    const html = render({ ...settings, issue_improvement_prompt: "Default improvement prompt." });
+    const html = render({ ...settings, issue_improvement_prompt: "Default improvement prompt." }, [], "prompts");
     expect(html).toMatch(/id="settings-issue-improvement-reset"[^>]*disabled=""/);
-  });
-
-  it("explains defaults before anything is saved and keeps Save disabled until something changes", () => {
-    const html = render({ ...settings, updated_at: null });
-    expect(html).toContain("not saved yet — using defaults");
-    expect(html).toMatch(/id="settings-save-btn"[^>]*disabled=""/);
   });
 });

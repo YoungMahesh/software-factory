@@ -1,0 +1,120 @@
+# Connecting an Existing Project
+
+Connect one existing GitHub repository explicitly with `modal-sandbox projects connect my-app`. The Project Feature Manifest stays in the Central Config Store; the repository receives only application code and the Factory-Owned Code it adopts. Follow this guide from an operator-controlled machine. For the agent sequence, see the shared [`connect-project` skill](https://github.com/YoungMahesh/software-factory/blob/main/sandboxes/shared/skills/connect-project/SKILL.md).
+
+## Connect and detect
+
+Set up the Modal Sandbox CLI and its required GitHub credentials as described in the [CLI reference](cli.md). Use a bare repository name in `GH_ORG_NAME`:
+
+```bash
+modal-sandbox projects connect my-app
+modal-sandbox projects detect my-app
+```
+
+`connect` registers only `my-app`. `detect` reads its default branch and reports the services evidenced by imported client libraries, features already adopted, stale or behind entries, and unrecognized libraries. It makes no changes. Treat unknown libraries as a question for the operator. `database`, `auth`, and `object-storage` are detectable; `styling`, `mobile`, and `agent-skills` require operator choice. See the command details in the [CLI reference](cli.md#central-config-store-cli-utilities-configenv).
+
+## Compare before replacing
+
+Adoption replaces a project's own implementation of a service with the factory's. Before you confirm the feature list, compare the two, so a practice in which the project is better can reach the factory ([ADR 0142](../adr/0142-the-factory-absorbs-better-practices-from-the-projects-it-connects.md)). Do this at a project's first Adoption of each feature and whenever you want to; `detect` never starts it. A Comparison never blocks an Adoption: whatever it finds, you continue to the next section. If replacing a service would be a clear step backwards, decline that feature and the project keeps its own implementation of it.
+
+Practices are re-implemented in the factory's own code and words, never copied. A Comparison covers what the factory owns, not the project's product logic. The report stays private in the Central Config Store (`projects/my-app/comparison.yml`); a proposal becomes a public issue on the factory repository.
+
+**List the checklist and compare.** Open the factory's side in `app-template/` of the factory repository (a package area `web`, `db`, `auth`, `storage` or `styling` is `app-template/packages/<area>`; `template`, `payload`, `skills`, `docs` and `tooling` are the matching starter files) next to the project's own code:
+
+```bash
+modal-sandbox projects compare areas
+```
+
+**Write and store the report.** Write one finding for each area that has a counterpart in the project, with a verdict (`same`, `factory-better`, `project-better` or `differs-equal`) and a short reason. A proposal comes only from a `project-better` or `differs-equal` area, names one criterion (`removes-dependency`, `safer-default`, `tests` or `contracts`), gives a generic scenario or test as evidence and says why every project gains. Write at most five. The [report format](https://github.com/YoungMahesh/software-factory/blob/main/sandboxes/shared/skills/connect-project/comparison-report.md) has a complete example, and the [CLI reference](cli.md#projects-compare) lists every field and limit. Keep the file outside the project's repository, then store and read it back:
+
+```bash
+modal-sandbox projects compare save my-app comparison-report.yml
+modal-sandbox projects compare show my-app
+```
+
+**Check each proposal.** The tool composes the issue from the stored proposal, so write it with invented example names and no project name, code, comment or secret. A refusal names the rule; edit the proposal in the report, save and check again:
+
+```bash
+modal-sandbox projects compare check my-app auth-revoke-sessions-on-password-change
+```
+
+`check` fails closed. Once the project has `staging.env` (after `provision`), `check` refuses inside a sandbox because that file is never decrypted there; run it from your machine.
+
+**Decide.** Run `file` once to print the exact public text and its sha256; nothing is filed. Read the text, then run it again with that sha256 to create the issue:
+
+```bash
+modal-sandbox projects compare file my-app auth-revoke-sessions-on-password-change
+modal-sandbox projects compare file my-app auth-revoke-sessions-on-password-change --confirm <sha256>
+```
+
+To drop a proposal, record the decision instead. A declined proposal is remembered and is not proposed again by a later Comparison; a deferred one may be:
+
+```bash
+modal-sandbox projects compare decide my-app auth-revoke-sessions-on-password-change declined
+```
+
+`decide` and `file` run only from your machine or a Factory Host, never inside a sandbox, so an agent cannot decide or file for you. If `file` creates the issue but cannot record it, it prints the issue URL and exits 2; do not file again, finish the record with `modal-sandbox projects compare file my-app auth-revoke-sessions-on-password-change --record-filed <issue-url>`. The text you approve is the real control: the guard catches the project's name, copied text and secret values, not a paraphrase that reveals the project's own business logic, so read every word before you confirm. `areas` and `show` also accept `--json`.
+
+## Confirm and provision
+
+Show the detection report, the Comparison's verdicts, dependencies, and resource effects to the operator. Ask them to confirm the exact feature list before provisioning. A connection request alone does not approve features.
+
+Provision only confirmed resource-backed features. `auth` needs at least one allowed sign-up email and also requires `database`:
+
+```bash
+modal-sandbox projects provision my-app database object-storage
+modal-sandbox projects provision my-app database auth --signup-email owner@example.com
+```
+
+Provisioning creates empty resources and stores Staging Credentials in the Central Config Store. It moves no existing data. The operator is responsible for planning and performing data movement. Staging Credentials stay out of Development Sandboxes. If an operator needs local staging data, they must explicitly pull `staging.env` to an operator-controlled machine:
+
+```bash
+pull-repo-env -r my-app --name staging.env --dest /secure/operator-only/my-app-staging.env
+```
+
+Treat that file as secret; keep it outside the repository and outside the sandbox. `projects verify` reads staging values itself from the Central Config Store and must not be run in a sandbox.
+
+For a local database major-version change, the operator first dumps the old database with a compatible PostgreSQL client, retains the backup, starts the synced PostgreSQL 16 service, and restores the project's schemas and data into it. Run factory migrations before project migrations and check the restored application before retiring the old volume. Moving data into staging is a separate operator decision using the explicitly pulled credentials; review the destination and existing data before restoring. Adapting old authentication records to the factory schema also needs a project-specific migration plan. Local application services use local credentials, never the pulled staging file.
+
+## Integrate on a branch
+
+Create a branch in the project repository and install only the confirmed packaged features. Feature package names and versions come from `app-template/features.json`. Compute each GitHub Release URL from its `distribution.repository`, `distribution.tagTemplate`, and `distribution.assetTemplate`; the 1.1.0 web dependency shape is:
+
+```json
+"@repo/web": "https://github.com/<distribution.repository>/releases/download/app-template/web/v1.1.1/web-1.1.1.tgz"
+```
+
+Replace `<distribution.repository>` with the config value. Use each selected feature's `package` and `version` fields, and derive its tag and asset from the templates. Packages are prebuilt and installed anonymously from GitHub Release tarballs. No registry credentials or `.npmrc` are needed. Use pnpm 12 or newer or npm 11 or newer so the lockfile records both the tarball URL and its integrity hash. A project on pnpm 10 must regenerate its lockfile with pnpm 12.
+
+The alias uses the final segment of the package name: for example, the `database` feature installs as `@repo/db` and `object-storage` as `@repo/storage`. The synced payload assumes the web workspace is `apps/web`; align the project layout with that contract instead of editing payload files. Define root `typecheck`, `build`, and `test` scripts for the project's checks, and a web-workspace `db:migrate` script when adopting the database feature.
+
+Install dependencies from the project root, then synchronize the versioned factory payload files into the checkout:
+
+```bash
+pnpm install
+modal-sandbox projects sync my-app --dir .
+```
+
+With npm, use `npm install` instead. Commit the updated lockfile after changing dependencies; verification later installs from that committed lockfile. `sync` copies the installed packages' payload; do not edit those factory-owned files. Write project-owned glue from the skill's versioned reference templates ([1.0.0](https://github.com/YoungMahesh/software-factory/tree/main/sandboxes/shared/skills/connect-project/templates/1.0.0) for auth, styling and object storage, [1.1.0](https://github.com/YoungMahesh/software-factory/tree/main/sandboxes/shared/skills/connect-project/templates/1.1.0) for database, [1.1.1](https://github.com/YoungMahesh/software-factory/tree/main/sandboxes/shared/skills/connect-project/templates/1.1.1) for web) and confirm the contracts against the selected packages. The templates cover web health, styling, database, auth, and object storage. Merge service checks into `/api/health` and retain the project's domain logic while replacing only its own implementation of each approved service.
+
+If `sync` stops with a list of existing files, those files are the project's own (they differ from the factory's version and do not start with the "Factory-owned" header) and nothing was written. Move the project's own content, such as an extra compose service, into a file of its own and run `sync` again; pass `--overwrite <path>` for a file only when its content is to be replaced by the factory's version (see [`projects sync`](cli.md#projects-sync)).
+
+Use the factory's contract names: `DATABASE_URL`, `RESOURCE_PLANE_CA_CERT`, `BETTER_AUTH_SECRET`, `SIGNUP_ALLOWLIST`, `NEXT_PUBLIC_APP_URL`, and the S3 variables (`AWS_ACCESS_KEY_ID`, `AWS_SECRET_ACCESS_KEY`, `AWS_ENDPOINT_URL_S3`, `AWS_REGION`, `S3_BUCKET_NAME`). The database workspace uses `db:migrate`; the health handler reports resource checks at `/api/health`. If the project runs a Local Environment with Docker, use a VM Sandbox: Standard Sandboxes cannot run Docker. The local database definition uses PostgreSQL 16, matching the Resource Plane's major version.
+
+Run the project's own tests, typecheck, and production build. Review that the branch contains only approved features, expected tarball URLs and lockfile integrity, unchanged synced payload files, preserved product logic, and no credentials or project feature manifest. Open a pull request and let the operator review and merge it.
+
+## Verify the merged default branch
+
+After merge, run verification from the operator's deploy-capable machine or a Factory Host with deploy credentials. Select features matching the packages in the merged project, or omit the list to check every installed Factory package:
+
+If the project has no auth feature, its Staging Environment is fully public. Explain this and obtain explicit operator agreement before deployment. With auth, confirm the allowed sign-up emails in staging; an empty allowlist closes new registrations.
+
+```bash
+modal-sandbox projects verify my-app database object-storage
+```
+
+Verification installs from the project's lockfile, runs typecheck, production build, and the project's tests, checks payload files, runs the Clean-Room Run, deploys to the Staging Environment, and requires resource checks to be `ok`. The Clean-Room Run proves that the project runs without the factory: from the same fresh checkout, with no factory credential in the environment, it builds the image from the committed Portable Core (`Dockerfile`, `docker-compose.yml`), starts a throwaway PostgreSQL from `docker-compose.db.yml` when the project has the `database` feature, applies the migrations with the compose `migrate` service, starts `web`, and requires `/api/health` to answer with the database check `ok`. It builds a throwaway `.env` from the project's committed `.env.example` (random secrets, never an operator's or the factory's `.env`) and removes every container, network, volume and image it started, even when it fails. A failure names the stage (build, migrate, start or health) with a short output tail, and the project is not recorded. **Docker with the Compose plugin is required on the machine that runs `verify`**; there is no flag to skip the step. A project without the `web` feature's `Dockerfile` and `docker-compose.yml` has the step reported as skipped, with the reason. If it fails because the project only runs with the factory (a value the compose file or `.env.example` does not provide, a file it expects from the Factory Host), fix the project so that it runs from its documented environment variables (principle 10 of `VISION.md`), merge, and verify again. It records each installed Feature Version and `verified_commit` only after every check succeeds. Nothing is recorded from a working branch or before this command succeeds. If the manifest update fails, use the retry receipt printed by the command; do not repeat provisioning or implementation.
+
+`mobile` and `agent-skills` have no package and cannot be newly verified or recorded by this command. Leave them out of its feature list and report that limitation if they are requested; keep existing entries unchanged. This guide's verified adoption flow covers the five packaged features.
+
+The command reads Staging Credentials from the Central Config Store for deployment and is never run inside a sandbox. A sandbox resumed from an older Filesystem Snapshot retains the skills baked into that snapshot; start a sandbox with the current skill when it is needed.

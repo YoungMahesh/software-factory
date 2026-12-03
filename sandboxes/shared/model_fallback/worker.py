@@ -60,14 +60,12 @@ def tick(store, owner, rpc=bridge, now=None):
             continue
         target = decide(state, thread, snapshot["providers"], now)
         if target is None:
-            if state.get("expires_at") and state.get("reset_at", 0) >= state["expires_at"]:
+            if state.get("expires_at") and (state.get("reset_at") or 0) >= state["expires_at"]:
+                state["enabled"] = False
                 event(state, "paused", "Quota reset is beyond this sandbox's remaining lifetime")
             store.save(owner, state, generation)
             continue
-        if state.get("expires_at") and state.get("reset_at", now) >= state["expires_at"]:
-            event(state, "paused", "Quota reset is beyond this sandbox's remaining lifetime")
-            store.save(owner, state, generation)
-            continue
+        state.pop("reset_at", None)
         # Claim the attempt durably before any command, fencing concurrent Apply requests.
         state["in_flight"] = True
         if not store.save(owner, state, generation):

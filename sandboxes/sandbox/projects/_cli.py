@@ -10,6 +10,7 @@ from sandbox.config import resolve_factory_credentials, resolve_factory_root
 from sandbox.config_store import CentralConfigStore, ConfigStoreError
 from sandbox.env_store import resolve_gh_token
 from sandbox.projects._checkout import fetch_default_branch_checkout
+from sandbox.projects._compare_cli import add_compare_parser, run_compare
 from sandbox.projects._commands import run_detect, run_migrate
 from sandbox.projects._github import ProjectGitHubError, get_default_branch_revision
 from sandbox.projects._manifest import (
@@ -20,6 +21,8 @@ from sandbox.projects._manifest import (
 from sandbox.projects._provision_cli import add_provision_parser, run_provision
 from sandbox.projects._receipts import InventoryReceipt, InventoryReceiptStore
 from sandbox.projects._registry import load_registry
+from sandbox.projects._sync_cli import add_sync_parser, run_sync
+from sandbox.projects._verify_cli import add_verify_parser, run_verify
 
 
 def create_parser() -> argparse.ArgumentParser:
@@ -47,6 +50,9 @@ def create_parser() -> argparse.ArgumentParser:
     migrate.add_argument("--org", default=None, help="GitHub organization hosting the config store.")
     migrate.add_argument("--token", default=None, help="GitHub token (defaults to GH_TOKEN).")
     add_provision_parser(commands)
+    add_sync_parser(commands)
+    add_verify_parser(commands)
+    add_compare_parser(commands)
     return parser
 
 
@@ -110,10 +116,13 @@ def _retry(receipt_id: str, token_arg: str | None, receipt_store: InventoryRecei
         if remote.default_branch != receipt.default_branch or remote.commit_sha != receipt.project_commit:
             raise ValueError(
                 f"{receipt.owner}/{receipt.repo}'s default branch changed after verification. "
-                "Run the required checks again before recording this App Template release."
+                "Run the required checks again before recording these features."
             )
     manifests = ProjectManifestStore(CentralConfigStore(owner, token))
-    manifests.apply_receipt(receipt.repo, receipt.feature_id, receipt.entry, receipt.expected_feature)
+    if receipt.entries is not None:
+        manifests.apply_receipt_entries(receipt.repo, receipt.entries, receipt.expected_entries or {})
+    else:
+        manifests.apply_receipt(receipt.repo, receipt.feature_id, receipt.entry, receipt.expected_feature)
     receipt_store.remove(receipt_id)
     print(f"Completed pending inventory update for {owner}/{receipt.repo}.")
     return 0
@@ -131,6 +140,12 @@ def main(argv: list[str] | None = None, *, receipt_store: InventoryReceiptStore 
             return _connect(args.repo, args.org, args.token, receipts)
         if args.command == "provision":
             return run_provision(args, *_credentials(args.token, args.org))
+        if args.command == "sync":
+            return run_sync(args)
+        if args.command == "verify":
+            return run_verify(args, lambda: _credentials(args.token, args.org))
+        if args.command == "compare":
+            return run_compare(args, lambda: _credentials(args.token, args.org))
         if args.command == "detect":
             return _detect(args)
         if args.command == "migrate-manifests":

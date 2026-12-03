@@ -149,7 +149,7 @@ describe("quota observations and errors", () => {
     expect(page).toContain("Every 60 minutes · No-ping period Off · Weekly guard 3%");
     expect(page).toContain("Pings on: Claude, Antigravity");
     expect(page).toContain("Pings off: Codex, OpenCode");
-    expect(page).toContain('href="/settings#settings-quota-refresher"');
+    expect(page).toContain('href="/settings?section=quota-refresher"');
     expect(page).toContain(">Change in Settings<");
     expect(page).not.toContain('role="switch"');
     for (const retired of ["Automatic Refresher", "Turned off", "scheduled pings are disabled", "Quiet hours", "Manual runs still work"]) {

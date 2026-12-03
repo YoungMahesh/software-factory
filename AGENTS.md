@@ -22,13 +22,17 @@ Canonical five-role triage vocabulary. See [`docs/agents/triage-labels.md`](docs
 
 ### Vision
 
-[`VISION.md`](VISION.md) states why the factory exists and the principles new work is checked against. Read it before design work, and when a request seems to pull the factory in a new direction.
+[`VISION.md`](VISION.md) states why the factory exists and the principles new work is checked against. Read it before design work, and when a request seems to pull the factory in a new direction. When you meet a problem that is likely to recur, ask the operator "Should we modify the codebase?" (principle 8). When you stop to ask a question or propose a patch, use the `grill-with-docs` question format (principle 9). Decisions that belong to the operator are taken in the Factory Dashboard, not in a sandbox or at a command line (principle 11); until a dashboard action exists for one, ask in the principle 9 format.
 
 ### Domain docs
 
 Single-context layout (`GLOSSARY.md` and `docs/adr/` at repo root). See [`docs/agents/domain.md`](docs/agents/domain.md).
 
 ## Code & Verification standards
+
+### Pull request evidence
+
+For every PR, follow the [PR evidence policy](.agents/skills/pr/SKILL.md#pr-evidence-policy): desktop/mobile screenshots for UI changes, Before/After Mermaid flowcharts for code logic changes, explanations for unchanged logic, and explicit notes for missing evidence and known reasons. This applies when creating or updating a PR in any subsystem.
 
 ### Verification
 

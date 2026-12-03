@@ -1,0 +1,17 @@
+# Factory-owned (ADR 0137, ADR 0144): synced into the project by `modal-sandbox projects sync`,
+# never edited by hand. Keeps dependencies, build output, environment files and
+# certificates out of the Docker build context.
+.git
+.gitignore
+node_modules
+**/node_modules
+.next
+**/.next
+.expo
+**/.expo
+apps/mobile/android
+apps/mobile/ios
+.env
+.env.*
+!.env.example
+.certs

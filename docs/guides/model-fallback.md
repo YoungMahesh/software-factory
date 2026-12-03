@@ -48,4 +48,4 @@ Enrollment survives T3 and recovery-worker restarts in the same sandbox. It ends
 
 The integration suite starts an isolated T3 server with provider executables fixed to `/bin/false`. It verifies a synthetic typed quota failure, native reset cancellation, cross-provider context handoff, preserved permissions, duplicate-command idempotency, and rejection of a stale source run without sending a model request. Read-only integration has also checked live T3 thread and provider metadata. Real subscription exhaustion is not forced by the test suite.
 
-See [ADR 0142](../adr/0142-explicit-conversation-model-fallback.md) for the agreed design.
+See [ADR 0146](../adr/0146-explicit-conversation-model-fallback.md) for the agreed design.

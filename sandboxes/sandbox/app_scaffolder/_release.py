@@ -17,6 +17,16 @@ VERSION_FILE = "VERSION"
 ATTESTATION_FILE = ".factory-release.json"
 _SEMVER = re.compile(r"^(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)$")
 _IGNORED_DIRS = {".git", "node_modules", ".next", "_skills_source", "__pycache__"}
+# ADR 0135: the attestation covers only the starter content. The factory packages, their integration tests, the
+# release scripts and the registry are template-directory files that no project is scaffolded from, so a change
+# there must not make a published release look modified.
+NON_STARTER_DIRS = ("packages/", "integration/", "scripts/")
+NON_STARTER_FILES = ("features.json",)
+
+
+def is_starter_path(relative: str) -> bool:
+    """Whether a path relative to the template directory is starter content (covered by the attestation)."""
+    return not (relative.startswith(NON_STARTER_DIRS) or relative in NON_STARTER_FILES)
 
 
 @dataclass(frozen=True)
@@ -37,6 +47,8 @@ def _files(root: Path, *, exclude_attestation: bool = True) -> dict[str, tuple[i
         if any(part in _IGNORED_DIRS for part in relative.parts):
             continue
         if exclude_attestation and relative.as_posix() == ATTESTATION_FILE:
+            continue
+        if not is_starter_path(relative.as_posix()):
             continue
         if path.is_symlink():
             files[relative.as_posix()] = (0o120000, os.readlink(path).encode("utf-8"))
@@ -92,7 +104,7 @@ def _tagged_files(template_dir: Path, tag: str) -> tuple[str, dict[str, tuple[in
                 if not member.isfile() and not member.issym():
                     continue
                 name = member.name.removeprefix(prefix)
-                if not name or name == ATTESTATION_FILE:
+                if not name or name == ATTESTATION_FILE or not is_starter_path(name):
                     continue
                 stream = bundle.extractfile(member)
                 content = stream.read() if stream else b""

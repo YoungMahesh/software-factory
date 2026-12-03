@@ -20,6 +20,7 @@ import urllib.request
 import httpx
 
 from sandbox import host_config
+from sandbox._token_origin import AdminToken, TokenOrigin, origin_of, rejected_token_message
 from sandbox.caddy_wildcard._rendering import resolve_default_resource_plane_domain
 from sandbox.env_store import detect_repo_name
 
@@ -42,6 +43,10 @@ class DbHostConfig:
 
 
 ResourcePlaneConfig = DbHostConfig
+
+
+class ResourcePlaneAuthError(RuntimeError):
+    """The Resource Plane answered 401: the admin token is stale or wrong. The message never holds the value."""
 
 
 def normalize_base_url(domain_or_url: str) -> str:
@@ -77,11 +82,21 @@ def resolve_db_host_config(
             "Missing db-host domain (or Resource Plane domain). Set RESOURCE_PLANE_DOMAIN in .env or provide --domain."
         )
 
-    resolved_token = token or host_config.resource_plane_token(lambda: (
-        os.environ.get("RESOURCE_PLANE_ADMIN_TOKEN")
-        or os.environ.get("RESOURCE_PLANE_TOKEN")
-        or os.environ.get("DB_HOST_TOKEN")
-    ))
+    origin: TokenOrigin | None = TokenOrigin("RESOURCE_PLANE_ADMIN_TOKEN", "argument")
+    resolved_token = token
+    if not resolved_token:
+        found: list[TokenOrigin] = []
+
+        def _from_environment() -> str | None:
+            for name in ("RESOURCE_PLANE_ADMIN_TOKEN", "RESOURCE_PLANE_TOKEN", "DB_HOST_TOKEN"):
+                if os.environ.get(name):
+                    found.append(TokenOrigin(name, "environment"))
+                    return os.environ[name]
+            return None
+
+        resolved_token = host_config.resource_plane_token(_from_environment)
+        # The environment fallback only runs off a Factory Host; on a host the saved setting answered.
+        origin = found[0] if found else TokenOrigin("RESOURCE_PLANE_ADMIN_TOKEN", "saved-settings")
     if not resolved_token or not resolved_token.strip():
         raise ValueError(
             "The Resource Plane admin token is not saved. Add it under Resource Plane in Factory Settings > Connections."
@@ -94,7 +109,7 @@ def resolve_db_host_config(
 
     return DbHostConfig(
         domain=clean_domain,
-        admin_token=resolved_token.strip(),
+        admin_token=AdminToken(resolved_token.strip(), origin),
         base_url=base_url,
     )
 
@@ -170,6 +185,8 @@ def call_mcp_tool(
         with httpx.Client(timeout=timeout) as temp_client:
             resp = temp_client.post(mcp_endpoint, json=payload, headers=headers)
 
+    if resp.status_code == 401:
+        raise ResourcePlaneAuthError(rejected_token_message(origin_of(admin_token), mcp_endpoint))
     resp.raise_for_status()
     body = resp.json()
 

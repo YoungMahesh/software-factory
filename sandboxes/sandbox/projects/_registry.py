@@ -24,6 +24,8 @@ class RegisteredFeature:
     package: str | None
     requires: tuple[str, ...]
     libraries: tuple[str, ...]
+    payload: tuple[str, ...] = ()
+    source: str | None = None
 
     @property
     def alias(self) -> str | None:
@@ -34,8 +36,28 @@ class RegisteredFeature:
 
 
 @dataclass(frozen=True)
+class Distribution:
+    """Where release tarballs live (ADR 0141 decision 2): a GitHub Release asset per feature version."""
+
+    repository: str
+    tag_template: str
+    asset_template: str
+
+
+@dataclass(frozen=True)
 class FeatureRegistry:
     features: dict[str, RegisteredFeature]
+    distribution: Distribution | None = None
+
+    def tarball_url(self, feature_id: str, version: str) -> str | None:
+        """The URL a project's `@repo/<name>` dependency has for this feature version, or None without a package."""
+        feature = self.features.get(feature_id)
+        if self.distribution is None or feature is None or feature.alias is None:
+            return None
+        name = feature.alias.rsplit("/", 1)[-1]
+        fill = lambda template: template.replace("{name}", name).replace("{version}", version)  # noqa: E731
+        return (f"https://github.com/{self.distribution.repository}/releases/download/"
+                f"{fill(self.distribution.tag_template)}/{fill(self.distribution.asset_template)}")
 
     def __contains__(self, feature_id: object) -> bool:
         return feature_id in self.features
@@ -56,12 +78,18 @@ def parse_registry(content: str) -> FeatureRegistry:
                 package=entry.get("package"),
                 requires=tuple(entry.get("requires") or ()),
                 libraries=tuple(entry.get("libraries") or ()),
+                payload=tuple(entry.get("payload") or ()),
+                source=entry.get("source"),
             )
+        block = raw.get("distribution")
+        distribution = Distribution(
+            str(block["repository"]), str(block["tagTemplate"]), str(block["assetTemplate"]),
+        ) if isinstance(block, dict) else None
     except (json.JSONDecodeError, KeyError, TypeError, AttributeError) as exc:
         raise FeatureRegistryError(f"Feature registry {REGISTRY_FILE} is malformed: {exc}") from exc
     if not features:
         raise FeatureRegistryError(f"Feature registry {REGISTRY_FILE} lists no features.")
-    return FeatureRegistry(features)
+    return FeatureRegistry(features, distribution)
 
 
 def load_registry(template_dir: Path | None = None) -> FeatureRegistry:

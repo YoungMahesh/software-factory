@@ -41,6 +41,10 @@ RESOURCE_PLANE_SSH_KEY=.secrets/resource_plane_ssh
 | `RESOURCE_PLANE_SSH_PORT` | `22` | Remote SSH port. |
 | `RESOURCE_PLANE_SSH_KEY` | *(Required)* | Path to private SSH key file (canonically placed in `.secrets/resource_plane_ssh`). Ambient fallbacks are disabled. |
 
+#### Pin the Factory Host's SSH key (first time on a new machine)
+
+SSH commands to the VPS check its host key strictly. Pin the key once with `modal-sandbox host pin`: it prints the fingerprints it fetched and writes nothing until you type `yes` (or pass `--confirm SHA256:<fingerprint>`). The confirmed public key is stored in the Central Config Store (`factory-host/known_hosts`) and copied to `~/.config/software-factory/known_hosts`, so a new sandbox with `GH_TOKEN` and `GH_ORG_NAME` needs no further step. Without a pin the SSH commands stop before connecting; if the host key changes they stop and tell you to check the fingerprint and re-pin. `modal-sandbox doctor credentials` reports the state of each credential. See the [CLI reference](cli.md#factory-host-ssh-key-and-credentials-check-modal-sandbox-host-modal-sandbox-doctor).
+
 #### SSH Key Storage and Central Config Store (`config/env/`)
 
 Keep the multi-line SSH private key in a separate file; the factory configuration parser handles single-line values rather than embedding multi-line keys in `.env`. Under [ADR 0083](../adr/0083-mandatory-resource-plane-ssh-key-and-secrets-directory.md) and [ADR 0093](../adr/0093-central-config-store-and-dashboard-scratchpad.md):
@@ -82,7 +86,7 @@ The pipeline executes the following stages automatically:
 2. **Environment Validation**: Runs `docker info` remotely to verify the daemon.
 3. **File Synchronization**: Streams `resource-plane/` to `/opt/resource-plane` using SSH and tar. The archive excludes `.env`, `.data`, `.git`, `node_modules`, and `.next`.
 4. **Idempotent Container Orchestration**: Synchronizes `WEB_UI_USERNAME` and `WEB_UI_PASSWORD` from the factory environment and executes `./deploy.sh` remotely, ensuring the `dbhost-network` Docker bridge network exists, starting/rebuilding containers via Docker Compose, applying migrations, and polling the health endpoint.
-5. **Deterministic Credential Synchronization**: Automatically retrieves the remote `ADMIN_TOKEN` and writes `RESOURCE_PLANE_DOMAIN` (defaulting to `resources.<APPS_BASE_DOMAIN>` when `APPS_BASE_DOMAIN` is set) and `RESOURCE_PLANE_ADMIN_TOKEN` into the local root `.env` (preserving any existing values).
+5. **Deterministic Credential Synchronization**: Automatically retrieves the remote `ADMIN_TOKEN` and writes `RESOURCE_PLANE_DOMAIN` (defaulting to `resources.<APPS_BASE_DOMAIN>` when `APPS_BASE_DOMAIN` is set) and `RESOURCE_PLANE_ADMIN_TOKEN` into the local root `.env` (preserving any existing values, so a stale local token must be replaced by hand; the command warns when the local value differs from the host's). If the remote token cannot be read, the command reports whether the host was unreachable, the `.env` or its `ADMIN_TOKEN` line is missing, or the value is empty.
 
    Output on completion:
 ```text

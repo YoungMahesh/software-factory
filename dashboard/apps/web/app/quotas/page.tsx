@@ -51,7 +51,7 @@ export default function QuotasPage() {
       <div className="space-y-2">
         <div className="flex flex-wrap items-center justify-between gap-3">
           <h2 className="text-lg font-semibold">Quota Refresher</h2>
-          <Link href="/settings#settings-quota-refresher" className="inline-flex min-h-[44px] items-center text-sm text-primary-active underline">Change in Settings</Link>
+          <Link href="/settings?section=quota-refresher" className="inline-flex min-h-[44px] items-center text-sm text-primary-active underline">Change in Settings</Link>
         </div>
         <p className="text-sm text-muted">{!state ? "Loading schedule…" : state.policy ? policyLine(state.policy) : "Schedule not reported"}</p>
         {state?.policy && <>

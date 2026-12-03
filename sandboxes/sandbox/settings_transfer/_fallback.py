@@ -11,6 +11,15 @@ def export(store):
     return store.get_fallback_policy().model_dump()
 
 
+def _rules_text(rules) -> str:
+    if not rules:
+        return "None"
+    return "; ".join(
+        f"{rule.provider}/{rule.model} -> {', '.join(f'{choice.instance_id}:{choice.model}' for choice in rule.sequence)}"
+        for rule in rules
+    )
+
+
 def plan(store, incoming):
     current = store.get_fallback_policy()
     try:
@@ -21,7 +30,7 @@ def plan(store, incoming):
     fields = [FieldChange(name, label, getattr(current, name), getattr(target, name),
                           change_of(getattr(current, name), getattr(target, name)))
               for name, label in (("enabled", "Enable fallback defaults"),)]
-    fields.append(FieldChange("rules", "Fallback sequences", current.model_dump()["rules"], target.model_dump()["rules"],
+    fields.append(FieldChange("rules", "Fallback sequences", _rules_text(current.rules), _rules_text(target.rules),
                               change_of(current.rules, target.rules)))
     result = SectionPlan(ID, LABEL, status, fields=fields,
                          warnings=["Sign-in availability is checked in the destination sandbox at enrollment. Existing enrollments are unchanged."])

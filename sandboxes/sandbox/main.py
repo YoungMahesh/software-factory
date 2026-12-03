@@ -273,6 +273,14 @@ def main():
     if len(sys.argv) > 1 and sys.argv[1] == "infra":
         sys.exit(run_infra_cli(sys.argv[2:]))
 
+    if len(sys.argv) > 1 and sys.argv[1] == "host":
+        from sandbox.host_key._pin_cli import main as host_main
+        sys.exit(host_main(sys.argv[2:]))
+
+    if len(sys.argv) > 1 and sys.argv[1] == "doctor":
+        from sandbox.host_key._doctor import main as doctor_main
+        sys.exit(doctor_main(sys.argv[2:]))
+
     if len(sys.argv) > 1 and sys.argv[1] == "state":
         from sandbox.state_cli import main as state_main
         sys.exit(state_main(sys.argv[2:]))
