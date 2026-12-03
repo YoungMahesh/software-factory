@@ -29,6 +29,10 @@ _Avoid_: Hosted Sandbox Control Plane, Hosted Modal Control Plane, Factory Dashb
 **Deployment Backend**:
 The backend for deploying the Factory Backend, Factory Dashboard, Resources Dashboard, and Factory Docs, with deployment progress and outcomes retained independently of the services it deploys.
 
+**Deploy Kind**:
+One entry of the table of deployment jobs the Deployment Backend runs (the Factory Dashboard, the Factory Docs, and the Resources Dashboard). It declares the job's record, storage subdirectory, identifier prefix and conflict wording once, so adding a deploy target is one entry and one executor (ADR 0151).
+_Avoid_: Deploy type, Deploy target (for the table entry)
+
 **Factory Dashboard**:
 The factory's primary browser interface for Builder Workspaces, Development Sandboxes, Filesystem Snapshots, the Scratchpad, Quota Refresher status, Providers, and Factory Settings. A Factory Host serves it at the bare App Base Domain; a Local Factory serves it on the operator's own machine.
 _Avoid_: Sandbox Web Dashboard, Main Dashboard, Modal Sandbox Runner, runner dashboard
@@ -207,8 +211,12 @@ A Development Sandbox launched without a selected Target Repository. It can use 
 _Avoid_: Empty sandbox, blank runner
 
 **Sandbox Features**:
-The runtime and tooling a Development Sandbox was launched with, recorded at launch alongside its Modal Profile and testing mode. The Builder offers a running Development Sandbox only when its Sandbox Features include everything the operator selected.
+The runtime and tooling a Development Sandbox was launched with, recorded at launch alongside its Modal Profile and testing mode. The Builder offers a running Development Sandbox only when its Sandbox Features include everything the operator selected. They are the Launch Options marked as matched.
 _Avoid_: Capabilities, Compatibility key
+
+**Launch Option**:
+One entry of the table of things a Development Sandbox can be launched with (the VM runtime, T3 Code, XFCE, React Native, and so on). It declares the option's command-line flag, its effect on the launch environment, ports and startup stage once, and the command line, the launcher, the recorded Sandbox Features and the CLI reference derive from it (ADR 0150).
+_Avoid_: Launch flag, Sandbox switch
 
 **XFCE Desktop Sandbox**:
 A VM Sandbox with an XFCE graphical desktop available through noVNC Web Ingress.
@@ -265,6 +273,10 @@ _Avoid_: Unqualified profile, multi-profile configuration
 **Provider Account**:
 The external identity (a ChatGPT account, an Anthropic subscription, or a Google account) that a Sign-in authenticates. Several Sign-ins can belong to one Provider Account and then share its quota.
 _Avoid_: Unqualified account
+
+**Provider Registry**:
+The single table of Providers (Codex, Claude, Antigravity, and OpenCode) from which the backend and the Factory Dashboard derive each Provider's title, credential files, automation driver, and whether it has a Sign-in Pool or a quota (ADR 0149).
+_Avoid_: Provider list, Provider enum
 
 **Sign-in**:
 One saved credential for a Provider that sandboxes and factory operations can use, such as a Codex, Claude, Antigravity, or OpenCode Sign-in.
@@ -380,6 +392,14 @@ _Avoid_: Actual credit balance, verified remaining credits
 **Bootstrap Configuration**:
 The deployment-time configuration (the root `.env` file): the dashboard login, App Base Domain, the Factory Host's SSH access, and deployment tokens. It holds no credential the running Factory Backend uses, and a Local Factory needs none.
 _Avoid_: Factory Environment Configuration, environment configuration
+
+**Factory Registry**:
+A plain typed table in code that states one kind of fact the factory needs exactly once (the Host Configuration keys, the Provider Registry, the Launch Options, the Deploy Kinds). Everything else that needs the fact derives from it or is checked against it (ADR 0148, principle 12 of `VISION.md`).
+_Avoid_: Config table, constants file, Snapshot Registry (a different thing)
+
+**Generated Block**:
+A region of a documentation page between `<!-- generated:name -->` and `<!-- /generated:name -->` markers whose content a Factory Registry produces. `python -m sandbox.docgen` rewrites it, `--check` and a test fail when it is stale, and a maintainer edits the registry, never the block.
+_Avoid_: Auto-generated docs, template section
 
 **Connection**:
 One saved credential for an external service the factory uses, other than a Provider Sign-in or the T3 Connect Account: a Modal Profile, GitHub access, the Cloudflare tunnel token, the configuration-store decryption key, or the Resource Plane admin token. Managed in Factory Settings and never shown again after saving.

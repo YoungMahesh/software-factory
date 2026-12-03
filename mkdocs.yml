@@ -235,6 +235,10 @@ nav:
     - '0145: Single-Section Settings Sidebar Layout': adr/0145-single-section-settings-sidebar-layout.md
     - '0146: Explicit Conversation Model Fallback': adr/0146-explicit-conversation-model-fallback.md
     - '0147: Automation Tasks Outlive Their Authoring Sandboxes': adr/0147-automation-tasks-outlive-their-authoring-sandboxes.md
+    - '0148: Factory Facts Are Declared Once in Tables': adr/0148-factory-facts-are-declared-once-in-tables.md
+    - '0149: One Provider Registry': adr/0149-one-provider-registry.md
+    - '0150: Launch Options Are Declared Once': adr/0150-launch-options-are-declared-once.md
+    - '0151: Deploy Jobs Are Declared by Kind': adr/0151-deploy-jobs-are-declared-by-kind.md
 - Agent Guidelines:
   - Domain Documentation: agents/domain.md
   - Issue Tracker: agents/issue-tracker.md
