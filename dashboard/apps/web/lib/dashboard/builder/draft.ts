@@ -15,15 +15,9 @@ export interface BuilderDraftState {
   memory: number | null;
   testing: boolean;
   full_clone: boolean;
-  t3: boolean;
-  no_t3_persist: boolean;
-  t3_usage_volume: string;
-  t3_port: number;
-  t3_ssh_host: string;
   metro_port: number;
   modal: boolean;
   sops: boolean;
-  browser: boolean;
   react_native: boolean;
   no_cloudflare: boolean;
   xfce: boolean;
@@ -65,15 +59,9 @@ export function initialDraft(): BuilderDraftState {
     memory: 1,
     testing: false,
     full_clone: false,
-    t3: true,
-    no_t3_persist: false,
-    t3_usage_volume: "t3code-usage-v1",
-    t3_port: 3775,
-    t3_ssh_host: "",
     metro_port: 8081,
     modal: true,
     sops: true,
-    browser: false,
     react_native: false,
     no_cloudflare: true,
     xfce: false,

@@ -126,7 +126,7 @@ export function getLaunchSshConfig(result: LaunchResponse | null): string {
   if (result.ssh_config) return result.ssh_config;
   if (result.ssh_info) {
     const [host, port] = result.ssh_info;
-    const name = result.t3_ssh_host || result.sandbox_name || result.app_name || result.sandbox_id;
+    const name = result.sandbox_name || result.app_name || result.sandbox_id;
     return [
       `Host ${name}`,
       `  HostName ${host}`,

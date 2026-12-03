@@ -79,7 +79,7 @@ describe("Builder page", () => {
 
   describe("sandbox picker", () => {
     const features = (patch: Record<string, unknown> = {}) => ({
-      sandbox_id: "sb-1", t3: true, vm: true, modal: true, sops: true, t3_persist: true, browser: true,
+      sandbox_id: "sb-1", t3: true, vm: true, modal: true, sops: true,
       status: "ready", origin: "sandboxes", ...patch,
     });
     const sandbox = (id: string, patch: Record<string, unknown> = {}) =>
@@ -95,6 +95,12 @@ describe("Builder page", () => {
       expect(html).toContain("Launch new sandbox");
       expect(html).toContain("demo-sb-1");
       expect(html).not.toContain("demo-sb-other");
+    expect(html).not.toContain("T3 Code Server");
+    expect(html).not.toContain("Persist T3 Usage Volume");
+    expect(html).not.toContain("Headless Google Chrome");
+    expect(html).not.toContain("T3 Usage Volume");
+    expect(html).not.toContain("T3 Server Port");
+    expect(html).not.toContain("T3 SSH Host");
       expect(html).not.toContain("Prime");
     });
 

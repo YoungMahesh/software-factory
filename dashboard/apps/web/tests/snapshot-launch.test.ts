@@ -32,14 +32,14 @@ describe("snapshot launch name", () => {
   );
 });
 
-describe("current snapshot T3 launch controls", () => {
-  it("offers T3 as an optional snapshot launch feature", () => {
+describe("snapshot launch controls", () => {
+  it("does not offer T3 as a selectable snapshot launch feature", () => {
     const html = renderWithDashboard(createElement(SnapshotLaunchModal, {
       target: { image_id: "im-1234567890", name: "golden" },
       profiles: [], selectedProfile: "all",
       onClose: vi.fn(), onToast: vi.fn(), onLaunched: vi.fn(),
     }));
-    expect(html).toContain("T3 Code Server");
-    expect(html).toMatch(/<input type="checkbox" class="rounded border-hairline text-primary focus:ring-0" checked=""/);
+    expect(html).not.toContain("T3 Code Server");
+    expect(html).not.toContain('"t3":');
   });
 });

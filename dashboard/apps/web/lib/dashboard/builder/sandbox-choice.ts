@@ -13,15 +13,13 @@ export interface FeatureRequirements {
   testing: boolean;
   vm: boolean;
   react_native: boolean;
-  browser: boolean;
   xfce: boolean;
   modal: boolean;
   sops: boolean;
-  t3_persist: boolean;
 }
 
 /** Features match as "at least these"; these are the ones that can be required. */
-const FEATURE_FLAGS = ["vm", "react_native", "browser", "xfce", "modal", "sops", "t3_persist"] as const;
+const FEATURE_FLAGS = ["vm", "react_native", "xfce", "modal", "sops"] as const;
 
 /**
  * The requirements of a launch request. Settings such as memory and ports are not requirements,
@@ -33,15 +31,13 @@ export function requirementsFor(body: ReturnType<typeof launchRequestBody>): Fea
     testing: body.testing,
     vm: Boolean(body.vm || body.xfce),
     react_native: body.react_native,
-    browser: body.browser,
     xfce: body.xfce,
     modal: body.modal,
     sops: body.sops,
-    t3_persist: !body.no_t3_persist,
   };
 }
 
-/** Whether a sandbox can host a workspace with these requirements: recorded, with T3, and still alive or booting. */
+/** Whether a recorded T3 sandbox can host a workspace with these requirements while alive or booting. */
 export function isEligible(sandbox: SandboxSummary, required: FeatureRequirements): boolean {
   const features = sandbox.features;
   if (!features || !features.t3) return false;

@@ -204,7 +204,7 @@ describe("launching", () => {
     const { builder, inventory, browser, draft } = setup({
       profile: "alpha",
       selection: { repo: "sFactory0/software-factory", branch: "develop" },
-      initial: { draft: draftWith({ prompt: "  make a todo app  ", name: " Todo ", vm: false, memory: 4, mobile_app: true, t3_ssh_host: "  ", xfce_password: "" }) },
+      initial: { draft: draftWith({ prompt: "  make a todo app  ", name: " Todo ", vm: false, memory: 4, mobile_app: true, xfce_password: "" }) },
     });
     await builder.submit();
 
@@ -218,9 +218,7 @@ describe("launching", () => {
       memory: null,
       mobile_app: true,
       react_native: true,
-      t3_ssh_host: null,
       xfce_password: null,
-      t3_usage_volume: "t3code-usage-v1",
       profile: "alpha",
     });
     expect(draft()).toMatchObject({ prompt: "", name: "", repo: "sFactory0/software-factory", branch: "develop", web_app: false, grill_with_docs: true });
@@ -354,10 +352,10 @@ describe("Builder: handing over selected issues (ADR 0123)", () => {
 
   it("keeps the model and sandbox features as last used", async () => {
     const { builder, draft } = setup({
-      initial: { draft: draftWith({ provider: "codex", model: "gpt-6", vm: false, browser: true }) },
+      initial: { draft: draftWith({ provider: "codex", model: "gpt-6", vm: false }) },
     });
     await builder.loadIssueWork(work);
-    expect(draft()).toMatchObject({ provider: "codex", model: "gpt-6", vm: false, browser: true });
+    expect(draft()).toMatchObject({ provider: "codex", model: "gpt-6", vm: false });
   });
 
   it("asks before replacing a different prompt and changes nothing when declined", async () => {

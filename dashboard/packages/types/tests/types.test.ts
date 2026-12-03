@@ -4,6 +4,7 @@ import {
   FactoryAppViewSchema,
   FreshLaunchStreamEventSchema,
   FreshSandboxLaunchPayloadSchema,
+  SnapshotLaunchPayloadSchema,
   LaunchStatusResponseSchema,
   RepositoryCatalogCacheSchema,
   SandboxCostSchema,
@@ -140,16 +141,19 @@ describe("@dashboard/types Zod contracts", () => {
     const createDefaults = CreateAppPayloadSchema.parse({ prompt: "Build CRM" });
     expect(createDefaults.vm).toBe(true);
     expect(createDefaults.memory).toBe(1);
-    expect(createDefaults.t3).toBe(true);
     expect(createDefaults.modal).toBe(true);
     expect(createDefaults.sops).toBe(true);
     expect(createDefaults.no_cloudflare).toBe(true);
 
     const freshDefaults = FreshSandboxLaunchPayloadSchema.parse({});
     expect(freshDefaults.vm).toBe(true);
-    expect(freshDefaults.t3).toBe(true);
     expect(freshDefaults.modal).toBe(true);
     expect(freshDefaults.sops).toBe(true);
+    const legacyFreshPayload = FreshSandboxLaunchPayloadSchema.parse({ t3: false, browser: false });
+    expect(legacyFreshPayload).not.toHaveProperty("t3");
+    expect(legacyFreshPayload).not.toHaveProperty("browser");
+    const legacySnapshotPayload = SnapshotLaunchPayloadSchema.parse({ t3: false });
+    expect(legacySnapshotPayload).not.toHaveProperty("t3");
 
     const deleted = ScratchpadDeleteResponseSchema.parse({
       section: "raw",

@@ -49,10 +49,9 @@ function FreshSandboxModalContent({
   const [fullClone, setFullClone] = useState(false);
   const [vm, setVm] = useState(true);
   const [memory, setMemory] = useState<number | null>(1);
-  const [t3, setT3] = useState(true);
   // Follows the sign-in state until the operator touches the checkbox, then keeps their choice.
   const [t3ConnectChoice, setT3ConnectChoice] = useState<boolean | null>(null);
-  const t3ConnectRequested = t3ConnectChoice ?? t3ConnectDefaultEnabled(t3Connect, t3);
+  const t3ConnectRequested = t3ConnectChoice ?? t3ConnectDefaultEnabled(t3Connect, true);
   const [modalSdk, setModalSdk] = useState(true);
   const [sops, setSops] = useState(true);
   const [submitting, setSubmitting] = useState(false);
@@ -62,9 +61,9 @@ function FreshSandboxModalContent({
   const reviewedSignIns = reviewedSignInPreview(signInView, profile);
 
   useEffect(() => {
-    void signInObserver.load(profile, t3);
+    void signInObserver.load(profile, true);
     return () => signInObserver.cancel();
-  }, [signInObserver, profile, t3]);
+  }, [signInObserver, profile]);
 
   const logBoxRef = useRef<HTMLDivElement | null>(null);
 
@@ -75,7 +74,7 @@ function FreshSandboxModalContent({
   }, [logs]);
 
   async function handleLaunch() {
-    if (submitting || (t3 && !reviewedSignIns)) return;
+    if (submitting || !reviewedSignIns) return;
     if (mode === "repo" && !repo.trim()) {
       onToast("Target repository is required in repository mode.", "error");
       return;
@@ -94,7 +93,7 @@ function FreshSandboxModalContent({
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
-          profile_preview: t3 ? reviewedSignIns : undefined,
+          profile_preview: reviewedSignIns,
           mode,
           repo: mode === "repo" ? repo.trim() : null,
           github_branch: githubBranch.trim() || "main",
@@ -105,8 +104,7 @@ function FreshSandboxModalContent({
           vm,
           memory: vm ? memory : null,
           no_cloudflare: false,
-          t3,
-          t3_connect: resolveT3ConnectLaunchRequest(t3Connect, t3, t3ConnectRequested),
+          t3_connect: resolveT3ConnectLaunchRequest(t3Connect, true, t3ConnectRequested),
           modal: modalSdk,
           sops,
         }),
@@ -137,7 +135,7 @@ function FreshSandboxModalContent({
       const msg = err instanceof Error ? err.message : String(err);
       streamLogs.push(`❌ ${msg}`);
       setLogs([...streamLogs]);
-      await signInObserver.load(profile, t3);
+      await signInObserver.load(profile, true);
     } finally {
       setSubmitting(false);
     }
@@ -342,7 +340,7 @@ function FreshSandboxModalContent({
               )}
             </div>
 
-            {t3 && t3Connect.status === "signed_in" && (
+            {t3Connect.status === "signed_in" && (
               <label className="flex items-start gap-2 rounded-lg border border-hairline bg-surface-soft px-3 py-2.5 text-xs text-body">
                 <input type="checkbox" checked={t3ConnectRequested} onChange={(event) => setT3ConnectChoice(event.currentTarget.checked)} />
                 <span><span className="font-medium text-ink">Link to T3 Connect</span><span className="block text-muted">Request an account link when this sandbox starts.</span></span>
@@ -351,16 +349,7 @@ function FreshSandboxModalContent({
 
             <div className="space-y-2">
               <span className="block text-xs font-medium text-muted">Integrated Tooling</span>
-              <div className="grid grid-cols-1 sm:grid-cols-3 gap-2 text-xs text-ink">
-                <label className="flex items-center gap-2 bg-surface-soft p-2.5 rounded-lg border border-hairline cursor-pointer">
-                  <input
-                    type="checkbox"
-                    checked={t3}
-                    onChange={(e) => setT3(e.target.checked)}
-                    className="rounded border-hairline text-primary focus:ring-0"
-                  />
-                  <span>T3 Code Server</span>
-                </label>
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 text-xs text-ink">
                 <label className="flex items-center gap-2 bg-surface-soft p-2.5 rounded-lg border border-hairline cursor-pointer">
                   <input
                     type="checkbox"
@@ -383,8 +372,8 @@ function FreshSandboxModalContent({
               <BlockedNotice featureId="central-config-store" />
             </div>
 
-            {t3 && <LaunchSignInPreview view={signInView} profile={profile}
-              disabled={submitting} onRefresh={() => void signInObserver.load(profile, t3)} />}
+            <LaunchSignInPreview view={signInView} profile={profile}
+              disabled={submitting} onRefresh={() => void signInObserver.load(profile, true)} />
 
             {(logs.length > 0 || submitting) && (
               <div className="space-y-1.5 pt-1">
@@ -449,7 +438,7 @@ function FreshSandboxModalContent({
           </button>
           <button
             type="button"
-            disabled={submitting || launchBlocked || (t3 && !reviewedSignIns)}
+            disabled={submitting || launchBlocked || !reviewedSignIns}
             onClick={() => void handleLaunch()}
             className="w-full sm:w-auto inline-flex items-center justify-center px-4 py-2.5 sm:py-2 rounded-lg bg-primary hover:bg-primary-active text-sm font-medium text-on-primary shadow-sm disabled:opacity-50"
           >
