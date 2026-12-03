@@ -123,35 +123,37 @@ BASE_IMAGE_APT_PACKAGES: tuple[str, ...] = (
 )
 
 
+BASE_RUN_COMMANDS: tuple[str, ...] = (
+    # Install Node.js 24 and pnpm at image build time
+    f"curl -fsSL https://deb.nodesource.com/setup_{NODE_MAJOR}.x | bash -",
+    "apt-get install -y nodejs",
+    "corepack enable pnpm",
+    f"corepack prepare pnpm@{PNPM_VERSION} --activate",
+    # Install SOPS
+    *SOPS_INSTALL_COMMANDS,
+    # Install Cloudflared
+    "curl -fsSL https://github.com/cloudflare/cloudflared/releases/latest/download/cloudflared-linux-amd64 -o /usr/local/bin/cloudflared",
+    "chmod +x /usr/local/bin/cloudflared",
+    # Install Astral uv, uvx, and pinned ruff CLI
+    "curl -fsSL https://astral.sh/uv/install.sh | env UV_INSTALL_DIR='/usr/local/bin' sh",
+    RUFF_INSTALL_COMMAND,
+    # Symlink fd-find to fd
+    "ln -sf /usr/bin/fdfind /usr/local/bin/fd",
+    # Configure global pip defaults to allow non-venv installs when needed
+    "mkdir -p /etc && printf '[global]\\nbreak-system-packages = true\\n' > /etc/pip.conf",
+    # Configure SSH daemon
+    "mkdir -p /run/sshd /root/.ssh /etc/ssh/sshd_config.d",
+    "echo 'PermitRootLogin prohibit-password' > /etc/ssh/sshd_config.d/modal.conf",
+    "echo 'PubkeyAuthentication yes' >> /etc/ssh/sshd_config.d/modal.conf",
+    "echo 'PasswordAuthentication no' >> /etc/ssh/sshd_config.d/modal.conf",
+    "ssh-keygen -A",
+)
+
 base_image = (
     modal.Image.from_registry("ubuntu:24.04", add_python="3.12")
     .env(BASE_IMAGE_ENV)
     .apt_install(*BASE_IMAGE_APT_PACKAGES)
-    .run_commands(
-        # Install Node.js 24 and pnpm at image build time
-        f"curl -fsSL https://deb.nodesource.com/setup_{NODE_MAJOR}.x | bash -",
-        "apt-get install -y nodejs",
-        "corepack enable pnpm",
-        f"corepack prepare pnpm@{PNPM_VERSION} --activate",
-        # Install SOPS
-        *SOPS_INSTALL_COMMANDS,
-        # Install Cloudflared
-        "curl -fsSL https://github.com/cloudflare/cloudflared/releases/latest/download/cloudflared-linux-amd64 -o /usr/local/bin/cloudflared",
-        "chmod +x /usr/local/bin/cloudflared",
-        # Install Astral uv, uvx, and pinned ruff CLI
-        "curl -fsSL https://astral.sh/uv/install.sh | env UV_INSTALL_DIR='/usr/local/bin' sh",
-        RUFF_INSTALL_COMMAND,
-        # Symlink fd-find to fd
-        "ln -sf /usr/bin/fdfind /usr/local/bin/fd",
-        # Configure global pip defaults to allow non-venv installs when needed
-        "mkdir -p /etc && printf '[global]\\nbreak-system-packages = true\\n' > /etc/pip.conf",
-        # Configure SSH daemon
-        "mkdir -p /run/sshd /root/.ssh /etc/ssh/sshd_config.d",
-        "echo 'PermitRootLogin prohibit-password' > /etc/ssh/sshd_config.d/modal.conf",
-        "echo 'PubkeyAuthentication yes' >> /etc/ssh/sshd_config.d/modal.conf",
-        "echo 'PasswordAuthentication no' >> /etc/ssh/sshd_config.d/modal.conf",
-        "ssh-keygen -A",
-    )
+    .run_commands(*BASE_RUN_COMMANDS)
 )
 
 base_image = add_local_files_if_present(base_image, BASE_IMAGE_FILES)
