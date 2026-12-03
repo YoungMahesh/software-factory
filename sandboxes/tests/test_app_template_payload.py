@@ -188,9 +188,9 @@ def test_sync_copies_the_real_payload_files_and_check_then_passes(tmp_path, caps
         for path in FEATURES[feature_id]["payload"]:
             assert (project / path).read_bytes() == (payload_dir(feature_id) / path).read_bytes()
     assert projects_main(["sync", "my-app", "--dir", str(project), "--check"]) == 0
-    (project / "apps/web/drizzle.config.ts").write_text("export default {};\n")
+    (project / "apps/web/drizzle.config.ts").write_text("// Factory-owned\nexport default {};\n")
     (project / "docker-compose.storage.yml").unlink()
     capsys.readouterr()
     assert projects_main(["sync", "my-app", "--dir", str(project), "--check"]) == 1
     out = capsys.readouterr().out
-    assert "differs  apps/web/drizzle.config.ts (database)" in out and "missing  docker-compose.storage.yml (object-storage)" in out
+    assert "differs     apps/web/drizzle.config.ts (database)" in out and "missing     docker-compose.storage.yml (object-storage)" in out

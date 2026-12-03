@@ -25,9 +25,10 @@ REGISTRY_JSON = {
     },
 }
 REGISTRY = parse_registry(json.dumps(REGISTRY_JSON))
+HEADER = "# Factory-owned (ADR 0137): synced by `modal-sandbox projects sync`, never edited by hand.\n"
 PAYLOADS = {
-    "web": {"Dockerfile": "FROM node:20-alpine\n", "docker-compose.yml": "services:\n  web: {}\n"},
-    "db": {"apps/web/drizzle.config.ts": "export default {};\n"},
+    "web": {"Dockerfile": HEADER + "FROM node:20-alpine\n", "docker-compose.yml": HEADER + "services:\n  web: {}\n"},
+    "db": {"apps/web/drizzle.config.ts": "// Factory-owned (ADR 0137)\nexport default {};\n"},
 }
 
 
@@ -87,7 +88,7 @@ def test_sync_is_idempotent_and_does_not_rewrite_unchanged_files(tmp_path):
 def test_sync_restores_a_modified_file_and_leaves_the_others(tmp_path):
     project = project_with(tmp_path)
     sync_project(project, REGISTRY)
-    (project / "Dockerfile").write_text("FROM scratch\n")
+    (project / "Dockerfile").write_text(HEADER + "FROM scratch\n")
     (project / "README.md").write_text("mine\n")
     report = sync_project(project, REGISTRY)
     assert [(c.path, c.status) for c in report.differing] == [("Dockerfile", "updated")]
@@ -98,7 +99,7 @@ def test_sync_restores_a_modified_file_and_leaves_the_others(tmp_path):
 def test_check_detects_a_modified_file_and_a_missing_file_and_changes_nothing(tmp_path):
     project = project_with(tmp_path)
     sync_project(project, REGISTRY)
-    (project / "Dockerfile").write_text("FROM scratch\n")
+    (project / "Dockerfile").write_text(HEADER + "FROM scratch\n")
     (project / "docker-compose.yml").unlink()
     snapshot = tree(project)
     report = sync_project(project, REGISTRY, check=True)
@@ -272,9 +273,9 @@ def test_cli_check_exits_non_zero_on_a_difference_and_names_the_files(tmp_path, 
     assert not (project / "Dockerfile").exists()
     projects_main(["sync", "my-app", "--dir", str(project)])
     capsys.readouterr()
-    (project / "docker-compose.yml").write_text("edited\n")
+    (project / "docker-compose.yml").write_text(HEADER + "edited\n")
     assert projects_main(["sync", "my-app", "--dir", str(project), "--check"]) == 1
-    assert "differs  docker-compose.yml (web)" in capsys.readouterr().out
+    assert "differs     docker-compose.yml (web)" in capsys.readouterr().out
     projects_main(["sync", "my-app", "--dir", str(project)])
     capsys.readouterr()
     assert projects_main(["sync", "my-app", "--dir", str(project), "--check"]) == 0

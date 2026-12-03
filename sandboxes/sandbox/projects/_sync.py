@@ -2,7 +2,9 @@
 
 A payload file ships in the owning package's `payload/` folder and lands at the same relative path in the
 project. The files come from the package installed in `node_modules`, so a project is synced to the version
-it has installed. Nothing here touches the network, GitHub or the Central Config Store.
+it has installed. An existing file that differs and is not the factory's (no "Factory-owned" header, not a released
+headerless version) is the project's own: sync stops before writing anything unless `overwrite` names it (ADR 0144
+decision 4). Nothing here touches the network, GitHub or the Central Config Store.
 """
 
 from __future__ import annotations
@@ -10,9 +12,11 @@ from __future__ import annotations
 import json
 import os
 import tempfile
+from collections.abc import Iterable
 from dataclasses import dataclass
 from pathlib import Path, PurePosixPath
 
+from sandbox.projects._ownership import is_factory_file
 from sandbox.projects._registry import FeatureRegistry, RegisteredFeature
 from sandbox.projects._scan import DEPENDENCY_SECTIONS
 
@@ -23,6 +27,18 @@ _SKIPPED_DIRS = frozenset({".git", "node_modules", ".next", ".turbo", ".expo"})
 
 class SyncError(ValueError):
     """The payload files cannot be read or written safely."""
+
+
+class ProjectOwnedFilesError(SyncError):
+    """Existing files differ from the factory's and are not the factory's: nothing was written."""
+
+    def __init__(self, paths: Iterable[str]):
+        self.paths = tuple(paths)
+        super().__init__(
+            f"{', '.join(self.paths)}: existing file(s) that are not the factory's (they differ from the payload and do "
+            'not start with the "Factory-owned" header). Nothing was written. Move the project\'s own content into its '
+            "own file, then run sync again, or pass --overwrite <path> for each file to replace it."
+        )
 
 
 @dataclass(frozen=True)
@@ -46,7 +62,9 @@ class PayloadFile:
 class FileChange:
     feature_id: str
     path: str
-    # "missing" (absent from the project), "differs", or "same"; after a sync "added", "updated" or "same".
+    # In a check: "missing" (absent from the project), "same", "differs" (the factory's older copy, a sync updates it)
+    # or "not-factory" (the project's own file, a sync refuses it). After a sync: "added", "updated", "same" or
+    # "overwritten" (a project's own file replaced because `overwrite` named it).
     status: str
 
 
@@ -61,6 +79,10 @@ class SyncReport:
     @property
     def differing(self) -> tuple[FileChange, ...]:
         return tuple(change for change in self.changes if change.status != "same")
+
+    @property
+    def not_factory(self) -> tuple[FileChange, ...]:
+        return tuple(change for change in self.changes if change.status == "not-factory")
 
 
 def _safe_relative(path: str) -> PurePosixPath:
@@ -188,12 +210,15 @@ def _destination(project: Path, path: str) -> Path:
     return destination
 
 
-def _status(destination: Path, source: Path) -> str:
+def _status(destination: Path, source: Path, path: str) -> str:
     if destination.is_symlink():
-        return "differs"
+        return "not-factory"
     if not destination.exists():
         return "missing"
-    return "same" if destination.read_bytes() == source.read_bytes() else "differs"
+    existing = destination.read_bytes()
+    if existing == source.read_bytes():
+        return "same"
+    return "differs" if is_factory_file(path, existing) else "not-factory"
 
 
 def _write(destination: Path, source: Path) -> None:
@@ -209,10 +234,24 @@ def _write(destination: Path, source: Path) -> None:
         raise
 
 
-def sync_project(project: Path, registry: FeatureRegistry, *, check: bool = False) -> SyncReport:
+_APPLIED = {"missing": "added", "differs": "updated", "not-factory": "overwritten", "same": "same"}
+
+
+def _overwrite_paths(overwrite: Iterable[str], wanted: list[PayloadFile]) -> frozenset[str]:
+    paths = frozenset(_safe_relative(path.removeprefix("./")).as_posix() for path in overwrite)
+    unknown = sorted(paths - {file.path for file in wanted})
+    if unknown:
+        raise SyncError(f"--overwrite names {', '.join(unknown)}, which is not a payload file of an installed package.")
+    return paths
+
+
+def sync_project(project: Path, registry: FeatureRegistry, *, check: bool = False,
+                 overwrite: Iterable[str] = ()) -> SyncReport:
     """Compare each installed factory package's payload files with the project and, unless `check`, copy the differing ones.
 
-    Every file is read and every destination validated before the first write, so an error leaves the project untouched.
+    Every file is read, classified and validated before the first write, so an error leaves the project untouched. A
+    differing file that is not the factory's (`_ownership`) stops the run with `ProjectOwnedFilesError` unless its
+    payload path is in `overwrite`. A check never writes and reports such a file as "not-factory".
     """
     packages, skipped = installed_packages(project, registry)
     wanted: list[PayloadFile] = []
@@ -226,14 +265,18 @@ def sync_project(project: Path, registry: FeatureRegistry, *, check: bool = Fals
         if file.path in seen:
             raise SyncError(f"{file.path} is a payload file of both {seen[file.path]} and {file.feature_id}.")
         seen[file.path] = file.feature_id
+    allowed = _overwrite_paths(overwrite, wanted)
     project = project.resolve()
-    statuses = [(file, _status(_destination(project, file.path), file.source)) for file in wanted]
+    statuses = [(file, _status(_destination(project, file.path), file.source, file.path)) for file in wanted]
     if check:
         changes = tuple(FileChange(file.feature_id, file.path, status) for file, status in statuses)
         return SyncReport(tuple(packages), changes, tuple(ignored), tuple(skipped), applied=False)
+    refused = [file.path for file, status in statuses if status == "not-factory" and file.path not in allowed]
+    if refused:
+        raise ProjectOwnedFilesError(refused)
     changes = []
     for file, status in statuses:
         if status != "same":
             _write(project / file.path, file.source)
-        changes.append(FileChange(file.feature_id, file.path, {"missing": "added", "differs": "updated"}.get(status, status)))
+        changes.append(FileChange(file.feature_id, file.path, _APPLIED[status]))
     return SyncReport(tuple(packages), tuple(changes), tuple(ignored), tuple(skipped), applied=True)

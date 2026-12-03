@@ -130,6 +130,8 @@ modal-sandbox projects provision my-service database auth --signup-email owner@e
 # In the project checkout, after installing its dependencies: copy the factory packages' payload files (explicit; never run on install)
 modal-sandbox projects sync my-service --dir ./my-service
 modal-sandbox projects sync my-service --dir ./my-service --check
+# A project's own file at a payload path stops the run; replace it only by naming it (repeat the flag per file)
+modal-sandbox projects sync my-service --dir ./my-service --overwrite docker-compose.yml
 
 # From a machine with deploy credentials, after the project's pull request is merged: verify, deploy to staging, then record
 modal-sandbox projects verify my-service
@@ -189,7 +191,7 @@ It is idempotent. A second run reports the existing resources and writes nothing
 
 #### `projects sync`
 
-`sync <repo> [--dir <path>] [--check]` copies the payload files of the factory packages a project has installed into its checkout ([ADR 0137](../adr/0137-factory-services-are-delivered-as-prebuilt-packages.md) decision 3, [ADR 0138](../adr/0138-connecting-an-existing-repository-to-the-factory.md) step 4). It is a local command: it reads no credentials, calls neither GitHub nor the Central Config Store, and never runs on install. Install the project's dependencies first.
+`sync <repo> [--dir <path>] [--check] [--overwrite <path>]...` copies the payload files of the factory packages a project has installed into its checkout ([ADR 0137](../adr/0137-factory-services-are-delivered-as-prebuilt-packages.md) decision 3, [ADR 0138](../adr/0138-connecting-an-existing-repository-to-the-factory.md) step 4). It is a local command: it reads no credentials, calls neither GitHub nor the Central Config Store, and never runs on install. Install the project's dependencies first.
 
 A package's `payload/<path>` file is copied to `<path>` in the project. The packages and their files are the `payload` lists of `app-template/features.json`:
 
@@ -210,7 +212,30 @@ Factory packages: web 1.0.0, database 1.0.0
 Synced 3 of 6 payload files.
 ```
 
-It is idempotent: a second run reports that nothing changed and does not rewrite a file. `--check` changes nothing, prints each file that `differs` or is `missing`, and exits 1 when there is any (exit 0 and "All N payload files match their package versions." otherwise), which is how a project is shown to be up to date. A project with no factory packages installed prints that and exits 0.
+It is idempotent: a second run reports that nothing changed and does not rewrite a file. `--check` changes nothing, prints each file that `differs`, is `missing` or is `not-factory`, and exits 1 when there is any (exit 0 and "All N payload files match their package versions." otherwise), which is how a project is shown to be up to date. A project with no factory packages installed prints that and exits 0.
+
+**A project's own files are never replaced silently** ([ADR 0144](../adr/0144-a-factory-project-carries-a-portable-core-and-runs-without-the-factory.md) decision 4). Each payload file that already exists in the project is sorted first:
+
+| Existing file | Result |
+| :--- | :--- |
+| identical to the factory's | nothing to do (`same`) |
+| differs and starts with the `Factory-owned` header (a leading `#` or `//` comment block that contains that word) | the factory's older copy: updated, as in any upgrade (`updated`) |
+| differs, and is exactly a version the factory released without a header (`.dockerignore` and `pnpm-workspace.yaml` of `web` 1.0.0, recognized by their SHA-256 digests) | the factory's older copy, so a project that was already synced is not blocked: updated |
+| differs and has no header (or is a symlink) | the project's own file: **refused** |
+
+No marker file is added to the project; the header and the digests are the only signals. The whole run is decided before anything is written, so one refused file means that no file is written, not even the ones that would have been fine. The refusal goes to stderr, exits 1, names each file and shows what to do:
+
+```text
+$ modal-sandbox projects sync my-service --dir ./my-service
+Error: sync stopped before writing anything. These existing files differ from the factory's version and do not start with the "Factory-owned" header, so they are the project's own:
+  docker-compose.yml
+Move the project's own content into its own file, then run sync again:
+  modal-sandbox projects sync my-service
+To replace them with the factory's version anyway (the project's content in them is lost unless it is committed):
+  modal-sandbox projects sync my-service --overwrite docker-compose.yml
+```
+
+Move the project's own content (for example an extra compose service) into a file of its own, commit it, and run sync again. To replace the file with the factory's version without keeping the content, pass `--overwrite <path>` once for each file (the payload path, such as `docker-compose.yml`); the output then shows `overwritten`. The flag is per file rather than one switch so that the operator accepts each loss by name, and so that a file that a later package version starts to ship cannot be replaced without being named. `--overwrite` with a path that is not a payload file is an error, and `--overwrite` does nothing with `--check`. `projects verify` fails on a `not-factory` file with the same advice.
 
 #### `projects verify`
 
