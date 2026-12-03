@@ -12,6 +12,16 @@ def test_the_shipped_registry_is_valid_and_ordered_for_the_dashboard():
     assert [row.id for row in PROVIDERS] == ["codex", "claude", "antigravity", "opencode"]
 
 
+def test_a_pool_prefix_without_one_host_configuration_key_is_refused():
+    from dataclasses import replace
+
+    from sandbox.providers._registry import _pool_setting_key
+
+    unseeded = Provider(id="codex", title="Codex", pool=replace(codex_profiles.ADAPTER, prefix_env="NOT_A_KEY"))
+    with pytest.raises(ValueError, match="exactly one volume-prefix Host Configuration key"):
+        _pool_setting_key(unseeded)
+
+
 @pytest.mark.parametrize("rows, message", [
     ((Provider(id="codex", title="Codex"), Provider(id="codex", title="Other")), "more than once"),
     ((Provider(id="", title="Blank"),), "non-empty text"),

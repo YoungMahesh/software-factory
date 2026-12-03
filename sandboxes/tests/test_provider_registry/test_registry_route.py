@@ -6,7 +6,8 @@ from fastapi.testclient import TestClient
 from sandbox.web import create_app
 
 URL = "/api/providers"
-PREFIX_KEYS = {"codex": "CODEX_PROFILE_VOLUME_PREFIX", "claude": "CLAUDE_PROFILE_VOLUME_PREFIX"}
+# The Host Configuration keys the dashboard edits (ADR 0149, decision 4), not the environment variables they seed.
+PREFIX_KEYS = {"codex": "codex_pool_prefix", "claude": "claude_pool_prefix"}
 POOL = {"labels": ["A", "B", "C"], "sandbox_labels": ["A", "C"], "refresher_label": "B"}
 
 

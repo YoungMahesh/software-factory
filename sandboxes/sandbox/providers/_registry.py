@@ -11,6 +11,7 @@ from dataclasses import dataclass
 
 from sandbox.claude_profiles import ADAPTER as _CLAUDE_POOL
 from sandbox.codex_profiles import ADAPTER as _CODEX_POOL
+from sandbox.host_config import REGISTRY as _HOST_REGISTRY
 from sandbox.profile_pool import ProviderAdapter
 
 # Order in which the Quota Refresher opens accounts: each kind in turn, registry order within a kind.
@@ -113,3 +114,20 @@ def with_quota(kind: str | None = None) -> tuple[Provider, ...]:
 
 def host_signin_files() -> dict[str, set[str]]:
     return {row.id: set(row.host_signin_files) for row in PROVIDERS if row.host_signin_files is not None}
+
+
+def _pool_setting_key(row: Provider) -> str:
+    """The one Host Configuration key that edits this pool's prefix, found by the variable it is seeded from."""
+    keys = [key for key in _HOST_REGISTRY.keys if row.pool.prefix_env in key.seed_env]
+    if len(keys) != 1 or keys[0].type != "volume-prefix":
+        raise ValueError(f"Provider {row.id!r} needs exactly one volume-prefix Host Configuration key seeded from {row.pool.prefix_env}")
+    return keys[0].name
+
+
+# Derived once, at load: a pool whose prefix has no single Host Configuration key refuses to import.
+_POOL_SETTING_KEYS = {row.id: _pool_setting_key(row) for row in with_pool()}
+
+
+def pool_setting_key(provider_id: str) -> str:
+    """The Host Configuration key the dashboard edits for this Provider's Sign-in Pool prefix."""
+    return _POOL_SETTING_KEYS[provider_id]

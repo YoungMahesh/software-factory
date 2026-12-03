@@ -6,7 +6,7 @@
       "labels": ["A", "B", "C"],
       "sandbox_labels": ["A", "C"],
       "refresher_label": "B",
-      "prefix_setting_key": "CODEX_PROFILE_VOLUME_PREFIX"
+      "prefix_setting_key": "codex_pool_prefix"
     },
     "quota": true,
     "automation": true
@@ -18,7 +18,7 @@
       "labels": ["A", "B", "C"],
       "sandbox_labels": ["A", "C"],
       "refresher_label": "B",
-      "prefix_setting_key": "CLAUDE_PROFILE_VOLUME_PREFIX"
+      "prefix_setting_key": "claude_pool_prefix"
     },
     "quota": true,
     "automation": true

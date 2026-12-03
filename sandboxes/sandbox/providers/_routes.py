@@ -5,7 +5,7 @@ from __future__ import annotations
 from fastapi import APIRouter
 from pydantic import BaseModel
 
-from ._registry import PROVIDERS, Provider
+from ._registry import PROVIDERS, Provider, pool_setting_key
 
 
 class PoolManifest(BaseModel):
@@ -30,7 +30,7 @@ def _manifest(row: Provider) -> ProviderManifest:
     pool = None
     if row.pool is not None:
         pool = PoolManifest(labels=list(row.pool.labels), sandbox_labels=list(row.pool.sandbox_labels),
-                            refresher_label=row.pool.refresher_label, prefix_setting_key=row.pool.prefix_env)
+                            refresher_label=row.pool.refresher_label, prefix_setting_key=pool_setting_key(row.id))
     return ProviderManifest(id=row.id, title=row.title, pool=pool,
                             quota=row.quota is not None, automation=row.automation is not None)
 
