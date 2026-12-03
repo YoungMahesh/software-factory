@@ -1,0 +1,9 @@
+**
+!sandboxes/
+!sandboxes/automation-runtime/
+!sandboxes/automation-runtime/control.mjs
+!sandboxes/automation-runtime/verification/
+!sandboxes/automation-runtime/verification/**
+!sandboxes/shared/
+!sandboxes/shared/claude-managed-memory.md
+!sandboxes/shared/codex-config.toml

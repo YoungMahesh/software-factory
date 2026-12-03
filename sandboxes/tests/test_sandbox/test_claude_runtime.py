@@ -11,11 +11,20 @@ from unittest.mock import MagicMock
 import pytest
 
 from shared.t3_usage_sync import T3UsageSync
+from sandbox._sandbox_startup import CLAUDE_MANAGED_MEMORY, sandbox_defaults
 from sandbox.core import LaunchRequest
 from sandbox.launcher import SandboxLauncher
 from startup_support import inlined_startup
 
 SANDBOXES = Path(__file__).resolve().parents[2]
+
+
+def test_claude_managed_memory_documents_luna_default_and_haiku_fallback():
+    instruction = sandbox_defaults()[CLAUDE_MANAGED_MEMORY]
+    assert '{"providerInstanceId":"codex","model":"gpt-6-luna"' in instruction
+    assert '"claudeAgent","model":"claude-haiku-5-5"' in instruction
+    assert '"medium" for read-only lookups' in instruction
+    assert "Needs decision" in instruction
 
 
 @pytest.mark.parametrize("script", ["shared/startup.sh", "scripts/setup.sh"])

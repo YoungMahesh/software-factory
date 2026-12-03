@@ -47,7 +47,7 @@ jobs:
             target: automation-worker
             build_args: ""
           - name: automation-runtime
-            context: sandboxes/automation-runtime
+            context: .
             dockerfile: sandboxes/automation-runtime/Dockerfile
             target: runtime
             build_args: ""

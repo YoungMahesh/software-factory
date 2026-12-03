@@ -18,14 +18,17 @@ RUN curl -fsSL "https://github.com/pingdotgg/t3code/releases/download/v${T3_VERS
 RUN useradd --create-home --uid 10001 automation \
     && mkdir -p /state/t3 /workspace \
     && chown -R automation:automation /state /workspace
-COPY control.mjs /opt/factory-runtime/control.mjs
+COPY sandboxes/automation-runtime/control.mjs /opt/factory-runtime/control.mjs
+COPY sandboxes/shared/claude-managed-memory.md /etc/claude-code/CLAUDE.md
+COPY sandboxes/shared/codex-config.toml /etc/codex/config.toml
+RUN chmod 0644 /etc/claude-code/CLAUDE.md /etc/codex/config.toml
 
 USER automation
 WORKDIR /workspace
 ENTRYPOINT ["t3", "serve", "--base-dir", "/state/t3", "--host", "127.0.0.1", "--port", "3775", "/workspace"]
 
 FROM base AS verification
-COPY --chown=automation:automation verification /opt/factory-verification
+COPY --chown=automation:automation sandboxes/automation-runtime/verification /opt/factory-verification
 RUN chmod +x /opt/factory-verification/*.mjs \
     && ln -s antigravity.mjs /opt/factory-verification/agy
 

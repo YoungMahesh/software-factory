@@ -145,7 +145,7 @@ def main() -> int:
     try:
         if args.build:
             execute(["docker", "build", "--target", "verification", "-t", args.image,
-                     str(ROOT / "sandboxes/automation-runtime")], timeout=600)
+                     "-f", str(ROOT / "sandboxes/automation-runtime/Dockerfile"), str(ROOT)], timeout=600)
         print(json.dumps(verify(args.image), indent=2))
         return 0
     except (VerificationError, subprocess.TimeoutExpired, OSError, ValueError) as exc:

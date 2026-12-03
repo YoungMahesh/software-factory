@@ -118,5 +118,5 @@ if sys.argv[1] == "inspect":
     assert result.returncode == 0, result.stdout + result.stderr
     calls = (dashboard / "docker-calls.log").read_text()
     assert "build --force-rm -f .backend-src/sandboxes/automation-runtime/Dockerfile" in calls
-    assert "-t factory-automation-runtime:local .backend-src/sandboxes/automation-runtime" in calls
+    assert "-t factory-automation-runtime:local .backend-src" in calls
     assert "compose -p sandbox-dashboard -f docker-compose.prod.yml -f docker-compose.build.yml up -d --build" in calls
