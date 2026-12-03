@@ -50,7 +50,7 @@ fi
 if [ "${LOCAL_BUILD}" = true ] || [ "${LOCAL_BUILD_MODE:-}" = "1" ]; then
   AUTOMATION_RUNTIME_IMAGE="${FACTORY_AUTOMATION_BASE_IMAGE:-factory-automation-runtime:local}"
   docker build --force-rm -f .backend-src/sandboxes/automation-runtime/Dockerfile \
-    -t "${AUTOMATION_RUNTIME_IMAGE}" .backend-src/sandboxes/automation-runtime
+    -t "${AUTOMATION_RUNTIME_IMAGE}" .backend-src
   export FACTORY_AUTOMATION_BASE_IMAGE="${AUTOMATION_RUNTIME_IMAGE}"
   docker compose -p "${COMPOSE_PROJECT}" -f docker-compose.prod.yml -f docker-compose.build.yml up -d --build --remove-orphans
 else
