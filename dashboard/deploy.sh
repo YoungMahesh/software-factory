@@ -38,6 +38,7 @@ set +a
 
 CONTAINER_NAME="${DASHBOARD_CONTAINER_NAME:-sandbox-dashboard-web}"
 BACKEND_CONTAINER="${FACTORY_BACKEND_CONTAINER_NAME:-factory-backend}"
+WORKER_CONTAINER="${FACTORY_AUTOMATION_WORKER_CONTAINER_NAME:-factory-automation-worker}"
 COMPOSE_PROJECT="${DASHBOARD_COMPOSE_PROJECT:-sandbox-dashboard}"
 
 mkdir -p "${SCRIPT_DIR}/.data"
@@ -47,17 +48,22 @@ if ! docker network inspect dbhost-network >/dev/null 2>&1; then
 fi
 
 if [ "${LOCAL_BUILD}" = true ] || [ "${LOCAL_BUILD_MODE:-}" = "1" ]; then
+  AUTOMATION_RUNTIME_IMAGE="${FACTORY_AUTOMATION_BASE_IMAGE:-factory-automation-runtime:local}"
+  docker build --force-rm -f .backend-src/sandboxes/automation-runtime/Dockerfile \
+    -t "${AUTOMATION_RUNTIME_IMAGE}" .backend-src/sandboxes/automation-runtime
+  export FACTORY_AUTOMATION_BASE_IMAGE="${AUTOMATION_RUNTIME_IMAGE}"
   docker compose -p "${COMPOSE_PROJECT}" -f docker-compose.prod.yml -f docker-compose.build.yml up -d --build --remove-orphans
 else
   REGISTRY_TOKEN="${GHCR_TOKEN:-${GH_TOKEN:-}}"
   if [ -n "${REGISTRY_TOKEN}" ]; then
     printf '%s' "${REGISTRY_TOKEN}" | docker login ghcr.io -u "${GHCR_USERNAME:-x-access-token}" --password-stdin >/dev/null
   fi
+  docker pull "${FACTORY_AUTOMATION_BASE_IMAGE:-ghcr.io/youngmahesh/software-factory-automation-runtime:latest}"
   docker compose -p "${COMPOSE_PROJECT}" -f docker-compose.prod.yml pull
   docker compose -p "${COMPOSE_PROJECT}" -f docker-compose.prod.yml up -d --remove-orphans
 fi
 
-for cname in "${BACKEND_CONTAINER}" "${CONTAINER_NAME}"; do
+for cname in "${BACKEND_CONTAINER}" "${WORKER_CONTAINER}" "${CONTAINER_NAME}"; do
   healthy=false
   for _ in $(seq 1 60); do
     status="$(docker inspect -f '{{if .State.Health}}{{.State.Health.Status}}{{else}}{{.State.Status}}{{end}}' "${cname}" 2>/dev/null || true)"

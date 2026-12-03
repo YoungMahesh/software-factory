@@ -108,12 +108,15 @@ def test_deploy_backend_and_stop_backend_preserve_data_and_use_ghcr_sha(tmp_path
         COMMIT: {
             "FACTORY_BACKEND_IMAGE": f"ghcr.io/youngmahesh/software-factory-factory-backend:sha-{COMMIT}",
             "DASHBOARD_WEB_IMAGE": f"ghcr.io/youngmahesh/software-factory-dashboard-web:sha-{COMMIT}",
+            "FACTORY_AUTOMATION_WORKER_IMAGE": f"ghcr.io/youngmahesh/software-factory-automation-worker:sha-{COMMIT}",
+            "FACTORY_AUTOMATION_BASE_IMAGE": f"ghcr.io/youngmahesh/software-factory-automation-runtime:sha-{COMMIT}",
         }
     }
     runtime._run_ssh = Mock(return_value=subprocess.CompletedProcess([], 0, "", ""))
 
     runtime.stop_backend()
     assert "stop factory-backend" in runtime._run_ssh.call_args.args[1]
+    assert "stop automation-worker" in runtime._run_ssh.call_args.args[1]
 
     old_secret = f"factory-config-{encode_configuration(runtime._previous_values)['FACTORY_CONFIG_ID'][:40]}"
     with (
@@ -128,7 +131,10 @@ def test_deploy_backend_and_stop_backend_preserve_data_and_use_ghcr_sha(tmp_path
     assert "SOFTWARE_FACTORY_COMMIT=" + COMMIT in write_env.call_args.args[2]
     assert f"NEXT_PUBLIC_DASHBOARD_COMMIT={COMMIT}" in write_env.call_args.args[2]
     assert "pull factory-backend" in runtime._run_ssh.call_args.args[1]
-    assert "up -d --no-deps factory-backend" in runtime._run_ssh.call_args.args[1]
+    assert f"docker pull \"${{FACTORY_AUTOMATION_BASE_IMAGE" in runtime._run_ssh.call_args.args[1]
+    assert "software-factory-automation-runtime:sha-" + COMMIT in write_env.call_args.args[2]
+    assert "pull factory-backend automation-worker" in runtime._run_ssh.call_args.args[1]
+    assert "up -d --no-deps factory-backend automation-worker" in runtime._run_ssh.call_args.args[1]
 
 
 def test_deploy_backend_recovers_previous_config_from_vps_and_deploy_dashboard_verifies_commit(tmp_path):

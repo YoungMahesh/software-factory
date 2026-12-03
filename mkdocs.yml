@@ -231,6 +231,7 @@ nav:
     - '0142: The Factory Absorbs Better Practices from the Projects It Connects': adr/0142-the-factory-absorbs-better-practices-from-the-projects-it-connects.md
     - '0143: The Factory Host''s SSH Key Is Pinned Once in the Central Config Store': adr/0143-the-factory-hosts-ssh-key-is-pinned-once-in-the-central-config-store.md
     - '0144: A Factory Project Carries a Portable Core and Runs Without the Factory': adr/0144-a-factory-project-carries-a-portable-core-and-runs-without-the-factory.md
+    - '0145: Automation Tasks Outlive Their Authoring Sandboxes': adr/0145-automation-tasks-outlive-their-authoring-sandboxes.md
 - Agent Guidelines:
   - Domain Documentation: agents/domain.md
   - Issue Tracker: agents/issue-tracker.md

@@ -55,3 +55,9 @@ export const useBuilder = () => useModule(useDashboardModules().builder);
 
 /** The Scratchpad Issue Draft editor (a module with its own snapshot/subscribe). */
 export const useIssueEditor = () => useDashboardModules().issueEditor;
+
+/** Durable Factory Host automation tasks and runs, including saved Provider choices. */
+export const useAutomations = () => useModule(useDashboardModules().automations);
+
+/** Factory Host Codex and Claude sign-ins used by Automation Tasks. */
+export const useHostSignIns = () => useModule(useDashboardModules().hostSignIns);

@@ -136,6 +136,10 @@ export async function proxyToControlPlane(
 
   const headers = new Headers();
   headers.set("Authorization", authHeader);
+  for (const name of ["x-automation-credential-id", "x-automation-credential"]) {
+    const value = request.headers.get(name);
+    if (value) headers.set(name, value);
+  }
   const accept = request.headers.get("accept");
   if (accept) headers.set("Accept", accept);
   const contentType = request.headers.get("content-type");

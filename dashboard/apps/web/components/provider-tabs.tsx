@@ -6,6 +6,7 @@ import { AntigravitySignInsPage } from "@/components/antigravity-sign-ins-page";
 import { ClaudeSignInsPage } from "@/components/claude-sign-ins-page";
 import { CodexSignInsPage } from "@/components/codex-sign-ins-page";
 import { OpenCodeSignInPage } from "@/components/opencode-sign-in-page";
+import { HostSignInsPage } from "@/components/host-sign-ins-page";
 
 export const PROVIDERS_PATH = "/providers";
 
@@ -25,6 +26,7 @@ export const PROVIDER_TABS: readonly ProviderTab[] = [
   { id: "claude", label: "Claude", hostWide: false, Panel: ClaudeSignInsPage },
   { id: "antigravity", label: "Antigravity", hostWide: true, Panel: AntigravitySignInsPage },
   { id: "opencode", label: "OpenCode", hostWide: true, Panel: OpenCodeSignInPage },
+  { id: "host", label: "Factory Host", hostWide: true, Panel: HostSignInsPage },
 ];
 
 /** A missing or unknown value selects the default (first) tab. */

@@ -184,6 +184,8 @@ class DeploymentRuntime:
                 f"if [ -f {shlex.quote(cfg.remote_dir + '/docker-compose.prod.yml')} ]; then "
                 f"cd {shlex.quote(cfg.remote_dir)} && "
                 f"docker compose -p {shlex.quote(DASHBOARD_TARGET.compose_project)} "
+                "-f docker-compose.prod.yml stop automation-worker >/dev/null 2>&1 || true; "
+                f"docker compose -p {shlex.quote(DASHBOARD_TARGET.compose_project)} "
                 "-f docker-compose.prod.yml stop factory-backend; "
                 "fi"
             )
@@ -289,8 +291,9 @@ class DeploymentRuntime:
             pull_up = (
                 f"cd {shlex.quote(cfg.remote_dir)} && "
                 "set -a && . ./.env && set +a && "
-                "docker compose -p sandbox-dashboard -f docker-compose.prod.yml pull factory-backend && "
-                "docker compose -p sandbox-dashboard -f docker-compose.prod.yml up -d --no-deps factory-backend"
+                "docker pull \"${FACTORY_AUTOMATION_BASE_IMAGE:-ghcr.io/youngmahesh/software-factory-automation-runtime:latest}\" && "
+                "docker compose -p sandbox-dashboard -f docker-compose.prod.yml pull factory-backend automation-worker && "
+                "docker compose -p sandbox-dashboard -f docker-compose.prod.yml up -d --no-deps factory-backend automation-worker"
             )
             login_prefix = (
                 f"printf '%s' {shlex.quote(gh_token)} | docker login ghcr.io -u {shlex.quote(gh_user)} --password-stdin >/dev/null && "

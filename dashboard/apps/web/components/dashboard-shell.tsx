@@ -21,6 +21,7 @@ import {
   Settings,
   X,
   Zap,
+  Workflow,
 } from "lucide-react";
 import { ModalProfileScope } from "@/components/provider-tabs";
 import { QuotaIndicator } from "@/components/quota-indicator";
@@ -98,6 +99,7 @@ function ShellFrame({ children, externalLinks = [] }: DashboardShellProps) {
   const navItems = [
     { href: "/providers", label: "Providers", count: null, Icon: KeyRound, id: "nav-tab-providers" },
     { href: "/quotas", label: "Quotas", count: null, Icon: Gauge, id: "nav-tab-quotas" },
+    { href: "/automations", label: "Automations", count: null, Icon: Workflow, id: "nav-tab-automations" },
     { href: "/", label: "Builder", count: apps.length, Icon: Zap, id: "nav-tab-builder" },
     {
       href: "/sandboxes",

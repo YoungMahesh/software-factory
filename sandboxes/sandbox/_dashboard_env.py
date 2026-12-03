@@ -206,6 +206,7 @@ def build_factory_backend_remote_env(
         extra_images=image_vars,
     )
     env_vars["FACTORY_BACKEND_CONTAINER_NAME"] = DEFAULT_FACTORY_BACKEND_CONTAINER
+    env_vars["FACTORY_AUTOMATION_HOST_STATE_DIR"] = f"{DEFAULT_DASHBOARD_REMOTE_DIR}/.data"
 
     collected = collect_control_plane_secrets_dict(repo_root=root, env=dict(env_map))
     for key in FACTORY_BACKEND_PASSTHROUGH_KEYS:

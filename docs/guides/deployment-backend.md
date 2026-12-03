@@ -93,6 +93,23 @@ modal-sandbox deployment resume
 
 Pause submissions and allow running work to finish before upgrading. The upgrade check refuses active deployment execution or maintenance. Preserve the separate state/snapshot directories and verify the API and workers before reopening submissions. Update Deployment Dashboard independently with `modal-sandbox infra deployer`.
 
+## Automation runtime and recovery
+
+Automations run in the separate `automation-worker` service within the `/opt/sandbox-dashboard` Factory Backend Compose stack. The worker mounts `/opt/sandbox-dashboard/.data` and the Docker socket; it builds and runs isolated task containers from the `automation-runtime` base image. The Factory Backend API does not receive Docker access. Dashboard deployment publishes the backend, worker, and base runtime images for the selected commit; `--local-build` builds the same images on the host. Ensure the base image is available before enabling tasks. Keep the worker running and check its container health/logs alongside `factory-backend`; a stopped worker leaves schedules queued and no task execution occurs.
+
+SQLite stores task definitions/revisions, schedules, run state, and publication receipts in `.data/factory.db`. Host-side task build contexts and run state/workspaces live in `.data/automations/`; containers are disposable, but these host artifacts are needed for continuation after interruption. Pinned task image digests are held in Docker's local image store. The normal `modal-sandbox state backup` command backs up SQLite only: it does not bundle `.data/automations/` or Docker images. For a host recovery that must preserve resumable runs, stop the worker, preserve the complete `.data/automations/` directory and a matching encrypted SQLite backup together, and make the referenced Docker images available again (rebuild or restore them before resuming). Do not restore only the database and assume a missing runtime/workspace can be recreated; the run must be explicitly resumed and may be unrecoverable if its workspace artifacts are lost.
+
+Use the bundled offline protocol fixture to check the base T3 runtime after an image change:
+
+```bash
+python sandboxes/scripts/verify_automation_runtime.py --build
+python sandboxes/scripts/verify_automation_executor.py
+```
+
+This runs with Docker networking disabled and synthetic provider fixtures. It verifies protocol handling, typed quota handoff, workspace preservation, restart, and cancellation; The second command also runs the Factory executor, independent checks, and bundle delivery to a local publication sink. These checks do not exercise live provider authentication, GitHub PR creation, or inference requests. Codex and Claude automation credentials are managed separately under Factory Host Sign-ins; they remain in host credential storage and must be re-established or securely transferred when restoring to another host. Modal-backed Sign-ins and shared Provider Account quotas are unaffected by this separation.
+
+If Docker cannot confirm a runtime has stopped, Codex/Claude Sign-in reservations remain held for explicit recovery. New runtime containers refuse to start while another labeled Automation container is running. Restore Docker access and resume the affected run to stop its old container and reconcile credentials before continuing.
+
 ### Upgrading past the quota-cron retirement
 
 Upgrade **Deployment Backend** before using **Deploy Factory Dashboard** for a release that retires the `quota-cron` sidecar. The running deployment workers determine which images to require; checking out a newer application commit does not update those workers. An older worker still requires `software-factory-quota-cron:sha-<commit>`, while the newer `images.yml` correctly publishes only `factory-backend` and `dashboard-web` for the dashboard stack.

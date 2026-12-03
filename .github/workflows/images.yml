@@ -39,7 +39,17 @@ jobs:
           - name: factory-backend
             context: .
             dockerfile: sandboxes/Dockerfile
-            target: ""
+            target: api
+            build_args: ""
+          - name: automation-worker
+            context: .
+            dockerfile: sandboxes/Dockerfile
+            target: automation-worker
+            build_args: ""
+          - name: automation-runtime
+            context: sandboxes/automation-runtime
+            dockerfile: sandboxes/automation-runtime/Dockerfile
+            target: runtime
             build_args: ""
           - name: dashboard-web
             context: dashboard

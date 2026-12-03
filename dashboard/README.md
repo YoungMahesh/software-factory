@@ -27,6 +27,31 @@ Opening the form and **Refresh sign-ins** place no Sandbox Claims or Login Attem
 
 Deploy the Factory Backend and dashboard together, or deploy the backend first during a rolling upgrade. The new dashboard requires the preview endpoint for T3 launches; older dashboard clients can continue omitting the optional preview.
 
+## Automations
+
+The **Automations** page (`/automations`) manages durable Factory Host tasks and their run history. In the Dashboard, choose catalog repositories and issue a sandbox registration credential. It is shown once and grants registration/check access only to those repositories; it cannot enable a schedule or manage Sign-ins. Configure these values in the authoring Development Sandbox, then save a task JSON file and run:
+
+```bash
+modal-sandbox automations register task.json
+modal-sandbox automations check <task-id>
+```
+
+`register` saves the task as a draft and starts a host-side check (optionally bundling a local skill via `--skill-file <path>`); the explicit `check` command reruns it. The Dashboard displays check progress/results and next scheduled execution time. Task JSON fields include `name`, `repo`, optional `branch`, optional `skill`, `prompt`, relative-path-to-text `files`, a Dockerfile extension, `required_tools` (each has a name, command argv, and optional expected output), daily `schedule_time`, `grace_minutes`, `deadline_minutes`, ordered `models` (Codex, Claude, or Antigravity with provider-specific reasoning options), and optional `issue_labels`. Revisions snapshot their prompt, skill, and supporting files; active runs use their starting revision. `issue_labels` filters open issues with `ready-for-agent` plus the requested labels into `/state/task-inputs/eligible-issues.json`. The agent uses the task prompt to decide which eligible work to implement; issue claims are not automated.
+
+The host checks and builds each revision's image from the factory automation base image, runs `t3`, the selected provider CLIs, and each declared tool check inside it, and records the resulting image digest. Failed checks leave the task unready; only a checked revision with ready saved Sign-ins can be enabled. Enabled tasks run daily at the configured time in Asia/Kolkata. A single host worker runs one task at a time; later due occurrences wait only through the task's grace period, then become **Missed**. The run deadline applies across all model attempts.
+
+Codex and Claude credentials for automation use separately named **Factory Host Sign-ins** (Providers → Factory Host, `/providers?provider=host`), stored on the host and reserved during use. Antigravity uses host-managed Sign-ins. Modal-backed A/B/C Sign-ins retain their sandbox and quota-refresher roles. A second Sign-in for the same Provider Account does not create extra quota. Fallback proceeds only on a typed T3 `usage_limit` failure; coding errors, test failures, missing credentials, and timeouts do not authorize switching models. Attempts and fallback reasons are visible in run details.
+
+Runs can be cancelled while active. **Resume** creates an explicit continuation for quota-blocked, interrupted, failed, or timed-out runs and carries forward the preserved workspace when available. A worker restart reconnects to a surviving runtime; if its container is gone, the run is marked Interrupted and the host workspace remains for explicit resume. A run with uncertain GitHub publication may require verification before another publication attempt. The feature opens pull requests for review and does not merge or deploy them.
+
+Offline runtime verification (no network and no live provider requests):
+
+```bash
+python sandboxes/scripts/verify_automation_runtime.py --build
+```
+
+This verifies the pinned T3 protocol behavior with fixture providers, including typed quota handoff, preserved edits, restart, and cancellation. It does not verify live provider authentication. Host SQLite stores definitions and run records; workspace and runtime state are under `/opt/sandbox-dashboard/.data/automations/`, and the Docker image cache holds pinned runtime images. SQLite-only backup does not capture those workspace directories or images. See [deployment and recovery notes](../docs/guides/deployment-backend.md#automation-runtime-and-recovery).
+
 ## Monthly free credits
 
 The Sandboxes page loads **Starter credit estimate** cards from `GET /api/billing/summary?profile=<name|all>` on entry and Modal Profile changes. **Refresh credits** performs another read; dashboard polling does not refresh these cards. **All Profiles** groups aliases into one card per distinct Modal Workspace and keeps workspace balances separate.

@@ -46,6 +46,7 @@ def create_parser() -> argparse.ArgumentParser:
             "  modal-sandbox doctor credentials               Check each Factory Host and Resource Plane credential (never shows a value)\n"
             "  modal-sandbox state <migrate|backup|restore>   Migrate JSON state and backup/restore SQLite\n"
             "  modal-sandbox projects <connect|detect|provision|sync|verify|retry|migrate-manifests> Register projects, detect services, sync payload files, verify and record features\n"
+            "  modal-sandbox automations <register|check>     Register or check a Factory Automation Task\n"
             "  modal-sandbox create-app [OPTIONS]             Scaffold a new Next.js / Expo application\n"
             "  modal-sandbox deploy-app [OPTIONS]             Deploy a Hosted App to the VPS"
         ),

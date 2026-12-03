@@ -177,6 +177,26 @@ The API retains its existing `/api/apps` routes and `app_id` fields for Builder 
 | `GET` | `/api/models` | Basic | Available builder provider/model choices |
 | `GET` | `/api/github/repos` | Basic | Return persisted Repository Catalog from SQLite `factory.db` |
 | `POST` | `/api/github/repos/refresh` | Basic | Manually refresh Repository Catalog from GitHub |
+| `GET` | `/api/automations` | Basic | List Automation Tasks and recent runs |
+| `POST` | `/api/automations` | Basic or repository-scoped Automation credential | Register a task for an allowed catalog repository; a sandbox credential can register only within its repository scope |
+| `GET` | `/api/automations/{task_id}` | Basic | Read an Automation Task and its readiness report |
+| `PUT` | `/api/automations/{task_id}` | Basic | Save a new task revision using the expected current revision |
+| `POST` | `/api/automations/{task_id}/check` | Basic or repository-scoped Automation credential | Queue runtime image build and required-tool checks for the task revision |
+| `POST` | `/api/automations/{task_id}/enable` | Basic | Enable or pause the daily schedule; enabling requires a ready task and Provider Sign-ins |
+| `POST` | `/api/automations/{task_id}/run` | Basic | Queue a manual Automation Run |
+| `GET` | `/api/automation-runs/{run_id}` | Basic | Read one run, including attempts, logs, and publication state |
+| `POST` | `/api/automation-runs/{run_id}/cancel` | Basic | Cancel an active Automation Run |
+| `POST` | `/api/automation-runs/{run_id}/resume` | Basic | Create an explicit continuation for a resumable run state |
+| `GET` | `/api/automations/credentials` | Basic | List registration credential IDs and repository scopes without secrets |
+| `POST` | `/api/automations/credentials` | Basic | Issue a one-time repository-scoped credential for task registration and checks |
+| `DELETE` | `/api/automations/credentials/{credential_id}` | Basic | Revoke a repository-scoped task credential |
+| `GET` | `/api/host-sign-ins` | Basic | List Factory Host Codex and Claude Sign-ins without returning credentials |
+| `POST` | `/api/host-sign-ins` | Basic | Create a named Factory Host Sign-in |
+| `POST` | `/api/host-sign-ins/{sign_in_id}/login` | Basic | Start or resume login for a Factory Host Sign-in |
+| `GET` | `/api/host-sign-ins/{sign_in_id}/login` | Basic | Poll a Factory Host Sign-in login attempt |
+| `POST` | `/api/host-sign-ins/{sign_in_id}/login/code` | Basic | Complete Claude OAuth using the returned authorization code/state |
+| `DELETE` | `/api/host-sign-ins/{sign_in_id}/login` | Basic | Cancel a Factory Host Sign-in login attempt |
+| `DELETE` | `/api/host-sign-ins/{sign_in_id}` | Basic | Remove a Factory Host Sign-in when it is not reserved |
 | `POST` | `/api/internal/maintenance/close` | Basic | Close Factory Backend write admission gate for a deployment owner and return active in-process tickets |
 | `GET` | `/api/internal/maintenance/status` | Basic | Return durable SQLite maintenance gate owner and in-process active ticket counts |
 | `POST` | `/api/internal/maintenance/open` | Basic | Release Factory Backend maintenance gate held by the given owner |

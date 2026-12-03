@@ -1,0 +1,70 @@
+// Local T3 control client. Credentials never cross the container's control channel.
+import fs from "node:fs";
+import { execFileSync } from "node:child_process";
+const input = JSON.parse(fs.readFileSync(0, "utf8"));
+const tokenPath = input.rpc ? "/state/rpc-client-token" : "/state/mcp-client-token";
+// Reuse the client session: MCP request idempotency is scoped to that session.
+const token = fs.existsSync(tokenPath) ? fs.readFileSync(tokenPath, "utf8") :
+  execFileSync("t3", ["auth", "session", "issue", "--base-dir", "/state/t3",
+    "--ttl", "24h", "--token-only", ...(input.rpc ? [] : ["--subject", "mcp-client"])],
+    { encoding: "utf8" }).trim();
+if (!fs.existsSync(tokenPath)) fs.writeFileSync(tokenPath, token, { mode: 0o600 });
+const origin = "http://127.0.0.1:3775";
+const headers = { authorization: `Bearer ${token}`, "content-type": "application/json",
+  accept: "application/json, text/event-stream" };
+
+async function rpc(tag, payload) {
+  const response = await fetch(`${origin}/api/auth/websocket-ticket/rpc`, { method: "POST", headers });
+  if (!response.ok) throw new Error(`Ticket request failed: ${response.status}`);
+  const { ticket } = await response.json();
+  return await new Promise((resolve, reject) => {
+    const ws = new WebSocket(`ws://127.0.0.1:3775/ws?orchestrationProtocol=2&wsTicket=${encodeURIComponent(ticket)}`);
+    const timer = setTimeout(() => { ws.close(); reject(new Error("RPC timed out")); }, 15000);
+    ws.addEventListener("open", () => ws.send(JSON.stringify({
+      _tag: "Request", id: "1", tag, payload, headers: [],
+    })));
+    ws.addEventListener("message", ({ data }) => {
+      const value = JSON.parse(String(data));
+      for (const frame of Array.isArray(value) ? value : [value]) {
+        if (frame._tag !== "Exit" || String(frame.requestId) !== "1") continue;
+        clearTimeout(timer); ws.close();
+        if (frame.exit._tag === "Success") resolve(frame.exit.value);
+        else reject(new Error(JSON.stringify(frame.exit)));
+      }
+    });
+    ws.addEventListener("error", () => { clearTimeout(timer); reject(new Error("WebSocket failed")); });
+  });
+}
+
+let sequence = 0;
+async function mcp(method, params) {
+  const response = await fetch(`${origin}/mcp`, {
+    method: "POST", headers, body: JSON.stringify({ jsonrpc: "2.0", id: ++sequence, method, params }),
+  });
+  if (!response.ok) throw new Error(`MCP request failed: ${response.status}`);
+  const session = response.headers.get("mcp-session-id");
+  if (session) headers["mcp-session-id"] = session;
+  const body = await response.text();
+  for (const line of body.split("\n")) {
+    const text = line.startsWith("data:") ? line.slice(5).trim() : line.trim();
+    if (!text.startsWith("{")) continue;
+    const value = JSON.parse(text);
+    if (value.error) throw new Error(JSON.stringify(value.error));
+    if (value.result?.isError) throw new Error(JSON.stringify(value.result));
+    if (value.result) return value.result.structuredContent ?? value.result;
+  }
+  throw new Error("MCP returned no result");
+}
+
+let result;
+if (input.rpc) result = await rpc(input.rpc, input.payload);
+else {
+  await mcp("initialize", { protocolVersion: "2024-11-05", capabilities: {},
+    clientInfo: { name: "factory-automation-verification", version: "1" } });
+  const initialized = await fetch(`${origin}/mcp`, { method: "POST", headers,
+    body: JSON.stringify({ jsonrpc: "2.0", method: "notifications/initialized" }) });
+  if (!initialized.ok) throw new Error(`MCP initialization failed: ${initialized.status}`);
+  result = input.tool ? await mcp("tools/call", { name: input.tool, arguments: input.arguments ?? {} })
+    : await mcp("tools/list", {});
+}
+process.stdout.write(JSON.stringify(result));
