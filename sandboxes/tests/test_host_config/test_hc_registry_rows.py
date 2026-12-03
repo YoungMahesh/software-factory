@@ -1,0 +1,89 @@
+"""The Host Configuration registry validates itself and the tables derived from it agree with their expectations (ADR 0148).
+
+Decision 3: identifiers are unique, referenced identifiers exist, and a bad row fails when the module loads. Decision 2:
+a copy derived from the registry is pinned here, so a change to a key shows up in a reviewed diff.
+"""
+
+import pytest
+
+from sandbox.host_config import REGISTRY, Key, Registry
+from sandbox.host_config import _connections, _pools
+from sandbox.host_config._docs import render_host_config_keys
+from sandbox.host_config._registry import validate_registry
+from sandbox.host_config._pool_prefix import DEFAULT_PREFIXES
+
+
+def _pool_keys():
+    return (
+        Key("codex_pool_prefix", "Codex prefix", type="volume-prefix", seed_env=("CODEX_PROFILE_VOLUME_PREFIX",), default="factory-codex"),
+        Key("claude_pool_prefix", "Claude prefix", type="volume-prefix", seed_env=("CLAUDE_PROFILE_VOLUME_PREFIX",), default="factory-claude"),
+        Key("codex_status_secret", "Codex secret", secret=True, generated=True, seed_env=("CODEX_STATUS_SECRET",)),
+        Key("claude_status_secret", "Claude secret", secret=True, generated=True, seed_env=("CLAUDE_STATUS_SECRET",)),
+    )
+
+
+def test_the_real_registry_passes_its_own_validation():
+    assert validate_registry(REGISTRY) is REGISTRY
+
+
+def test_a_registry_with_a_repeated_key_name_is_refused():
+    with pytest.raises(ValueError, match="'git_name' is declared more than once"):
+        validate_registry(Registry(_pool_keys() + (Key("git_name", "A"), Key("git_name", "B"))))
+
+
+def test_a_registry_with_a_repeated_launch_variable_is_refused():
+    keys = (Key("a", "A", launch_env="SAME"), Key("b", "B", launch_env="SAME"))
+    with pytest.raises(ValueError, match="launch variable 'SAME' is declared more than once"):
+        validate_registry(Registry(keys + _pool_keys()))
+
+
+def test_a_registry_with_a_repeated_seed_variable_is_refused():
+    keys = (Key("a", "A", seed_env=("SEED",)), Key("b", "B", seed_env=("SEED",)))
+    with pytest.raises(ValueError, match="seed variable 'SEED' is declared more than once"):
+        validate_registry(Registry(keys + _pool_keys()))
+
+
+def test_a_connection_without_a_launch_variable_is_refused():
+    with pytest.raises(ValueError, match="needs a launch variable"):
+        validate_registry(Registry(_pool_keys() + (Key("orphan", "Orphan", connection=True),)))
+
+
+def test_a_key_without_a_label_is_refused():
+    with pytest.raises(ValueError, match="needs a name and a label"):
+        validate_registry(Registry(_pool_keys() + (Key("nameless", ""),)))
+
+
+@pytest.mark.parametrize("missing", ["codex_pool_prefix", "claude_status_secret"])
+def test_a_sign_in_pool_that_refers_to_an_unregistered_key_is_refused(missing):
+    keys = tuple(key for key in _pool_keys() if key.name != missing)
+    with pytest.raises(ValueError, match=f"refers to {missing!r}, which is not registered"):
+        validate_registry(Registry(keys))
+
+
+def test_the_connection_overlay_is_derived_from_the_declared_connections():
+    assert _connections._VARIABLES == {
+        "CLOUDFLARE_TUNNEL_TOKEN": "tunnel_token",
+        "AGE_PRIVATE_KEY": "age_private_key",
+        "RESOURCE_PLANE_ADMIN_TOKEN": "resource_plane_admin_token",
+        "RESOURCE_PLANE_DOMAIN": "resource_plane_domain",
+    }
+    assert {key.name for key in REGISTRY.keys if key.connection} == set(_connections._VARIABLES.values())
+
+
+def test_the_sign_in_pool_variables_are_the_seed_variables_of_their_keys():
+    assert _pools.VARIABLES == {
+        "codex": ("CODEX_PROFILE_VOLUME_PREFIX", "CODEX_STATUS_SECRET"),
+        "claude": ("CLAUDE_PROFILE_VOLUME_PREFIX", "CLAUDE_STATUS_SECRET"),
+    }
+    assert set(_pools.VARIABLES) == set(DEFAULT_PREFIXES)
+
+
+def test_the_rendered_key_table_has_one_row_per_registered_key_in_order():
+    rows = [line for line in render_host_config_keys().splitlines() if line.startswith("| `")]
+    assert [row.split("|")[1].strip() for row in rows] == [f"`{key.name}`" for key in REGISTRY.keys]
+
+
+def test_the_rendered_key_table_never_carries_a_value_or_a_default():
+    text = render_host_config_keys()
+    assert all(key.default not in text for key in REGISTRY.keys if isinstance(key.default, str))
+    assert "AGE-SECRET-KEY" not in text
