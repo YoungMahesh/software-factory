@@ -1,0 +1,136 @@
+"""Characterization pins for the launch options (ADR 0150): what the launcher computes for each combination.
+
+These tests pin today's behavior before the options become one registry. They run the real
+launcher against fakes: no Modal object is created.
+"""
+
+from __future__ import annotations
+
+import json
+import os
+from pathlib import Path
+import uuid
+from unittest.mock import MagicMock, patch
+
+import pytest
+
+from sandbox.cli import create_parser
+from sandbox.core import LaunchRequest
+from sandbox.launcher import SandboxLauncher
+
+FIXTURES = Path(__file__).resolve().parents[1] / "fixtures" / "launch_options"
+BASE_ENV_KEYS = frozenset({
+    "SSH_AUTHORIZED_KEY", "PORT", "HOSTNAME", "APP_NAME", "MODAL_APP_NAME", "SANDBOX_NAME",
+    "TZ", "DEFAULT_TIMEZONE", "CLAUDE_CODE_SUBAGENT_MODEL",
+})
+
+CASES: dict[str, dict] = {
+    "none": {},
+    "vm": {"vm": True},
+    "vm_memory": {"vm": True, "memory": 4},
+    "t3": {"t3": True},
+    "t3_no_persist": {"t3": True, "no_t3_persist": True},
+    "t3_custom": {"t3": True, "t3_port": 4000, "t3_ssh_host": "my-alias", "t3_usage_volume": "my-volume"},
+    "xfce": {"xfce": True},
+    "xfce_custom": {"xfce": True, "xfce_port": 6080, "xfce_password": "pw"},
+    "xfce_web_port_password": {"xfce": True, "xfce_password": "pw"},
+    "react_native": {"react_native": True},
+    "react_native_port": {"react_native": True, "metro_port": 9000},
+    "modal": {"modal": True},
+    "sops": {"sops": True},
+    "browser": {"browser": True},
+    "modal_sops_browser": {"modal": True, "sops": True, "browser": True},
+    "no_cloudflare": {"no_cloudflare": True},
+    "profile": {"profile": "work"},
+    "snapshot": {"from_snapshot": "im-123"},
+    "repo_full_clone": {"name": None, "repo": "owner/repo", "full_clone": True},
+    "everything": {
+        "t3": True, "react_native": True, "xfce": True, "xfce_port": 6080, "modal": True,
+        "sops": True, "browser": True, "vm": True, "memory": 2, "no_cloudflare": True,
+    },
+}
+
+
+def run_case(kwargs: dict) -> dict:
+    """Launches one request against fakes and returns what the launcher computed."""
+    kwargs = {"name": "box", **kwargs}
+    sandbox = MagicMock()
+    sandbox.object_id = "sb-pin"
+    sandbox.poll.return_value = None
+    sandbox.tunnels.return_value = {}
+    build_image = MagicMock(return_value=MagicMock())
+    with (
+        patch.dict(os.environ, {"GH_TOKEN": "t", "GH_ORG_NAME": "owner"}, clear=True),
+        patch("modal.Sandbox.create", return_value=sandbox) as create,
+        patch("modal.App.lookup"),
+        patch("sandbox.launcher.uuid.uuid4", return_value=uuid.UUID(int=0)),
+        patch("modal.Image.from_id"),
+        patch("modal.Volume.from_name", side_effect=lambda name, **_: f"volume:{name}"),
+        patch("sandbox.profiles.get_client_for_profile"),
+        patch("sandbox.profiles.parse_modal_tokens_env", return_value={"p": "t"}),
+        patch("sandbox._launcher_secrets.build_sandbox_secrets", return_value=[]),
+    ):
+        running = SandboxLauncher.run(
+            req=LaunchRequest(**kwargs),
+            repo_root=Path("/nonexistent-pin-root"),
+            build_image_fn=build_image,
+            load_pubkey_fn=lambda: "ssh-ed25519 pin",
+            resolve_git_identity_fn=lambda: {},
+            resolve_provenance_fn=lambda root: {},
+            resolve_vault_bundle_fn=lambda *a, **k: None,
+        )
+    options = create.call_args.kwargs
+    response = running.response.model_dump()
+    for volatile in ("sandbox_id", "app_name", "sandbox_name", "ssh_config", "t3_qr_code", "t3_url", "xfce_url"):
+        response.pop(volatile)
+    return {
+        "env": {k: v for k, v in options["env"].items() if k not in BASE_ENV_KEYS},
+        "encrypted_ports": options["encrypted_ports"],
+        "unencrypted_ports": options["unencrypted_ports"],
+        "volumes": {path: str(volume) for path, volume in sorted(options["volumes"].items())},
+        "runtime": options["runtime"],
+        "image_args": {k: v for k, v in build_image.call_args.kwargs.items()} if build_image.called else None,
+        "response": response,
+    }
+
+
+@pytest.mark.parametrize("case", sorted(CASES))
+def test_launcher_computes_the_pinned_environment_ports_and_volumes(case):
+    expected = json.loads((FIXTURES / "launcher_matrix.json").read_text())[case]
+    assert json.loads(json.dumps(run_case(CASES[case]))) == expected
+
+
+def test_the_pinned_matrix_covers_exactly_the_cases_listed_here():
+    assert set(json.loads((FIXTURES / "launcher_matrix.json").read_text())) == set(CASES)
+
+
+# --- command line: parse result and --help text -------------------------------------------------
+
+LAUNCH_ARGV = [
+    ["--name", "box"],
+    ["--name", "box", "--vm", "--memory", "3", "--no-cloudflare", "--sops", "--browser", "--modal", "--profile", "p"],
+    ["--name", "box", "--t3code", "--t3-port", "4000", "--t3-ssh-host", "h", "--t3-usage-volume", "v"],
+    ["--name", "box", "--t3", "--no-t3-persist"],
+    ["--name", "box", "--react-native", "--metro-port", "9000"],
+    ["--name", "box", "--xfce", "--xfce-port", "6080", "--xfce-password", "pw", "--no-ssh-config"],
+    ["-r", "o/r", "-b", "dev", "--full-clone", "--test", "--remote", "--endpoint-url", "https://x"],
+    ["--name", "box", "--from-snapshot", "im-1"],
+    ["--snapshot", "sb-1", "--terminate", "--snapshot-ttl", "7", "--snapshot-timeout", "9"],
+]
+
+
+@pytest.mark.parametrize("argv", LAUNCH_ARGV, ids=[" ".join(a) for a in LAUNCH_ARGV])
+def test_parser_result_for_launch_arguments_is_pinned(argv):
+    table = json.loads((FIXTURES / "cli_parse.json").read_text())
+    assert vars(create_parser().parse_args(argv)) == table[" ".join(argv)]
+
+
+def test_the_pinned_parse_table_covers_exactly_the_arguments_listed_here():
+    assert set(json.loads((FIXTURES / "cli_parse.json").read_text())) == {" ".join(a) for a in LAUNCH_ARGV}
+
+
+def test_help_text_is_pinned(monkeypatch):
+    monkeypatch.setenv("COLUMNS", "100")
+    parser = create_parser()
+    parser.prog = "modal-sandbox"  # argv[0] differs by how pytest is invoked
+    assert parser.format_help() == (FIXTURES / "launch_help.txt").read_text()
