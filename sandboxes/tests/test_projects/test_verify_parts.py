@@ -4,14 +4,25 @@ from __future__ import annotations
 
 import io
 import json
+import stat
 import tarfile
+from pathlib import Path
 
 import pytest
 from projects_support import ROOT, SHA, MemoryConfigStore
 from sandbox.config_store import ConfigStoreHTTPError
 from sandbox.projects._checkout import extract_all, fetch_full_checkout
 from sandbox.projects._cli import main as projects_main
-from sandbox.projects._gate import PNPM_UPGRADE_NOTE, gate_environment, run_command
+from sandbox.projects._gate import (
+    PNPM_UPGRADE_NOTE,
+    CommandResult,
+    GateError,
+    _major,
+    detect_package_manager,
+    gate_environment,
+    install_dependencies,
+    run_command,
+)
 from sandbox.projects._github import ProjectGitHubError
 from sandbox.projects._health import HealthError, await_health, evaluate_health, fetch_health, required_checks
 from sandbox.projects._manifest import FeatureConflictError, ProjectManifestError, ProjectManifestStore
@@ -136,9 +147,49 @@ def test_the_full_checkout_enforces_a_size_budget(tmp_path, monkeypatch):
 def test_the_gate_environment_carries_tooling_and_no_credentials(tmp_path):
     source = {"PATH": "/usr/bin", "HOME": "/home/operator", "GH_TOKEN": "t", "AGE_PRIVATE_KEY": "k",
               "RESOURCE_PLANE_SSH_KEY": "/k", "NPM_TOKEN": "n", "HTTPS_PROXY": "http://proxy", "LANG": "C"}
-    env = gate_environment(tmp_path, source)
-    assert env == {"PATH": "/usr/bin", "HTTPS_PROXY": "http://proxy", "LANG": "C", "HOME": str(tmp_path),
-                   "CI": "1", "NEXT_TELEMETRY_DISABLED": "1"}
+    cache = tmp_path / "cache"
+    env = gate_environment(tmp_path / "home", {**source, "XDG_CACHE_HOME": str(cache)})
+    assert env == {"PATH": "/usr/bin", "HTTPS_PROXY": "http://proxy", "LANG": "C", "HOME": str(tmp_path / "home"),
+                   "CI": "1", "NEXT_TELEMETRY_DISABLED": "1", "COREPACK_ENABLE_DOWNLOAD_PROMPT": "0",
+                   "COREPACK_HOME": str(cache / "software-factory" / "corepack")}
+
+
+def test_the_gate_keeps_a_private_corepack_cache_outside_the_throwaway_home(tmp_path):
+    home = tmp_path / "throwaway"
+    cache_root = tmp_path / "xdg"
+    env = gate_environment(home, {"XDG_CACHE_HOME": str(cache_root), "HOME": "/home/operator"})
+    corepack = Path(env["COREPACK_HOME"])
+    assert corepack == cache_root / "software-factory" / "corepack" and corepack.is_dir()
+    assert stat.S_IMODE(corepack.stat().st_mode) == 0o700
+    assert home not in corepack.parents and env["HOME"] == str(home)
+    assert gate_environment(home, {"XDG_CACHE_HOME": str(cache_root)})["COREPACK_HOME"] == str(corepack)  # reuse
+    default = gate_environment(home, {"HOME": str(tmp_path / "operator")})  # no XDG_CACHE_HOME: ~/.cache
+    assert default["COREPACK_HOME"] == str(tmp_path / "operator" / ".cache" / "software-factory" / "corepack")
+
+
+def test_an_operator_set_corepack_home_is_kept(tmp_path):
+    env = gate_environment(tmp_path / "home", {"COREPACK_HOME": "/opt/corepack", "XDG_CACHE_HOME": str(tmp_path / "xdg")})
+    assert env["COREPACK_HOME"] == "/opt/corepack" and not (tmp_path / "xdg").exists()
+
+
+def test_an_uncreatable_corepack_cache_leaves_corepack_home_unset(tmp_path):
+    blocker = tmp_path / "file"
+    blocker.write_text("x")
+    assert "COREPACK_HOME" not in gate_environment(tmp_path / "home", {"XDG_CACHE_HOME": str(blocker)})
+
+
+def test_the_version_is_read_from_the_last_non_empty_line():
+    banner = ("! Corepack is about to download https://registry.npmjs.org/pnpm/-/pnpm-12.25.1.tgz\n"
+              "Downloading the pnpm 12.25.1 binary for linux-x64...\n12.25.1\n\n")
+    assert _major(banner) == 12 and _major("v11.3.0") == 11
+    assert _major("Downloading the pnpm 12.25.1 binary...\n") is None and _major("") is None
+
+
+def test_install_stops_with_the_tail_when_the_output_has_no_version_line(tmp_path):
+    (tmp_path / "pnpm-lock.yaml").write_text("")
+    manager = detect_package_manager(tmp_path)
+    with pytest.raises(GateError, match=r"Cannot run `pnpm --version` here: Downloading pnpm"):
+        install_dependencies(tmp_path, manager, lambda *args: CommandResult(0, "Downloading pnpm...\n"), {}, lambda s: None)
 
 
 def test_the_real_runner_captures_output_and_reports_a_missing_tool(tmp_path):

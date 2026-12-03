@@ -77,8 +77,28 @@ def gate_environment(home: Path, source: Mapping[str, str] | None = None) -> dic
     """
     source = os.environ if source is None else source
     env = {key: value for key, value in source.items() if key in _ENV_ALLOWLIST}
-    env.update({"HOME": str(home), "CI": "1", "NEXT_TELEMETRY_DISABLED": "1"})
+    env.update({"HOME": str(home), "CI": "1", "NEXT_TELEMETRY_DISABLED": "1", "COREPACK_ENABLE_DOWNLOAD_PROMPT": "0"})
+    if "COREPACK_HOME" not in env:
+        cache = _corepack_cache(source)
+        if cache is not None:
+            env["COREPACK_HOME"] = str(cache)
     return env
+
+
+def _corepack_cache(source: Mapping[str, str]) -> Path | None:
+    """A Corepack cache that outlives the throwaway HOME, so a run does not download the package manager again.
+
+    It lives in the factory's own cache directory (`$XDG_CACHE_HOME`, else `~/.cache`) and holds only downloaded
+    package-manager binaries, never credentials. If it cannot be created the run falls back to Corepack's default,
+    which is the throwaway HOME.
+    """
+    base = source.get("XDG_CACHE_HOME") or str(Path(source.get("HOME") or Path.home()) / ".cache")
+    cache = Path(base) / "software-factory" / "corepack"
+    try:
+        cache.mkdir(mode=0o700, parents=True, exist_ok=True)
+    except OSError:
+        return None
+    return cache
 
 
 def run_command(argv: Sequence[str], cwd: Path, env: Mapping[str, str], *, timeout: int = 1800) -> CommandResult:
@@ -110,7 +130,9 @@ def detect_package_manager(checkout: Path) -> PackageManager:
 
 
 def _major(output: str) -> int | None:
-    match = re.match(r"\s*v?(\d+)\.", output)
+    """The major version on the last non-empty line, so a download banner or other first-run noise before it is ignored."""
+    lines = [line for line in output.splitlines() if line.strip()]
+    match = re.match(r"\s*v?(\d+)\.", lines[-1]) if lines else None
     return int(match.group(1)) if match else None
 
 
