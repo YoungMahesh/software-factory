@@ -13,6 +13,7 @@ module must never hold a from-import reference to them.
 
 from __future__ import annotations
 
+from dataclasses import dataclass
 import logging
 from typing import Callable
 
@@ -113,24 +114,54 @@ def _resolve_client(profile: str | None) -> modal.Client | None:
         ) from exc
 
 
+@dataclass(frozen=True)
+class FailureRule:
+    """One row of the failure table: which exceptions it matches, the status, and the message rule.
+
+    `markers`, when set, narrows `exc_type` to messages containing one of them (case-insensitive).
+    `detail` and `log` are templates over `{message}`, the exception's `str()`.
+    """
+
+    exc_type: type[Exception]
+    status: int
+    detail: str = "{message}"
+    log: str | None = None
+    markers: tuple[str, ...] | None = None
+
+    def matches(self, exc: Exception) -> bool:
+        if not isinstance(exc, self.exc_type):
+            return False
+        if self.markers is None:
+            return True
+        lowered = str(exc).lower()
+        return any(marker in lowered for marker in self.markers)
+
+
+# Ordered: the first matching row wins. ProfilePreviewChanged is a ValueError, so it precedes ValueError.
+_LAUNCH_FAILURE_RULES: tuple[FailureRule, ...] = (
+    FailureRule(ProfilePreviewChanged, status.HTTP_409_CONFLICT),
+    FailureRule(ValueError, status.HTTP_400_BAD_REQUEST),
+    FailureRule(
+        FileNotFoundError,
+        status.HTTP_500_INTERNAL_SERVER_ERROR,
+        detail="Factory Backend missing credentials: {message}. Ensure GH_TOKEN is present in .env and redeploy.",
+        log="Factory Backend missing credentials: {message}",
+        markers=_CREDENTIAL_MARKERS,
+    ),
+    FailureRule(FileNotFoundError, status.HTTP_404_NOT_FOUND),
+    FailureRule(modal.exception.AlreadyExistsError, status.HTTP_409_CONFLICT, detail="Sandbox already exists: {message}"),
+    FailureRule(
+        Exception,
+        status.HTTP_500_INTERNAL_SERVER_ERROR,
+        detail="Failed to launch sandbox: {message}",
+        log="Failed to launch sandbox: {message}",
+    ),
+)
+
+
 def _launch_failure(exc: Exception) -> HTTPException:
-    if isinstance(exc, ProfilePreviewChanged):
-        return HTTPException(status_code=status.HTTP_409_CONFLICT, detail=str(exc))
-    if isinstance(exc, ValueError):
-        return HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=str(exc))
-    if isinstance(exc, FileNotFoundError):
-        message = str(exc)
-        if any(marker in message.lower() for marker in _CREDENTIAL_MARKERS):
-            logger.error("Factory Backend missing credentials: %s", message)
-            return HTTPException(
-                status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
-                detail=f"Factory Backend missing credentials: {message}. Ensure GH_TOKEN is present in .env and redeploy.",
-            )
-        return HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=message)
-    if isinstance(exc, modal.exception.AlreadyExistsError):
-        return HTTPException(status_code=status.HTTP_409_CONFLICT, detail=f"Sandbox already exists: {exc}")
-    logger.error("Failed to launch sandbox: %s", exc)
-    return HTTPException(
-        status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
-        detail=f"Failed to launch sandbox: {exc}",
-    )
+    message = str(exc)
+    rule = next(row for row in _LAUNCH_FAILURE_RULES if row.matches(exc))
+    if rule.log is not None:
+        logger.error("%s", rule.log.format(message=message))
+    return HTTPException(status_code=rule.status, detail=rule.detail.format(message=message))
