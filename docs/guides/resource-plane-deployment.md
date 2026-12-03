@@ -82,7 +82,7 @@ The pipeline executes the following stages automatically:
 2. **Environment Validation**: Runs `docker info` remotely to verify the daemon.
 3. **File Synchronization**: Streams `resource-plane/` to `/opt/resource-plane` using SSH and tar. The archive excludes `.env`, `.data`, `.git`, `node_modules`, and `.next`.
 4. **Idempotent Container Orchestration**: Synchronizes `WEB_UI_USERNAME` and `WEB_UI_PASSWORD` from the factory environment and executes `./deploy.sh` remotely, ensuring the `dbhost-network` Docker bridge network exists, starting/rebuilding containers via Docker Compose, applying migrations, and polling the health endpoint.
-5. **Deterministic Credential Synchronization**: Automatically retrieves the remote `ADMIN_TOKEN` and writes `RESOURCE_PLANE_DOMAIN` (defaulting to `resources.<APPS_BASE_DOMAIN>` when `APPS_BASE_DOMAIN` is set) and `RESOURCE_PLANE_ADMIN_TOKEN` into the local root `.env` (preserving any existing values).
+5. **Deterministic Credential Synchronization**: Automatically retrieves the remote `ADMIN_TOKEN` and writes `RESOURCE_PLANE_DOMAIN` (defaulting to `resources.<APPS_BASE_DOMAIN>` when `APPS_BASE_DOMAIN` is set) and `RESOURCE_PLANE_ADMIN_TOKEN` into the local root `.env` (preserving any existing values, so a stale local token must be replaced by hand; the command warns when the local value differs from the host's). If the remote token cannot be read, the command reports whether the host was unreachable, the `.env` or its `ADMIN_TOKEN` line is missing, or the value is empty.
 
    Output on completion:
 ```text

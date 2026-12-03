@@ -7,6 +7,7 @@ import tempfile
 import unittest
 from unittest.mock import patch
 
+from sandbox._remote_token import FOUND, RemoteTokenResult
 from sandbox.infra_deploy import (
     VpsSshConfig,
     build_ssh_cmd,
@@ -325,24 +326,12 @@ class TestInfraDeploy(unittest.TestCase):
             self.assertEqual(ctx.exception.code, 2)
 
     @patch("subprocess.run")
-    def test_fetch_remote_admin_token_success(self, mock_run):
-        """Retrieves and parses ADMIN_TOKEN from remote .env via SSH."""
-        mock_run.return_value = subprocess.CompletedProcess(
-            args=[],
-            returncode=0,
-            stdout="secret_token_12345\n",
-        )
-        token = fetch_remote_admin_token(self.sample_config)
-        self.assertEqual(token, "secret_token_12345")
-        mock_run.assert_called_once()
-        self.assertIn("ADMIN_TOKEN=", mock_run.call_args[0][0][-1])
-
-    @patch("subprocess.run")
-    def test_fetch_remote_admin_token_failure(self, mock_run):
-        """Returns None if remote SSH command fails or yields empty token."""
-        mock_run.return_value = subprocess.CompletedProcess(args=[], returncode=1, stdout="")
-        token = fetch_remote_admin_token(self.sample_config)
-        self.assertIsNone(token)
+    def test_fetch_remote_admin_token_returns_value_or_none(self, mock_run):
+        """The compat wrapper returns the token, or None when the host cannot supply it."""
+        mock_run.return_value = subprocess.CompletedProcess(args=[], returncode=0, stdout='ADMIN_TOKEN="secret_token_12345"\n')
+        self.assertEqual(fetch_remote_admin_token(self.sample_config), "secret_token_12345")
+        mock_run.return_value = subprocess.CompletedProcess(args=[], returncode=255, stdout="", stderr="boom")
+        self.assertIsNone(fetch_remote_admin_token(self.sample_config))
 
     def test_sync_local_env_credentials_creates_new_file(self):
         """Creates new .env file when none exists and sets credentials."""
@@ -397,7 +386,7 @@ class TestInfraDeploy(unittest.TestCase):
     @patch("sandbox.infra_deploy.check_remote_docker")
     @patch("sandbox.infra_deploy.sync_resource_plane_to_vps")
     @patch("sandbox.infra_deploy.execute_remote_deploy")
-    @patch("sandbox.infra_deploy.fetch_remote_admin_token")
+    @patch("sandbox.infra_deploy.read_remote_admin_token")
     @patch("sandbox.infra_deploy.resolve_factory_root")
     def test_deploy_resource_plane_with_sync_env(
         self,
@@ -416,7 +405,7 @@ class TestInfraDeploy(unittest.TestCase):
             mock_docker.return_value = (True, "Docker OK")
             mock_sync.return_value = True
             mock_exec.return_value = (0, "Success output")
-            mock_token.return_value = "synced_token_abc"
+            mock_token.return_value = RemoteTokenResult(FOUND, token="synced_token_abc")
 
             with patch.dict(os.environ, {"WEB_UI_USERNAME": "admin", "WEB_UI_PASSWORD": "secret"}, clear=True):
                 code = deploy_resource_plane(self.sample_config, stream=False, sync_env=True)
@@ -433,7 +422,7 @@ class TestInfraDeploy(unittest.TestCase):
     @patch("sandbox.infra_deploy.check_remote_docker")
     @patch("sandbox.infra_deploy.sync_resource_plane_to_vps")
     @patch("sandbox.infra_deploy.execute_remote_deploy")
-    @patch("sandbox.infra_deploy.fetch_remote_admin_token")
+    @patch("sandbox.infra_deploy.read_remote_admin_token")
     def test_main_syncs_env_by_default(
         self,
         mock_token,
@@ -447,7 +436,7 @@ class TestInfraDeploy(unittest.TestCase):
         mock_docker.return_value = (True, "Docker OK")
         mock_sync.return_value = True
         mock_exec.return_value = (0, "Success output")
-        mock_token.return_value = "synced_tok"
+        mock_token.return_value = RemoteTokenResult(FOUND, token="synced_tok")
 
         env = {
             "RESOURCE_PLANE_SSH_HOST": "vps.example.com",

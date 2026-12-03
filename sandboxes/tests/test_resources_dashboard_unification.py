@@ -9,6 +9,7 @@ import tempfile
 import unittest
 from unittest.mock import patch
 
+from sandbox._remote_token import RemoteTokenResult
 from sandbox.caddy_deploy import setup_reverse_proxy
 from sandbox.caddy_wildcard import resolve_default_resource_plane_domain
 from sandbox.db_host import resolve_db_host_config
@@ -101,7 +102,7 @@ class TestResourcesDashboardUnification(unittest.TestCase):
     @patch("sandbox.infra_deploy.check_remote_docker", return_value=(True, "Docker OK"))
     @patch("sandbox.infra_deploy.sync_resource_plane_to_vps", return_value=True)
     @patch("sandbox.infra_deploy.execute_remote_deploy", return_value=(0, ""))
-    @patch("sandbox.infra_deploy.fetch_remote_admin_token", return_value="admin-tok")
+    @patch("sandbox.infra_deploy.read_remote_admin_token", return_value=RemoteTokenResult("found", token="admin-tok"))
     def test_deploy_resource_plane_syncs_resources_subdomain_when_base_domain_set(
         self,
         _mock_tok,

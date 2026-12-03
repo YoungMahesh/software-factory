@@ -24,6 +24,7 @@ from sandbox._infra_helpers import (
     prepare_resource_plane_deploy_env,
     resolve_resources_commit as _resolve_resources_commit,
 )
+from sandbox._remote_token import read_remote_admin_token
 from sandbox.config import parse_env_file, resolve_factory_root, resolve_web_ui_credentials
 from sandbox.source_transfer import stream_source_archive
 
@@ -232,19 +233,8 @@ def execute_remote_deploy(
 
 
 def fetch_remote_admin_token(config: VpsSshConfig, timeout: int = 15) -> str | None:
-    """Retrieves ADMIN_TOKEN directly from the remote resource-plane .env over SSH."""
-    remote_cmd = (
-        f"cat '{config.remote_dir}/.env' 2>/dev/null | "
-        "grep -E '^[[:space:]]*ADMIN_TOKEN=' | head -n1 | cut -d= -f2- | tr -d '\"'\'' \r\n'"
-    )
-    cmd = build_ssh_cmd(config, remote_cmd)
-    try:
-        res = subprocess.run(cmd, timeout=timeout, capture_output=True, text=True, check=False)
-        if res.returncode == 0 and res.stdout.strip():
-            return res.stdout.strip()
-    except (subprocess.TimeoutExpired, OSError):
-        pass
-    return None
+    """The remote ``ADMIN_TOKEN`` or ``None``. Use ``read_remote_admin_token`` to learn why it is missing."""
+    return read_remote_admin_token(config, timeout=timeout).token
 
 
 def sync_env_keys(
@@ -386,7 +376,15 @@ def deploy_resource_plane(
     if sync_env:
         from sandbox.caddy_wildcard._rendering import resolve_default_resource_plane_domain
 
-        admin_token = fetch_remote_admin_token(cfg)
+        token_result = read_remote_admin_token(cfg)
+        admin_token = token_result.token
+        if not token_result.found:
+            print(
+                f"\n   ⚠ RESOURCE_PLANE_ADMIN_TOKEN was not synced: {token_result.reason}.\n"
+                "     Read ADMIN_TOKEN from the Resource Plane .env on the Factory Host "
+                "and set RESOURCE_PLANE_ADMIN_TOKEN in the factory-root .env by hand.",
+                file=sys.stderr,
+            )
         root_env = factory_root / ".env"
         dotenv_map = parse_env_file(root_env) if root_env.is_file() else {}
         synced_domain = resolve_default_resource_plane_domain(dotenv=dotenv_map) or cfg.host
@@ -399,6 +397,14 @@ def deploy_resource_plane(
             print(f"\n   ✓ Synchronized {', '.join(modified_keys)} to {root_env.name}")
         elif modified_keys:
             print(f"\n   ℹ Existing {', '.join(modified_keys)} preserved in {root_env.name}")
+        local_token = parse_env_file(root_env).get("RESOURCE_PLANE_ADMIN_TOKEN", "").strip()
+        if admin_token and local_token != admin_token:
+            print(
+                f"   ⚠ The RESOURCE_PLANE_ADMIN_TOKEN in {root_env.name} differs from ADMIN_TOKEN on the "
+                "Factory Host, and the sync keeps an existing value. Replace it by hand if the "
+                "Resource Plane rejects it (401).",
+                file=sys.stderr,
+            )
     else:
         print("\nNext step: ensure RESOURCE_PLANE_DOMAIN and RESOURCE_PLANE_ADMIN_TOKEN are configured in .env\n")
 

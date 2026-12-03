@@ -433,7 +433,7 @@ Running bare `modal-sandbox infra` prints help for its explicit subcommands (`de
 ### `modal-sandbox infra deploy`
 Automates turnkey deployment of the persistent **Resource Plane** (PostgreSQL 16, SeaweedFS S3 object storage, and the **Resources Dashboard**) to `/opt/resource-plane` on a remote Linux VPS over SSH.
 
-The deployment command runs over native SSH and streaming `tar` via `subprocess`, verifying SSH reachability and remote Docker daemon requirements, optionally building/verifying GHCR images (or syncing `resource-plane/` when `--local-build` is set), passing `WEB_UI_USERNAME` and `WEB_UI_PASSWORD` securely for `./deploy.sh`, executing `./deploy.sh`, and syncing `RESOURCE_PLANE_DOMAIN` (defaulting to `resources.<APPS_BASE_DOMAIN>` when `APPS_BASE_DOMAIN` is set) and `RESOURCE_PLANE_ADMIN_TOKEN` into `.env`.
+The deployment command runs over native SSH and streaming `tar` via `subprocess`, verifying SSH reachability and remote Docker daemon requirements, optionally building/verifying GHCR images (or syncing `resource-plane/` when `--local-build` is set), passing `WEB_UI_USERNAME` and `WEB_UI_PASSWORD` securely for `./deploy.sh`, executing `./deploy.sh`, and syncing `RESOURCE_PLANE_DOMAIN` (defaulting to `resources.<APPS_BASE_DOMAIN>` when `APPS_BASE_DOMAIN` is set) and `RESOURCE_PLANE_ADMIN_TOKEN` into `.env`. The token is read from `ADMIN_TOKEN` in `/opt/resource-plane/.env` on the host (quoted, unquoted and CRLF values all work). The sync never overwrites an existing non-empty value. When the token cannot be read, the command says why on stderr (cannot connect, with the ssh exit status and a short stderr tail; the `.env` file or `ADMIN_TOKEN` line is missing; the value is empty) and says how to set it by hand. When the local value differs from the host's, it warns that the existing value was kept. It never prints a token.
 
 ```bash
 # Verify SSH and remote Docker connectivity without deploying:
@@ -557,7 +557,7 @@ create-db my-service-db --fail-if-exists
 | `name` | string | (required) | Target PostgreSQL database name to provision or resolve. |
 | `-p, --project` | string | Git repo name / `default` | Resource Plane Project scope. |
 | `--domain` | string | `RESOURCE_PLANE_DOMAIN` | Domain or URL of the Resource Plane (falls back to `DB_HOST_DOMAIN`). |
-| `--token` | string | `RESOURCE_PLANE_ADMIN_TOKEN` | Admin bearer token for MCP server authentication (falls back to `DB_HOST_ADMIN_TOKEN`). |
+| `--token` | string | `RESOURCE_PLANE_ADMIN_TOKEN` | Admin bearer token for MCP server authentication (falls back to `RESOURCE_PLANE_TOKEN`, then `DB_HOST_TOKEN`). A `401` from the Resource Plane stops with a message that names the setting actually used, says whether it came from the process environment, the saved Factory Settings Connection or `--token`, and says how to refresh it from `ADMIN_TOKEN` on the host; the value is never printed. |
 | `--write-env` | flag | `False` | Inject or update connection URI in local `.env` file. |
 | `--env-file` | path | `.env` | Path to target environment file for `--write-env`. |
 | `--env-var` | string | `DATABASE_URL` | Variable name to write in environment file. |
@@ -605,7 +605,7 @@ create-s3 my-bucket --fail-if-exists
 | `name` | string | (required) | Target S3 bucket name (3-63 lowercase alphanumeric and hyphens). |
 | `-p, --project` | string | Git repo name / `default` | Resource Plane Project scope. |
 | `--domain` | string | `RESOURCE_PLANE_DOMAIN` | Domain or URL of the Resource Plane (falls back to `DB_HOST_DOMAIN`). |
-| `--token` | string | `RESOURCE_PLANE_ADMIN_TOKEN` | Admin bearer token for MCP server authentication (falls back to `DB_HOST_ADMIN_TOKEN`). |
+| `--token` | string | `RESOURCE_PLANE_ADMIN_TOKEN` | Admin bearer token for MCP server authentication (falls back to `RESOURCE_PLANE_TOKEN`, then `DB_HOST_TOKEN`). A `401` is explained as for `create-db`. |
 | `--write-env` | flag | `False` | Inject or update standard AWS SDK variables in local `.env` file. |
 | `--env-file` | path | `.env` | Path to target environment file for `--write-env`. |
 | `--prefix` | string | `""` | Prefix prepended to environment variable names. |
