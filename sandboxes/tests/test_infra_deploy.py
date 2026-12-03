@@ -171,22 +171,26 @@ class TestInfraDeploy(unittest.TestCase):
             self.assertIn("Missing VPS SSH host", str(ctx.exception))
 
     def test_build_ssh_cmd(self):
-        """Verifies SSH command structure with key and remote command."""
+        """Verifies SSH command structure: key, strict host-key options with the dedicated file, remote command."""
+        from sandbox import host_key
+
+        known = str(host_key.ensure_known_hosts(self.sample_config))
+        strict = ["-o", "StrictHostKeyChecking=yes", "-o", f"UserKnownHostsFile={known}", "-o", "GlobalKnownHostsFile=/dev/null"]
         cmd = build_ssh_cmd(self.sample_config)
         self.assertEqual(
             cmd,
-            ["ssh", "-p", "2222", "-i", str(self.dummy_key), "admin@vps.example.com"],
+            ["ssh", "-p", "2222", "-i", str(self.dummy_key), *strict, "admin@vps.example.com"],
         )
 
         cmd_with_remote = build_ssh_cmd(self.sample_config, "uptime")
         self.assertEqual(
             cmd_with_remote,
-            ["ssh", "-p", "2222", "-i", str(self.dummy_key), "admin@vps.example.com", "uptime"],
+            ["ssh", "-p", "2222", "-i", str(self.dummy_key), *strict, "admin@vps.example.com", "uptime"],
         )
 
         simple_cfg = VpsSshConfig(host="simple.test", key_path=self.dummy_key)
         simple_cmd = build_ssh_cmd(simple_cfg)
-        self.assertEqual(simple_cmd, ["ssh", "-p", "22", "-i", str(self.dummy_key), "root@simple.test"])
+        self.assertEqual(simple_cmd, ["ssh", "-p", "22", "-i", str(self.dummy_key), *strict, "root@simple.test"])
 
     @patch("subprocess.run")
     def test_check_ssh_connection_success(self, mock_run):

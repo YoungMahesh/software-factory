@@ -73,6 +73,7 @@ After verifying the stored configuration, the old runtime variables can be remov
 | `RESOURCE_PLANE_SSH_HOST` | Required VPS hostname/IP for deployment |
 | `RESOURCE_PLANE_SSH_USER` | Deployment SSH user, default `root` |
 | `RESOURCE_PLANE_SSH_PORT` | SSH port, default `22` |
+| *(pinned SSH host key)* | Not an environment variable: the Factory Host's public SSH host key is pinned once with `modal-sandbox host pin` and stored in the Central Config Store (`factory-host/known_hosts`); SSH commands use a copy at `$XDG_CONFIG_HOME/software-factory/known_hosts` (else `~/.config/software-factory/known_hosts`) |
 | `RESOURCE_PLANE_SSH_KEY` | Required explicit private key path, normally `.secrets/resource_plane_ssh`; no ambient SSH key fallback. Deployment Backend configuration refresh reads the key relative to the selected `--env-file` and stores its contents in the protected worker snapshot |
 | `RESOURCE_PLANE_SSH_PRIVATE_KEY` | Internal resolved SSH key material used by deployment workers; configuration refresh transfers file contents as `RESOURCE_PLANE_SSH_PRIVATE_KEY_B64` and decodes them into the protected snapshot. Keep the operator configuration as an explicit key-file path |
 | `DEPLOYMENT_HOST_SSH_HOST`, `DEPLOYMENT_HOST_SSH_USER`, `DEPLOYMENT_HOST_SSH_PORT` | Optional Factory Host overrides for Deployment Backend bootstrap and operator commands, preceding `RESOURCE_PLANE_SSH_HOST`, `RESOURCE_PLANE_SSH_USER`, and `RESOURCE_PLANE_SSH_PORT`; explicit CLI flags take precedence |

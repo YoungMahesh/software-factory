@@ -15,6 +15,7 @@ import modal
 
 from sandbox.config import resolve_factory_root
 from sandbox.deployments._configuration import APP_NAME, bootstrap_configuration
+from sandbox.host_key import use_headless_policy
 from sandbox.deployments._state import DeploymentClient, DeploymentState, dispatch
 from sandbox.deployments._api import router, enqueue
 from sandbox.deployments._pipeline import execute
@@ -48,6 +49,7 @@ def _store():
 
 @app.function(image=image, secrets=secrets, timeout=7200, max_containers=1)
 def run_dashboard_deploy(deploy_id: str):
+    use_headless_policy()  # a Modal worker cannot read the Central Config Store (ADR 0143)
     return execute(deploy_id, _store()).model_dump()
 
 
@@ -61,6 +63,7 @@ def run_docs_deploy(deploy_id: str):
 
 @app.function(image=image, secrets=secrets, timeout=1800, max_containers=1)
 def run_resources_deploy(deploy_id: str):
+    use_headless_policy()  # a Modal worker cannot read the Central Config Store (ADR 0143)
     return execute_resources_deploy(deploy_id, _store()).model_dump()
 
 

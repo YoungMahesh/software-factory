@@ -15,6 +15,7 @@ import subprocess
 from typing import Callable
 
 from sandbox._infra_helpers import VpsSshConfig, build_ssh_cmd
+from sandbox.host_key import HostKeyError, explain_ssh_failure
 
 TOKEN_KEY = "ADMIN_TOKEN"
 EXIT_NO_FILE = 44  # chosen by this command; ssh itself uses 255 for "could not connect"
@@ -27,6 +28,7 @@ NO_FILE = "no-file"
 NO_LINE = "no-line"
 EMPTY = "empty"
 REMOTE_ERROR = "remote-error"
+HOST_KEY = "host-key"
 
 _LINE = re.compile(rf"^\s*(?:export\s+)?{TOKEN_KEY}\s*=(.*)$")
 
@@ -79,7 +81,10 @@ def read_remote_admin_token(
     """Reads ``ADMIN_TOKEN`` over SSH. Returns a result that always says what happened."""
     target = f"{config.user}@{config.host}:{config.port}"
     env_path = f"{config.remote_dir.rstrip('/')}/.env"
-    cmd = build_ssh_cmd(config, remote_read_command(config))
+    try:
+        cmd = build_ssh_cmd(config, remote_read_command(config))
+    except HostKeyError as exc:
+        return RemoteTokenResult(HOST_KEY, str(exc))
     try:
         res = (run or subprocess.run)(cmd, timeout=timeout, capture_output=True, text=True, check=False)
     except subprocess.TimeoutExpired:
@@ -88,6 +93,9 @@ def read_remote_admin_token(
         return RemoteTokenResult(UNREACHABLE, f"cannot run ssh to reach {target}: {type(exc).__name__}")
 
     if res.returncode == SSH_FAILED:
+        refused = explain_ssh_failure(res.stderr or "", config.host, config.port)
+        if refused:
+            return RemoteTokenResult(HOST_KEY, refused)
         tail = _tail(res.stderr)
         return RemoteTokenResult(
             UNREACHABLE,
