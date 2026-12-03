@@ -37,7 +37,8 @@ def test_entry_schema(feature_id):
     assert SEMVER.match(entry["version"])
     # Every feature started at 1.0.0 (ADR 0139). `db` is at 1.1.0: its health check confirms the migrations ran (#246).
     # `web` is at 1.1.0: its compose file is portable and the Host Overlay carries what only the Factory Host needs (ADR 0144).
-    assert entry["version"] == ("1.1.0" if feature_id in ("database", "web") else "1.0.0")
+    # `web` is at 1.1.1: a patch release that lowers the health handler's default check timeout below the container's (#263).
+    assert entry["version"] == {"database": "1.1.0", "web": "1.1.1"}.get(feature_id, "1.0.0")
 
     if entry["package"] is None:
         assert entry["source"] is None, "a feature without a package has no source directory"
@@ -192,7 +193,7 @@ def test_no_registry_is_configured_for_the_packages():
 def test_every_package_feature_has_a_computed_tarball_url():
     urls = {fid: tarball_url(fid) for fid, e in FEATURES.items() if e["package"]}
     assert set(urls) == {"web", "styling", "auth", "database", "object-storage"}
-    assert urls["web"] == "https://github.com/sFactory0/software-factory/releases/download/app-template/web/v1.1.0/web-1.1.0.tgz"
+    assert urls["web"] == "https://github.com/sFactory0/software-factory/releases/download/app-template/web/v1.1.1/web-1.1.1.tgz"
     # The asset and the tag are named after the package directory, not the feature id.
     assert urls["database"].endswith("/app-template/db/v1.1.0/db-1.1.0.tgz")
     assert urls["object-storage"].endswith("/app-template/storage/v1.0.0/storage-1.0.0.tgz")
