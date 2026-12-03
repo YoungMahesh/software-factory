@@ -1,10 +1,11 @@
-"""Characterize the existing T3 release pins in both runtime images."""
+"""Agreement tests ensuring both runtime images share one T3 release pin."""
 
 from __future__ import annotations
 
 import re
 from pathlib import Path
 
+import shared.image as image_pkg
 from shared.image import T3_SHA256, T3_TAR_URL, T3_VERSION
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -17,6 +18,7 @@ def test_current_t3_version_is_exported_by_the_sandbox_image():
         "https://github.com/pingdotgg/t3code/releases/download/v0.1.11/"
         "t3-0.1.11-linux-x64.tar.gz"
     )
+    assert {"T3_VERSION", "T3_TAR_URL", "T3_SHA256"}.issubset(image_pkg.__all__)
 
 
 def test_automation_runtime_checks_its_pinned_t3_release_checksum():
