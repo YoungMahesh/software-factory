@@ -73,8 +73,8 @@ describe("Setup Checklist", () => {
   it("tells the operator what each item blocks and where to fix it", () => {
     for (const entry of evaluateChecklist(facts(freshHost()))) {
       expect(entry.blocks.length).toBeGreaterThan(0);
-      expect(entry.message).toMatch(/\bGeneral\b/);
-      expect(entry.action.href).toBe("/settings#settings-host-defaults");
+      expect(entry.message).toMatch(/\bHost Defaults\b/);
+      expect(entry.action.href).toBe("/settings?section=host-defaults");
       expect(entry).not.toHaveProperty("missing");
     }
   });
@@ -92,7 +92,7 @@ describe("Setup Checklist", () => {
       title: "Cloudflare tunnel",
       blocks: [{ id: "desktop-links", label: "Desktop links" }],
       message: "Add a tunnel token in Connections.",
-      action: { label: "Open Connections", href: "/settings#settings-connections" },
+      action: { label: "Open Connections", href: "/settings?section=connections" },
       missing: (f) => f.hostConfig.credentials.every((c) => c.key !== "tunnel_token" || !c.configured),
     };
     const entries = evaluateChecklist(facts([]), [...SETUP_CHECKLIST_RULES, extra]);

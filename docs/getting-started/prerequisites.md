@@ -31,11 +31,11 @@ cp ~/.ssh/modal-sandbox.pub sandboxes/shared/ssh-key.pub
 chmod 600 ~/.ssh/modal-sandbox
 ```
 
-For dashboard launches, save your SSH public key under Factory Settings → General; the tracked file is only the fallback. Startup generates SSH **server host keys**, not the client key pair. An authenticated Modal client can also connect with `modal shell <sandbox-id>`.
+For dashboard launches, save your SSH public key under Factory Settings → Host Defaults; the tracked file is only the fallback. Startup generates SSH **server host keys**, not the client key pair. An authenticated Modal client can also connect with `modal shell <sandbox-id>`.
 
 ## Configure the Factory
 
-Run `pnpm install` and `pnpm run dev` for a Local Factory with no `.env`. In the dashboard, add a Modal Profile and runtime GitHub access under Factory Settings → Connections, save your SSH public key under General, and add Provider Sign-ins on Providers. The Builder's Setup Checklist explains missing optional Connections.
+Run `pnpm install` and `pnpm run dev` for a Local Factory with no `.env`. In the dashboard, add a Modal Profile and runtime GitHub access under Factory Settings → Connections, save your SSH public key under Host Defaults, and add Provider Sign-ins on Providers. The Builder's Setup Checklist explains missing optional Connections.
 
 To deploy a Factory Host instead, copy `.env.example` to `.env` and fill the Bootstrap Configuration: dashboard login, domain, explicit SSH host/key, deployment GitHub access, DNS and Factory Docs credentials. Runtime Connections are configured after the dashboard is reachable. `GHCR_TOKEN` is optional for public images.
 

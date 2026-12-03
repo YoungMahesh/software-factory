@@ -6,6 +6,9 @@ import { Loader2 } from "lucide-react";
 import { useHostConfig } from "@/hooks/use-dashboard";
 import { CONNECTION_SETTING_KEYS } from "@/lib/dashboard/connections";
 import { formatDate } from "@/lib/format";
+import { SettingsSection } from "./section-nav";
+import { settingsSectionMeta } from "./sections";
+import { useOptionalSettingsDrafts } from "./settings-drafts";
 
 export const HOST_DEFAULTS_SECTION_ID = "settings-host-defaults";
 
@@ -38,12 +41,16 @@ function sourceLabel(item: HostConfigItem, proposed: string | null): string {
 
 function SettingRow({ item }: { item: HostConfigItem }) {
   const hostConfig = useHostConfig();
-  const [draft, setDraft] = useState<string | null>(null);
+  const drafts = useOptionalSettingsDrafts();
+  const [localDraft, setLocalDraft] = useState<string | null>(null);
   const [busy, setBusy] = useState<"save" | "remove" | null>(null);
   const [error, setError] = useState("");
   const help = HELP[item.key];
   const id = `settings-host-${item.key}`;
   const proposed = hostConfig.proposal(item.key);
+  const draft = drafts ? (item.key in drafts.hostValues ? drafts.hostValues[item.key] : null) : localDraft;
+  const setDraft = (value: string | null) =>
+    drafts ? drafts.setHostValue(item.key, value) : setLocalDraft(value);
   const shown = draft ?? hostConfig.startingValue(item.key);
   const dirty = shown.trim() !== "" && shown.trim() !== (item.value ?? "");
   const removable = item.source === "saved" || item.source === "imported";
@@ -112,46 +119,43 @@ function SettingRow({ item }: { item: HostConfigItem }) {
 }
 
 /**
- * Host Configuration settings under General (ADR 0130, decision 3): git identity, timezone, tunnel
- * domain, and the sandbox SSH public key. They have their own API, so each is saved on its own and
- * independently of the Factory Settings Save above.
+ * Host Configuration defaults (ADR 0130, decision 3; ADR 0143): git identity, timezone, and the
+ * sandbox SSH public key. Each value saves on its own.
  */
 export function HostDefaultsSection() {
   const { settings, status, load } = useHostConfig();
+  const meta = settingsSectionMeta("host-defaults");
   return (
-    <section
+    <SettingsSection
       id={HOST_DEFAULTS_SECTION_ID}
-      className="bg-surface-soft border border-hairline rounded-2xl p-4 sm:p-6 shadow-sm space-y-4 scroll-mt-4"
+      title={meta.label}
+      groupLabel="Workspace"
+      description={meta.description}
     >
-      <div>
-        <h4 className="text-base font-semibold text-ink">Host defaults</h4>
-        <p className="text-xs sm:text-sm text-muted">
-          Used by every sandbox launched afterwards. Each value saves on its own; running sandboxes keep what they
-          started with.
-        </p>
+      <div className="bg-surface-soft border border-hairline rounded-2xl p-4 sm:p-6 shadow-sm space-y-4">
+        {status === "idle" && <p className="text-sm text-muted">Loading host defaults…</p>}
+        {status === "unavailable" && (
+          <div role="alert" className="space-y-2 text-xs sm:text-sm text-error">
+            <p>Host defaults could not be loaded from the Factory Backend.</p>
+            <button
+              type="button"
+              className={`${button} bg-surface-card border border-hairline text-ink hover:bg-canvas`}
+              onClick={() => void load()}
+            >
+              Try again
+            </button>
+          </div>
+        )}
+        {status === "ready" && (
+          <ul className="space-y-5" aria-label="Host defaults">
+            {settings
+              .filter((item) => (item.section ?? "general") === "general" && !CONNECTION_SETTING_KEYS.includes(item.key))
+              .map((item) => (
+                <SettingRow key={item.key} item={item} />
+              ))}
+          </ul>
+        )}
       </div>
-      {status === "idle" && <p className="text-sm text-muted">Loading host defaults…</p>}
-      {status === "unavailable" && (
-        <div role="alert" className="space-y-2 text-xs sm:text-sm text-error">
-          <p>Host defaults could not be loaded from the Factory Backend.</p>
-          <button
-            type="button"
-            className={`${button} bg-surface-card border border-hairline text-ink hover:bg-canvas`}
-            onClick={() => void load()}
-          >
-            Try again
-          </button>
-        </div>
-      )}
-      {status === "ready" && (
-        <ul className="space-y-5" aria-label="Host defaults">
-          {settings
-            .filter((item) => (item.section ?? "general") === "general" && !CONNECTION_SETTING_KEYS.includes(item.key))
-            .map((item) => (
-            <SettingRow key={item.key} item={item} />
-          ))}
-        </ul>
-      )}
-    </section>
+    </SettingsSection>
   );
 }

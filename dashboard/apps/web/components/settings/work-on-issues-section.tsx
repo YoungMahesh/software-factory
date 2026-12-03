@@ -26,7 +26,7 @@ export function WorkOnIssuesSection({
       className="bg-surface-soft border border-hairline rounded-2xl p-4 sm:p-6 shadow-sm space-y-4"
     >
       <div>
-        <h3 className="text-base font-semibold text-ink">Work on Issues</h3>
+        <h4 className="text-base font-semibold text-ink">Work on Issues</h4>
         <p className="text-xs sm:text-sm text-muted">
           The prompt the Scratchpad puts in the Builder when you choose open GitHub issues and click
           Open in Builder. <code className="font-mono text-ink">{ISSUES_PLACEHOLDER}</code> becomes one

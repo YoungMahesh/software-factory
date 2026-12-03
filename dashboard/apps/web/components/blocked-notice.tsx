@@ -13,7 +13,7 @@ export function BlockedNotice({ featureId, className = "" }: { featureId: string
   return (
     <p role="status" data-blocked-feature={featureId} className={`text-xs text-error break-words ${className}`}>
       {reason}{" "}
-      <Link href="/settings#settings-connections" className="text-primary hover:underline whitespace-nowrap">
+      <Link href="/settings?section=connections" className="text-primary hover:underline whitespace-nowrap">
         Open Connections
       </Link>
     </p>

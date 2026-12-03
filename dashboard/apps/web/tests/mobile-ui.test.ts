@@ -157,6 +157,14 @@ describe("mobile-friendly Factory Dashboard UI", () => {
     }
   });
 
+  it("keeps the Settings tab active on /settings and hides the global app filter input", () => {
+    mocks.pathname = "/settings";
+    mocks.search = "section=general";
+    const html = renderWithDashboard(createElement(DashboardShell, null, "Settings body"), dashboardWith(true));
+    expect(html).toMatch(/id="nav-tab-settings"[^>]*class="[^"]*bg-primary text-on-primary/);
+    expect(html).not.toContain("Filter apps, IDs, profiles...");
+  });
+
   it("renders inline Modal Profile selector and waits cleanly while profiles load on the Codex and Claude tabs", () => {
     const providers = (provider: string, loaded: boolean) => {
       mocks.pathname = "/providers";

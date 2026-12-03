@@ -1,0 +1,24 @@
+# Single-Section Settings Sidebar Layout
+
+**Status**: Accepted and implemented. Amends [ADR 0130](0130-host-configuration-in-the-factory-dashboard.md) (decision 14: Factory Settings layout), [ADR 0123](0123-scratchpad-issue-selection-and-work-on-issues-template.md), [ADR 0127](0127-configurable-quota-refresher-settings.md), [ADR 0128](0128-editable-issue-improvement-prompt.md), and [ADR 0132](0132-settings-export-and-credentials-transfer.md) for section layout and navigation.
+
+Factory Settings previously stacked all four sections (`General`, `Connections`, `Quota Refresher`, and `Backup and Transfer`) on one long vertical page with anchor jump links, and bundled `Writing Model`, `Default Repository`, both prompts, and `Host defaults` (with two separate save flows) under `General`. Operators only want to see and work within one section at a time, using a grouped sidebar navigation pattern modeled on T3 Code's settings layout.
+
+## Decisions
+
+1. **Shell framing.** `/settings` stays inside the Factory Dashboard shell (retaining the header and seven-tab navigation bar) while hiding the global `Filter apps, IDs, profiles...` input that does not apply to settings.
+2. **Two-pane layout with six grouped sections.** On desktop, `/settings` uses a left settings sidebar and a right content pane that mounts only the selected section. Six sections sit under three sidebar groups:
+   - **Workspace**: **General** (`Writing Model`, `Default Repository`, `Apply to running sandboxes`), **Prompts** (`Work on Issues Template`, `Issue Improvement Prompt`), and **Host Defaults** (`Git name`, `Git email`, `Timezone`, `Sandbox SSH public key`).
+   - **Integrations**: **Connections** (`Modal Profiles`, `GitHub access`, `Cloudflare tunnel`, `Configuration store`, `Resource Plane`, plus the link to `Providers`) and **Quota Refresher** (`Ping Settings`, `Ping Interval`, `No-ping Period`).
+   - **Data**: **Backup & Transfer** (`Settings Export`, `Import settings`, `Credentials Transfer`).
+   Provider Sign-ins remain on `/providers`.
+3. **Sidebar search and mobile navigation.** The sidebar includes a client-side **Search settings** filter that narrows sections by matching section titles and contained setting labels or descriptions (showing matching setting names) and navigates directly to the chosen section. On mobile viewports, a compact section selector above the active panel replaces the persistent sidebar so deep links open immediately and switching sections takes one tap.
+4. **URL deep-linking and draft preservation.** The active section is tracked via `?section=<id>` (`general`, `prompts`, `host-defaults`, `connections`, `quota-refresher`, `backup-transfer`), matching `/providers?provider=...`. Legacy `#settings-*` anchors map to their owning section (and target card) so existing links from Builder, Quotas, and Scratchpad continue to work. Unsaved drafts are preserved across section switches with an unsaved indicator dot next to modified sections in the sidebar.
+5. **Independent Save between General and Prompts.** `General` and `Prompts` each own an independent Save button over `PUT /api/settings` rather than sharing one Save action. Saving `General` updates `writing_model` and `default_repository` while omitting prompt fields so the backend preserves saved prompts; saving `Prompts` updates `work_on_issues_template` and `issue_improvement_prompt` alongside the saved `General` values without committing unsaved `General` drafts.
+6. **Visual consistency.** `/settings` adopts T3 Code's two-pane sidebar and single-section framing while keeping the Factory Dashboard's warm light color tokens.
+
+## Considered Options
+
+- **Keep four stacked sections with tabs only.** Rejected: `General` would continue mixing unrelated prompt editors, model selection, and independently saved host defaults under two competing save flows.
+- **Full-page Settings takeover hiding the main dashboard tabs.** Rejected: forces an extra click to jump between `Settings` and `Providers` or `Builder`.
+- **Split Connections into five individual sidebar items.** Deferred: grouping the five write-only external service cards under `Connections` keeps the sidebar concise while still supporting keyword search via **Search settings**.

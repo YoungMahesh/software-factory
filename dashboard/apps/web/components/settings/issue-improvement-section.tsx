@@ -26,7 +26,7 @@ export function IssueImprovementSection({
       className="bg-surface-soft border border-hairline rounded-2xl p-4 sm:p-6 shadow-sm space-y-4"
     >
       <div>
-        <h3 className="text-base font-semibold text-ink">Issue Improvement Prompt</h3>
+        <h4 className="text-base font-semibold text-ink">Issue Improvement Prompt</h4>
         <p className="text-xs sm:text-sm text-muted">
           The instructions the Writing Model follows when you click Improve on a Scratchpad Issue Draft: what to
           ask, what to leave out, how to word the issue. Shared by every operator and used for every repository

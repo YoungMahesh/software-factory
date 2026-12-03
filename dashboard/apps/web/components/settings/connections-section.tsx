@@ -15,6 +15,7 @@ export function ConnectionsSection() {
     <SettingsSection
       id={CONNECTIONS_SECTION_ID}
       title="Connections"
+      groupLabel="Integrations"
       description="Credentials the factory uses for external services, such as Modal Profiles, GitHub access, the Cloudflare tunnel, the configuration store, and the Resource Plane. They are never shown again after saving."
     >
       <ModalProfilesCard />

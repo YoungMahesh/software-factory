@@ -2,7 +2,7 @@ import type { HostConfigItem } from "@dashboard/types";
 import { githubAccess } from "../connections";
 import type { ChecklistFacts, ChecklistRule } from "./index";
 
-const action = { label: "Open Connections", href: "/settings#settings-connections" };
+const action = { label: "Open Connections", href: "/settings?section=connections" };
 
 /** The registered item for `key` in `list`, or undefined while Host Configuration has not loaded (so nothing is "missing"). */
 function loaded(facts: ChecklistFacts, list: "settings" | "credentials", key: string): HostConfigItem | undefined {

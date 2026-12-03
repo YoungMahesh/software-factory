@@ -1,7 +1,10 @@
 import { createElement } from "react";
 import { describe, expect, it, vi } from "vitest";
 
-vi.mock("next/navigation", () => ({ useRouter: () => ({ push: vi.fn() }) }));
+vi.mock("next/navigation", () => ({
+  useSearchParams: () => new URLSearchParams("section=connections"),
+  useRouter: () => ({ replace: vi.fn(), push: vi.fn() }),
+}));
 import type { HostConfigItem, ToolEntry } from "@dashboard/types";
 import BuilderPage from "@/app/page";
 import SettingsPage from "@/app/settings/page";
@@ -72,7 +75,7 @@ describe("the new Connections in the Setup Checklist", () => {
     const entries = evaluateChecklist(facts(hostConfig(["tunnel_token", "age_private_key", "resource_plane_admin_token"], false)));
     expect(entries.map((e) => e.id)).toEqual(["tunnel-token", "age-key", "resource-plane"]);
     for (const entry of entries) {
-      expect(entry.action.href).toBe("/settings#settings-connections");
+      expect(entry.action.href).toBe("/settings?section=connections");
       expect(entry.blocks.length).toBeGreaterThan(0);
     }
     expect(blockedReason(entries, "central-config-store")).toMatch(/decryption key/);
