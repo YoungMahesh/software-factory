@@ -7,14 +7,16 @@ literal in several modules. These tests pin today's values and behavior so namin
 import os
 from datetime import datetime, timedelta, timezone
 from types import SimpleNamespace
+from typing import get_args
 from unittest.mock import patch
 from zoneinfo import ZoneInfo
 
 import pytest
 
 from sandbox import config
-from sandbox.automations import next_run_at, occurrence
+from sandbox.automations import _scheduler, next_run_at, occurrence
 from sandbox.automations._models import Task
+from sandbox.automations._scheduler import AUTOMATION_TIMEZONE
 from sandbox.config import resolve_timezone
 from sandbox.quotas._policy import NoPingPeriod
 
@@ -114,3 +116,20 @@ def test_next_run_is_none_for_a_disabled_task():
 def test_next_run_reads_the_clock_in_ist_when_given_a_utc_instant():
     # 02:30 UTC is 08:00 IST: still before today's 09:00 occurrence.
     assert next_run_at(_task(), now=datetime(2026, 12, 3, 2, 30, tzinfo=UTC)) == "2026-12-03T09:00:00+05:30"
+
+
+# --- Named constants agree with the values they replace (ADR 0148, decision 2) --------------------------------------
+
+
+def test_the_factory_default_timezone_is_named_once_and_the_quota_default_follows_it():
+    assert config.FACTORY_DEFAULT_TIMEZONE == "Asia/Kolkata"
+    assert NoPingPeriod.model_fields["timezone"].default == config.FACTORY_DEFAULT_TIMEZONE
+
+
+def test_the_automation_clock_is_named_and_its_task_literal_is_pinned_to_it():
+    # The Literal stays as written (a Literal cannot take a constant); this test is the agreement between the two.
+    field = Task.model_fields["timezone"]
+    assert get_args(field.annotation) == (AUTOMATION_TIMEZONE,)
+    assert field.default == AUTOMATION_TIMEZONE
+    assert AUTOMATION_TIMEZONE == "Asia/Kolkata"
+    assert _scheduler.IST.key == AUTOMATION_TIMEZONE
