@@ -75,7 +75,6 @@ def test_the_web_compose_file_has_the_web_service_and_the_migrate_profile_servic
     assert '"db:migrate"' in migrate and "./apps/web" in migrate
     assert "target: builder" in migrate
     assert "@repo/web" not in compose
-    assert "container_name: ${APP_CONTAINER_NAME:-app-web}" in compose, "the per-project name is an environment variable"
     assert not re.search(r"(PASSWORD|SECRET|TOKEN)\s*[:=]\s*[^\s$]", compose), "no literal credential in a synced file"
 
 

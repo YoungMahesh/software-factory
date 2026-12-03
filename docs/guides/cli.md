@@ -195,7 +195,7 @@ A package's `payload/<path>` file is copied to `<path>` in the project. The pack
 
 | Feature | Files |
 | :--- | :--- |
-| `web` | `Dockerfile`, `.dockerignore`, `docker-compose.yml` (the `web` service and the `migrate` profile service that runs the web workspace's `db:migrate`), `pnpm-workspace.yaml` |
+| `web` | `Dockerfile`, `.dockerignore`, `docker-compose.yml` (portable: the `web` service and the `migrate` profile service that runs the web workspace's `db:migrate`; the Factory Host's network, mount and container name are the Host Overlay of `deploy-app`), `pnpm-workspace.yaml` |
 | `database` | `apps/web/drizzle.config.ts`, `docker-compose.db.yml` (local PostgreSQL 16, the Resource Plane's major version) |
 | `object-storage` | `docker-compose.storage.yml` (local SeaweedFS) |
 
@@ -679,7 +679,7 @@ modal-sandbox create-app my-app --cloud
 ## Deploying Hosted Apps (`deploy-app`)
 
 ### `deploy-app` / `modal-sandbox deploy-app`
-Deploys a scaffolded app from the host workstation over SSH (`RESOURCE_PLANE_SSH_KEY`) to `/root/<repo-name>` on the Resource Plane VPS, runs its container on `dbhost-network`, and exposes `https://<repo-name>.<APPS_BASE_DOMAIN>` through Caddy's wildcard TLS block without per-app Let's Encrypt calls.
+Deploys a scaffolded app from the host workstation over SSH (`RESOURCE_PLANE_SSH_KEY`) to `/root/<repo-name>` on the Resource Plane VPS, runs its container on `dbhost-network` (through the Host Overlay `docker-compose.factory-host.yml`, which it writes beside the project's portable `docker-compose.yml` and passes with `-f` to every compose command), and exposes `https://<repo-name>.<APPS_BASE_DOMAIN>` through Caddy's wildcard TLS block without per-app Let's Encrypt calls.
 
 ```bash
 # Deploy current local app directory to /root/<repo-name>

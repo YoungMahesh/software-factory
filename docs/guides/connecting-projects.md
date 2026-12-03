@@ -78,10 +78,10 @@ For a local database major-version change, the operator first dumps the old data
 
 ## Integrate on a branch
 
-Create a branch in the project repository and install only the confirmed packaged features. Feature package names and versions come from `app-template/features.json`. Compute each GitHub Release URL from its `distribution.repository`, `distribution.tagTemplate`, and `distribution.assetTemplate`; the 1.0.0 web dependency shape is:
+Create a branch in the project repository and install only the confirmed packaged features. Feature package names and versions come from `app-template/features.json`. Compute each GitHub Release URL from its `distribution.repository`, `distribution.tagTemplate`, and `distribution.assetTemplate`; the 1.1.0 web dependency shape is:
 
 ```json
-"@repo/web": "https://github.com/<distribution.repository>/releases/download/app-template/web/v1.0.0/web-1.0.0.tgz"
+"@repo/web": "https://github.com/<distribution.repository>/releases/download/app-template/web/v1.1.0/web-1.1.0.tgz"
 ```
 
 Replace `<distribution.repository>` with the config value. Use each selected feature's `package` and `version` fields, and derive its tag and asset from the templates. Packages are prebuilt and installed anonymously from GitHub Release tarballs. No registry credentials or `.npmrc` are needed. Use pnpm 12 or newer or npm 11 or newer so the lockfile records both the tarball URL and its integrity hash. A project on pnpm 10 must regenerate its lockfile with pnpm 12.
@@ -95,7 +95,7 @@ pnpm install
 modal-sandbox projects sync my-app --dir .
 ```
 
-With npm, use `npm install` instead. Commit the updated lockfile after changing dependencies; verification later installs from that committed lockfile. `sync` copies the installed packages' payload; do not edit those factory-owned files. Write project-owned glue from the skill's versioned reference templates ([1.0.0](https://github.com/YoungMahesh/software-factory/tree/main/sandboxes/shared/skills/connect-project/templates/1.0.0) for web, auth, styling and object storage, [1.1.0](https://github.com/YoungMahesh/software-factory/tree/main/sandboxes/shared/skills/connect-project/templates/1.1.0) for database) and confirm the contracts against the selected packages. The templates cover web health, styling, database, auth, and object storage. Merge service checks into `/api/health` and retain the project's domain logic while replacing only its own implementation of each approved service.
+With npm, use `npm install` instead. Commit the updated lockfile after changing dependencies; verification later installs from that committed lockfile. `sync` copies the installed packages' payload; do not edit those factory-owned files. Write project-owned glue from the skill's versioned reference templates ([1.0.0](https://github.com/YoungMahesh/software-factory/tree/main/sandboxes/shared/skills/connect-project/templates/1.0.0) for auth, styling and object storage, [1.1.0](https://github.com/YoungMahesh/software-factory/tree/main/sandboxes/shared/skills/connect-project/templates/1.1.0) for web and database) and confirm the contracts against the selected packages. The templates cover web health, styling, database, auth, and object storage. Merge service checks into `/api/health` and retain the project's domain logic while replacing only its own implementation of each approved service.
 
 Use the factory's contract names: `DATABASE_URL`, `RESOURCE_PLANE_CA_CERT`, `BETTER_AUTH_SECRET`, `SIGNUP_ALLOWLIST`, `NEXT_PUBLIC_APP_URL`, and the S3 variables (`AWS_ACCESS_KEY_ID`, `AWS_SECRET_ACCESS_KEY`, `AWS_ENDPOINT_URL_S3`, `AWS_REGION`, `S3_BUCKET_NAME`). The database workspace uses `db:migrate`; the health handler reports resource checks at `/api/health`. If the project runs a Local Environment with Docker, use a VM Sandbox: Standard Sandboxes cannot run Docker. The local database definition uses PostgreSQL 16, matching the Resource Plane's major version.
 

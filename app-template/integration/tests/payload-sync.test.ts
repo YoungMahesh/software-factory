@@ -3,9 +3,10 @@
 // The packages are packed, installed into a project that owns none of the
 // factory's files, and `modal-sandbox projects sync` copies their payload in:
 // the Dockerfile, the compose files, the workspace file and the Drizzle config.
-// The project is then built and run with those files only: the local Postgres
-// from the database package's payload, the payload Dockerfile, and the
-// payload compose file's `migrate` and `web` services.
+// The project is then built and run with those files only, on a Docker host that
+// is not the Factory Host: the payload `docker-compose.yml` (its `migrate` and
+// `web` services) together with the database package's `docker-compose.db.yml`
+// as one Compose project, exactly as the header of the compose file says.
 //
 // Needs Docker, network access, and Python with the factory's dependencies
 // (`pip install .` at the repository root). Where Docker is missing the suite is
@@ -44,10 +45,10 @@ if (hasDocker && !hasPython && process.env.REQUIRE_DOCKER_INTEGRATION === "1") {
 const skipReason = !hasDocker ? "skipped: Docker is not available" : !hasPython ? "skipped: Python cannot import the factory's sandbox package" : "";
 
 const SUFFIX = Math.random().toString(36).slice(2, 8);
-const DB_PROJECT = `sf-it-localdb-${SUFFIX}`;
 const DB_CONTAINER = `sf-it-localdb-${SUFFIX}`;
-const WEB_PROJECT = `sf-it-synced-${SUFFIX}`;
-const WEB_CONTAINER = `sf-it-synced-web-${SUFFIX}`;
+const PROJECT = `sf-it-synced-${SUFFIX}`;
+const HOST_CONTAINER = `sf-it-synced-host-${SUFFIX}`;
+const HOST_NETWORK = "dbhost-network";
 const WEB_PAYLOAD = ["Dockerfile", ".dockerignore", "docker-compose.yml", "pnpm-workspace.yaml"];
 const DATABASE_PAYLOAD = ["apps/web/drizzle.config.ts", "docker-compose.db.yml"];
 
@@ -57,9 +58,11 @@ describe.skipIf(!hasDocker || !hasPython)(
     let work: string;
     let project: string;
     let webDir: string;
-    let dbEnv: NodeJS.ProcessEnv;
-    let webEnv: NodeJS.ProcessEnv;
-    let composeWeb: string[];
+    let env: NodeJS.ProcessEnv;
+    let createdHostNetwork = false;
+    // The portable compose file and the local database's, one Compose project: they share a network.
+    const compose = ["compose", "-p", PROJECT, "-f", "docker-compose.yml", "-f", "docker-compose.db.yml"];
+    const webContainer = () => run("docker", [...compose, "ps", "-q", "web"], { cwd: project, env }).trim();
     const tarballs: Record<"web" | "db", string> = { web: "", db: "" };
 
     const sync = (...args: string[]) =>
@@ -72,17 +75,14 @@ describe.skipIf(!hasDocker || !hasPython)(
       project = path.join(work, "my-app");
       webDir = path.join(project, "apps/web");
       const dbPort = await freePort();
-      dbEnv = { DATABASE_LOCAL_PORT: String(dbPort), DATABASE_CONTAINER_NAME: DB_CONTAINER };
-      webEnv = { APP_CONTAINER_NAME: WEB_CONTAINER };
+      env = { DATABASE_LOCAL_PORT: String(dbPort), DATABASE_CONTAINER_NAME: DB_CONTAINER };
     });
 
     afterAll(() => {
-      if (project && fs.existsSync(path.join(project, "docker-compose.yml"))) {
-        tryRun("docker", [...composeWeb, "down", "--rmi", "local", "--volumes", "--remove-orphans"], { cwd: project, env: webEnv });
+      if (project && fs.existsSync(path.join(project, "docker-compose.yml")) && fs.existsSync(path.join(project, "docker-compose.db.yml"))) {
+        tryRun("docker", [...compose, "--profile", "migrate", "down", "--rmi", "local", "--volumes", "--remove-orphans"], { cwd: project, env });
       }
-      if (project && fs.existsSync(path.join(project, "docker-compose.db.yml"))) {
-        tryRun("docker", ["compose", "-p", DB_PROJECT, "-f", "docker-compose.db.yml", "down", "--volumes"], { cwd: project, env: dbEnv });
-      }
+      if (createdHostNetwork) tryRun("docker", ["network", "rm", HOST_NETWORK]);
       removeDir(work);
     });
 
@@ -153,36 +153,38 @@ describe.skipIf(!hasDocker || !hasPython)(
     });
 
     it("starts the local PostgreSQL 16 of the database package's payload", async () => {
-      run("docker", ["compose", "-p", DB_PROJECT, "-f", "docker-compose.db.yml", "up", "-d", "--wait", "--wait-timeout", "120"], { cwd: project, env: dbEnv });
+      run("docker", [...compose, "up", "-d", "--wait", "--wait-timeout", "120", "database"], { cwd: project, env });
       expect(dbQuery("show server_version_num").startsWith("16")).toBe(true);
       // The credentials are the db package's default DATABASE_URL.
       expect(dbQuery("select current_user || '/' || current_database()")).toBe("postgres/app");
-      expect(run("docker", ["port", DB_CONTAINER, "5432"])).toContain(`127.0.0.1:${dbEnv.DATABASE_LOCAL_PORT}`);
+      expect(run("docker", ["port", DB_CONTAINER, "5432"])).toContain(`127.0.0.1:${env.DATABASE_LOCAL_PORT}`);
     });
 
-    it("builds with the payload Dockerfile, applies migrations with the migrate service and serves health ok", async () => {
-      // The payload compose file joins `dbhost-network`; here that name is the local database's network.
-      fs.writeFileSync(
-        path.join(work, "network.compose.yml"),
-        `networks:\n  dbhost-network:\n    name: ${DB_PROJECT}_default\n`,
-      );
+    it("runs the payload compose file with no overlay and no network of the Factory Host", () => {
+      // The header of docker-compose.yml: `database` is the host name that reaches the local database from a container.
       fs.writeFileSync(
         path.join(project, ".env"),
         "DATABASE_URL=postgres://postgres:postgres@database:5432/app\nNEXT_PUBLIC_APP_URL=http://localhost:3000\n",
       );
-      composeWeb = ["compose", "-p", WEB_PROJECT, "-f", "docker-compose.yml", "-f", path.join(work, "network.compose.yml")];
+      const config = run("docker", [...compose, "--profile", "migrate", "config"], { cwd: project, env });
+      for (const hostOnly of ["dbhost-network", ".certs", "RESOURCE_PLANE_CA_CERT"]) expect(config).not.toContain(hostOnly);
+    });
 
-      run("docker", [...composeWeb, "build", "web"], { cwd: project, env: { ...webEnv, DOCKER_BUILDKIT: "1" } });
-      const migrated = run("docker", [...composeWeb, "--profile", "migrate", "run", "--rm", "migrate"], { cwd: project, env: webEnv });
+    it("builds with the payload Dockerfile, applies migrations with the migrate service and serves health ok", async () => {
+
+      run("docker", [...compose, "build", "web"], { cwd: project, env: { ...env, DOCKER_BUILDKIT: "1" } });
+      const migrated = run("docker", [...compose, "--profile", "migrate", "run", "--rm", "migrate"], { cwd: project, env });
       expect(migrated).toContain("migrations applied");
       // The factory's migrations first, then the project's own.
       expect(dbQuery("select count(*) from drizzle.__factory_db_migrations")).toBe("1");
       expect(dbQuery("select count(*) from information_schema.tables where table_schema = 'public' and table_name = 'notes'")).toBe("1");
       expect(dbQuery("select count(*) from pg_namespace where nspname = 'factory'")).toBe("1");
 
-      run("docker", [...composeWeb, "up", "-d", "--wait", "--wait-timeout", "120", "web"], { cwd: project, env: webEnv });
+      run("docker", [...compose, "up", "-d", "--wait", "--wait-timeout", "120"], { cwd: project, env });
+      const web = webContainer();
+      expect(web).not.toBe("");
       const health = await waitFor("the container to report the database ok", () => {
-        const result = tryRun("docker", ["exec", WEB_CONTAINER, "curl", "-fsS", "http://127.0.0.1:3000/api/health"]);
+        const result = tryRun("docker", ["exec", web, "curl", "-fsS", "http://127.0.0.1:3000/api/health"]);
         if (result.status !== 0) return undefined;
         const body = JSON.parse(result.output);
         return body.checks?.database === "ok" ? body : undefined;
@@ -193,9 +195,36 @@ describe.skipIf(!hasDocker || !hasPython)(
 
       // The container's own health check fails on HTTP errors only: a stopped database leaves it answering 200.
       run("docker", ["stop", DB_CONTAINER]);
-      const degraded = tryRun("docker", ["exec", WEB_CONTAINER, "curl", "-fsS", "http://127.0.0.1:3000/api/health"]);
+      const degraded = tryRun("docker", ["exec", web, "curl", "-fsS", "http://127.0.0.1:3000/api/health"]);
       expect(degraded.status, degraded.output).toBe(0);
       expect(JSON.parse(degraded.output)).toMatchObject({ status: "degraded", checks: { database: "unavailable" } });
+    });
+
+    it("runs the same project on the Factory Host's network with the Host Overlay and nothing else changed", () => {
+      // What `deploy-app` writes beside the project's files on the host, taken from the factory's own template.
+      const overlay = run(PYTHON, ["-c", "import sys; from sandbox.app_deploy._compose import HOST_OVERLAY; sys.stdout.write(HOST_OVERLAY)"], { env: PYTHON_ENV });
+      fs.writeFileSync(path.join(project, "docker-compose.factory-host.yml"), overlay);
+      fs.mkdirSync(path.join(project, ".certs"));
+      fs.writeFileSync(path.join(project, ".certs/ca.crt"), "not a real certificate\n");
+      if (tryRun("docker", ["network", "inspect", HOST_NETWORK]).status !== 0) {
+        run("docker", ["network", "create", HOST_NETWORK]);
+        createdHostNetwork = true;
+      }
+      const host = ["compose", "-p", `${PROJECT}-host`, "-f", "docker-compose.yml", "-f", "docker-compose.factory-host.yml"];
+      const hostEnv = { ...env, APP_CONTAINER_NAME: HOST_CONTAINER };
+      try {
+        run("docker", [...host, "up", "-d", "--wait", "--wait-timeout", "120", "web"], { cwd: project, env: hostEnv });
+        const inspected = JSON.parse(run("docker", ["inspect", HOST_CONTAINER]))[0];
+        expect(Object.keys(inspected.NetworkSettings.Networks)).toEqual([HOST_NETWORK]);
+        expect(inspected.Config.Env).toContain("RESOURCE_PLANE_CA_CERT=/app/.certs/ca.crt");
+        expect(inspected.Mounts.map((m: { Destination: string; RW: boolean }) => [m.Destination, m.RW])).toEqual([["/app/.certs", false]]);
+        expect(run("docker", ["exec", HOST_CONTAINER, "cat", "/app/.certs/ca.crt"])).toContain("not a real certificate");
+        expect(JSON.parse(run("docker", ["exec", HOST_CONTAINER, "curl", "-fsS", "http://127.0.0.1:3000/api/health"])).environment).toBe("production");
+      } finally {
+        tryRun("docker", [...host, "down", "--rmi", "local", "--volumes", "--remove-orphans"], { cwd: project, env: hostEnv });
+        fs.rmSync(path.join(project, "docker-compose.factory-host.yml"), { force: true });
+        fs.rmSync(path.join(project, ".certs"), { recursive: true, force: true });
+      }
     });
 
     it("sync --check then reports an edited payload file and a missing one, and sync restores both", () => {

@@ -1,0 +1,55 @@
+# Factory-owned (ADR 0137): synced into the project by `modal-sandbox projects sync`,
+# never edited by hand. The Hosted App's `web` service and the `migrate` profile
+# service that `deploy-app` runs before it starts (the web workspace's `db:migrate`
+# script applies the factory's migrations first and then the project's, ADR 0139).
+# Per-project values come from the project's environment variables only.
+services:
+  web:
+    build:
+      context: .
+      dockerfile: Dockerfile
+      target: runner
+      args:
+        NEXT_PUBLIC_APP_URL: ${NEXT_PUBLIC_APP_URL:-http://localhost:3000}
+        EXPO_PUBLIC_API_URL: ${EXPO_PUBLIC_API_URL:-http://localhost:3000}
+    container_name: ${APP_CONTAINER_NAME:-app-web}
+    restart: unless-stopped
+    env_file:
+      - .env
+    environment:
+      NODE_ENV: production
+      PORT: 3000
+      HOSTNAME: 0.0.0.0
+      RESOURCE_PLANE_CA_CERT: /app/.certs/ca.crt
+    volumes:
+      - ./.certs:/app/.certs:ro
+    networks:
+      - dbhost-network
+    healthcheck:
+      test: ["CMD", "curl", "-fsS", "http://127.0.0.1:3000/api/health"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+      start_period: 15s
+
+  migrate:
+    build:
+      context: .
+      dockerfile: Dockerfile
+      target: builder
+    profiles:
+      - migrate
+    env_file:
+      - .env
+    environment:
+      RESOURCE_PLANE_CA_CERT: /app/.certs/ca.crt
+    volumes:
+      - ./.certs:/app/.certs:ro
+    networks:
+      - dbhost-network
+    command: ["pnpm", "--filter", "./apps/web", "db:migrate"]
+
+networks:
+  dbhost-network:
+    name: dbhost-network
+    external: true

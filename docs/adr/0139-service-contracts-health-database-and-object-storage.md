@@ -1,6 +1,6 @@
 # Service Contracts: Health, Database, Authentication and Object Storage
 
-**Status**: Accepted design; implementation pending. Builds on [ADR 0135](0135-app-template-as-separately-versioned-factory-features.md) and [ADR 0137](0137-factory-services-are-delivered-as-prebuilt-packages.md), and on the verification of [ADR 0138](0138-connecting-an-existing-repository-to-the-factory.md).
+**Status**: Accepted design; implementation pending. Builds on [ADR 0135](0135-app-template-as-separately-versioned-factory-features.md) and [ADR 0137](0137-factory-services-are-delivered-as-prebuilt-packages.md), and on the verification of [ADR 0138](0138-connecting-an-existing-repository-to-the-factory.md); the hosting of the compose files is amended by [ADR 0144](0144-a-factory-project-carries-a-portable-core-and-runs-without-the-factory.md).
 
 Each service package implements a contract, and Feature Version `1.0.0` is its first. The factory's names win: a project that used different names adapts its code to them, and the factory does not emit alias variables.
 
@@ -12,7 +12,7 @@ Each service package implements a contract, and Feature Version `1.0.0` is its f
 
 - The connection string comes from `DATABASE_URL`, and trust in the Resource Plane's certificate authority comes from `RESOURCE_PLANE_CA_CERT`.
 - Factory tables live in the `factory` Postgres schema with migrations shipped in the package. The project's tables stay in its own schema and migration folder.
-- The web workspace has a `db:migrate` script that runs the factory's migrations first and then the project's. The compose `migrate` service runs it.
+- The web workspace has a `db:migrate` script that runs the factory's migrations first and then the project's. The compose `migrate` service runs it. (Amended by [ADR 0144](0144-a-factory-project-carries-a-portable-core-and-runs-without-the-factory.md), `web` 1.1.0: the `web` and `migrate` services live in a portable `docker-compose.yml` that runs on any Docker host. What only the Factory Host needs, the `dbhost-network` network, the `.certs` mount with `RESOURCE_PLANE_CA_CERT`, and the container name that the Host Ingress Proxy routes to, moved into a Host Overlay, `docker-compose.factory-host.yml`, which `deploy-app` writes beside the project's files and passes with `-f` to every compose command it runs. The contract names in this ADR do not change.)
 - `checks.database` runs a trivial query. From `db` 1.1.0 it also confirms that the factory migrations were applied: the tracking table `drizzle.__factory_db_migrations` must hold at least as many rows as the package ships migrations, otherwise the check is `unavailable`. A deploy whose `migrate` step did not run then fails verification instead of being recorded (issue #246). The count is a constant in the package, checked against the migrations folder by a test, because the health route is bundled and cannot read the folder at runtime.
 - The local Postgres definition uses the Resource Plane's major version.
 
