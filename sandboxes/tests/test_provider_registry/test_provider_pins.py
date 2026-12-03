@@ -86,6 +86,36 @@ def test_sign_in_pool_provider_tuples():
     assert [adapter.name for adapter in pool_adapters()] == ["codex", "claude"]
 
 
+def test_launch_claims_visit_the_codex_then_claude_pools(monkeypatch):
+    """The launch's old PROVIDERS tuple, pinned by what acquire() does: codex, then claude."""
+    from sandbox.profile_pool import _launch
+
+    visited = []
+    monkeypatch.setattr(_launch.LaunchClaims, "_acquire", lambda self, adapter: visited.append(adapter.name))
+    _launch.LaunchClaims(*([None] * 9)).acquire()
+    assert visited == ["codex", "claude"]
+
+
+def test_modal_usage_checks_the_codex_then_claude_pools(monkeypatch):
+    """The modal usage's old CLAIM_PROVIDERS tuple, pinned by which Sign-in pools it inspects, in order."""
+    from sandbox import profile_pool, profiles
+    from sandbox.host_config import _modal_usage
+
+    monkeypatch.setenv("CODEX_PROFILE_VOLUME_PREFIX", "codex-profiles")
+    monkeypatch.setenv("CLAUDE_PROFILE_VOLUME_PREFIX", "claude-profiles")
+    monkeypatch.setattr(profiles, "load_profiles_config", lambda: {})
+    monkeypatch.setattr(profiles, "get_client_for_profile", lambda name: None)
+    inspected = []
+
+    def inspect(adapter, backend, prefix, client, **options):
+        inspected.append((adapter.name, prefix))
+        return []
+
+    monkeypatch.setattr(profile_pool, "inspect_profiles", inspect)
+    _modal_usage.ModalProbe().held_claims(None, "main")
+    assert inspected == [("codex", "codex-profiles"), ("claude", "claude-profiles")]
+
+
 @pytest.mark.parametrize("provider", ["antigravity", "opencode", "unknown"])
 def test_profile_store_refuses_providers_without_a_sign_in_pool(provider):
     message = f"^Unsupported profile provider: {provider}$"

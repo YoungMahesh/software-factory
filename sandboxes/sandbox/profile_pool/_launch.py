@@ -23,6 +23,7 @@ from ._models import Scope
 from ._errors import ProfilePreviewChanged
 from ._volumes import PoolProfile
 
+
 class LocalTransport:
     """The Profile Pool in this process: the Factory Backend's own workers."""
 

@@ -15,7 +15,8 @@ from sandbox.providers import host_signin_files, with_automation
 _FILES = host_signin_files()
 _PROVIDER = {row.id: row.automation.binary for row in with_automation()}
 _T3_DRIVER = {row.id: row.automation.driver for row in with_automation()}
-# Every automation driver but Codex's (re-enabled below), then the T3 drivers Factory never uses.
+# Every automation driver except Codex's, which _base_settings disables under its own key and each
+# Codex instance re-enables; then the T3 drivers Factory never uses.
 _DISABLED = tuple(row.automation.driver for row in with_automation() if row.id != "codex") + (
     "opencode", "cursor", "grok", "fx", "kiro", "muse", "pi")
 

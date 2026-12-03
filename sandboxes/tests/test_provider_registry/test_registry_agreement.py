@@ -3,7 +3,7 @@
 from typing import get_args
 
 from sandbox.automations._models import Provider as AutomationProvider
-from sandbox.providers import get, ids, pool_adapters, titles, with_automation, with_pool, with_quota
+from sandbox.providers import ids, pool_adapters, titles, with_automation, with_pool, with_quota
 from sandbox.quotas import _runner
 from sandbox.quotas._models import ProfileResult
 from sandbox.quotas._policy import PingSettings
@@ -34,4 +34,4 @@ def test_pool_adapters_name_the_same_provider_and_title_as_their_row():
 
 
 def test_title_maps_are_derived_from_the_registry():
-    assert titles() == {provider_id: get(provider_id).title for provider_id in ids()}
+    assert titles() == {"codex": "Codex", "claude": "Claude", "antigravity": "Antigravity", "opencode": "OpenCode"}
