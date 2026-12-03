@@ -101,17 +101,6 @@ def test_retried_worker_cannot_bypass_a_closed_gate_with_an_old_ticket(tracked):
         assert "worker-token" in tracked.admission_status()["active"]
 
 
-def test_state_lookup_refreshes_after_an_independent_service_upgrade(monkeypatch):
-    monkeypatch.setattr(_admission, "_send_override", None)
-    old, new = Mock(), Mock()
-    lookup = Mock(side_effect=[old, new])
-    monkeypatch.setattr(_admission.modal.Function, "from_name", lookup)
-    _admission.send("admission_status")
-    _admission.send("admission_status")
-    old.remote.assert_called_once()
-    new.remote.assert_called_once()
-
-
 def test_read_only_routes_bypass_maintenance_tracking_while_writes_stay_gated(tracked):
     app = FastAPI()
     app.add_middleware(_admission.MaintenanceMiddleware)

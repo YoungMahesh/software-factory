@@ -216,7 +216,7 @@ def normalize_dashboard_web_upstream(raw_url: str, *, base_domain: str | None = 
 
 
 def extract_dashboard_upstream(site_content: str) -> str | None:
-    """Extracts an existing Modal Control Plane upstream from apps-wildcard.caddy."""
+    """Extracts an existing Factory Backend upstream from apps-wildcard.caddy."""
     cli_match = DASHBOARD_CLI_PROXY_RE.search(site_content)
     if cli_match:
         return cli_match.group(1).strip()

@@ -89,30 +89,6 @@ def test_the_recovery_tool_selects_headless(monkeypatch):
     assert host_key.is_headless()
 
 
-@pytest.mark.parametrize("function, target", [
-    ("run_dashboard_deploy", "execute"),
-    ("run_resources_deploy", "execute_resources_deploy"),
-])
-def test_the_modal_deploy_functions_select_headless(function, target, monkeypatch):
-    import importlib
-
-    from sandbox.deployments._configuration import encode_configuration
-
-    encoded = encode_configuration({"MODAL_TOKEN_ID": "test-id", "MODAL_TOKEN_SECRET": "test-secret"})
-    with patch("sandbox.deployments._configuration.bootstrap_configuration", return_value=encoded):
-        module = importlib.import_module("sandbox.deployment_function")
-    seen = {}
-
-    def fake(*args, **kwargs):
-        seen["headless"] = host_key.is_headless()
-        return Mock(model_dump=lambda: {})
-
-    monkeypatch.setattr(module, target, fake)
-    monkeypatch.setattr(module, "_store", lambda: Mock())
-    getattr(module, function).local("deploy-1")
-    assert seen == {"headless": True}
-
-
 def test_operator_cli_entry_points_do_not_select_headless():
     """The pin command, the credentials check and the operator `deployment` CLI stay strict."""
     import inspect

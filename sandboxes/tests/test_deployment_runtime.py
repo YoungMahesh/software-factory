@@ -6,7 +6,7 @@ from unittest.mock import Mock, patch
 import pytest
 
 from sandbox.dashboard_deploy import find_dashboard_source_dir
-from sandbox.deployments._configuration import encode_configuration, snapshot_secret
+from sandbox.deployments._configuration import encode_configuration, write_snapshot
 from sandbox.deployments._runtime import DeploymentRuntime
 from sandbox.deployments._source import _git
 
@@ -32,17 +32,14 @@ def test_git_timeout_never_includes_authentication_command():
     assert "private-token" not in str(error.value)
 
 
-def test_config_snapshot_is_immutable_and_preserves_unknown_keys():
-    client = Mock()
-    values = {"CUSTOM_FACTORY_SETTING": "value", "WEB_UI_PASSWORD": "password"}
-    with patch("sandbox.deployments._configuration.modal.Secret") as secret:
-        create = secret.objects.create
-        name = snapshot_secret(values, client, "production")
-    assert len(name) <= 64
-    assert create.call_args.kwargs == {"allow_existing": True, "client": client, "environment_name": "production"}
-    stored = create.call_args.args[1]
-    assert stored["CUSTOM_FACTORY_SETTING"] == "value"
-    assert stored["FACTORY_CONFIG_ID"] == encode_configuration(values)["FACTORY_CONFIG_ID"]
+def test_host_configuration_snapshot_uses_the_snapshot_store(monkeypatch, tmp_path):
+    monkeypatch.setenv("FACTORY_DEPLOYMENT_SNAPSHOT_DIR", str(tmp_path / "snapshots"))
+    values = {"GH_TOKEN": "token-value", "WEB_UI_PASSWORD": "password"}
+    name = write_snapshot(values)
+    from sandbox.deployments._configuration import load_snapshot
+
+    assert name.startswith("factory-config-")
+    assert load_snapshot(name)["GH_TOKEN"] == "token-value"
 
 
 def test_previous_configuration_snapshots_vps_dotenv_and_fails_if_missing():
@@ -137,9 +134,7 @@ def test_deploy_backend_and_stop_backend_preserve_data_and_use_ghcr_sha(tmp_path
     assert "up -d --no-deps factory-backend automation-worker" in runtime._run_ssh.call_args.args[1]
 
 
-def test_deploy_backend_recovers_previous_config_from_vps_and_deploy_dashboard_verifies_commit(tmp_path):
-    from sandbox.app_deploy._config import serialize_dotenv
-
+def test_deploy_backend_restores_previous_config_snapshot_and_verifies_commit(tmp_path, monkeypatch):
     checkout_dir = tmp_path / "release"
     (checkout_dir / "dashboard").mkdir(parents=True)
     (checkout_dir / "dashboard" / "deploy.sh").touch()
@@ -154,8 +149,8 @@ def test_deploy_backend_recovers_previous_config_from_vps_and_deploy_dashboard_v
         "RESOURCE_PLANE_SSH_PRIVATE_KEY": "-----BEGIN TEST KEY-----\nabc\n-----END TEST KEY-----",
         "DEFAULT_TIMEZONE": "UTC",
     }
-    prev_secret = f"factory-config-{encode_configuration(prev_values)['FACTORY_CONFIG_ID'][:40]}"
-    prev_dotenv = serialize_dotenv(prev_values)
+    monkeypatch.setenv("FACTORY_DEPLOYMENT_SNAPSHOT_DIR", str(tmp_path / "snapshots"))
+    prev_secret = write_snapshot(prev_values)
 
     runtime = object.__new__(DeploymentRuntime)
     runtime.domain = "apps.example.com"
@@ -169,12 +164,7 @@ def test_deploy_backend_recovers_previous_config_from_vps_and_deploy_dashboard_v
         }
     }
 
-    def fake_ssh(_cfg, script, timeout=180):
-        if ".env.previous" in script and "cat " in script:
-            return subprocess.CompletedProcess([], 0, prev_dotenv, "")
-        return subprocess.CompletedProcess([], 0, "", "")
-
-    runtime._run_ssh = Mock(side_effect=fake_ssh)
+    runtime._run_ssh = Mock(return_value=subprocess.CompletedProcess([], 0, "", ""))
     with (
         patch("sandbox.deployments._runtime.read_full_head_commit", return_value=OLD_COMMIT),
         patch("sandbox.deployments._runtime.sync_dashboard_to_vps", return_value=True),
@@ -205,32 +195,6 @@ def test_dashboard_retry_refuses_configuration_drift():
         runtime.use_verified_configuration("factory-config-stale")
 
 
-def test_cross_workspace_identity_fails_before_any_deployment():
-    values = {
-        "MODAL_TOKEN_ID": "id",
-        "MODAL_TOKEN_SECRET": "secret",
-        "GH_TOKEN": "token",
-        "GH_ORG_NAME": "example",
-        "WEB_UI_USERNAME": "user",
-        "WEB_UI_PASSWORD": "password",
-        "RESOURCE_PLANE_SSH_HOST": "host",
-        "RESOURCE_PLANE_SSH_PRIVATE_KEY": "key",
-        "APPS_BASE_DOMAIN": "apps.example.com",
-        "CLOUDFLARE_DNS_API_TOKEN": "cf-token",
-    }
-
-    def function(app, name, **kwargs):
-        return Mock(object_id="target-state" if "client" in kwargs else "own-state")
-
-    with (
-        patch("sandbox.deployments._runtime.configuration", return_value=values),
-        patch("sandbox.deployments._runtime.modal.Client.from_credentials"),
-        patch("sandbox.deployments._runtime.modal.Function.from_name", side_effect=function),
-    ):
-        with pytest.raises(ValueError, match="same Modal workspace"):
-            DeploymentRuntime(lambda message: None)
-
-
 def test_selected_backend_definition_can_be_validated_without_a_cloud_deployment():
     from pathlib import Path
 
@@ -238,15 +202,3 @@ def test_selected_backend_definition_can_be_validated_without_a_cloud_deployment
     runtime.values = {}
     runtime.log = lambda message: None
     runtime.preflight_backend(Path(__file__).resolve().parents[2])
-
-
-def test_explicit_modal_environment_overrides_profile_default():
-    from sandbox.deployments._configuration import deployment_identity
-
-    selected = deployment_identity(
-        {
-            "MODAL_ENVIRONMENT": "staging",
-            "MODAL_TOKENS": '[{"name":"primary","active":true,"token_id":"id","token_secret":"secret","environment":"main"}]',
-        }
-    )
-    assert selected["MODAL_ENVIRONMENT"] == "staging"
