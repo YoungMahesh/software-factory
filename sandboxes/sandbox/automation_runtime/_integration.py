@@ -5,6 +5,7 @@ import os
 
 from sandbox.automations import AutomationService, AutomationStore
 from sandbox.host_signins import HostSignInStore, HostSignIns
+from sandbox.providers import pool_ids
 from ._checks import RuntimeCheckQueue
 
 
@@ -23,7 +24,7 @@ def make_service(factory_store, store: AutomationStore | None = None) -> Automat
     queue = RuntimeCheckQueue(factory_store.db_path)
 
     def ready(provider: str, sign_in_id: str) -> bool:
-        if provider in {"codex", "claude"}:
+        if provider in pool_ids():
             entry = signins.get(sign_in_id)
             return bool(entry and entry["provider"] == provider and entry["ready"])
         if provider == "antigravity":

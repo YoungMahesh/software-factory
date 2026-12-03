@@ -45,7 +45,7 @@ from sandbox.profiles import get_available_profiles, get_client_for_profile
 from sandbox.provenance import resolve_host_software_factory_provenance
 from sandbox.scratchpad import scratchpad_router
 from sandbox.issues import issue_router
-from sandbox.providers import router as providers_router
+from sandbox.providers import pool_ids, router as providers_router
 from sandbox.quotas import quota_router
 from sandbox.writing_model import settings_router
 from sandbox.codex_login import login_router
@@ -167,7 +167,7 @@ def api_preview_launch_profiles(response: Response, profile: str | None = None):
         store = get_default_store()
         scope = Scope(profile=profile)
         return SandboxProfilesPreview(**{provider: store.profile_pool(provider).preview_for_sandbox(scope)
-                                         for provider in ("codex", "claude")})
+                                         for provider in pool_ids()})
     except ValueError as exc:
         raise HTTPException(400, str(exc)) from None
     except Exception:
