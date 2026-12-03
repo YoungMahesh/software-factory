@@ -10,10 +10,8 @@ from sandbox import claude_profiles, codex_profiles
 from sandbox.apps._sqlite import SqlStateMixin
 from sandbox.automation_runtime import _credentials, _images
 from sandbox.automations._models import Provider as AutomationProvider
-from sandbox.host_config import _modal_usage
 from sandbox.host_signins import HostSignInStore
 from sandbox.host_signins._service import _Lease
-from sandbox.profile_pool import _launch
 from sandbox.quotas._models import ProfileResult
 from sandbox.quotas._policy import PingSettings, PROVIDER_TITLES
 from sandbox.settings_transfer import _quota
@@ -82,8 +80,10 @@ def test_image_checker_builds_provider_binaries_in_selection_order_and_rejects_o
 
 
 def test_sign_in_pool_provider_tuples():
-    assert _launch.PROVIDERS == ("codex", "claude")
-    assert _modal_usage.CLAIM_PROVIDERS == ("codex", "claude")
+    from sandbox.providers import pool_adapters, pool_ids
+
+    assert pool_ids() == ("codex", "claude")
+    assert [adapter.name for adapter in pool_adapters()] == ["codex", "claude"]
 
 
 @pytest.mark.parametrize("provider", ["antigravity", "opencode", "unknown"])

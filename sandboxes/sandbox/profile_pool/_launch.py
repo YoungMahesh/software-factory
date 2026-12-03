@@ -8,7 +8,6 @@ from __future__ import annotations
 
 from contextlib import contextmanager
 from dataclasses import dataclass
-from importlib import import_module
 import os
 from typing import Any, Callable
 from urllib.parse import urlsplit
@@ -23,9 +22,6 @@ from ._backend import ModalBackend, PoolBackend
 from ._models import Scope
 from ._errors import ProfilePreviewChanged
 from ._volumes import PoolProfile
-
-PROVIDERS = ("codex", "claude")
-
 
 class LocalTransport:
     """The Profile Pool in this process: the Factory Backend's own workers."""
@@ -105,8 +101,9 @@ class LaunchClaims:
         self.committed = False
 
     def acquire(self) -> None:
-        for provider in PROVIDERS:
-            self._acquire(import_module(f"sandbox.{provider}_profiles").ADAPTER)
+        from sandbox.providers import pool_adapters  # Lazy: the registry's Provider rows import this package.
+        for adapter in pool_adapters():
+            self._acquire(adapter)
 
     def _acquire(self, adapter: ProviderAdapter) -> None:
         request, tags = self.request, self.tags
