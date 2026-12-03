@@ -1,4 +1,4 @@
-"""The Antigravity CLI's OAuth client, pinned to the CLI version in ``shared/image.py`` (ADR 0130, decision 10).
+"""The Antigravity CLI's OAuth client, pinned to the CLI version in ``shared/image/_versions.py`` (ADR 0130, decision 10).
 
 These are the **published** client values of the pinned Antigravity CLI: they ship inside Google's public CLI
 artifact (``T3_ANTIGRAVITY_URL``), and its own sign-in sends them in every authorization request. A Factory Backend

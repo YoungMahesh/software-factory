@@ -267,7 +267,7 @@ class TestSandboxImageStaging(unittest.TestCase):
             existing_file, "/root/.bash_aliases", copy=True
         )
 
-    @patch("shared.image.add_local_files_if_present")
+    @patch("shared.image._sandbox.add_local_files_if_present")
     def test_build_sandbox_image_uses_add_local_files_if_present_for_features(
         self, mock_add_files
     ):
@@ -284,7 +284,7 @@ class TestSandboxImageStaging(unittest.TestCase):
         mock_image.env.return_value = mock_image
         mock_add_files.side_effect = lambda img, *args, **kwargs: img
 
-        with patch("shared.image.base_image", mock_image):
+        with patch("shared.image._sandbox.base_image", mock_image):
             # Test T3
             build_sandbox_image(t3=True)
             mock_add_files.assert_any_call(
@@ -295,7 +295,7 @@ class TestSandboxImageStaging(unittest.TestCase):
                 ],
             )
 
-    @patch("shared.image.base_image")
+    @patch("shared.image._sandbox.base_image")
     def test_build_sandbox_image_layers_correct_tools(self, mock_base):
         from shared.image import build_sandbox_image
 
@@ -304,7 +304,7 @@ class TestSandboxImageStaging(unittest.TestCase):
         mock_image.run_commands.return_value = mock_image
         mock_image.env.return_value = mock_image
 
-        with patch("shared.image.add_local_files_if_present", side_effect=lambda img, *args, **kwargs: img):
+        with patch("shared.image._sandbox.add_local_files_if_present", side_effect=lambda img, *args, **kwargs: img):
             # Test vanilla launch
             img = build_sandbox_image()
             self.assertEqual(img, mock_base)

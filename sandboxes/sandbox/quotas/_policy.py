@@ -8,9 +8,10 @@ from zoneinfo import ZoneInfo
 from pydantic import BaseModel, ConfigDict, Field, StrictBool, field_validator, model_validator
 
 from sandbox.config import FACTORY_DEFAULT_TIMEZONE
+from sandbox.providers import titles
 
-# Dashboard order; also the order in which a settings change is summarised.
-PROVIDER_TITLES = {"codex": "Codex", "claude": "Claude", "antigravity": "Antigravity", "opencode": "OpenCode"}
+# Dashboard order; also the order in which a settings change is summarised. Declared in the Provider Registry.
+PROVIDER_TITLES = titles()
 # A tick that arrives this much before the interval has elapsed still counts as due, so
 # scheduler jitter never stretches a 30 minute cadence into 35.
 DUE_TOLERANCE = timedelta(seconds=90)

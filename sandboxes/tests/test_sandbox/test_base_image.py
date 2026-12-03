@@ -79,7 +79,8 @@ class TestSharedBaseImage(unittest.TestCase):
         self.assertIn(f"ruff=={RUFF_VERSION}", RUFF_INSTALL_COMMAND)
 
     def test_base_image_wires_env_apt_packages_and_ruff_into_modal_image(self):
-        import shared.image as image_mod
+        # The base image is built in shared.image._base, so that module is the one to rebuild.
+        base_mod = importlib.import_module("shared.image._base")
 
         mock_image = MagicMock()
         mock_image.env.return_value = mock_image
@@ -94,7 +95,7 @@ class TestSharedBaseImage(unittest.TestCase):
                 patch("shared.app_staging.stage_app_template_into_image", side_effect=lambda img: img),
                 patch("shared.app_staging.stage_sandbox_runtime_into_image", side_effect=lambda img: img),
             ):
-                reloaded = importlib.reload(image_mod)
+                reloaded = importlib.reload(base_mod)
 
                 mock_from_registry.assert_called_once_with("ubuntu:24.04", add_python="3.12")
                 mock_image.env.assert_called_once_with(reloaded.BASE_IMAGE_ENV)
@@ -105,4 +106,4 @@ class TestSharedBaseImage(unittest.TestCase):
                 ruff_idx = first_run_cmds.index(reloaded.RUFF_INSTALL_COMMAND)
                 self.assertGreater(ruff_idx, uv_idx)
         finally:
-            importlib.reload(image_mod)
+            importlib.reload(base_mod)

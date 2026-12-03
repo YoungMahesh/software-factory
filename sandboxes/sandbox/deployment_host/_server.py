@@ -9,16 +9,17 @@ from fastapi.security import HTTPBasic, HTTPBasicCredentials
 from pydantic import BaseModel, Field
 
 from sandbox.dashboard_self_deploy import DashboardDeployRecord, DashboardDeployStatusResponse
-from sandbox.docs_deploy import DocsDeployRecord, DocsDeployStatusResponse
-from sandbox.resources_deploy import ResourcesDeployRecord, ResourcesDeployStatusResponse
+from sandbox.deployments._kinds import DEPLOY_KINDS
+from sandbox.docs_deploy import DocsDeployStatusResponse
+from sandbox.resources_deploy import ResourcesDeployStatusResponse
 from ._commits import CommitComparison, CommitComparisons, CommitLookupNotConfigured
 from ._store import DeploymentStore
 
 app = FastAPI(title="Factory Host Deployment Backend")
 security = HTTPBasic()
 COMMIT_RE = re.compile(r"^[0-9a-fA-F]{40}$")
-KINDS = {"dashboard", "resources", "docs"}
-RECORD_MODELS = {"dashboard": DashboardDeployRecord, "resources": ResourcesDeployRecord, "docs": DocsDeployRecord}
+KINDS = {kind.name for kind in DEPLOY_KINDS}
+RECORD_MODELS = {kind.name: kind.record for kind in DEPLOY_KINDS}
 STATUS_MODELS = {"dashboard": DashboardDeployStatusResponse, "resources": ResourcesDeployStatusResponse, "docs": DocsDeployStatusResponse}
 
 

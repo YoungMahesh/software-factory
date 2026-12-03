@@ -23,8 +23,8 @@ def store(tmp_path):
 
 
 def job(store):
-    record = store.create_dashboard_deploy()
-    return store.update_dashboard_deploy(record.deploy_id, commit=NEW, commit_short=NEW[:7])
+    record = store.jobs("dashboard").create()
+    return store.jobs("dashboard").update(record.deploy_id, commit=NEW, commit_short=NEW[:7])
 
 
 class Runtime:
@@ -86,7 +86,7 @@ class Runtime:
 
 
 def run(store, record, **failures):
-    runtime = Runtime(lambda msg: store.update_dashboard_deploy(record.deploy_id, append_logs=[msg]))
+    runtime = Runtime(lambda msg: store.jobs("dashboard").update(record.deploy_id, append_logs=[msg]))
     for name, value in failures.items():
         setattr(runtime, name, value)
     result = execute(record.deploy_id, store, runtime_factory=lambda log: runtime)
@@ -103,7 +103,7 @@ def test_backend_first_same_commit_and_durable_logs(store):
     assert runtime.events.index(("verify", NEW)) < runtime.events.index(("dashboard", NEW))
     assert result.previous_config_secret == "old-value"
     assert result.commit == NEW
-    assert "Dashboard build started" in store.get_dashboard_deploy(result.deploy_id).logs
+    assert "Dashboard build started" in store.jobs("dashboard").get(result.deploy_id).logs
     assert store.admission_status()["owner"] is None
 
 
@@ -121,7 +121,7 @@ def test_failed_restoration_preserves_maintenance_and_blocks_new_jobs(store):
     assert "operator intervention" in result.error
     assert store.admission_status()["owner"] == result.deploy_id
     with pytest.raises(DashboardDeployConflictError):
-        store.create_dashboard_deploy()
+        store.jobs("dashboard").create()
 
 
 def test_dashboard_failure_and_retry_never_redeploy_backend(store):
@@ -137,14 +137,14 @@ def test_dashboard_failure_and_retry_never_redeploy_backend(store):
 
 def test_active_job_does_not_expire_during_long_build(store):
     first = job(store)
-    store.update_dashboard_deploy(first.deploy_id, status="backend", updated_at="2000-01-01T00:00:00+00:00")
+    store.jobs("dashboard").update(first.deploy_id, status="backend", updated_at="2000-01-01T00:00:00+00:00")
     with pytest.raises(DashboardDeployConflictError):
-        store.create_dashboard_deploy()
+        store.jobs("dashboard").create()
 
 
 def test_duplicate_worker_delivery_does_not_execute_twice(store):
     record = job(store)
-    assert store.claim_deployment(record.deploy_id, "first-owner")
+    assert store.jobs("dashboard").claim(record.deploy_id, "first-owner")
     factory = Mock()
     execute(record.deploy_id, store, runtime_factory=factory)
     factory.assert_not_called()
@@ -180,12 +180,12 @@ def test_gate_tracks_children_and_state_calls_but_denies_new_requests(store):
 
 def test_retry_rejects_failed_and_superseded_jobs(store):
     first = job(store)
-    store.update_dashboard_deploy(first.deploy_id, status="failed")
+    store.jobs("dashboard").update(first.deploy_id, status="failed")
     with pytest.raises(ValueError):
         store.retry_dashboard(first.deploy_id)
-    store.update_dashboard_deploy(first.deploy_id, status="partial", backend_verified=True)
+    store.jobs("dashboard").update(first.deploy_id, status="partial", backend_verified=True)
     second = job(store)
-    store.update_dashboard_deploy(second.deploy_id, status="ready")
+    store.jobs("dashboard").update(second.deploy_id, status="ready")
     with pytest.raises(ValueError):
         store.retry_dashboard(first.deploy_id)
 
@@ -233,9 +233,9 @@ def test_incompatible_selected_source_fails_before_maintenance(store):
 
 def test_lost_dispatch_acknowledgment_cannot_overwrite_a_running_or_finished_job(store):
     record = job(store)
-    assert store.claim_deployment(record.deploy_id, "worker")
-    store.update_dashboard_deploy(record.deploy_id, status="ready", backend_verified=True)
-    assert store.fail_dispatch(record.deploy_id).status == "ready"
+    assert store.jobs("dashboard").claim(record.deploy_id, "worker")
+    store.jobs("dashboard").update(record.deploy_id, status="ready", backend_verified=True)
+    assert store.jobs("dashboard").fail_dispatch(record.deploy_id).status == "ready"
 
 
 def test_pipeline_forwards_maintenance_lifecycle_to_host_runtime(store):
@@ -251,7 +251,7 @@ def test_pipeline_forwards_maintenance_lifecycle_to_host_runtime(store):
             self.events.append(("open_maintenance", owner))
 
     record = job(store)
-    runtime = MaintenanceRuntime(lambda msg: store.update_dashboard_deploy(record.deploy_id, append_logs=[msg]))
+    runtime = MaintenanceRuntime(lambda msg: store.jobs("dashboard").update(record.deploy_id, append_logs=[msg]))
     result = execute(record.deploy_id, store, runtime_factory=lambda _log: runtime)
     assert result.status == "ready"
     assert runtime.events.index(("ensure_images", NEW)) < runtime.events.index(("close_maintenance", result.deploy_id))

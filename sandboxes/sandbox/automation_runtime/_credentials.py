@@ -10,10 +10,15 @@ from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any
 
-_FILES = {"codex": {"auth.json"}, "claude": {".credentials.json", ".claude.json"}}
-_PROVIDER = {"codex": "codex", "claude": "claude", "antigravity": "antigravity"}
-_T3_DRIVER = {"codex": "codex", "claude": "claudeAgent", "antigravity": "antigravity"}
-_DISABLED = ("claudeAgent", "antigravity", "opencode", "cursor", "grok", "fx", "kiro", "muse", "pi")
+from sandbox.providers import host_signin_files, with_automation
+
+_FILES = host_signin_files()
+_PROVIDER = {row.id: row.automation.binary for row in with_automation()}
+_T3_DRIVER = {row.id: row.automation.driver for row in with_automation()}
+# Every automation driver except Codex's, which _base_settings disables under its own key and each
+# Codex instance re-enables; then the T3 drivers Factory never uses.
+_DISABLED = tuple(row.automation.driver for row in with_automation() if row.id != "codex") + (
+    "opencode", "cursor", "grok", "fx", "kiro", "muse", "pi")
 
 
 def _get(value, name, default=None):
@@ -145,7 +150,7 @@ class RuntimeCredentials:
 
     def _prepare_entry(self, provider, sign_in_id):
         key = (provider, sign_in_id)
-        if provider in {"codex", "claude"}:
+        if provider in _FILES:
             if key not in self._leases:
                 from sandbox.host_signins import HostSignIns, HostSignInStore
                 store = HostSignInStore(str(self.factory_store.db_path))

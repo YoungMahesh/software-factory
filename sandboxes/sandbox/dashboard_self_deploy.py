@@ -3,25 +3,16 @@
 from __future__ import annotations
 
 from pathlib import Path
-from typing import Any, Literal
-import uuid
+from typing import Literal
 
 from pydantic import BaseModel, Field
 
-from sandbox._deploy_state import (
-    create_deploy_job,
-    get_deploy_job,
-    get_latest_deploy_job,
-    update_deploy_job,
-)
 from sandbox._deploy_state import utc_now_iso
 
 DashboardDeployTargetKind = Literal["apex"]
 DashboardDeployStatus = Literal[
     "queued", "cloning", "building", "draining", "backend", "restoring", "deploying", "ready", "failed", "partial"
 ]
-
-_DASHBOARD_DEPLOYS_SUBDIR = "dashboard-deploys"
 
 class DashboardDeployConflictError(RuntimeError):
     """Raised when a dashboard deployment is already queued or running."""
@@ -62,68 +53,6 @@ class DashboardDeployStatusResponse(BaseModel):
     """Response returned by GET /api/dashboard/deploy."""
 
     deploy: DashboardDeployRecord | None = None
-
-
-class DashboardDeployStateMixin:
-    """FactoryStateStore mixin persisting DashboardDeployRecord JSON files."""
-
-    def create_dashboard_deploy(
-        self,
-        target: DashboardDeployTargetKind = "apex",
-        *,
-        control_plane_url: str | None = None,
-    ) -> DashboardDeployRecord:
-        """Persists a new queued DashboardDeployRecord if no active deployment is running."""
-        return create_deploy_job(
-            self,
-            subdir=_DASHBOARD_DEPLOYS_SUBDIR,
-            model_cls=DashboardDeployRecord,
-            conflict_exc_cls=DashboardDeployConflictError,
-            conflict_noun="Dashboard deployment",
-            build_record=lambda: DashboardDeployRecord(
-                deploy_id=f"dash-{uuid.uuid4().hex[:12]}",
-                target=target,
-                current_label="Queued production deploy (App Base Domain)",
-                control_plane_url=control_plane_url,
-            ),
-        )
-
-    def get_dashboard_deploy(self, deploy_id: str, *, reload: bool = True) -> DashboardDeployRecord | None:
-        """Loads one DashboardDeployRecord by ID."""
-        return get_deploy_job(
-            self,
-            subdir=_DASHBOARD_DEPLOYS_SUBDIR,
-            model_cls=DashboardDeployRecord,
-            deploy_id=deploy_id,
-            reload=reload,
-        )
-
-    def get_latest_dashboard_deploy(self, *, reload: bool = True) -> DashboardDeployRecord | None:
-        """Returns the most recent DashboardDeployRecord, if any."""
-        return get_latest_deploy_job(
-            self,
-            subdir=_DASHBOARD_DEPLOYS_SUBDIR,
-            model_cls=DashboardDeployRecord,
-            reload=reload,
-        )
-
-    def update_dashboard_deploy(
-        self,
-        deploy_id: str,
-        *,
-        append_logs: list[str] | None = None,
-        **updates: Any,
-    ) -> DashboardDeployRecord:
-        """Reloads, updates fields/logs on a DashboardDeployRecord, and commits."""
-        return update_deploy_job(
-            self,
-            subdir=_DASHBOARD_DEPLOYS_SUBDIR,
-            model_cls=DashboardDeployRecord,
-            deploy_id=deploy_id,
-            missing_label="Dashboard deploy",
-            append_logs=append_logs,
-            **updates,
-        )
 
 
 def ensure_headless_ssh_config(ssh_dir: Path | None = None) -> None:

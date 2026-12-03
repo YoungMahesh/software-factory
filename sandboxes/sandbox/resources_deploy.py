@@ -16,13 +16,7 @@ import httpx
 import modal
 from pydantic import BaseModel, Field
 
-from sandbox._deploy_state import (
-    create_deploy_job,
-    get_deploy_job,
-    get_latest_deploy_job,
-    update_deploy_job,
-    utc_now_iso,
-)
+from sandbox._deploy_state import utc_now_iso
 from sandbox.app_deploy._caddy import ensure_app_caddy_route
 from sandbox.caddy_wildcard import (
     DEFAULT_WEB_UPSTREAM,
@@ -46,7 +40,6 @@ from sandbox.infra_deploy import (
 
 ResourcesDeployStatus = Literal["queued", "cloning", "building", "deploying", "ready", "failed"]
 
-_RESOURCES_DEPLOYS_SUBDIR = "resources-deploys"
 _SENSITIVE_BANNER_RE = re.compile(
     r"^(\s*(?:Password|Postgres Password|S3 Admin Access Key|S3 Admin Secret Key|MCP Bearer Token):\s*)(.+)$"
 )
@@ -80,61 +73,6 @@ class ResourcesDeployStatusResponse(BaseModel):
     """Response returned by GET /api/resources/deploy."""
 
     deploy: ResourcesDeployRecord | None = None
-
-
-class ResourcesDeployStateMixin:
-    """DeploymentState mixin persisting ResourcesDeployRecord JSON files."""
-
-    def create_resources_deploy(self) -> ResourcesDeployRecord:
-        """Persists a new queued ResourcesDeployRecord if no non-stale active deploy is running."""
-        return create_deploy_job(
-            self,
-            subdir=_RESOURCES_DEPLOYS_SUBDIR,
-            model_cls=ResourcesDeployRecord,
-            conflict_exc_cls=ResourcesDeployConflictError,
-            conflict_noun="Resources Dashboard deployment",
-            build_record=lambda: ResourcesDeployRecord(
-                deploy_id=f"res-{uuid.uuid4().hex[:12]}",
-                current_label="Queued Resources Dashboard deployment",
-            ),
-        )
-
-    def get_resources_deploy(self, deploy_id: str, *, reload: bool = True) -> ResourcesDeployRecord | None:
-        """Loads one ResourcesDeployRecord by ID."""
-        return get_deploy_job(
-            self,
-            subdir=_RESOURCES_DEPLOYS_SUBDIR,
-            model_cls=ResourcesDeployRecord,
-            deploy_id=deploy_id,
-            reload=reload,
-        )
-
-    def get_latest_resources_deploy(self, *, reload: bool = True) -> ResourcesDeployRecord | None:
-        """Returns the most recent ResourcesDeployRecord, if any."""
-        return get_latest_deploy_job(
-            self,
-            subdir=_RESOURCES_DEPLOYS_SUBDIR,
-            model_cls=ResourcesDeployRecord,
-            reload=reload,
-        )
-
-    def update_resources_deploy(
-        self,
-        deploy_id: str,
-        *,
-        append_logs: list[str] | None = None,
-        **updates: Any,
-    ) -> ResourcesDeployRecord:
-        """Reloads, updates fields/logs on a ResourcesDeployRecord, and commits."""
-        return update_deploy_job(
-            self,
-            subdir=_RESOURCES_DEPLOYS_SUBDIR,
-            model_cls=ResourcesDeployRecord,
-            deploy_id=deploy_id,
-            missing_label="Resources Dashboard deploy",
-            append_logs=append_logs,
-            **updates,
-        )
 
 
 def redact_deploy_log_line(line: str, secret_values: Sequence[str] = ()) -> str:
@@ -256,16 +194,16 @@ def execute_resources_deploy(
     ensure_images_fn: Callable[..., dict[str, str]] = ensure_stack_images,
 ) -> ResourcesDeployRecord:
     """Executes one queued single-unit Resources Dashboard deployment job."""
-    if not store.claim_resources_deployment(deploy_id, uuid.uuid4().hex):
-        return store.get_resources_deploy(deploy_id)
-    record = store.get_resources_deploy(deploy_id)
+    if not store.jobs("resources").claim(deploy_id, uuid.uuid4().hex):
+        return store.jobs("resources").get(deploy_id)
+    record = store.jobs("resources").get(deploy_id)
 
     vps_config: VpsSshConfig | None = None
     secret_values: list[str] = []
 
     def update(**fields: Any) -> ResourcesDeployRecord:
         nonlocal record
-        record = store.update_resources_deploy(deploy_id, **fields)
+        record = store.jobs("resources").update(deploy_id, **fields)
         return record
 
     def log(message: str) -> None:
@@ -429,8 +367,8 @@ def enqueue_resources() -> ResourcesDeployRecord:
 
     database = _store()
     try:
-        record = database.create_resources_deploy()
-        record = database.update_resources_deploy(
+        record = database.jobs("resources").create()
+        record = database.jobs("resources").update(
             record.deploy_id,
             commit=commit,
             commit_short=commit[:7],
@@ -440,7 +378,7 @@ def enqueue_resources() -> ResourcesDeployRecord:
         raise HTTPException(409, str(exc)) from exc
     except Exception:
         if "record" in locals():
-            database.fail_resources_dispatch(record.deploy_id)
+            database.jobs("resources").fail_dispatch(record.deploy_id)
         raise
     return record
 
@@ -465,7 +403,7 @@ def get_latest_resources_deploy() -> ResourcesDeployStatusResponse:
     """Returns the latest Resources Dashboard deployment record, if one exists."""
     if uses_host_deployment_backend():
         return ResourcesDeployStatusResponse.model_validate(forward_deployment("/api/resources/deploy"))
-    return ResourcesDeployStatusResponse(deploy=_store().get_latest_resources_deploy())
+    return ResourcesDeployStatusResponse(deploy=_store().jobs("resources").latest())
 
 
 @resources_deploy_router.get(
@@ -476,7 +414,7 @@ def get_resources_deploy(deploy_id: str) -> ResourcesDeployRecord:
     """Returns current durable status and logs for one Resources Dashboard deployment."""
     if uses_host_deployment_backend():
         return ResourcesDeployRecord.model_validate(forward_deployment(f"/api/resources/deploy/{deploy_id}"))
-    record = _store().get_resources_deploy(deploy_id)
+    record = _store().jobs("resources").get(deploy_id)
     if record is None:
         raise HTTPException(404, f"Resources Dashboard deploy '{deploy_id}' not found")
     return record

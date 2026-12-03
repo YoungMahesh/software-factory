@@ -74,16 +74,16 @@ def test_admission_failure_is_closed_not_an_untracked_http_request(monkeypatch):
 
 
 def test_service_upgrade_requires_idle_jobs_and_keeps_gate_closed_across_restart(tracked):
-    record = tracked.create_dashboard_deploy()
+    record = tracked.jobs("dashboard").create()
     with pytest.raises(RuntimeError):
         tracked.begin_upgrade()
-    tracked.update_dashboard_deploy(record.deploy_id, status="failed")
+    tracked.jobs("dashboard").update(record.deploy_id, status="failed")
     tracked.begin_upgrade()
     restarted = DeploymentState(root_dir=tracked.root_dir)
     with pytest.raises(RuntimeError):
         restarted.admit("new", "HTTP")
     with pytest.raises(Exception, match="upgraded"):
-        restarted.create_docs_deploy()
+        restarted.jobs("docs").create()
     restarted.open_admission("deployment-backend-upgrade")
     restarted.admit("new", "HTTP")
 
@@ -155,3 +155,18 @@ def test_read_only_routes_bypass_maintenance_tracking_while_writes_stay_gated(tr
     assert client.get("/api/codex-admin").status_code == 200
     assert client.get("/api/scratchpad/notes/idea.md").status_code == 503
     assert client.post("/api/apps").status_code == 503
+
+
+def test_provider_manifest_stays_readable_during_maintenance(tracked):
+    app = FastAPI()
+    app.add_middleware(_admission.MaintenanceMiddleware)
+
+    @app.get("/api/providers")
+    def providers():
+        return {"active": len(tracked.admission_status()["active"])}
+
+    client = TestClient(app)
+    assert client.get("/api/providers").json()["active"] == 0
+
+    tracked.close_admission("release")
+    assert client.get("/api/providers").status_code == 200

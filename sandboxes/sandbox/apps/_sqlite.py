@@ -12,6 +12,8 @@ from typing import Any, Iterator, TypeVar
 
 from pydantic import BaseModel
 
+from sandbox.providers import pool_ids
+
 from ._models import FactoryAppRecord, LaunchRequestRecord, utc_now_iso
 from ._sqlite_io import backup_database, backup_database_encrypted, import_json_directory, restore_database
 
@@ -380,7 +382,7 @@ class SqlStateMixin:
         return self._db_get_profile_record(conn, key, "codex")
 
     def _db_get_profile_record(self, conn, key: str, provider: str) -> Any | None:
-        if provider not in {"codex", "claude"}:
+        if provider not in pool_ids():
             raise ValueError(f"Unsupported profile provider: {provider}")
         from importlib import import_module
         model = import_module(f"sandbox.{provider}_login._models").Record
@@ -391,7 +393,7 @@ class SqlStateMixin:
         self._db_put_profile_record(conn, key, record, "codex")
 
     def _db_put_profile_record(self, conn, key: str, record: Any, provider: str) -> None:
-        if provider not in {"codex", "claude"}:
+        if provider not in pool_ids():
             raise ValueError(f"Unsupported profile provider: {provider}")
         conn.execute(
             f"""
@@ -416,7 +418,7 @@ class SqlStateMixin:
         return self._db_get_profile_attempt(conn, attempt_id, "codex")
 
     def _db_get_profile_attempt(self, conn, attempt_id: str, provider: str) -> Any | None:
-        if provider not in {"codex", "claude"}:
+        if provider not in pool_ids():
             raise ValueError(f"Unsupported profile provider: {provider}")
         from importlib import import_module
         model = import_module(f"sandbox.{provider}_login._models").AttemptIndex
@@ -427,7 +429,7 @@ class SqlStateMixin:
         self._db_put_profile_attempt(conn, attempt_id, index, "codex")
 
     def _db_put_profile_attempt(self, conn, attempt_id: str, index: Any, provider: str) -> None:
-        if provider not in {"codex", "claude"}:
+        if provider not in pool_ids():
             raise ValueError(f"Unsupported profile provider: {provider}")
         conn.execute(
             f"""

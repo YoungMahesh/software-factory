@@ -2,6 +2,7 @@
 
 from pydantic import ValidationError
 
+from sandbox.providers import titles
 from sandbox.quotas._policy import NoPingPeriod, PingSettings, QuotaPolicy, describe_policy_change
 
 from ._plan import FieldChange, SectionPlan, Skipped, change_of
@@ -9,7 +10,7 @@ from ._plan import FieldChange, SectionPlan, Skipped, change_of
 ID = "quota_refresher"
 LABEL = "Quota Refresher"
 IMPORT_SUMMARY = "Imported settings"
-_PROVIDERS = {"codex": "Codex", "claude": "Claude", "antigravity": "Antigravity", "opencode": "OpenCode"}
+_PROVIDERS = titles()
 _KNOWN = {"ping", "interval_minutes", "no_ping"}
 
 

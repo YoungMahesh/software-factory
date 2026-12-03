@@ -2,8 +2,11 @@
 
 from contextlib import nullcontext
 from datetime import timedelta
+from functools import partial
 import logging
 from time import sleep
+
+from sandbox.providers import QUOTA_KINDS, with_quota
 
 from . import _antigravity, _claude, _codex, _opencode
 from ._models import ProfileResult, QuotaError, Run, ping_skip_reason, utc_now
@@ -71,31 +74,52 @@ def _check_profile(store, run, provider, name, open_profile, display_name=None):
     return row
 
 
+def _antigravity_accounts(store, run: Run) -> None:
+    try:
+        accounts = _antigravity.configured_profiles(store)
+    except QuotaError as exc:
+        accounts = []
+        run.profiles.append(ProfileResult(provider="antigravity", profile="Configuration",
+                                           action="error", error=str(exc)))
+    for name, token in accounts:
+        run.profiles.append(_check_profile(store, run, "antigravity", name,
+            lambda token=token: nullcontext(_antigravity.AntigravityProfile(token)),
+            display_name=getattr(token, "display_name", name)))
+
+
+def _pool_b(store, run: Run, provider: str, module) -> None:
+    """The reserved Sign-in B of a Provider's Profile Pool, when that pool is configured."""
+    pool = store.profile_pool(provider)
+    if pool.configured:
+        run.profiles.append(_check_profile(store, run, provider, "B", lambda: module.open_profile(store)))
+    else:
+        logger.info("Quota Refresher skipped %s B: %s is not configured", pool.adapter.title, pool.adapter.prefix_env)
+
+
+def _opencode_signin(store, run: Run) -> None:
+    if _opencode.signed_in(store):
+        run.profiles.append(_check_profile(store, run, "opencode", "Sign-in", lambda: _opencode.open_profile(store)))
+    else:
+        logger.info("Quota Refresher skipped OpenCode: no OpenCode Sign-in is saved")
+
+
+# The only Provider-specific code left in the refresher: how each Provider's quota kind opens its accounts.
+_OPENERS = {
+    "antigravity": _antigravity_accounts,
+    "codex": partial(_pool_b, provider="codex", module=_codex),
+    "claude": partial(_pool_b, provider="claude", module=_claude),
+    "opencode": _opencode_signin,
+}
+
+
 def execute_refresh(store, run: Run):
     try:
         state = store.get_quota_state()
         if not state.active_run or state.active_run.id != run.id:
             return state
-        try:
-            accounts = _antigravity.configured_profiles(store)
-        except QuotaError as exc:
-            accounts = []
-            run.profiles.append(ProfileResult(provider="antigravity", profile="Configuration",
-                                               action="error", error=str(exc)))
-        for name, token in accounts:
-            run.profiles.append(_check_profile(store, run, "antigravity", name,
-                lambda token=token: nullcontext(_antigravity.AntigravityProfile(token)),
-                display_name=getattr(token, "display_name", name)))
-        for provider, module in (("codex", _codex), ("claude", _claude)):
-            pool = store.profile_pool(provider)
-            if pool.configured:
-                run.profiles.append(_check_profile(store, run, provider, "B", lambda module=module: module.open_profile(store)))
-            else:
-                logger.info("Quota Refresher skipped %s B: %s is not configured", pool.adapter.title, pool.adapter.prefix_env)
-        if _opencode.signed_in(store):
-            run.profiles.append(_check_profile(store, run, "opencode", "Sign-in", lambda: _opencode.open_profile(store)))
-        else:
-            logger.info("Quota Refresher skipped OpenCode: no OpenCode Sign-in is saved")
+        for kind in QUOTA_KINDS:
+            for entry in with_quota(kind):
+                _OPENERS[entry.id](store, run)
         errors = sum(row.error is not None for row in run.profiles)
         run.status = "error" if errors == len(run.profiles) else "partial" if errors else "ok"
         if not run.profiles:

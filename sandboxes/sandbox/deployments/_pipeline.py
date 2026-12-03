@@ -39,13 +39,13 @@ def _open_gates(store, runtime, deploy_id: str) -> None:
 
 def execute(deploy_id, store, *, runtime_factory=DeploymentRuntime, clock=time.monotonic, sleep=time.sleep):
     owner = uuid.uuid4().hex
-    if not store.claim_deployment(deploy_id, owner):
-        return store.get_dashboard_deploy(deploy_id)
-    record = store.get_dashboard_deploy(deploy_id)
+    if not store.jobs("dashboard").claim(deploy_id, owner):
+        return store.jobs("dashboard").get(deploy_id)
+    record = store.jobs("dashboard").get(deploy_id)
 
     def update(**fields):
         nonlocal record
-        record = store.update_dashboard_deploy(deploy_id, **fields)
+        record = store.jobs("dashboard").update(deploy_id, **fields)
         return record
 
     def log(message):

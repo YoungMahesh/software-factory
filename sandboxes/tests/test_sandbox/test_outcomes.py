@@ -21,6 +21,7 @@ import modal
 from sandbox import _outcomes
 from sandbox.config import DEFAULT_SNAPSHOT_TIMEOUT
 from sandbox.core import LaunchRequest, LaunchResponse, SnapshotResponse
+from sandbox.profile_pool import PoolError, ProfilePreviewChanged, ProfileUnavailable
 from sandbox.snapshots import SnapshotResult
 from sandbox.web import app
 
@@ -285,6 +286,83 @@ class TestLaunchSurfacesShareOutcomes(unittest.TestCase):
                 res = self.client.post(path, json=payload)
                 self.assertEqual(res.status_code, 500)
                 self.assertEqual(res.json()["detail"], "Snapshot capture failed: boom")
+
+
+class TestLaunchFailureMapping(unittest.TestCase):
+    """Pins `_launch_failure` for each exception class: status, detail and precedence."""
+
+    def _map(self, exc: Exception) -> tuple[int, str]:
+        http = _outcomes._launch_failure(exc)
+        return http.status_code, http.detail
+
+    def test_profile_preview_changed_is_409_with_its_message_and_wins_over_value_error(self):
+        exc = ProfilePreviewChanged("preview no longer matches the Profile Pool")
+        self.assertIsInstance(exc, ValueError)
+        self.assertEqual(self._map(exc), (409, "preview no longer matches the Profile Pool"))
+
+    def test_other_value_errors_and_their_subclasses_are_400_with_their_message(self):
+        self.assertEqual(self._map(ValueError("bad option")), (400, "bad option"))
+        self.assertEqual(self._map(PoolError("pool refused")), (400, "pool refused"))
+        self.assertEqual(self._map(ProfileUnavailable("held")), (400, "held"))
+
+    def test_file_not_found_with_a_credential_marker_is_500_with_the_credential_detail(self):
+        # Markers match case-insensitively against the message, in any position.
+        for message in (
+            "GitHub CREDENTIALS (GH_TOKEN) not found.",
+            "secrets/GitHub-Orgs.env is missing",
+            "GH_TOKEN absent from the staged config",
+            "gh_token absent",
+            "missing credentials file",
+        ):
+            with self.subTest(message=message):
+                self.assertEqual(self._map(FileNotFoundError(message)), (500, _credential_detail(message)))
+
+    def test_file_not_found_without_a_credential_marker_is_404_with_its_message(self):
+        for message in ("Snapshot im-1 not found", "credential store is empty", "no such file: config.toml"):
+            with self.subTest(message=message):
+                self.assertEqual(self._map(FileNotFoundError(message)), (404, message))
+
+    def test_already_exists_is_409_with_the_sandbox_prefix(self):
+        self.assertEqual(
+            self._map(modal.exception.AlreadyExistsError("sandbox active")),
+            (409, "Sandbox already exists: sandbox active"),
+        )
+
+    def test_everything_else_is_500_with_the_generic_prefix(self):
+        self.assertEqual(self._map(RuntimeError("boom")), (500, "Failed to launch sandbox: boom"))
+        self.assertEqual(self._map(PermissionError("denied")), (500, "Failed to launch sandbox: denied"))
+        self.assertEqual(self._map(KeyError("gone")), (500, "Failed to launch sandbox: 'gone'"))
+
+
+class TestFailureRuleValidation(unittest.TestCase):
+    CATCH_ALL = _outcomes.FailureRule(Exception, 500)
+
+    def test_the_shipped_table_validates(self):
+        _outcomes.validate_failure_rules(_outcomes._LAUNCH_FAILURE_RULES)
+
+    def test_an_empty_table_is_rejected(self):
+        with self.assertRaisesRegex(ValueError, "empty"):
+            _outcomes.validate_failure_rules(())
+
+    def test_a_status_outside_400_to_599_is_rejected(self):
+        for bad in (200, 399, 600):
+            with self.subTest(status=bad):
+                with self.assertRaisesRegex(ValueError, "not 400-599"):
+                    _outcomes.validate_failure_rules((_outcomes.FailureRule(ValueError, bad), self.CATCH_ALL))
+
+    def test_a_repeated_matcher_is_rejected(self):
+        with self.assertRaisesRegex(ValueError, "duplicate launch failure matcher"):
+            _outcomes.validate_failure_rules((
+                _outcomes.FailureRule(ValueError, 400),
+                _outcomes.FailureRule(ValueError, 422),
+                self.CATCH_ALL,
+            ))
+
+    def test_the_last_row_must_be_the_catch_all(self):
+        with self.assertRaisesRegex(ValueError, "catch-all"):
+            _outcomes.validate_failure_rules((_outcomes.FailureRule(ValueError, 400),))
+        with self.assertRaisesRegex(ValueError, "catch-all"):
+            _outcomes.validate_failure_rules((self.CATCH_ALL, _outcomes.FailureRule(ValueError, 400)))
 
 
 if __name__ == "__main__":
