@@ -4,12 +4,18 @@ import os
 from collections.abc import Mapping
 
 from ._launch import on_factory_host
+from ._pool_prefix import DEFAULT_PREFIXES
+from ._registry import REGISTRY
 from ._service import HostConfig
 
-# provider -> (prefix variable, status secret variable); the variables are only an import source and the CLI's input.
+# provider -> (prefix variable, status secret variable): the first seed variable of each key. The variables are only
+# an import source and the CLI's input.
 VARIABLES = {
-    "codex": ("CODEX_PROFILE_VOLUME_PREFIX", "CODEX_STATUS_SECRET"),
-    "claude": ("CLAUDE_PROFILE_VOLUME_PREFIX", "CLAUDE_STATUS_SECRET"),
+    provider: (
+        REGISTRY.get(f"{provider}_pool_prefix").seed_env[0],
+        REGISTRY.get(f"{provider}_status_secret").seed_env[0],
+    )
+    for provider in DEFAULT_PREFIXES
 }
 
 
