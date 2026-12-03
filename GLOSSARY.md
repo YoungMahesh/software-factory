@@ -169,6 +169,16 @@ _Avoid_: Local Factory (the Factory Dashboard and Factory Backend on an operator
 **Staging Credentials**:
 The connection details for a Factory Project's Resource Plane resources, consumed only by its Staging Environment. They are not delivered to Development Sandboxes unless an operator explicitly pulls them, and a Local Environment never uses them.
 
+**Portable Core**:
+The files a Factory Project carries so that anyone can build, test and run it without Software Factory: its build and run files in standard formats and conventional names under a Factory-owned header, its documented environment variables, and its lockfile.
+_Avoid_: Payload (how the files are delivered, not what they are for)
+
+**Host Overlay**:
+The compose file that `deploy-app` adds at deploy time for what only the Factory Host needs, such as its network, the Resource Plane certificate mount and routing. It is never committed to a Factory Project.
+
+**Clean-Room Run**:
+The step of `verify` that runs a Factory Project from a fresh checkout, with no factory credential and a throwaway database, using only its Portable Core. A project that fails it is not recorded as verified.
+
 **Launch Request**:
 A tracked provisioning attempt to create or relaunch a Builder Workspace. Reconnecting to an already running Builder Workspace does not create a Launch Request.
 
