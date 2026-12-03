@@ -84,6 +84,13 @@ if args[0] == "compose" and "-p" in args:
             state["fail_app_builds"] -= 1
             finish(1, "simulated app build failure")
         finish()
+    if "config" in args and "--services" in args:
+        compose_file = Path("docker-compose.yml")
+        names = [
+            line.strip().rstrip(":") for line in compose_file.read_text().splitlines()
+            if line.startswith("  ") and not line.startswith("   ") and line.rstrip().endswith(":")
+        ] if compose_file.is_file() else []
+        finish(output="\n".join(names))
     if "run" in args:
         state["migrations"] = state.get("migrations", 0) + 1
         finish()

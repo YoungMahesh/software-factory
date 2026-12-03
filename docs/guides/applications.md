@@ -100,9 +100,9 @@ deploy-app --repo my-org/my-app --branch main
 deploy-app ./my-app --subdomain preview --sync
 ```
 
-Both modes deploy to `/root/<repo-name>` by default, build the app's `docker-compose.yml`, and run `<app-slug>-web` on `dbhost-network`. The command stages the Resource Plane CA when available, rewrites container CA paths, sets the public web/mobile URLs, runs the template's Drizzle migration when present, starts the container, checks readiness, and activates a Caddy snippet at `/opt/caddy/conf/apps/<app-slug>.caddy`.
+Both modes deploy to `/root/<repo-name>` by default, build the app's `docker-compose.yml`, and run `<app-slug>-web` on `dbhost-network`. The command stages the Resource Plane CA when available, rewrites container CA paths, sets the public web/mobile URLs, runs the compose `migrate` service when `docker-compose.yml` defines it (otherwise only when `apps/web/drizzle` holds top-level `.sql` files), starts the container, checks readiness, and activates a Caddy snippet at `/opt/caddy/conf/apps/<app-slug>.caddy`.
 
-Local mode starts with the remote `.env` and overlays the local `.env`; a local `.env.example` is only a fallback when no other environment is available. GitHub mode overlays resolved vault values onto the existing remote environment. Review credentials before deployment: example placeholders are not production configuration. `--skip-migrate` skips the migration step; it does not make source or database changes reversible.
+Local mode starts with the remote `.env` and overlays the local `.env`; a local `.env.example` is only a fallback when no other environment is available. GitHub mode overlays resolved vault values onto the existing remote environment. Review credentials before deployment: example placeholders are not production configuration. Every skipped migration step prints one line saying why. `--skip-migrate` skips the migration step; it does not make source or database changes reversible.
 
 Use the same command to redeploy. To roll source back, check out the desired source locally and redeploy that directory, or point GitHub mode at a branch containing the desired version. Database schema/data rollback must be handled separately.
 
