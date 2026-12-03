@@ -25,6 +25,7 @@ LAUNCH_OPTIONS: tuple[LaunchOption, ...] = (
         "browser", "--browser", "switch", False,
         "Also pre-bake a headless Google Chrome shared by the Playwright and Chrome DevTools MCP servers. Implied by --t3.",
         env=(EnvVar("ENABLE_BROWSER", _ON),), match_rank=3,
+        image_layers=("browser",),
         doc='Pre-bake headless Playwright Chromium for browser automation (implied by `--t3`).',
     ),
     LaunchOption(
@@ -36,6 +37,7 @@ LAUNCH_OPTIONS: tuple[LaunchOption, ...] = (
             EnvVar("FLAGS_enforce_kernel_ipv6_support", "false"), EnvVar("T3_SSH_HOST", option="t3_ssh_host"),
         ),
         tunnel=Tunnel("t3_port", rank=1), hook="t3_persistence", implies=("browser",),
+        image_layers=("t3_opencode", "t3_runtime"),
         doc='Launch T3 Code server with encrypted pairing URL and ASCII QR code.',
     ),
     LaunchOption(
@@ -68,12 +70,14 @@ LAUNCH_OPTIONS: tuple[LaunchOption, ...] = (
         "Also configure Android SDK, NDK, OpenJDK 17, Gradle cache volumes, and Metro bundler port forwarding for React Native.",
         env=(EnvVar("ENABLE_REACT_NATIVE", _ON), EnvVar("METRO_PORT", option="metro_port")),
         tunnel=Tunnel("metro_port", rank=3), hook="gradle_volumes", match_rank=2,
+        image_layers=("react_native",),
         doc='Install Android SDK/NDK, OpenJDK 17, Watchman, and Metro bundler tunnel.',
     ),
     LaunchOption(
         "modal", "--modal", "switch", False,
         "Also configure Python 3, virtual environment, Modal SDK, and decrypt Modal client credentials.",
         env=(EnvVar("ENABLE_MODAL", _ON),), match_rank=5,
+        image_layers=("modal_tooling",),
         doc='Create the sandbox virtualenv, install Modal and requirements.txt, and configure Modal Profiles from required `MODAL_TOKENS`.',
     ),
     LaunchOption(
@@ -123,6 +127,7 @@ LAUNCH_OPTIONS: tuple[LaunchOption, ...] = (
             EnvVar("XFCE_PASSWORD", option="xfce_password"),
         ),
         tunnel=Tunnel("xfce_port", rank=2, skip_port=DEFAULT_WEB_PORT), implies=("vm",), match_rank=4,
+        image_layers=("xfce",),
         doc='Provision an interactive XFCE 4 desktop and Google Chrome (automatically enforces `--vm`).',
     ),
     LaunchOption(

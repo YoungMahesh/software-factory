@@ -6,7 +6,7 @@ Each part has its own private module:
 - `_tools.py`: the `TOOLS` table; the staged files, `chmod` and symlinks are generated from it.
 - `_versions.py`: pinned tool versions and the T3 release URLs.
 - `_base.py`: the Shared Base Image itself.
-- `_sandbox.py`: `build_sandbox_image`, layered on the base image.
+- `_sandbox.py`: the ranked `OPTIONAL_LAYERS` and `build_sandbox_image`, layered on the base image.
 - `_volumes.py`: persistent Modal volumes.
 - `_paths.py`: filesystem anchors and dot-directory resolution."""
 
@@ -48,6 +48,8 @@ from ._sandbox import (
     LOCAL_OPENCODE_CONFIG,
     LOCAL_T3_KEYBINDINGS,
     LOCAL_T3_WRAPPER,
+    OPTIONAL_LAYER_IDS,
+    OPTIONAL_LAYERS,
     REMOTE_CLAUDEPROFILE,
     REMOTE_CODEXPROFILE,
     REMOTE_OPENCODE_CONFIG,
@@ -160,6 +162,8 @@ __all__ = [
     "LOCAL_T3_WRAPPER",
     "LOCAL_WRITING_MODEL",
     "NODE_MAJOR",
+    "OPTIONAL_LAYERS",
+    "OPTIONAL_LAYER_IDS",
     "PNPM_VERSION",
     "REMOTE_AGYPROFILE",
     "REMOTE_AGYQ",

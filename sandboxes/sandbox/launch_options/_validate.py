@@ -4,6 +4,8 @@ from __future__ import annotations
 
 from collections.abc import Sequence
 
+from shared.image import OPTIONAL_LAYER_IDS
+
 from ._hooks import HOOKS
 from ._option import LaunchOption
 
@@ -17,12 +19,13 @@ def _unique(label: str, values: Sequence) -> None:
 
 
 def validate_options(options: Sequence[LaunchOption]) -> None:
-    """Raises ValueError when names, flags or ranks repeat, or a referenced option or hook does not exist."""
+    """Raises ValueError when names, flags or ranks repeat, or a referenced option, hook or layer does not exist."""
     names = {option.name for option in options}
     _unique("name", [option.name for option in options])
     _unique("flag", [flag for option in options for flag in option.flags])
     _unique("match_rank", [option.match_rank for option in options if option.matched])
     _unique("tunnel rank", [option.tunnel.rank for option in options if option.tunnel])
+    _validate_image_layers(options)
     for option in options:
         if option.kind not in ("switch", "value"):
             raise ValueError(f"launch option {option.name!r}: kind must be 'switch' or 'value'")
@@ -46,3 +49,14 @@ def validate_options(options: Sequence[LaunchOption]) -> None:
             raise ValueError(f"launch option {option.name!r} names unknown hook {option.hook!r}")
         if option.requires_error and not option.requires:
             raise ValueError(f"launch option {option.name!r}: requires_error without requires")
+
+
+def _validate_image_layers(options: Sequence[LaunchOption]) -> None:
+    claimed = [layer for option in options for layer in option.image_layers]
+    for layer in claimed:
+        if layer not in OPTIONAL_LAYER_IDS:
+            raise ValueError(f"launch options: unknown image layer {layer!r}")
+    _unique("image layer owner", claimed)
+    for layer in OPTIONAL_LAYER_IDS:
+        if layer not in claimed:
+            raise ValueError(f"launch options: image layer {layer!r} belongs to no option")
