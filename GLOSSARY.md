@@ -215,7 +215,7 @@ The runtime and tooling a Development Sandbox was launched with, recorded at lau
 _Avoid_: Capabilities, Compatibility key
 
 **Launch Option**:
-One entry of the table of things a Development Sandbox can be launched with (the VM runtime, T3 Code, XFCE, React Native, and so on). It declares the option's command-line flag, its effect on the launch environment, ports and startup stage once, and the command line, the launcher, the recorded Sandbox Features and the CLI reference derive from it (ADR 0150).
+One entry of the table of things a Development Sandbox can be launched with (the VM runtime, XFCE, React Native, and so on). It declares the option's command-line flag, its effect on the launch environment, ports and startup stage once, and the command line, the launcher, the recorded Sandbox Features and the CLI reference derive from it (ADR 0150).
 _Avoid_: Launch flag, Sandbox switch
 
 **XFCE Desktop Sandbox**:
@@ -242,7 +242,7 @@ Persistent storage for T3 Code conversation history and usage records, retained 
 ### Agents, access, and sign-ins
 
 **T3 Code Server**:
-The service for coding-agent conversations, source workspaces, and browser or desktop access to those conversations. It can run in a Development Sandbox or an Automation Run's execution environment.
+The service for coding-agent conversations, source workspaces, and browser or desktop access to those conversations. Every Development Sandbox and every Automation Run's execution environment runs one, always at the same T3 Code version (ADR 0152).
 
 **T3 Connect Account**:
 The shared T3 sign-in associated with a Factory Host for making Development Sandboxes available to clients signed into the same account.
