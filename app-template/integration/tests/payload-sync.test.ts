@@ -119,15 +119,23 @@ describe.skipIf(!hasDocker || !hasPython)(
       const before = sync("--check");
       expect(before.status).toBe(1);
       for (const file of ["Dockerfile", ".dockerignore", "docker-compose.yml", "apps/web/drizzle.config.ts", "docker-compose.db.yml"]) {
-        expect(before.output).toContain(`missing  ${file}`);
+        expect(before.output).toMatch(new RegExp(`missing\\s+${file.replace(".", "\\.")} `));
       }
-      expect(before.output).toContain("differs  pnpm-workspace.yaml (web)");
+      // The project's own workspace file has no Factory-owned header: it is not the factory's, so sync stops at it (ADR 0144).
+      expect(before.output).toMatch(/not-factory\s+pnpm-workspace\.yaml \(web\)/);
       expect(fs.existsSync(path.join(project, "Dockerfile"))).toBe(false);
 
-      const first = sync();
+      const refused = sync();
+      expect(refused.status).toBe(1);
+      expect(refused.output).toContain("--overwrite pnpm-workspace.yaml");
+      expect(fs.readFileSync(path.join(project, "pnpm-workspace.yaml"), "utf8")).not.toContain("Factory-owned");
+
+      const first = sync("--overwrite", "pnpm-workspace.yaml");
       expect(first.status, first.output).toBe(0);
       expect(first.output).toContain("Synced 6 of 6 payload files.");
-      expect(first.output).toContain("updated  pnpm-workspace.yaml (web)");
+      expect(first.output).toMatch(/overwritten\s+pnpm-workspace\.yaml \(web\)/);
+      // Every web payload file now opens with the header that makes the next sync recognize it as the factory's.
+      for (const file of WEB_PAYLOAD) expect(fs.readFileSync(path.join(project, file), "utf8"), file).toContain("Factory-owned");
 
       const mtimes = Object.fromEntries([...WEB_PAYLOAD, ...DATABASE_PAYLOAD].map((f) => [f, fs.statSync(path.join(project, f)).mtimeMs]));
       const second = sync();
@@ -232,14 +240,14 @@ describe.skipIf(!hasDocker || !hasPython)(
       fs.rmSync(path.join(project, "apps/web/drizzle.config.ts"));
       const drifted = sync("--check");
       expect(drifted.status).toBe(1);
-      expect(drifted.output).toContain("differs  Dockerfile (web)");
-      expect(drifted.output).toContain("missing  apps/web/drizzle.config.ts (database)");
+      expect(drifted.output).toMatch(/differs\s+Dockerfile \(web\)/);
+      expect(drifted.output).toMatch(/missing\s+apps\/web\/drizzle\.config\.ts \(database\)/);
       expect(drifted.output).toContain("2 of 6 payload files differ");
 
       const restored = sync();
       expect(restored.status, restored.output).toBe(0);
-      expect(restored.output).toContain("updated  Dockerfile (web)");
-      expect(restored.output).toContain("added    apps/web/drizzle.config.ts (database)");
+      expect(restored.output).toMatch(/updated\s+Dockerfile \(web\)/);
+      expect(restored.output).toMatch(/added\s+apps\/web\/drizzle\.config\.ts \(database\)/);
       expect(sync("--check").status).toBe(0);
     });
   },
