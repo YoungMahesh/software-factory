@@ -74,8 +74,8 @@ class TestT3CodeImage(unittest.TestCase):
             REMOTE_T3_WRAPPER,
         )
 
-        with patch("shared.image.base_image") as mock_base, patch(
-            "shared.image.add_local_files_if_present"
+        with patch("shared.image._sandbox.base_image") as mock_base, patch(
+            "shared.image._sandbox.add_local_files_if_present"
         ) as mock_add_files:
             mock_img1 = MagicMock()
             mock_img2 = MagicMock()

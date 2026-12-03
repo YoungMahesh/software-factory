@@ -105,7 +105,7 @@ def stage_sandbox_runtime_into_image(
     shared_dir = shared_pkg_dir
     if shared_dir is None:
         candidate_shared = sandboxes_root / "shared"
-        shared_dir = candidate_shared if (candidate_shared / "image.py").is_file() else Path(__file__).resolve().parent
+        shared_dir = candidate_shared if (candidate_shared / "image" / "__init__.py").is_file() else Path(__file__).resolve().parent
 
     staged_any = False
     if pkg_dir.is_dir():
