@@ -128,13 +128,22 @@ class RemoteTokenFailureTests(unittest.TestCase):
         return read_remote_admin_token(self.config, timeout=3, run=fake)
 
     def test_ssh_failure_reports_status_and_short_stderr_tail(self):
-        err = "Warning: noise\n" * 40 + "Host key verification failed."
+        err = "Warning: noise\n" * 40 + "ssh: connect to host h.example port 2222: Connection refused"
         result = self.run_with(rc=255, err=err)
         self.assertEqual(result.status, UNREACHABLE)
         self.assertIn("cannot connect to root@h.example:2222", result.reason)
         self.assertIn("exit status 255", result.reason)
-        self.assertIn("Host key verification failed.", result.reason)
+        self.assertIn("Connection refused", result.reason)
         self.assertLess(len(result.reason), 300)
+
+    def test_refused_host_key_is_reported_as_a_host_key_problem_not_a_connection_problem(self):
+        changed = self.run_with(rc=255, err="@@@ WARNING: REMOTE HOST IDENTIFICATION HAS CHANGED! @@@\nHost key verification failed.")
+        self.assertEqual(changed.status, "host-key")
+        self.assertIn("changed", changed.reason)
+        self.assertIn("modal-sandbox host pin", changed.reason)
+        unknown = self.run_with(rc=255, err="No ED25519 host key is known for h.example and you have requested strict checking.\nHost key verification failed.")
+        self.assertEqual(unknown.status, "host-key")
+        self.assertIn("modal-sandbox host pin", unknown.reason)
 
     def test_other_remote_failure_reports_exit_status(self):
         result = self.run_with(rc=2, err="cat: /x/.env: Permission denied")

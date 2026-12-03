@@ -130,6 +130,8 @@ modal-sandbox projects provision my-service database auth --signup-email owner@e
 # In the project checkout, after installing its dependencies: copy the factory packages' payload files (explicit; never run on install)
 modal-sandbox projects sync my-service --dir ./my-service
 modal-sandbox projects sync my-service --dir ./my-service --check
+# A project's own file at a payload path stops the run; replace it only by naming it (repeat the flag per file)
+modal-sandbox projects sync my-service --dir ./my-service --overwrite docker-compose.yml
 
 # From a machine with deploy credentials, after the project's pull request is merged: verify, deploy to staging, then record
 modal-sandbox projects verify my-service
@@ -189,7 +191,7 @@ It is idempotent. A second run reports the existing resources and writes nothing
 
 #### `projects sync`
 
-`sync <repo> [--dir <path>] [--check]` copies the payload files of the factory packages a project has installed into its checkout ([ADR 0137](../adr/0137-factory-services-are-delivered-as-prebuilt-packages.md) decision 3, [ADR 0138](../adr/0138-connecting-an-existing-repository-to-the-factory.md) step 4). It is a local command: it reads no credentials, calls neither GitHub nor the Central Config Store, and never runs on install. Install the project's dependencies first.
+`sync <repo> [--dir <path>] [--check] [--overwrite <path>]...` copies the payload files of the factory packages a project has installed into its checkout ([ADR 0137](../adr/0137-factory-services-are-delivered-as-prebuilt-packages.md) decision 3, [ADR 0138](../adr/0138-connecting-an-existing-repository-to-the-factory.md) step 4). It is a local command: it reads no credentials, calls neither GitHub nor the Central Config Store, and never runs on install. Install the project's dependencies first.
 
 A package's `payload/<path>` file is copied to `<path>` in the project. The packages and their files are the `payload` lists of `app-template/features.json`:
 
@@ -210,7 +212,30 @@ Factory packages: web 1.0.0, database 1.0.0
 Synced 3 of 6 payload files.
 ```
 
-It is idempotent: a second run reports that nothing changed and does not rewrite a file. `--check` changes nothing, prints each file that `differs` or is `missing`, and exits 1 when there is any (exit 0 and "All N payload files match their package versions." otherwise), which is how a project is shown to be up to date. A project with no factory packages installed prints that and exits 0.
+It is idempotent: a second run reports that nothing changed and does not rewrite a file. `--check` changes nothing, prints each file that `differs`, is `missing` or is `not-factory`, and exits 1 when there is any (exit 0 and "All N payload files match their package versions." otherwise), which is how a project is shown to be up to date. A project with no factory packages installed prints that and exits 0.
+
+**A project's own files are never replaced silently** ([ADR 0144](../adr/0144-a-factory-project-carries-a-portable-core-and-runs-without-the-factory.md) decision 4). Each payload file that already exists in the project is sorted first:
+
+| Existing file | Result |
+| :--- | :--- |
+| identical to the factory's | nothing to do (`same`) |
+| differs and starts with the `Factory-owned` header (a leading `#` or `//` comment block that contains that word) | the factory's older copy: updated, as in any upgrade (`updated`) |
+| differs, and is exactly a version the factory released without a header (`.dockerignore` and `pnpm-workspace.yaml` of `web` 1.0.0, recognized by their SHA-256 digests) | the factory's older copy, so a project that was already synced is not blocked: updated |
+| differs and has no header (or is a symlink) | the project's own file: **refused** |
+
+No marker file is added to the project; the header and the digests are the only signals. The whole run is decided before anything is written, so one refused file means that no file is written, not even the ones that would have been fine. The refusal goes to stderr, exits 1, names each file and shows what to do:
+
+```text
+$ modal-sandbox projects sync my-service --dir ./my-service
+Error: sync stopped before writing anything. These existing files differ from the factory's version and do not start with the "Factory-owned" header, so they are the project's own:
+  docker-compose.yml
+Move the project's own content into its own file, then run sync again:
+  modal-sandbox projects sync my-service
+To replace them with the factory's version anyway (the project's content in them is lost unless it is committed):
+  modal-sandbox projects sync my-service --overwrite docker-compose.yml
+```
+
+Move the project's own content (for example an extra compose service) into a file of its own, commit it, and run sync again. To replace the file with the factory's version without keeping the content, pass `--overwrite <path>` once for each file (the payload path, such as `docker-compose.yml`); the output then shows `overwritten`. The flag is per file rather than one switch so that the operator accepts each loss by name, and so that a file that a later package version starts to ship cannot be replaced without being named. `--overwrite` with a path that is not a payload file is an error, and `--overwrite` does nothing with `--check`. `projects verify` fails on a `not-factory` file with the same advice.
 
 #### `projects verify`
 
@@ -425,6 +450,43 @@ modal-sandbox state restore --input ./factory-backup.age --yes
 ```
 
 Backups are written with mode `0600`. A plain backup contains all credentials and prints a warning. `--encrypt` uses passphrase-based age encryption, also readable by `age -d`. Both backup and restore accept `--passphrase-file`; for backup it implies encryption. Otherwise the passphrase comes from `FACTORY_BACKUP_PASSPHRASE` or a hidden prompt. Never share the file together with its passphrase.
+
+## Factory Host SSH Key and Credentials Check (`modal-sandbox host`, `modal-sandbox doctor`)
+
+Every SSH command to the Factory Host (`deploy-app`, `projects verify`, `infra deploy` and the other `infra` subcommands, the admin-token sync, Host Ingress) checks the host's key strictly against a **Pinned Host Key** ([ADR 0143](../adr/0143-the-factory-hosts-ssh-key-is-pinned-once-in-the-central-config-store.md)). Pin it once; every machine and sandbox then gets the pin from the Central Config Store.
+
+The Deployment Backend workers and API, and the Modal deploy functions, are headless: they cannot read the Central Config Store, so they keep their previous `accept-new` SSH behavior for now and do not need the pin. Everything else (operator CLI paths and Development Sandboxes) is strict.
+
+### `modal-sandbox host pin`
+
+```bash
+# See the fingerprints. Writes nothing; without a terminal it exits non-zero and prints the next command.
+modal-sandbox host pin
+
+# After checking a fingerprint another way, pin that key (no prompt)
+modal-sandbox host pin --confirm SHA256:<fingerprint>
+```
+
+It reads `RESOURCE_PLANE_SSH_HOST`, `RESOURCE_PLANE_SSH_PORT` and `RESOURCE_PLANE_SSH_USER` (the same settings as `infra deploy`), fetches the host's public keys with `ssh-keyscan` **without trusting them**, and prints each key's type and SHA256 fingerprint with the host and port (and the key currently pinned, if any). Compare a fingerprint with one you get another way, for example `ssh-keygen -lf /etc/ssh/ssh_host_ed25519_key.pub` on the host or the provider's console. Nothing is written until you confirm: type `yes` at the prompt (pins every key listed), or pass `--confirm SHA256:<fingerprint>`, which must equal a fingerprint fetched by that same run and pins that key only (repeat the flag for several keys). A fingerprint that was not just fetched writes nothing.
+
+On confirmation it stores the public key lines in the Central Config Store at `factory-host/known_hosts` (conditional write; only this host's lines change) and copies them to `$XDG_CONFIG_HOME/software-factory/known_hosts` (else `~/.config/software-factory/known_hosts`, mode `0600` in a `0700` directory). It needs `GH_TOKEN` and `GH_ORG_NAME`; if the store cannot be reached it says so and writes nothing. Only public keys are stored.
+
+- **`--confirm SHA256:<fingerprint>`**: confirm without a prompt. May be repeated.
+- **`--timeout SECONDS`**: key scan timeout (default 10).
+
+Exit status: `0` pinned (or already pinned), `1` refused or failed, `2` not interactive and no `--confirm` given.
+
+**First time on a new machine or sandbox**: nothing needs pinning again if the key is already in the store. The first SSH command copies it to the machine (needs `GH_TOKEN` and `GH_ORG_NAME`). If no one has pinned it yet, the command stops before connecting and names `modal-sandbox host pin`. If the host key changed (the host was rebuilt, or someone is intercepting the connection), the command stops with a message saying so and does **not** refresh the pin; check the new fingerprint another way, then run `modal-sandbox host pin` again.
+
+### `modal-sandbox doctor credentials`
+
+```bash
+modal-sandbox doctor credentials
+```
+
+Lists each credential the factory needs to reach the Factory Host and the Resource Plane as `set` or `unset` (`RESOURCE_PLANE_SSH_HOST`, the SSH key, `GH_TOKEN` and `GH_ORG_NAME` for the Central Config Store, `RESOURCE_PLANE_DOMAIN`, `RESOURCE_PLANE_ADMIN_TOKEN`), with one read-only authenticated call to check the admin token (`accepted`, `rejected` with the reason from a 401, or `unreachable`) and the host key (`pinned` from the local file or from the Central Config Store, `unpinned`, or `unknown` when the store cannot be read). It reads the process environment and the factory-root `.env`, never prints a value (not even part of one), and exits non-zero when anything needs attention.
+
+- **`--timeout SECONDS`**: timeout of the one Resource Plane call (default 10).
 
 ## Resource Plane & VPS Infrastructure Deployment
 

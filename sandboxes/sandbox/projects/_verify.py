@@ -99,7 +99,9 @@ def _gate(checkout: Path, home: Path, deps: VerifyDeps, state: _State, requested
         listed = ", ".join(f"{c.path} ({c.status})" for c in sync.differing[:10])
         step(StepResult("payload", "failed", f"{len(sync.differing)} of {len(sync.changes)} files differ"))
         raise VerifyFailure("payload", f"{len(sync.differing)} of {len(sync.changes)} payload files differ from their package "
-                            f"version: {listed}. Run `modal-sandbox projects sync <repo>` on a branch, merge it, and verify again.")
+                            f"version: {listed}. Run `modal-sandbox projects sync <repo>` on a branch, merge it, and verify again."
+                            + (" Files marked not-factory are the project's own: move their content into its own file "
+                               "first, or pass `--overwrite <path>` to sync." if sync.not_factory else ""))
     step(StepResult("payload", "passed", f"{len(sync.changes)} payload files match their package versions"))
     state.targets = select_targets(requested, sync.packages, deps.registry, checkout)
     try:
