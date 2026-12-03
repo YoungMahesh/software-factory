@@ -139,18 +139,6 @@ class DeploymentState(JsonVolumeStore):
             commit_short=previous.commit_short, backend_verified=True, dashboard_only=True,
             config_secret=previous.config_secret, retry_of=previous.deploy_id)
 
-    # The deployment pipeline (deployments/_pipeline.py) still calls these dashboard names. They delegate to
-    # jobs("dashboard") and are kept only until that module moves to jobs(); nothing else uses them.
-    def claim_deployment(self, deploy_id, owner):
-        return self.jobs("dashboard").claim(deploy_id, owner)
-
-    def get_dashboard_deploy(self, deploy_id, **kwargs):
-        return self.jobs("dashboard").get(deploy_id, **kwargs)
-
-    def update_dashboard_deploy(self, deploy_id, **fields):
-        return self.jobs("dashboard").update(deploy_id, **fields)
-
-
 # Admission operations keep their names on the wire. Deploy job operations come from RPC_OPERATIONS.
 _ADMISSION_OPERATIONS = frozenset({
     "admit", "start_activity", "release", "close_admission", "open_admission", "admission_status",

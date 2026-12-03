@@ -272,11 +272,6 @@ class DeploymentStore:
         """The create, get, latest, update, claim and fail_dispatch verbs of one deploy kind."""
         return HostJobs(self, declared_kind(name))
 
-    # deployments/_pipeline.py still calls these dashboard names; they delegate to jobs("dashboard").
-    def claim_deployment(self, deploy_id, owner): return self.jobs("dashboard").claim(deploy_id, owner)
-    def get_dashboard_deploy(self, deploy_id, **_): return self.jobs("dashboard").get(deploy_id)
-    def update_dashboard_deploy(self, deploy_id, **fields): return self.jobs("dashboard").update(deploy_id, **fields)
-
     def retry_dashboard(self, deploy_id):
         jobs = self.jobs("dashboard")
         old = jobs.get(deploy_id)
