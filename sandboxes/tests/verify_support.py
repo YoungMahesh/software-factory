@@ -5,9 +5,11 @@ from __future__ import annotations
 import json
 from pathlib import Path
 
+from clean_room_support import tools as clean_room_tools
 from projects_support import MemoryConfigStore, SHA, write_tree
 from sandbox.app_deploy import AppDeployRequest, AppDeployResult
 from sandbox.config_store import ConfigStoreError
+from sandbox.projects._clean_room import CleanRoomTools
 from sandbox.projects._gate import CommandResult
 from sandbox.projects._github import RemoteProjectRevision
 from sandbox.projects._health import await_health
@@ -47,8 +49,12 @@ def release_url(feature: str, version: str) -> str:
 
 def project_files(*, features: tuple[str, ...] = ("web", "database"), versions: dict[str, str] | None = None,
                   scripts: dict[str, str] | None = None, lockfile: str = "pnpm-lock.yaml",
-                  specs: dict[str, str] | None = None, drift: tuple[str, ...] = ()) -> dict[str, str]:
-    """A project's committed files: package.json with factory URL dependencies, a lockfile and synced payload files."""
+                  specs: dict[str, str] | None = None, drift: tuple[str, ...] = (), docker_files: bool = True) -> dict[str, str]:
+    """A project's committed files: package.json with factory URL dependencies, a lockfile and synced payload files.
+
+    With `docker_files`, a project with the `web` feature also has the Portable Core's compose file, and one with the
+    `database` feature the local database's, and an `.env.example` the way the scaffolder writes it.
+    """
     versions = versions or {}
     dependencies = {"next": "16.3.4"}
     files: dict[str, str] = {lockfile: "lockfileVersion: '9.0'\n"}
@@ -58,6 +64,12 @@ def project_files(*, features: tuple[str, ...] = ("web", "database"), versions: 
         dependencies[f"@repo/{name}"] = (specs or {}).get(feature, release_url(feature, version))
         if payload_path:
             files[payload_path] = ("drifted\n" if feature in drift else body)
+    if docker_files and "web" in features:
+        files["docker-compose.yml"] = "services:\n  web:\n    env_file: .env\n"
+        files[".env.example"] = "NEXT_PUBLIC_APP_URL=http://localhost:3000\nBETTER_AUTH_SECRET=replace-with-32-char-random-secret\n"
+        if "database" in features:
+            files["docker-compose.db.yml"] = "services:\n  database:\n    image: postgres:16-alpine\n"
+            files[".env.example"] += "DATABASE_URL=postgres://postgres:postgres@localhost:5432/app\n"
     files["package.json"] = json.dumps({
         "name": "my-app", "dependencies": dependencies,
         "scripts": scripts if scripts is not None else {"typecheck": "tsc", "build": "next build", "test": "vitest run"},
@@ -174,7 +186,8 @@ class Harness:
 
     def __init__(self, tmp_path: Path, *, files: dict[str, str] | None = None, runner: FakeRunner | None = None,
                  head: FakeHead | None = None, deploy: FakeDeploy | None = None, health: FakeHealth | None = None,
-                 preflight=lambda: None, existing: dict | None = None, store: FailingStore | None = None):
+                 preflight=lambda: None, existing: dict | None = None, store: FailingStore | None = None,
+                 clean_room: CleanRoomTools | None = None):
         self.store = store or FailingStore()
         self.manifests = ProjectManifestStore(self.store)
         self.manifests.register(REPO)
@@ -185,11 +198,12 @@ class Harness:
         self.head = head or FakeHead()
         self.deploy = deploy or FakeDeploy()
         self.health = health or FakeHealth()
+        self.clean_room = clean_room or clean_room_tools()
         self.receipts = InventoryReceiptStore(tmp_path / "retry")
         self.said: list[str] = []
         self.deps = VerifyDeps(
             preflight=preflight, head=self.head, fetch=self.project, run=self.runner, registry=REGISTRY,
-            manifests=self.manifests, deploy=self.deploy, health=self.health, receipts=self.receipts,
+            manifests=self.manifests, deploy=self.deploy, clean_room=self.clean_room, health=self.health, receipts=self.receipts,
             say=self.said.append, secrets=(TOKEN,),
         )
         self.before = self.manifest_bytes()

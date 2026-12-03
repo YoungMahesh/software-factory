@@ -1,8 +1,8 @@
 """``projects verify``: check a project's merged default-branch commit and only then record its features.
 
 ADR 0138 step 5, ADR 0135 decisions 2 and 4, ADR 0139 and ADR 0102. Every external seam is injected (`VerifyDeps`):
-GitHub, the checkout, the project's commands, `deploy-app`, the health request and the manifest store. The manifest
-is written once, last, and only after every earlier stage passed and the default branch still points at the commit
+GitHub, the checkout, the project's commands, Docker, `deploy-app`, the health request and the manifest store. The
+Clean-Room Run (ADR 0144) follows the gate and precedes the deploy. The manifest is written once, last, and only after every earlier stage passed and the default branch still points at the commit
 that was checked, so a failure at any stage leaves it exactly as it was.
 """
 
@@ -16,6 +16,7 @@ from typing import Any
 
 from sandbox.app_deploy import AppDeployRequest, AppDeployResult
 from sandbox.config_store import ConfigStoreError
+from sandbox.projects._clean_room import CleanRoomError, CleanRoomTools, require_docker, run_clean_room
 from sandbox.projects._gate import (
     GateError,
     Runner,
@@ -50,6 +51,8 @@ class VerifyDeps:
     registry: FeatureRegistry
     manifests: ProjectManifestStore
     deploy: Callable[[AppDeployRequest], AppDeployResult]
+    # Docker and the loopback health read of the Clean-Room Run. Required: a test that forgets it must not reach Docker.
+    clean_room: CleanRoomTools
     health: Callable[[str, dict[str, str]], HealthOutcome] = await_health
     receipts: InventoryReceiptStore = field(default_factory=InventoryReceiptStore)
     say: Callable[[str], None] = print
@@ -65,6 +68,7 @@ class _State:
     url: str | None = None
     steps: list[StepResult] = field(default_factory=list)
     targets: list[FeatureTarget] = field(default_factory=list)
+    installed: frozenset[str] = frozenset()
 
 
 def _require_head(deps: VerifyDeps, branch: str, commit: str, stage: str) -> None:
@@ -104,6 +108,7 @@ def _gate(checkout: Path, home: Path, deps: VerifyDeps, state: _State, requested
                                "first, or pass `--overwrite <path>` to sync." if sync.not_factory else ""))
     step(StepResult("payload", "passed", f"{len(sync.changes)} payload files match their package versions"))
     state.targets = select_targets(requested, sync.packages, deps.registry, checkout)
+    state.installed = frozenset(package.feature_id for package in sync.packages)
     try:
         run_checks(checkout, manager, deps.run, env, step)
     except GateError as exc:
@@ -113,6 +118,18 @@ def _gate(checkout: Path, home: Path, deps: VerifyDeps, state: _State, requested
         raise VerifyFailure(
             "gate", "The project's own tests failed, which blocks recording. If they already failed before this change, "
                     f"pass {ACK_FLAG} to record anyway (the flag is printed in the result).\n" + scrub(tests.detail, deps.secrets))
+
+
+def _clean_room(checkout: Path, deps: VerifyDeps, state: _State) -> None:
+    """Run the project from its Portable Core alone, in Docker, with no factory credential. A failure stops verify."""
+    deps.say("Running the project's Portable Core in Docker with no factory credential (the Clean-Room Run)...")
+    try:
+        result = run_clean_room(checkout, state.installed, deps.clean_room, say=deps.say, secrets_to_hide=deps.secrets)
+    except CleanRoomError as exc:
+        state.steps.append(StepResult("clean-room", "failed", f"{exc.stage}: {exc.message.splitlines()[0]}"))
+        raise VerifyFailure("clean-room", f"The Clean-Room Run failed at its {exc.stage} stage. {scrub(exc.message, deps.secrets)}") from None
+    state.steps.append(result)
+    deps.say(f"  {result.name:<10} {result.status.upper():<8} {result.detail}")
 
 
 def _record(deps: VerifyDeps, owner: str, repo: str, branch: str, commit: str, targets: list[FeatureTarget],
@@ -179,6 +196,10 @@ def verify_project(owner: str, repo: str, requested: list[str], *, acknowledge_t
     repository, state = f"{owner}/{repo}", _State()
     try:
         deps.preflight()
+        try:
+            require_docker(deps.clean_room)
+        except CleanRoomError as exc:
+            raise VerifyFailure("preflight", exc.message) from None
         wanted = check_request(requested, deps.registry)
         if acknowledge_test_failures:
             deps.say(f"{ACK_FLAG} is set: failing project tests will not block recording.")
@@ -202,6 +223,7 @@ def verify_project(owner: str, repo: str, requested: list[str], *, acknowledge_t
             except ProjectGitHubError as exc:
                 raise VerifyFailure("checkout", scrub(str(exc), deps.secrets)) from None
             _gate(checkout, home, deps, state, wanted, acknowledge_test_failures)
+            _clean_room(checkout, deps, state)
         _deploy_and_read_health(owner, repo, branch, commit, deps, state, manifest.features)
         _require_head(deps, branch, commit, "record")
         features, receipts, error = _record(deps, owner, repo, branch, commit, state.targets, manifest.features)
