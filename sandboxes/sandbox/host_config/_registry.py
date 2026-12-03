@@ -107,8 +107,9 @@ def validate_registry(registry: Registry) -> Registry:
     # The Sign-in Pool readers (_pools) name these keys by provider.
     for provider in DEFAULT_PREFIXES:
         for suffix in ("pool_prefix", "status_secret"):
-            if f"{provider}_{suffix}" not in names:
-                raise ValueError(f"the {provider} Sign-in Pool refers to {provider}_{suffix!r}, which is not registered")
+            reference = f"{provider}_{suffix}"
+            if reference not in names:
+                raise ValueError(f"the {provider} Sign-in Pool refers to {reference!r}, which is not registered")
     return registry
 
 
