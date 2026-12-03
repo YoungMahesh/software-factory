@@ -21,6 +21,7 @@ from shared.image import (
     _resolve_dir,
     _resolve_file,
 )
+from startup_support import inlined_startup
 
 
 class TestDynamicDotDirectoryResolution(unittest.TestCase):
@@ -102,7 +103,7 @@ class TestDynamicDotDirectoryResolution(unittest.TestCase):
 class TestToolingPrecedenceInStartupScript(unittest.TestCase):
     def setUp(self):
         self.repo_root = Path(__file__).resolve().parents[2]
-        self.startup_sh = self.repo_root / "shared" / "startup.sh"
+        self.startup_sh = inlined_startup()
 
     def test_startup_sh_contains_precedence_hierarchy_comments_and_logic(self):
         content = self.startup_sh.read_text()

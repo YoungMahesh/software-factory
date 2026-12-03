@@ -6,13 +6,14 @@ from pathlib import Path
 import subprocess
 import tempfile
 import unittest
+from startup_support import inlined_startup
 
 
 class TestT3PairWrapper(unittest.TestCase):
     def setUp(self):
         self.repo_root = Path(__file__).resolve().parents[2]
         self.wrapper_script = self.repo_root / "shared" / "t3-wrapper.sh"
-        self.startup_sh = self.repo_root / "shared" / "startup.sh"
+        self.startup_sh = inlined_startup()
 
     def test_wrapper_file_exists_and_executable(self):
         self.assertTrue(self.wrapper_script.is_file())

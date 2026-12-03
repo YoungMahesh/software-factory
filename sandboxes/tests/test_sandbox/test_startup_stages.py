@@ -1,0 +1,155 @@
+"""The startup stages are declared once in the Launch Option registry and agree with `shared/startup.d` (ADR 0150)."""
+
+import dataclasses
+import re
+import shutil
+import subprocess
+from pathlib import Path
+
+import pytest
+
+from sandbox.launch_options import (
+    LAUNCH_OPTIONS, STARTUP_PHASES, Stage, check_stage_files, startup_stage_files, startup_stages, validate_options,
+)
+from shared.image import LOCAL_STARTUP_SCRIPT, LOCAL_STARTUP_STAGES_DIR
+from sandbox.launch_options._validate import validate_stage_files
+
+BY_NAME = {option.name: option for option in LAUNCH_OPTIONS}
+BASH = shutil.which("bash")
+GUARD = re.compile(r'if \[ "\$\{(?P<var>ENABLE_[A-Z_0-9]+):-[01]?\}" (=|!=) "[01]" \]')
+
+EXPECTED_ORDER = [
+    "daemons/10-cloudflare-tunnel.sh",
+    "daemons/20-docker.sh",
+    "tooling/10-t3-profile.sh",
+    "tooling/20-react-native.sh",
+    "tooling/30-modal.sh",
+    "tooling/40-browser.sh",
+    "tooling/50-t3-inspector.sh",
+    "tooling/60-cloudflare-inspector.sh",
+    "tooling/70-xfce-inspector.sh",
+    "credentials/10-sops.sh",
+    "services/10-xfce-desktop.sh",
+    "services/20-t3-server.sh",
+]
+
+
+def test_phases_are_declared_once_in_the_order_the_script_runs_them():
+    assert [phase.name for phase in STARTUP_PHASES] == ["daemons", "tooling", "credentials", "services"]
+    assert all(phase.summary for phase in STARTUP_PHASES)
+
+
+def test_stage_scripts_run_in_phase_then_rank_order():
+    assert [stage.path for stage, _ in startup_stages()] == EXPECTED_ORDER
+    assert [path.relative_to(LOCAL_STARTUP_STAGES_DIR).as_posix() for path in startup_stage_files()] == EXPECTED_ORDER
+
+
+def test_file_order_within_a_phase_is_rank_order():
+    for phase in STARTUP_PHASES:
+        names = sorted(path.name for path in (LOCAL_STARTUP_STAGES_DIR / phase.name).glob("*.sh"))
+        assert names == [stage.filename for stage, _ in startup_stages() if stage.phase == phase.name]
+
+
+def test_startup_d_holds_exactly_the_declared_stage_scripts():
+    check_stage_files()
+    assert sorted(path.name for path in LOCAL_STARTUP_STAGES_DIR.iterdir()) == sorted(p.name for p in STARTUP_PHASES)
+
+
+def test_each_stage_guards_itself_on_an_enable_variable_its_option_sets():
+    for stage, option in startup_stages():
+        text = (LOCAL_STARTUP_STAGES_DIR / stage.path).read_text(encoding="utf-8")
+        first = next(line for line in text.splitlines() if line and not line.startswith("#"))
+        guard = GUARD.match(first)
+        assert guard, f"{stage.path} does not start with an ENABLE_ guard: {first!r}"
+        assert guard["var"] in {var.name for var in option.env}, f"{stage.path} guards on {guard['var']}"
+
+
+def test_every_option_with_an_enable_variable_has_a_stage():
+    for option in LAUNCH_OPTIONS:
+        sets_enable = any(var.name.startswith("ENABLE_") for var in option.env)
+        assert bool(option.stage) is sets_enable, option.name
+
+
+def test_t3_code_owns_three_stages_in_two_phases():
+    assert [(stage.phase, stage.name) for stage in BY_NAME["t3"].stage] == [
+        ("tooling", "t3-profile"), ("tooling", "t3-inspector"), ("services", "t3-server"),
+    ]
+
+
+# --- self-validation ---------------------------------------------------------------------------------------------
+
+
+def _with(name: str, **changes) -> list:
+    return [dataclasses.replace(option, **changes) if option.name == name else option for option in LAUNCH_OPTIONS]
+
+
+def test_the_table_validates():
+    validate_options(LAUNCH_OPTIONS)
+
+
+@pytest.mark.parametrize("stage, message", [
+    (Stage("nowhere", "docker", 20), "unknown phase"),
+    (Stage("daemons", "docker", 10), "rank"),
+    (Stage("daemons", "cloudflare-tunnel", 20), "name"),
+    (Stage("daemons", "Docker", 20), "bad stage name"),
+    (Stage("daemons", "docker", 100), "bad stage name"),
+])
+def test_a_bad_stage_is_rejected(stage, message):
+    with pytest.raises(ValueError, match=message):
+        validate_options(_with("vm", stage=(stage,)))
+
+
+def test_a_phase_without_a_stage_is_rejected():
+    with pytest.raises(ValueError, match="phase 'credentials' has no stage"):
+        validate_options(_with("sops", stage=()))
+
+
+def test_stage_files_must_match_the_table(tmp_path):
+    shutil.copytree(LOCAL_STARTUP_STAGES_DIR, tmp_path / "startup.d")
+    stages = tmp_path / "startup.d"
+    validate_stage_files(LAUNCH_OPTIONS, stages)
+    (stages / "tooling" / "20-react-native.sh").unlink()
+    with pytest.raises(ValueError, match="tooling/20-react-native.sh is missing"):
+        validate_stage_files(LAUNCH_OPTIONS, stages)
+    shutil.copy(LOCAL_STARTUP_STAGES_DIR / "tooling" / "20-react-native.sh", stages / "tooling" / "20-react-native.sh")
+    (stages / "tooling" / "25-extra.sh").write_text("true\n")
+    with pytest.raises(ValueError, match="no launch option declares"):
+        validate_stage_files(LAUNCH_OPTIONS, stages)
+
+
+# --- bash syntax -------------------------------------------------------------------------------------------------
+
+
+@pytest.mark.skipif(BASH is None, reason="bash is not installed, so the startup scripts cannot be syntax-checked")
+@pytest.mark.parametrize("script", [LOCAL_STARTUP_SCRIPT, *startup_stage_files()], ids=lambda path: Path(path).name)
+def test_scripts_are_valid_bash(script):
+    result = subprocess.run([BASH, "-n", str(script)], capture_output=True, text=True)
+    assert result.returncode == 0, result.stderr
+
+
+# --- sourcing from a function --------------------------------------------------------------------------------------
+
+HEREDOC = re.compile(r"<<-?\s*'?(?P<tag>\w+)'?")
+POSITIONAL = re.compile(r"\$(?:\d|[@#*]|\{\d)|\bset --|(?<![\w/.-])(?:shift|local|declare|typeset|return)(?![\w/.-])")
+
+
+def _outside_heredocs(text: str) -> list[str]:
+    kept, tag = [], None
+    for line in text.splitlines():
+        if tag is None:
+            kept.append(line)
+            opened = HEREDOC.search(line)
+            tag = opened["tag"] if opened else None
+        elif line == tag:
+            tag = None
+    return kept
+
+
+@pytest.mark.parametrize("stage", startup_stage_files(), ids=lambda path: path.name)
+def test_stage_scripts_do_not_depend_on_being_sourced_at_top_level(stage):
+    """`run_startup_phase` sources them inside a function, where `$1` is the phase name and `local` is scoped.
+    Heredocs and single-quoted snippets (python, awk) are skipped, so only shell code is checked: no positional
+    parameters, `shift`, `local`, `declare`, `typeset` or `return`."""
+    shell = "\n".join(line for line in _outside_heredocs(stage.read_text(encoding="utf-8")) if not line.lstrip().startswith("#"))
+    shell = re.sub(r"'[^']*'", "''", shell)  # python and awk snippets are single-quoted
+    assert POSITIONAL.findall(shell) == [], stage.name

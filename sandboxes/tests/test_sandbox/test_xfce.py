@@ -11,6 +11,7 @@ from sandbox.config import DEFAULT_WEB_PORT
 from sandbox.core import LaunchRequest, validate_launch_request
 from sandbox.formatting import print_access_info
 from sandbox.launcher import SandboxLauncher
+from startup_support import inlined_startup
 
 
 class TestXfceIntegration(unittest.TestCase):
@@ -107,7 +108,7 @@ class TestXfceIntegration(unittest.TestCase):
         self.assertIn("VNC Password: mypassword", output)
 
     def test_startup_script_contains_xfce_support(self):
-        startup_sh = self.repo_root / "shared" / "startup.sh"
+        startup_sh = inlined_startup()
         content = startup_sh.read_text(encoding="utf-8")
         self.assertIn('ENABLE_XFCE', content)
         self.assertIn('desktop-service start', content)

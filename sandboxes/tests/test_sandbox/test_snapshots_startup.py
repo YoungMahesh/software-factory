@@ -3,12 +3,13 @@
 from pathlib import Path
 import subprocess
 import unittest
+from startup_support import inlined_startup
 
 
 class TestStartupScriptResume(unittest.TestCase):
     def setUp(self):
         self.repo_root = Path(__file__).resolve().parents[2]
-        self.startup_sh = self.repo_root / "shared" / "startup.sh"
+        self.startup_sh = inlined_startup()
 
     def test_startup_script_contains_resume_snapshot_branches(self):
         content = self.startup_sh.read_text()

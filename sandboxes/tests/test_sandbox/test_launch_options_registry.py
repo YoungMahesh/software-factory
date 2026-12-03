@@ -22,8 +22,9 @@ from sandbox.launch_options import (
     validate_options,
 )
 from shared.image import browser_enabled
+from startup_support import inlined_startup
 
-STARTUP_SH = Path(__file__).resolve().parents[2] / "shared" / "startup.sh"
+STARTUP_SH = inlined_startup()
 BY_NAME = {option.name: option for option in LAUNCH_OPTIONS}
 # LaunchRequest fields that describe the target or the Profile preview, not a Launch Option.
 TARGET_FIELDS = {"profile_preview", "repo", "testing", "github_branch", "name", "from_snapshot"}

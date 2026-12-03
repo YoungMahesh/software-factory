@@ -5,6 +5,7 @@ from pathlib import Path
 import subprocess
 import unittest
 from unittest.mock import ANY, MagicMock, patch
+from startup_support import inlined_startup
 
 
 class TestSandboxShellAliases(unittest.TestCase):
@@ -12,7 +13,7 @@ class TestSandboxShellAliases(unittest.TestCase):
         self.repo_root = Path(__file__).resolve().parents[2]
         self.aliases_path = self.repo_root / "shared" / "aliases.bash"
         self.legacy_git_bash = self.repo_root / "git.bash"
-        self.startup_sh_path = self.repo_root / "shared" / "startup.sh"
+        self.startup_sh_path = inlined_startup()
 
     def test_legacy_git_bash_removed(self):
         self.assertFalse(self.legacy_git_bash.exists(), "Legacy root git.bash should be removed")
@@ -64,7 +65,7 @@ class TestSandboxGitConfig(unittest.TestCase):
         self.repo_root = Path(__file__).resolve().parents[2]
         self.gitconfig_path = self.repo_root / "shared" / "gitconfig"
         self.gitconfig_mahesh_path = self.repo_root / "shared" / "gitconfig-mahesh471978"
-        self.startup_sh_path = self.repo_root / "shared" / "startup.sh"
+        self.startup_sh_path = inlined_startup()
 
     def test_git_configs_registered_in_base_image_manifest(self):
         from shared.image import (
@@ -240,7 +241,7 @@ class TestSandboxImageStaging(unittest.TestCase):
         self.assertEqual(REMOTE_CREATE_APP, "/usr/local/bin/create-app")
         self.assertTrue(LOCAL_T3_USAGE_SYNC.exists(), "shared/t3_usage_sync.py must exist")
 
-        startup_content = (repo_root / "shared" / "startup.sh").read_text()
+        startup_content = inlined_startup().read_text()
         self.assertIn("chmod +x /usr/local/bin/agyq /usr/local/bin/ghls /usr/local/bin/ghpr /usr/local/bin/ghclone /usr/local/bin/agyprofile", startup_content)
         self.assertIn("ln -sf /usr/local/bin/agyprofile /usr/local/bin/switch-agy-profile", startup_content)
         self.assertIn("ln -sf /usr/local/bin/agyprofile /usr/local/bin/switch-agy-profile.sh", startup_content)
