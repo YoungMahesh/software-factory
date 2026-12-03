@@ -23,7 +23,9 @@ DEFAULT_XFCE_PORT = DEFAULT_WEB_PORT
 CLAUDE_SUBAGENT_MODEL = "claude-haiku-5-5"
 
 DEFAULT_SNAPSHOT_TIMEOUT = 180
-DEFAULT_TIMEZONE = os.environ.get("DEFAULT_TIMEZONE") or os.environ.get("TZ") or "Asia/Kolkata"
+# The factory's timezone when nothing names one: sandbox launches, the quota no-ping period and local CLI resolution.
+FACTORY_DEFAULT_TIMEZONE = "Asia/Kolkata"
+DEFAULT_TIMEZONE = os.environ.get("DEFAULT_TIMEZONE") or os.environ.get("TZ") or FACTORY_DEFAULT_TIMEZONE
 
 from sandbox.bootstrap_config import DEPLOYMENT_KEYS, deployment_values
 
@@ -120,7 +122,7 @@ class FactoryCredentials(FactoryConfiguration):
 
 
 def resolve_timezone(repo_root: Path | None = None, env: dict[str, str] | None = None) -> str:
-    """Resolves timezone from environment, .env file, or default (Asia/Kolkata)."""
+    """Resolves timezone from environment, .env file, or default (FACTORY_DEFAULT_TIMEZONE)."""
     parsed: dict[str, str] = {}
     if env is not None:
         parsed.update(env)

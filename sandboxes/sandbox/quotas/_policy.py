@@ -7,6 +7,8 @@ from zoneinfo import ZoneInfo
 
 from pydantic import BaseModel, ConfigDict, Field, StrictBool, field_validator, model_validator
 
+from sandbox.config import FACTORY_DEFAULT_TIMEZONE
+
 # Dashboard order; also the order in which a settings change is summarised.
 PROVIDER_TITLES = {"codex": "Codex", "claude": "Claude", "antigravity": "Antigravity", "opencode": "OpenCode"}
 # A tick that arrives this much before the interval has elapsed still counts as due, so
@@ -36,7 +38,7 @@ class NoPingPeriod(BaseModel):
     enabled: StrictBool = True
     start: str = "00:00"
     end: str = "06:00"
-    timezone: str = "Asia/Kolkata"
+    timezone: str = FACTORY_DEFAULT_TIMEZONE
 
     @field_validator("start", "end")
     @classmethod
