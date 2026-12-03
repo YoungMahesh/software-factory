@@ -164,6 +164,9 @@ def run_credentials(
             print(f"  {label:<{width}}  {state}" + (f"  ({note})" if note else ""))
         else:
             print(f"      {note}")
+    if any(state.startswith("unset") for _, state, _ in lines):
+        print("Only the process environment and the factory-root .env are read. On a Factory Host, or if the value is "
+              "kept in a saved Connection, it can be set there and still show as unset here.")
     print("All good." if not problems else f"{problems} item(s) need attention.")
     return 0 if not problems else 1
 

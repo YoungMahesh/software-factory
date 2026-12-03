@@ -118,6 +118,7 @@ def test_nothing_set_says_unset_for_each_and_does_not_call_the_resource_plane(ca
     assert code == 1 and seen == []
     assert text.count("unset") >= 5 and "unknown" in text  # no host: the host key cannot be checked
     assert "need attention" in text
+    assert "saved Connection" in text and "Factory Host" in text  # a saved Connection may hold what is unset here
 
 
 @pytest.mark.parametrize("status, expected", [

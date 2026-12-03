@@ -12,10 +12,16 @@ class HostKeyError(RuntimeError):
 class HostKeyNotPinned(HostKeyError):
     """No host key is pinned for this host and port, neither in the local file nor in the Central Config Store."""
 
-    def __init__(self, host: str, port: int):
+    def __init__(self, host: str, port: int, other_ports: list[int] | None = None):
+        elsewhere = (
+            f" A key is pinned for {host} on port {', '.join(map(str, other_ports))}, not on port {port}; "
+            "a pin is per host and port."
+            if other_ports else ""
+        )
         super().__init__(
-            f"The SSH host key of the Factory Host ({host}:{port}) is not pinned, so no SSH command was started. "
-            f"Nothing accepts an unverified host key. Check the fingerprint, then pin the key once: {PIN_COMMAND}"
+            f"The SSH host key of the Factory Host ({host}:{port}) is not pinned (checked host {host}, port {port}), "
+            f"so no SSH command was started.{elsewhere} "
+            f"This machine does not accept an unverified host key. Check the fingerprint, then pin the key once: {PIN_COMMAND}"
         )
 
 

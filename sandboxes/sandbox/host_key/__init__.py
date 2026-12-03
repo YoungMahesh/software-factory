@@ -11,6 +11,7 @@ from ._errors import (
     HostKeyStoreUnreachable,
 )
 from ._known_hosts import config_dir, known_hosts_path, ssh_option_value
+from ._policy import is_headless, use_headless_policy
 from ._resolve import PinStatus, ensure_known_hosts, explain_ssh_failure, pin_status
 from ._store import STORE_PATH
 
@@ -22,9 +23,11 @@ __all__ = [
     "HostKeyStoreUnreachable",
     "PinStatus",
     "config_dir",
+    "is_headless",
     "ensure_known_hosts",
     "explain_ssh_failure",
     "known_hosts_path",
     "pin_status",
     "ssh_option_value",
+    "use_headless_policy",
 ]

@@ -71,6 +71,19 @@ def lines_for(text: str, host: str, port: int) -> list[tuple[str, str]]:
             if pattern in (name.lower() for name in field.split(","))]
 
 
+def pinned_ports(text: str, host: str) -> list[int]:
+    """The ports that have a pinned key for this host name (22 for a bare name), sorted."""
+    name = host.strip().lower()
+    ports: set[int] = set()
+    for field, _, _ in parse_lines(text):
+        for entry in (part.lower() for part in field.split(",")):
+            if entry == name:
+                ports.add(22)
+            elif entry.startswith(f"[{name}]:") and entry.rsplit(":", 1)[1].isdigit():
+                ports.add(int(entry.rsplit(":", 1)[1]))
+    return sorted(ports)
+
+
 def merged_text(existing: str, host: str, port: int, keys: list[tuple[str, str]]) -> str:
     """The file with this host's lines replaced by ``keys``; other hosts' lines stay as they were."""
     pattern = host_pattern(host, port)

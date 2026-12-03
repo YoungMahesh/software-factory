@@ -24,7 +24,10 @@ def open_store() -> CentralConfigStore:
     token = resolve_gh_token(extra=dotenv)
     if not owner or not token:
         missing = " and ".join(name for name, value in (("GH_TOKEN", token), ("GH_ORG_NAME", owner)) if not value)
-        raise StoreNotConfigured(f"the Central Config Store needs {missing}, which is not set")
+        raise StoreNotConfigured(
+            f"the Central Config Store needs {missing}, which is not set. Set GH_TOKEN and GH_ORG_NAME in the "
+            "environment or the factory-root .env (GH_TOKEN can also come from `gh auth login`)"
+        )
     return CentralConfigStore(owner, token)
 
 
