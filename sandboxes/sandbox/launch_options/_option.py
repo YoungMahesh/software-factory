@@ -1,0 +1,74 @@
+"""The shape of one Launch Option: plain frozen data that the parser, launcher and docs interpret."""
+
+from __future__ import annotations
+
+from dataclasses import dataclass
+from typing import Any, Literal
+
+
+@dataclass(frozen=True)
+class EnvVar:
+    """An environment variable the launcher sets while its option is active.
+
+    Give either a constant ``value`` or the name of the option whose value is used (``option``).
+    A variable that takes an option's value is left out when that value is empty.
+    """
+
+    name: str
+    value: str | None = None
+    option: str | None = None
+
+
+@dataclass(frozen=True)
+class Tunnel:
+    """An encrypted tunnel port taken from another option's value.
+
+    ``rank`` orders the ports in the sandbox's ``encrypted_ports`` list. A port equal to
+    ``skip_port`` is not tunneled (the XFCE desktop on the reserved web port rides the Cloudflare Tunnel).
+    """
+
+    option: str
+    rank: int
+    skip_port: int | None = None
+
+
+@dataclass(frozen=True)
+class LaunchOption:
+    """One thing a Development Sandbox can be launched with (ADR 0150).
+
+    ``name`` is the ``LaunchRequest`` field. ``env``, ``tunnel`` and ``hook`` are the effects the launcher
+    applies when the option is active; ``hook`` names an effect a table cannot express (see ``_hooks.py``).
+    ``requires`` lists options this one is an error without; ``conflicts`` lists options it cannot be combined
+    with; ``implies`` lists options it turns on. ``match_rank`` marks a Sandbox Feature the Builder matches on
+    and orders the names in its "does not provide" message; ``feature`` is its name when it is not ``name``.
+    """
+
+    name: str
+    flag: str
+    kind: Literal["switch", "value"]
+    default: Any
+    help: str
+    aliases: tuple[str, ...] = ()
+    metavar: str | None = None
+    type: type | None = None
+    env: tuple[EnvVar, ...] = ()
+    tunnel: Tunnel | None = None
+    hook: str | None = None
+    requires: tuple[str, ...] = ()
+    requires_error: str | None = None
+    conflicts: tuple[str, ...] = ()
+    implies: tuple[str, ...] = ()
+    match_rank: int | None = None
+    feature: str | None = None
+
+    @property
+    def flags(self) -> tuple[str, ...]:
+        return (self.flag, *self.aliases)
+
+    @property
+    def feature_name(self) -> str:
+        return self.feature or self.name
+
+    @property
+    def matched(self) -> bool:
+        return self.match_rank is not None

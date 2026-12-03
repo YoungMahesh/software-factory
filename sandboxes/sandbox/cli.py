@@ -6,12 +6,7 @@ from pathlib import Path
 import modal
 
 from shared.image import DEFAULT_T3_USAGE_VOLUME
-from .config import (
-    DEFAULT_METRO_PORT,
-    DEFAULT_SNAPSHOT_TIMEOUT,
-    DEFAULT_T3_PORT,
-    DEFAULT_XFCE_PORT,
-)
+from .config import DEFAULT_SNAPSHOT_TIMEOUT
 from .formatting import (
     append_ssh_config,
     display_launch_summary,
@@ -20,6 +15,7 @@ from .formatting import (
     print_access_info,
     print_snapshot_info,
 )
+from .launch_options import add_launch_arguments, launch_values, option_error
 
 
 class SnapshotTTLAction(argparse.Action):
@@ -32,6 +28,32 @@ class SnapshotTimeoutAction(argparse.Action):
     def __call__(self, parser, namespace, values, option_string=None):
         setattr(namespace, self.dest, values)
         setattr(namespace, "_snapshot_timeout_specified", True)
+
+
+def _add_target_arguments(parser: argparse.ArgumentParser) -> None:
+    parser.add_argument(
+        "-r",
+        "--repo",
+        dest="repo",
+        default=None,
+        help="Target GitHub repository name (e.g. owner/repo or shorthand repo). When omitted, launches a Standalone Sandbox without repository fetch.",
+    )
+
+    parser.add_argument(
+        "--testing",
+        "--test",
+        dest="testing",
+        action="store_true",
+        help="Use testing mode. The default organization's software-factory baseline keeps its repository name; other targets get a test- prefix.",
+    )
+
+
+def _add_no_ssh_config(parser: argparse.ArgumentParser) -> None:
+    parser.add_argument(
+        "--no-ssh-config",
+        action="store_true",
+        help="Do not automatically append SSH connection details to ~/.ssh/config.",
+    )
 
 
 def create_parser() -> argparse.ArgumentParser:
@@ -99,7 +121,7 @@ def create_parser() -> argparse.ArgumentParser:
         help="Terminate the target sandbox immediately after snapshot capture.",
     )
 
-    # Standard sandbox launcher options
+    # Standard sandbox launcher options: the target is written here, the Launch Options come from the registry.
     parser.add_argument(
         "-n",
         "--name",
@@ -113,123 +135,7 @@ def create_parser() -> argparse.ArgumentParser:
         default="main",
         help="Git branch to checkout. Only branches are supported (not tags or commits). Default: main",
     )
-    parser.add_argument(
-        "--full-clone",
-        action="store_true",
-        help="Clone complete Git commit history instead of default shallow clone (--depth 50).",
-    )
-    parser.add_argument(
-        "-r",
-        "--repo",
-        dest="repo",
-        default=None,
-        help="Target GitHub repository name (e.g. owner/repo or shorthand repo). When omitted, launches a Standalone Sandbox without repository fetch.",
-    )
-
-    parser.add_argument(
-        "--testing",
-        "--test",
-        dest="testing",
-        action="store_true",
-        help="Use testing mode. The default organization's software-factory baseline keeps its repository name; other targets get a test- prefix.",
-    )
-    parser.add_argument(
-        "--browser",
-        action="store_true",
-        help="Also pre-bake a headless Google Chrome shared by the Playwright and Chrome DevTools MCP servers. Implied by --t3.",
-    )
-    parser.add_argument(
-        "--t3",
-        "--t3code",
-        action="store_true",
-        dest="t3",
-        help="Also run a T3 Code server in the sandbox and expose its WebUI over public HTTPS URL.",
-    )
-    parser.add_argument(
-        "--t3-port",
-        type=int,
-        default=DEFAULT_T3_PORT,
-        help=f"Port for the T3 Code server, only used with --t3 (default: {DEFAULT_T3_PORT})",
-    )
-    parser.add_argument(
-        "--t3-ssh-host",
-        default=None,
-        help="SSH host alias to use in T3 Code for 'Open in VS Code' links (defaults to sandbox instance name).",
-    )
-    parser.add_argument(
-        "--t3-usage-volume",
-        default=DEFAULT_T3_USAGE_VOLUME,
-        help=f"Modal Volume name used to persist T3 Code usage and transcripts (default: {DEFAULT_T3_USAGE_VOLUME}).",
-    )
-    parser.add_argument(
-        "--no-t3-persist",
-        action="store_true",
-        help="Disable persistent T3 Code usage and transcript volume synchronization across sandboxes.",
-    )
-    parser.add_argument(
-        "--react-native",
-        action="store_true",
-        help="Also configure Android SDK, NDK, OpenJDK 17, Gradle cache volumes, and Metro bundler port forwarding for React Native.",
-    )
-    parser.add_argument(
-        "--modal",
-        action="store_true",
-        help="Also configure Python 3, virtual environment, Modal SDK, and decrypt Modal client credentials.",
-    )
-    parser.add_argument(
-        "--profile",
-        default=None,
-        help="Modal workspace profile to launch the sandbox in and set as active in the sandbox.",
-    )
-    parser.add_argument(
-        "--metro-port",
-        type=int,
-        default=DEFAULT_METRO_PORT,
-        help=f"Port for the React Native Metro bundler, only used with --react-native (default: {DEFAULT_METRO_PORT})",
-    )
-    parser.add_argument(
-        "--vm",
-        action="store_true",
-        help="Launch as a full Linux VM Sandbox (virtualization, Docker daemon, custom kernel privileges, swapfile allocation).",
-    )
-    parser.add_argument(
-        "--memory",
-        type=int,
-        default=None,
-        metavar="GB",
-        help="(Deprecated) Formerly set static VM RAM; VM sandboxes now use burstable RAM (128, 16384) MiB. If provided with --vm, sizes swapfile to 2 * N GB.",
-    )
-    parser.add_argument(
-        "--no-cloudflare",
-        action="store_true",
-        help="Disable the default Cloudflare Tunnel for this sandbox.",
-    )
-    parser.add_argument(
-        "--no-ssh-config",
-        action="store_true",
-        help="Do not automatically append SSH connection details to ~/.ssh/config.",
-    )
-    parser.add_argument(
-        "--sops",
-        action="store_true",
-        help="Retain SOPS age private key and credentials in ~/.config/sops for interactive debugging.",
-    )
-    parser.add_argument(
-        "--xfce",
-        action="store_true",
-        help="Also run an XFCE 4 desktop with TigerVNC, noVNC, and Google Chrome exposed over Cloudflare Tunnel (implies --vm).",
-    )
-    parser.add_argument(
-        "--xfce-port",
-        type=int,
-        default=DEFAULT_XFCE_PORT,
-        help=f"Port for the noVNC web server, only used with --xfce (default: {DEFAULT_XFCE_PORT})",
-    )
-    parser.add_argument(
-        "--xfce-password",
-        default=None,
-        help="Optional password for VNC / noVNC authentication (defaults to passwordless with auto-connect).",
-    )
+    add_launch_arguments(parser, after={"full_clone": _add_target_arguments, "no_cloudflare": _add_no_ssh_config})
     return parser
 
 
@@ -296,14 +202,9 @@ def validate_args(parser: argparse.ArgumentParser, args: argparse.Namespace) -> 
             parser.error("--full-clone cannot be used with --from-snapshot.")
         if not args.repo and args.full_clone:
             parser.error("--full-clone cannot be used without -r/--repo.")
-        if args.t3_ssh_host and not args.t3:
-            parser.error("--t3-ssh-host can only be used with --t3.")
-        if getattr(args, "no_t3_persist", False) and not args.t3:
-            parser.error("--no-t3-persist can only be used with --t3.")
-        if getattr(args, "t3_usage_volume", DEFAULT_T3_USAGE_VOLUME) != DEFAULT_T3_USAGE_VOLUME and not args.t3:
-            parser.error("--t3-usage-volume can only be used with --t3.")
-        if getattr(args, "no_t3_persist", False) and getattr(args, "t3_usage_volume", DEFAULT_T3_USAGE_VOLUME) != DEFAULT_T3_USAGE_VOLUME:
-            parser.error("--no-t3-persist and --t3-usage-volume cannot be used together.")
+        message = option_error(launch_values(args), command_line=True)
+        if message:
+            parser.error(message)
 
 
 def capture_snapshot(
