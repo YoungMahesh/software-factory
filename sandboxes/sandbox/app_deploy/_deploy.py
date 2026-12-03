@@ -46,6 +46,29 @@ from ._config import (
 )
 
 
+def _should_migrate(vps_config: VpsSshConfig, remote_dir: str, app_slug: str) -> bool:
+    """True when the project's compose file defines a `migrate` service.
+
+    The `migrate` service runs the web workspace's `db:migrate`, which applies the factory's own
+    migrations before the project's (ADR 0139), so it is needed even when the project has no
+    migrations of its own. Only when the compose file has no such service does the old probe for
+    top-level `apps/web/drizzle/*.sql` files decide.
+    """
+    services = _ssh_run(
+        vps_config,
+        f"cd '{remote_dir}' && docker compose -p '{app_slug}' --profile migrate config --services",
+        timeout=30,
+    )
+    if services.returncode == 0 and "migrate" in services.stdout.split():
+        return True
+    probe = _ssh_run(
+        vps_config,
+        f"if [ -d '{remote_dir}/apps/web/drizzle' ] && ls '{remote_dir}/apps/web/drizzle'/*.sql >/dev/null 2>&1; then echo yes; else echo no; fi",
+        timeout=15,
+    )
+    return probe.stdout.strip() == "yes"
+
+
 def sync_local_app_to_vps(
     vps_config: VpsSshConfig,
     local_dir: Path,
@@ -282,21 +305,19 @@ def deploy_app(
             raise RuntimeError(f"Docker build failed in '{remote_dir}' (exit code {build_res.returncode}).")
 
         migrated = False
-        if not req.skip_migrate:
-            mig_probe = _ssh_run(
-                vps_config,
-                f"if [ -d '{remote_dir}/apps/web/drizzle' ] && ls '{remote_dir}/apps/web/drizzle'/*.sql >/dev/null 2>&1; then echo yes; else echo no; fi",
-                timeout=15,
+        if req.skip_migrate:
+            print("==> Skipping database migrations (--skip-migrate).")
+        elif _should_migrate(vps_config, remote_dir, target.app_slug):
+            print("==> Applying Drizzle database migrations...")
+            mig_res = subprocess.run(
+                build_ssh_cmd(vps_config, f"cd '{remote_dir}' && docker compose -p '{target.app_slug}' --profile migrate run --rm migrate"),
+                timeout=300, capture_output=False, check=False,
             )
-            if mig_probe.stdout.strip() == "yes":
-                print("==> Applying Drizzle database migrations...")
-                mig_res = subprocess.run(
-                    build_ssh_cmd(vps_config, f"cd '{remote_dir}' && docker compose -p '{target.app_slug}' --profile migrate run --rm migrate"),
-                    timeout=300, capture_output=False, check=False,
-                )
-                if mig_res.returncode != 0:
-                    raise RuntimeError(f"Database migration failed in '{remote_dir}' (exit code {mig_res.returncode}).")
-                migrated = True
+            if mig_res.returncode != 0:
+                raise RuntimeError(f"Database migration failed in '{remote_dir}' (exit code {mig_res.returncode}).")
+            migrated = True
+        else:
+            print("==> No migrate service in docker-compose.yml and no SQL migrations in apps/web/drizzle; skipping database migrations.")
 
         ownership.ensure_locked()
         print("==> Starting Hosted App container...")

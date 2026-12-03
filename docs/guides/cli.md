@@ -670,7 +670,7 @@ modal-sandbox create-app my-app --cloud
 | `--deploy` | flag | `False` | Deploy the scaffolded Hosted App to `/root/<repo-name>` on the VPS with wildcard HTTPS. |
 | `--subdomain` | string | Repo slug | Override subdomain label under `APPS_BASE_DOMAIN` when used with `--deploy`. |
 | `--base-domain` | string | `APPS_BASE_DOMAIN` | Override `APPS_BASE_DOMAIN` when used with `--deploy`. |
-| `--skip-migrate` | flag | `False` | Skip automatic Drizzle database migration when used with `--deploy`. |
+| `--skip-migrate` | flag | `False` | Skip the compose `migrate` service when used with `--deploy`; the deploy prints that it skipped. |
 
 `create-app` adopts Factory Features as release-tarball dependencies under `@repo/*` aliases (`web` and `styling` always, `database`, `auth`, `mobile` and `agent-skills` per the options above) and, with `--github`, records locally verified `web`, `styling`, `mobile` and `agent-skills` entries with their Feature Version and the pushed commit after install, package version/URL, payload, typecheck, build and project-test checks. Database and authentication remain pending until the printed `projects verify` command passes deployment and staging health from an operator machine or Factory Host with deploy credentials; `--deploy` alone does not record them. See [Application creation](applications.md#factory-packages).
 
@@ -708,7 +708,7 @@ deploy-app down my-app --purge
 | `--subdomain` | Repository slug | Hosted App label under the base domain. |
 | `--base-domain` | `APPS_BASE_DOMAIN` | Override wildcard base domain. |
 | `--cf-dns-token` | Factory DNS token variables | Token used if wildcard setup is needed. |
-| `--skip-migrate` | `False` | Skip automatic Drizzle migration. |
+| `--skip-migrate` | `False` | Skip the compose `migrate` service; the deploy prints that it skipped. |
 | `--down` | `False` | Stop the app and remove its Caddy route; alias for `down <target>`. |
 | `--purge` | `False` | With teardown, also remove the remote app directory and ownership record. |
 | `--sync` | `False` | Back up Caddy configuration to Central Config Store (`config/caddy/<profile>/`) after route updates. |
