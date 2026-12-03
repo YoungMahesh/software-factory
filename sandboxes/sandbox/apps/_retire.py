@@ -63,6 +63,8 @@ def owned_directory(app: FactoryAppRecord) -> str | None:
     A Target Repository app that never got a worktree owns no directory: the shared checkout
     at `repo_base_path` belongs to every thread in that repository, so it is never claimed.
     """
+    if app.imported:
+        return None  # Registration does not confer ownership of existing processes.
     path = app.workspace_path or (None if app.repo else f"/root/{app.slug}")
     if not path or app.repo_base_path and path.rstrip("/") == app.repo_base_path.rstrip("/"):
         return None

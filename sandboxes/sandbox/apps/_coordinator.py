@@ -154,6 +154,10 @@ class LaunchCoordinator:
         app_id = f"app_{uuid.uuid4().hex[:12]}"
         request_id = f"req_{uuid.uuid4().hex[:12]}"
         app = build_factory_app_record(payload, app_id=app_id, request_id=request_id, repo_full=repo_full)
+        from sandbox.model_fallback import resolve_sequence
+        app = app.model_copy(update={"fallback": payload.fallback, "fallback_sequence": resolve_sequence(
+            payload.fallback, self.store.get_fallback_policy(), app.provider, app.model,
+        )})
         if app.requested_sandbox_id:
             check_sandbox_choice(self.store, app, app.requested_sandbox_id)
         launch = LaunchRequestRecord(
@@ -180,6 +184,9 @@ class LaunchCoordinator:
         app = self.store.get_app(app_id)
         if app is None:
             raise AppNotFoundError(f"Factory App '{app_id}' not found.")
+
+        if app.imported:
+            raise AppNotReadyError("Imported conversations are registered in place; use Open instead of relaunch")
 
         resume_step: LaunchStatus | None = None
         existing_sb = self._get_running_sandbox(app.sandbox_id, app.profile) if app.sandbox_id else None
@@ -433,5 +440,11 @@ class LaunchCoordinator:
             return False
         sb = self._get_running_sandbox(app.sandbox_id, app.profile) if app.sandbox_id else None
         if sb is not None:
+            if app.thread_id and app.fallback_sequence:
+                from sandbox.model_fallback._runtime import state as fallback_state
+                try:
+                    fallback_state(sb, app.sandbox_id, app.thread_id, pause=True)
+                except Exception:
+                    logger.warning("Could not pause fallback for removed Factory App %s", app_id)
             retire_app_workspace(sb, app, settle_thread_too=True)
         return self.store.delete_app(app_id)

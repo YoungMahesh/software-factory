@@ -1,8 +1,8 @@
 "use client";
 
 import { createContext, useContext, useEffect, useState, type ReactNode } from "react";
-import type { ApplyWritingModelResult, QuotaPolicy } from "@dashboard/types";
-import { useFactorySettings, useHostConfig } from "@/hooks/use-dashboard";
+import type { ApplyWritingModelResult, FallbackPolicy, QuotaPolicy } from "@dashboard/types";
+import { useFactorySettings, useHostConfig, useModelFallback } from "@/hooks/use-dashboard";
 import { loadQuotaPolicy, policiesEqual } from "@/lib/quota-policy";
 import type { SettingsSectionId } from "./sections";
 
@@ -27,6 +27,15 @@ export interface QuotaDraftState {
   setNotice: (next: string) => void;
 }
 
+export interface ModelFallbackDraftState {
+  draft: FallbackPolicy | null;
+  sandbox: string;
+  notice: boolean;
+  setDraft: (next: FallbackPolicy | null) => void;
+  setSandbox: (next: string) => void;
+  setNotice: (next: boolean) => void;
+}
+
 export interface SettingsDraftsValue {
   general: GeneralDraft;
   setGeneral: (patch: GeneralDraft) => void;
@@ -40,6 +49,7 @@ export interface SettingsDraftsValue {
   setHostValue: (key: string, value: string | null) => void;
   secretValues: Record<string, string>;
   setSecretValue: (key: string, value: string) => void;
+  modelFallback: ModelFallbackDraftState;
   quota: QuotaDraftState;
   dirtySections: Record<SettingsSectionId, boolean>;
 }
@@ -55,16 +65,24 @@ const CONNECTION_SECRET_KEYS = new Set([
   "resource_plane_admin_token",
 ]);
 
+export function fallbackPoliciesEqual(a: FallbackPolicy, b: FallbackPolicy): boolean {
+  return JSON.stringify(a) === JSON.stringify(b);
+}
+
 /** Preserves unsaved edits across section switches inside Factory Settings and tracks per-section dirty state. */
 export function SettingsDraftsProvider({ children }: { children: ReactNode }) {
   const { settings } = useFactorySettings();
   const hostConfig = useHostConfig();
+  const fallback = useModelFallback();
 
   const [general, setGeneralState] = useState<GeneralDraft>({});
   const [applyResults, setApplyResults] = useState<ApplyWritingModelResult[] | null>(null);
   const [prompts, setPromptsState] = useState<PromptsDraft>({});
   const [hostValues, setHostValues] = useState<Record<string, string>>({});
   const [secretValues, setSecretValues] = useState<Record<string, string>>({});
+  const [modelFallbackDraft, setModelFallbackDraft] = useState<FallbackPolicy | null>(null);
+  const [modelFallbackSandbox, setModelFallbackSandbox] = useState("");
+  const [modelFallbackNotice, setModelFallbackNotice] = useState(false);
 
   const [quotaSaved, setQuotaSaved] = useState<QuotaPolicy | null>(null);
   const [quotaDraft, setQuotaDraft] = useState<QuotaPolicy | null>(null);
@@ -140,6 +158,8 @@ export function SettingsDraftsProvider({ children }: { children: ReactNode }) {
   const connectionsDirty =
     [...CONNECTION_TEXT_KEYS].some(hostFieldDirty) ||
     [...CONNECTION_SECRET_KEYS].some((key) => (secretValues[key] ?? "").trim() !== "");
+  const modelFallbackDirty =
+    !!fallback.policy && !!modelFallbackDraft && !fallbackPoliciesEqual(modelFallbackDraft, fallback.policy);
   const quotaDirty = !!quotaSaved && !!quotaDraft && !policiesEqual(quotaDraft, quotaSaved);
 
   const value: SettingsDraftsValue = {
@@ -155,6 +175,14 @@ export function SettingsDraftsProvider({ children }: { children: ReactNode }) {
     setHostValue,
     secretValues,
     setSecretValue,
+    modelFallback: {
+      draft: modelFallbackDraft,
+      sandbox: modelFallbackSandbox,
+      notice: modelFallbackNotice,
+      setDraft: setModelFallbackDraft,
+      setSandbox: setModelFallbackSandbox,
+      setNotice: setModelFallbackNotice,
+    },
     quota: {
       saved: quotaSaved,
       draft: quotaDraft,
@@ -173,6 +201,7 @@ export function SettingsDraftsProvider({ children }: { children: ReactNode }) {
       prompts: promptsDirty,
       "host-defaults": hostDefaultsDirty,
       connections: connectionsDirty,
+      "model-fallback": modelFallbackDirty,
       "quota-refresher": quotaDirty,
       "backup-transfer": false,
     },

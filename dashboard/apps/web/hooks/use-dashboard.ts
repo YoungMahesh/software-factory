@@ -55,3 +55,6 @@ export const useBuilder = () => useModule(useDashboardModules().builder);
 
 /** The Scratchpad Issue Draft editor (a module with its own snapshot/subscribe). */
 export const useIssueEditor = () => useDashboardModules().issueEditor;
+
+/** Saved fallback rules and enrolled conversation recovery. */
+export const useModelFallback = () => useModule(useDashboardModules().modelFallback);

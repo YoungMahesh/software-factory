@@ -82,13 +82,14 @@ beforeEach(() => {
 });
 
 describe("Factory Settings section registry, routing, and search", () => {
-  it("defines the six sections under Workspace, Integrations, and Data", () => {
+  it("defines the seven sections under Workspace, Integrations, and Data", () => {
     expect(SETTINGS_GROUPS.map((g) => g.label)).toEqual(["Workspace", "Integrations", "Data"]);
     expect(SETTINGS_SECTIONS.map((s) => [s.group, s.id, s.label])).toEqual([
       ["workspace", "general", "General"],
       ["workspace", "prompts", "Prompts"],
       ["workspace", "host-defaults", "Host Defaults"],
       ["integrations", "connections", "Connections"],
+      ["integrations", "model-fallback", "Model Fallback"],
       ["integrations", "quota-refresher", "Quota Refresher"],
       ["data", "backup-transfer", "Backup & Transfer"],
     ]);
@@ -98,8 +99,10 @@ describe("Factory Settings section registry, routing, and search", () => {
     expect(resolveSettingsSection(null)).toBe("general");
     expect(resolveSettingsSection("unknown")).toBe("general");
     expect(resolveSettingsSection("prompts")).toBe("prompts");
+    expect(resolveSettingsSection("model-fallback")).toBe("model-fallback");
     expect(resolveSettingsSection(null, "#settings-connections")).toBe("connections");
     expect(resolveSettingsSection(null, "#settings-modal-profiles")).toBe("connections");
+    expect(resolveSettingsSection(null, "#settings-model-fallback")).toBe("model-fallback");
     expect(resolveSettingsSection(null, "#settings-quota-refresher")).toBe("quota-refresher");
     expect(resolveSettingsSection(null, "#settings-host-defaults")).toBe("host-defaults");
     expect(resolveSettingsSection(null, "#settings-host-ssh_public_key")).toBe("host-defaults");
@@ -113,7 +116,7 @@ describe("Factory Settings section registry, routing, and search", () => {
   });
 
   it("filters sections and sub-entries by keywords", () => {
-    expect(filterSettingsSections("")).toHaveLength(6);
+    expect(filterSettingsSections("")).toHaveLength(7);
     const ssh = filterSettingsSections("ssh key");
     expect(ssh.map((r) => r.section.id)).toEqual(["host-defaults"]);
     expect(ssh[0].matchingEntries.map((e) => e.id)).toEqual(["settings-host-ssh_public_key"]);
@@ -122,8 +125,12 @@ describe("Factory Settings section registry, routing, and search", () => {
     expect(tunnel.map((r) => r.section.id)).toEqual(["connections"]);
     expect(tunnel[0].matchingEntries.map((e) => e.id)).toEqual(["settings-cloudflare-tunnel"]);
 
+    const fallback = filterSettingsSections("fallback");
+    expect(fallback.map((r) => r.section.id)).toEqual(["model-fallback", "backup-transfer"]);
+    expect(fallback[0].matchingEntries.map((e) => e.id)).toEqual(["settings-model-fallback"]);
+
     const integrations = filterSettingsSections("integrations");
-    expect(integrations.map((r) => r.section.id)).toEqual(["connections", "quota-refresher"]);
+    expect(integrations.map((r) => r.section.id)).toEqual(["connections", "model-fallback", "quota-refresher"]);
     expect(integrations.every((r) => r.matchingEntries.length === 0)).toBe(true);
 
     const workspace = filterSettingsSections("workspace");
@@ -144,6 +151,7 @@ describe("Factory Settings single-section layout", () => {
     prompts: 'id="settings-prompts"',
     "host-defaults": 'id="settings-host-defaults"',
     connections: 'id="settings-connections"',
+    "model-fallback": 'id="settings-model-fallback"',
     "quota-refresher": 'id="settings-quota-refresher"',
     "backup-transfer": 'id="settings-backup-transfer"',
   };
@@ -179,6 +187,7 @@ describe("Factory Settings single-section layout", () => {
       prompts: true,
       "host-defaults": false,
       connections: false,
+      "model-fallback": false,
       "quota-refresher": false,
       "backup-transfer": false,
     };
@@ -218,6 +227,7 @@ describe("Factory Settings single-section layout", () => {
         prompts: false,
         "host-defaults": false,
         connections: false,
+        "model-fallback": false,
         "quota-refresher": false,
         "backup-transfer": false,
       },

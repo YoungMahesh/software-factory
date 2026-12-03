@@ -1,5 +1,6 @@
 """Subsystem tests for Modal Sandbox runner and configuration."""
 
+import os
 from pathlib import Path
 import subprocess
 import unittest
@@ -347,6 +348,8 @@ class TestConfigModule(unittest.TestCase):
         self.assertEqual(creds.age_private_key, "AGE-SECRET-KEY-1")
         self.assertEqual(creds.modal_tokens, '[{"name": "p1"}]')
 
+    @patch.dict(os.environ, {"TZ": "", "DEFAULT_TIMEZONE": ""})
+    @patch("sandbox.config.DEFAULT_TIMEZONE", "Asia/Kolkata")
     def test_resolve_timezone_defaults_and_overrides(self):
         from sandbox.config import resolve_timezone
 

@@ -6,6 +6,7 @@ import {
   FileText,
   Gauge,
   Link2,
+  Repeat,
   Search,
   SlidersHorizontal,
   Terminal,
@@ -24,6 +25,7 @@ const SECTION_ICONS: Record<SettingsSectionId, ComponentType<{ className?: strin
   prompts: FileText,
   "host-defaults": Terminal,
   connections: Link2,
+  "model-fallback": Repeat,
   "quota-refresher": Gauge,
   "backup-transfer": Archive,
 };

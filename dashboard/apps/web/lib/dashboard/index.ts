@@ -1,3 +1,4 @@
+import { createModelFallback, type ModelFallback } from "./model-fallback";
 import { windowBrowser, type BrowserPort } from "./browser";
 import { createInventory, type Inventory, type InventoryState } from "./inventory";
 import { createModalProfile, type ModalProfile, type ModalProfileState } from "./modal-profile";
@@ -28,6 +29,7 @@ export interface Dashboard {
   builder: Builder;
   issueEditor: IssueEditor;
   t3Connect: T3Connect;
+  modelFallback: ModelFallback;
   factorySettings: FactorySettings;
   /** Host Configuration: git identity, timezone, tunnel domain, SSH public key; also feeds the Setup Checklist. */
   hostConfig: HostConfig;
@@ -94,6 +96,7 @@ export function createDashboard({
     },
     initial.inventory,
   );
+  const modelFallback = createModelFallback(() => inventory.reloadSilently());
   const t3Connect = createT3Connect({ route, notify: feedback.notify }, initial.t3Connect);
   const factorySettings = createFactorySettings({ notify: feedback.notify }, initial.factorySettings);
   const hostConfig = createHostConfig({ notify: feedback.notify, timezone }, initial.hostConfig);
@@ -156,6 +159,7 @@ export function createDashboard({
     builder,
     issueEditor,
     t3Connect,
+    modelFallback,
     factorySettings,
     hostConfig,
     connections,

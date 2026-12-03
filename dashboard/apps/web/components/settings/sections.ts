@@ -5,6 +5,7 @@ export type SettingsSectionId =
   | "prompts"
   | "host-defaults"
   | "connections"
+  | "model-fallback"
   | "quota-refresher"
   | "backup-transfer";
 
@@ -151,6 +152,20 @@ export const SETTINGS_SECTIONS: readonly SettingsSectionMeta[] = [
     ],
   },
   {
+    id: "model-fallback",
+    group: "integrations",
+    label: "Model Fallback",
+    description: "Continue enrolled coding conversations after a confirmed quota limit. Each conversation keeps its saved sequence until you explicitly update it.",
+    entries: [
+      {
+        id: "settings-model-fallback",
+        label: "Fallback defaults",
+        description: "Ordered fallback sequences per starting Provider and model for new enrollments.",
+        keywords: ["fallback", "model", "quota", "sequence", "recovery", "limit", "provider"],
+      },
+    ],
+  },
+  {
     id: "quota-refresher",
     group: "integrations",
     label: "Quota Refresher",
@@ -185,7 +200,7 @@ export const SETTINGS_SECTIONS: readonly SettingsSectionMeta[] = [
       {
         id: "settings-export",
         label: "Settings Export",
-        description: "Download secret-free JSON of host defaults, Writing Model, prompts, and Quota Refresher.",
+        description: "Download secret-free JSON of host defaults, Writing Model, prompts, Model Fallback defaults, and Quota Refresher.",
         keywords: ["export", "download", "json", "backup"],
       },
       {
@@ -225,6 +240,7 @@ const HASH_TO_SECTION: Record<string, SettingsSectionId> = {
   "settings-cloudflare-tunnel": "connections",
   "settings-config-store": "connections",
   "settings-resource-plane": "connections",
+  "settings-model-fallback": "model-fallback",
   "settings-quota-refresher": "quota-refresher",
   "settings-backup-transfer": "backup-transfer",
   "settings-export": "backup-transfer",

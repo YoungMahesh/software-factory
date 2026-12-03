@@ -58,6 +58,7 @@ include = ["sandbox*", "shared*", "scripts*"]
 
 [tool.setuptools.package-data]
 shared = ["*", "skills/**/*"]
+"shared.model_fallback" = ["*.mjs"]
 
 [tool.pytest.ini_options]
 testpaths = ["sandboxes/tests"]

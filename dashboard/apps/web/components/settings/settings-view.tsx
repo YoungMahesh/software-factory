@@ -8,6 +8,7 @@ import { BackupTransferSection } from "./backup-transfer-section";
 import { ConnectionsSection } from "./connections-section";
 import { GeneralSettingsSection } from "./general-section";
 import { HostDefaultsSection } from "./host-defaults-section";
+import { ModelFallbackSection } from "./model-fallback-section";
 import { PromptsSection } from "./prompts-section";
 import { QuotaRefresherSection } from "./quota-refresher-section";
 import {
@@ -24,6 +25,7 @@ const SECTION_PANELS: Record<SettingsSectionId, ComponentType> = {
   prompts: PromptsSection,
   "host-defaults": HostDefaultsSection,
   connections: ConnectionsSection,
+  "model-fallback": ModelFallbackSection,
   "quota-refresher": QuotaRefresherSection,
   "backup-transfer": BackupTransferSection,
 };
@@ -82,6 +84,7 @@ function SettingsContent({ initialSection }: { initialSection?: SettingsSectionI
     prompts: false,
     "host-defaults": false,
     connections: false,
+    "model-fallback": false,
     "quota-refresher": false,
     "backup-transfer": false,
   };

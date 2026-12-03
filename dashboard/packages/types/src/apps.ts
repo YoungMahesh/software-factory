@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { FallbackChoiceSchema, FallbackRequestSchema } from "./model-fallback";
 
 export const AppTemplateKindSchema = z.enum(["nextjs", "blank"]);
 export type AppTemplateKind = z.infer<typeof AppTemplateKindSchema>;
@@ -96,6 +97,7 @@ export const CreateAppPayloadSchema = z.object({
   provider: z.string().default("antigravity"),
   model: z.string().default("gemini-4-hydrogen"),
   thought_level: z.string().nullable().optional(),
+  fallback: FallbackRequestSchema.optional().default({ mode: "default", sequence: [] }),
 });
 export type CreateAppPayload = z.infer<typeof CreateAppPayloadSchema>;
 
@@ -136,6 +138,10 @@ export const FactoryAppRecordSchema = z.object({
   provider: z.string().optional().default("antigravity"),
   model: z.string().optional().default("gemini-4-hydrogen"),
   thought_level: z.string().nullable().optional(),
+  fallback: FallbackRequestSchema.optional().default({ mode: "default", sequence: [] }),
+  fallback_sequence: z.array(FallbackChoiceSchema).default([]),
+  fallback_error: z.string().nullable().optional(),
+  imported: z.boolean().default(false),
   status: z.enum(["provisioning", "ready", "failed"]),
   latest_request_id: z.string().nullable().optional(),
   failed_step: LaunchStatusSchema.nullable().optional(),

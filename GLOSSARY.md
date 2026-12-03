@@ -40,7 +40,7 @@ The area of the Factory Dashboard for creating and opening Builder Workspaces, w
 The area of the Factory Dashboard for managing the saved Sign-ins of each Provider (Codex, Claude, Antigravity, and OpenCode) and, for Codex and Claude, their Sandbox Claims.
 
 **Factory Settings**:
-The area of the Factory Dashboard, shared by all operators, for the Writing Model, Default Repository, Work on Issues Template, Issue Improvement Prompt, host defaults (such as git identity, timezone, and the sandbox SSH public key), Connections, Quota Refresher settings (the Ping Settings, Ping Interval, and No-ping Period), and the Settings Export and Credentials Transfer.
+The area of the Factory Dashboard, shared by all operators, for the Writing Model, Default Repository, Work on Issues Template, Issue Improvement Prompt, host defaults (such as git identity, timezone, and the sandbox SSH public key), Connections, Model Fallback defaults, Quota Refresher settings (the Ping Settings, Ping Interval, and No-ping Period), and the Settings Export and Credentials Transfer.
 _Avoid_: Preferences, Config page
 
 **Modal Sandbox CLI**:
@@ -145,7 +145,7 @@ _Avoid_: Learning, merge, port, import
 The anonymized, operator-approved public statement proposing one Absorption, written only in the factory's own terms with no project name and no project code.
 
 **Builder Workspace**:
-A development workspace created through the Builder, with its own coding conversation, hosted in a Development Sandbox that the operator selects or launches for it; existing UI and API terminology calls this a Factory App. Its identity is separate from its Target Repository and any Hosted App, and its tracking ends when its sandbox terminates. Removing it settles its conversation and leaves the Target Repository, its worktree, and every other conversation in the sandbox untouched.
+A development workspace registered with the Builder, either created there or attached from an existing top-level T3 conversation, hosted in a Development Sandbox that the operator selects or launches for it; existing UI and API terminology calls this a Factory App. Its identity is separate from its Target Repository and any Hosted App, and its tracking ends when its sandbox terminates. Removing it settles its conversation and leaves the Target Repository, its worktree, and every other conversation in the sandbox untouched.
 _Avoid_: Factory App (except existing UI/API names), Builder project, prompt project
 
 **Resource Plane Project**:
@@ -301,6 +301,15 @@ _Avoid_: Text Generation Model, Source Control Writer Model (these remain only a
 
 **Quota Refresher**:
 The factory capability that checks provider quota windows on a schedule and, for each Provider whose Ping Setting is on, starts eligible unused windows with a Quota Ping. The operator can also run it on demand.
+
+**Model Fallback**:
+The factory capability that continues an explicitly enrolled coding conversation on an operator-configured alternative after a confirmed provider quota limit. When its configured choices are exhausted, it waits for a known provider reset; without a reliable reset time, it remains paused.
+
+**Fallback Enrollment**:
+The operator's explicit selection of one top-level coding conversation for Model Fallback. It applies only to that conversation, independently of its sibling conversations and delegated child agents.
+
+**Fallback Sequence**:
+The ordered alternatives saved for a Fallback Enrollment, with a Provider, Sign-in, model, and supported thinking level for each choice. It is selected for the conversation's starting Provider and model and changes only when the operator explicitly applies an update.
 
 **Scheduled Refresher Run**:
 A Quota Refresher run that occurs by itself every Ping Interval, as opposed to a run the operator triggers.
