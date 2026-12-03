@@ -5,6 +5,7 @@ import logging
 import os
 import time
 
+from sandbox.host_key import use_headless_policy
 from ._store import DeploymentStore
 from ._execution import execute_job
 from ._locks import target_lock
@@ -44,6 +45,7 @@ def main():
     parser = argparse.ArgumentParser(description="Run a Factory Host deployment worker")
     parser.add_argument("--kind", choices=("dashboard", "resources", "docs"), required=True)
     args = parser.parse_args()
+    use_headless_policy()  # this container cannot read the Central Config Store (ADR 0143)
     run(args.kind)
 
 

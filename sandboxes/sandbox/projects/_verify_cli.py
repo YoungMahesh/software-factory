@@ -12,6 +12,8 @@ from sandbox.app_deploy import deploy_app
 from sandbox.caddy_wildcard import resolve_apps_base_domain
 from sandbox.config import parse_env_file, resolve_factory_credentials, resolve_factory_root
 from sandbox.config_store import CentralConfigStore
+from sandbox import host_key
+from sandbox.host_key import HostKeyError
 from sandbox.infra_deploy import resolve_vps_ssh_config
 from sandbox.projects._checkout import fetch_full_checkout
 from sandbox.projects._gate import run_command
@@ -57,9 +59,10 @@ def check_deploy_environment(environ: Mapping[str, str] | None = None, factory_r
     dotenv = parse_env_file(root / ".env") if (root / ".env").is_file() else {}
     try:
         resolve_factory_credentials(repo_root=root, env=dotenv, mutate_environ=True)
-        resolve_vps_ssh_config(dotenv=dotenv)
+        ssh_config = resolve_vps_ssh_config(dotenv=dotenv)
         resolve_apps_base_domain(dotenv=dotenv)
-    except (ValueError, OSError) as exc:
+        host_key.ensure_known_hosts(ssh_config)  # stop now, not after the gate, when the Factory Host key is not pinned
+    except (ValueError, OSError, HostKeyError) as exc:
         raise VerifyFailure("preflight", f"verify deploys, so it needs the Factory Host's deploy credentials: {exc}") from None
 
 

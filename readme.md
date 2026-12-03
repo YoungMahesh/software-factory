@@ -236,6 +236,8 @@ create-app my-app --cloud
 
 `create-app --cloud` requires `GH_TOKEN`, `GH_ORG_NAME`, configured Git authorship (`user.name`/`user.email`), a deployed Resource Plane, `sops` on the host, and a private `${GH_ORG_NAME}/config` repository for encrypted environment secrets.
 
+Every SSH command to the Factory Host checks its key strictly. **First time on a new machine or sandbox**, make sure the key is pinned: run `modal-sandbox host pin` once (it shows the fingerprints and writes nothing until you confirm; the pin is stored in the Central Config Store, so other machines read it from there), then `modal-sandbox doctor credentials` to see which credentials are set and whether the admin token is accepted. Without a pin, SSH commands stop before connecting and name `modal-sandbox host pin`. See the [CLI reference](docs/guides/cli.md#factory-host-ssh-key-and-credentials-check-modal-sandbox-host-modal-sandbox-doctor).
+
 Use [Resource Plane deployment](docs/guides/resource-plane-deployment.md) for SSH, local development, Caddy, and backups. Use [application creation and deployment](docs/guides/applications.md) for template options, cloud prerequisites, wildcard HTTPS, redeployment, and teardown.
 
 Other installed commands include `push-repo-env`, `pull-repo-env`, `deploy-app`, `modal-sandbox state <migrate|backup|restore>`, and `modal-sandbox infra <deploy|dashboard|deployer|caddy>`. The [CLI reference](docs/guides/cli.md) describes their options.

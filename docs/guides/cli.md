@@ -451,6 +451,43 @@ modal-sandbox state restore --input ./factory-backup.age --yes
 
 Backups are written with mode `0600`. A plain backup contains all credentials and prints a warning. `--encrypt` uses passphrase-based age encryption, also readable by `age -d`. Both backup and restore accept `--passphrase-file`; for backup it implies encryption. Otherwise the passphrase comes from `FACTORY_BACKUP_PASSPHRASE` or a hidden prompt. Never share the file together with its passphrase.
 
+## Factory Host SSH Key and Credentials Check (`modal-sandbox host`, `modal-sandbox doctor`)
+
+Every SSH command to the Factory Host (`deploy-app`, `projects verify`, `infra deploy` and the other `infra` subcommands, the admin-token sync, Host Ingress) checks the host's key strictly against a **Pinned Host Key** ([ADR 0143](../adr/0143-the-factory-hosts-ssh-key-is-pinned-once-in-the-central-config-store.md)). Pin it once; every machine and sandbox then gets the pin from the Central Config Store.
+
+The Deployment Backend workers and API, and the Modal deploy functions, are headless: they cannot read the Central Config Store, so they keep their previous `accept-new` SSH behavior for now and do not need the pin. Everything else (operator CLI paths and Development Sandboxes) is strict.
+
+### `modal-sandbox host pin`
+
+```bash
+# See the fingerprints. Writes nothing; without a terminal it exits non-zero and prints the next command.
+modal-sandbox host pin
+
+# After checking a fingerprint another way, pin that key (no prompt)
+modal-sandbox host pin --confirm SHA256:<fingerprint>
+```
+
+It reads `RESOURCE_PLANE_SSH_HOST`, `RESOURCE_PLANE_SSH_PORT` and `RESOURCE_PLANE_SSH_USER` (the same settings as `infra deploy`), fetches the host's public keys with `ssh-keyscan` **without trusting them**, and prints each key's type and SHA256 fingerprint with the host and port (and the key currently pinned, if any). Compare a fingerprint with one you get another way, for example `ssh-keygen -lf /etc/ssh/ssh_host_ed25519_key.pub` on the host or the provider's console. Nothing is written until you confirm: type `yes` at the prompt (pins every key listed), or pass `--confirm SHA256:<fingerprint>`, which must equal a fingerprint fetched by that same run and pins that key only (repeat the flag for several keys). A fingerprint that was not just fetched writes nothing.
+
+On confirmation it stores the public key lines in the Central Config Store at `factory-host/known_hosts` (conditional write; only this host's lines change) and copies them to `$XDG_CONFIG_HOME/software-factory/known_hosts` (else `~/.config/software-factory/known_hosts`, mode `0600` in a `0700` directory). It needs `GH_TOKEN` and `GH_ORG_NAME`; if the store cannot be reached it says so and writes nothing. Only public keys are stored.
+
+- **`--confirm SHA256:<fingerprint>`**: confirm without a prompt. May be repeated.
+- **`--timeout SECONDS`**: key scan timeout (default 10).
+
+Exit status: `0` pinned (or already pinned), `1` refused or failed, `2` not interactive and no `--confirm` given.
+
+**First time on a new machine or sandbox**: nothing needs pinning again if the key is already in the store. The first SSH command copies it to the machine (needs `GH_TOKEN` and `GH_ORG_NAME`). If no one has pinned it yet, the command stops before connecting and names `modal-sandbox host pin`. If the host key changed (the host was rebuilt, or someone is intercepting the connection), the command stops with a message saying so and does **not** refresh the pin; check the new fingerprint another way, then run `modal-sandbox host pin` again.
+
+### `modal-sandbox doctor credentials`
+
+```bash
+modal-sandbox doctor credentials
+```
+
+Lists each credential the factory needs to reach the Factory Host and the Resource Plane as `set` or `unset` (`RESOURCE_PLANE_SSH_HOST`, the SSH key, `GH_TOKEN` and `GH_ORG_NAME` for the Central Config Store, `RESOURCE_PLANE_DOMAIN`, `RESOURCE_PLANE_ADMIN_TOKEN`), with one read-only authenticated call to check the admin token (`accepted`, `rejected` with the reason from a 401, or `unreachable`) and the host key (`pinned` from the local file or from the Central Config Store, `unpinned`, or `unknown` when the store cannot be read). It reads the process environment and the factory-root `.env`, never prints a value (not even part of one), and exits non-zero when anything needs attention.
+
+- **`--timeout SECONDS`**: timeout of the one Resource Plane call (default 10).
+
 ## Resource Plane & VPS Infrastructure Deployment
 
 Running bare `modal-sandbox infra` prints help for its explicit subcommands (`deploy`, `dashboard`, `deployer`, `deployment-backend`, and `caddy`). All `infra` subcommands read `RESOURCE_PLANE_SSH_HOST`, `RESOURCE_PLANE_SSH_USER`, `RESOURCE_PLANE_SSH_PORT`, and `RESOURCE_PLANE_SSH_KEY` from the root `.env` or environment and target canonical `/opt/*` VPS directories. By default, image-based deploys pull prebuilt `:sha-<commit>` GHCR images (building on demand via `.github/workflows/images.yml` when absent); pass `--local-build` to upload local sources and build Docker images directly on the VPS instead.
