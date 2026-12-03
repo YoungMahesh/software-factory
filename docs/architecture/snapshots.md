@@ -24,11 +24,11 @@ New captures record the Source Sandbox's instance name separately from the edita
 ```bash
 modal-sandbox --from-snapshot <image-id> --name resumed-box
 
-# Reuse VM capabilities and T3 services when appropriate for the saved image.
-modal-sandbox --from-snapshot <image-id> --name resumed-box --vm --t3
+# Reuse VM capabilities when appropriate for the saved image.
+modal-sandbox --from-snapshot <image-id> --name resumed-box --vm
 ```
 
-Use `--name` for a standalone restore or `--repo` for a repository launch, never both. The image must already contain the tools required by the selected flags; restoring does not rebuild it with new tooling layers.
+Use `--name` for a standalone restore or `--repo` for a repository launch, never both. Browser tooling is always available. T3 Code starts on port `3775` when it exists in the saved image; an older image without T3 restores without T3 services. Restoring does not rebuild an image with new tooling layers.
 
 Startup resolves the saved workspace markers and preserves the existing virtualenv. It skips repository cloning and package installation. Updating `requirements.txt` in the factory therefore affects fresh launches, while a resumed sandbox needs a manual install to acquire new dependencies:
 
@@ -37,7 +37,7 @@ Startup resolves the saved workspace markers and preserves the existing virtuale
 python -m pip install -r requirements.txt
 ```
 
-Select service flags needed by the restored workspace and review the resulting connection details. Each new sandbox has a new generated instance name and connection alias.
+Review the resulting connection details. Each new sandbox has a new generated instance name and connection alias.
 
 In the Factory Dashboard's snapshot launch form, the editable name defaults to the recorded Source Sandbox name. Older snapshots without that metadata use the snapshot label with a trailing `snapshot` suffix removed, or part of the image ID when no useful label exists. The form adds no `resumed-` prefix and preserves that text when it is part of the saved name. The launcher still adds its normal unique instance suffix to the submitted name.
 
@@ -52,7 +52,7 @@ With T3 Code enabled, fresh and snapshot launches both allocate available Codex 
 | Claude saved authentication | Assigned Claude Sign-in volume mounted at `/root/.claude-profile` (`CLAUDE_CONFIG_DIR`), configured independently from T3 history |
 | Gradle cache and wrapper | `gradle-caches` at `/root/.gradle/caches` and `gradle-wrapper` at `/root/.gradle/wrapper` with `--react-native` |
 
-T3 persistence is enabled with `--t3` by default. Set `--t3-usage-volume <name>` to choose the history volume, or `--no-t3-persist` to disable history synchronization. This volume is not a backup of arbitrary repository files or worktrees. Preserve source changes in Git or a filesystem snapshot. Codex Sign-in assignment has its own configuration; see [AI tooling](../guides/ai-tooling.md).
+T3 history synchronization is enabled by default and uses the fixed `t3code-usage-v1` volume. `--testing` disables history synchronization and does not mount that volume, keeping shared history clean. The volume is not a backup of arbitrary repository files or worktrees. Preserve source changes in Git or a filesystem snapshot. Codex Sign-in assignment has its own configuration; see [AI tooling](../guides/ai-tooling.md).
 
 ## Credential handling
 

@@ -33,19 +33,10 @@ from sandbox.config import (
 from sandbox.profile_pool import sandbox_claims
 from sandbox.core import LaunchRequest, LaunchResponse, validate_launch_request
 from sandbox.launch_options import apply_launch_options, launch_values
-from sandbox._sandbox_startup import STARTUP_READY_CHECK, sandbox_startup_args, wait_for_startup
+from sandbox._sandbox_startup import STARTUP_READY_CHECK, _sandbox_has_t3, sandbox_startup_args, wait_for_startup
 from sandbox.formatting import append_ssh_config, generate_ssh_config_snippet
 from sandbox.t3 import setup_t3 as _setup_t3
 from shared.image import REMOTE_STARTUP_SCRIPT, build_sandbox_image, load_ssh_pub_key
-
-
-def _sandbox_has_t3(sandbox: Any) -> bool:
-    """Checks a restored image before attempting T3 pairing setup."""
-    try:
-        process = sandbox.exec("sh", "-c", "test -x /opt/t3/t3 || command -v t3 >/dev/null", timeout=10)
-        return process.wait() == 0
-    except Exception:
-        return False
 
 
 @dataclass
@@ -357,9 +348,13 @@ class SandboxLauncher:
         self._emit_log(f"📦 Modal Sandbox container created: {sandbox.object_id}")
         wait_for_startup(sandbox, self._emit_log)
 
-        has_t3 = _sandbox_has_t3(sandbox)
-        if not has_t3:
+        t3_presence = _sandbox_has_t3(sandbox) if req.from_snapshot else True
+        has_t3 = t3_presence is True
+        if t3_presence is False:
             self._emit_log("ℹ️ T3 Code is absent in this snapshot; restored without T3 services.")
+            t3_persist_enabled = False
+        elif t3_presence is None:
+            self._emit_log("⚠️ Could not determine whether this snapshot contains T3; pairing setup was skipped.")
             t3_persist_enabled = False
 
         self._emit_log("🌐 Resolving network tunnels and connection endpoints...")

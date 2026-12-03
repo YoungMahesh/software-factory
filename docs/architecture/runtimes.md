@@ -12,7 +12,7 @@ Development Sandboxes support two runtimes: Standard Sandbox and VM Sandbox. Sta
 | **Kernel Privileges** | Restricted container namespace | Full Linux kernel privileges | Full Linux kernel privileges |
 | **RAM Configuration** | Burstable `(128, 16384)` MiB | Burstable `(128, 16384)` MiB | Burstable `(128, 16384)` MiB |
 | **Display Server** | None (headless) | None (headless) | **X11 Display :1 (TigerVNC + noVNC)** |
-| **Desktop / Browser** | Headless Playwright Chromium optional (`--browser`) | Headless Playwright Chromium optional (`--browser`) | **XFCE 4 Desktop + Google Chrome** |
+| **Desktop / Browser** | Headless Playwright Chromium and browser tooling (always present) | Headless Playwright Chromium and browser tooling (always present) | **XFCE 4 Desktop + Google Chrome** |
 | **Swapfile Support** | Disabled | Automatically allocated | Automatically allocated |
 | **Best For** | Python apps, web APIs, scripts, AI agents | Docker compose, integration tests, custom daemons | Visual E2E testing, browser UI debugging, web desktop |
 

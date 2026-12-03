@@ -8,6 +8,7 @@ from typing import Any
 
 from ._hooks import HOOKS
 from ._rules import active_options
+from ._option import EnvVar
 from ._table import LAUNCH_OPTIONS, UNCONDITIONAL_EFFECTS
 
 
@@ -23,6 +24,12 @@ class LaunchEffects:
     t3_persist: bool = False
 
 
+def _environment_value(var: EnvVar, values: Mapping[str, Any]) -> Any:
+    if var.instance_name:
+        return values.get("instance_name")
+    return var.value if var.option is None else values[var.option]
+
+
 def apply_launch_options(values: Mapping[str, Any]) -> LaunchEffects:
     """Computes the effects of ``values`` (option name to value, every option present)."""
     effects = LaunchEffects(active=active_options(values))
@@ -31,7 +38,7 @@ def apply_launch_options(values: Mapping[str, Any]) -> LaunchEffects:
         if option.name not in effects.active:
             continue
         for var in option.env:
-            value = values.get("instance_name") if var.instance_name else var.value if var.option is None else values[var.option]
+            value = _environment_value(var, values)
             if value:
                 effects.env[var.name] = str(value)
         if option.tunnel and values[option.tunnel.option] != option.tunnel.skip_port:
@@ -40,7 +47,7 @@ def apply_launch_options(values: Mapping[str, Any]) -> LaunchEffects:
             HOOKS[option.hook](values, effects)
     for effect in UNCONDITIONAL_EFFECTS:
         for var in effect.env:
-            value = values.get("instance_name") if var.instance_name else var.value if var.option is None else values[var.option]
+            value = _environment_value(var, values)
             if value:
                 effects.env[var.name] = str(value)
         if effect.tunnel_port is not None:

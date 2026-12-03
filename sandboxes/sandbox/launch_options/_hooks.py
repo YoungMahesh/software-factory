@@ -24,6 +24,7 @@ def vm_swap(values: Mapping[str, Any], effects: LaunchEffects) -> None:
 def t3_persistence(values: Mapping[str, Any], effects: LaunchEffects) -> None:
     """Keep shared T3 history clean for throwaway test launches."""
     if values.get("testing", False):
+        effects.env["ENABLE_T3_PERSISTENCE"] = "0"
         return
     effects.t3_persist = True
     effects.env["ENABLE_T3_PERSISTENCE"] = "1"

@@ -46,7 +46,7 @@ def launch_profiles(tmp_path, monkeypatch):
         sandbox_claims_fn=lambda *args, **kw: sandbox_claims(
             *args, backend=backend, transport_for=lambda adapter, config: transports[adapter.name], **kw),
     )
-    return SimpleNamespace(launcher=launcher, create=create, backend=backend, store=store, transports=transports)
+    return SimpleNamespace(launcher=launcher, create=create, sandbox=sandbox, backend=backend, store=store, transports=transports)
 
 
 def volume(setup, provider, label="A"):
@@ -93,6 +93,9 @@ def test_snapshot_without_t3_does_not_reserve_profiles(launch_profiles):
     running = setup.launcher.launch(LaunchRequest(name="plain", from_snapshot="im-snapshot", snapshot_has_t3=False))
     assert any("T3 Code is absent in this snapshot" in line for line in logs)
     assert running.response.t3_port is None and not running.response.t3_persist
+    options = setup.create.call_args.kwargs
+    assert options["env"]["ENABLE_T3_PERSISTENCE"] == "0"
+    assert "/root/.t3-storage" not in options["volumes"]
     for provider in ("codex", "claude"):
         assert OWNER not in volume(setup, provider).files
         assert not volume(setup, provider).mounts
@@ -112,7 +115,10 @@ def test_snapshot_startup_preserves_t3_only_when_the_saved_image_has_it(tmp_path
     argv = [sys.executable, "-c", script, "{}", sys.executable, "-c", command]
 
     absent = subprocess.run(argv, env=env, capture_output=True, text=True, check=True)
-    assert json.loads(absent.stdout) == {key: None for key in json.loads(absent.stdout)}
+    assert json.loads(absent.stdout) == {
+        "ENABLE_T3": None, "ENABLE_BROWSER": None, "ENABLE_T3_PERSISTENCE": None,
+        "T3_PORT": None, "T3_USAGE_VOLUME": None,
+    }
 
     binary.parent.mkdir(parents=True)
     binary.touch()
@@ -121,6 +127,64 @@ def test_snapshot_startup_preserves_t3_only_when_the_saved_image_has_it(tmp_path
         "ENABLE_T3": "1", "ENABLE_BROWSER": "1", "ENABLE_T3_PERSISTENCE": "1",
         "T3_PORT": "3775", "T3_USAGE_VOLUME": "t3code-usage-v1",
     }
+
+
+@pytest.mark.parametrize("from_snapshot", [None, "im-t3-snapshot"])
+def test_launch_pairing_integration_configures_t3_and_applies_writing_model(
+    launch_profiles, monkeypatch, from_snapshot,
+):
+    setup = launch_profiles
+    tunnel = SimpleNamespace(url="https://t3.example")
+    setup.sandbox.tunnels.return_value = {3775: tunnel}
+    pair_url = "https://t3.example/pair#token=pairing-token"
+    setup_calls = []
+    setup.launcher._emit_log = lambda _: None
+
+    def exec_t3(*args, **kwargs):
+        process = MagicMock()
+        process.wait.return_value = 0
+        if args and args[0] == "t3":
+            process.stdout.read.return_value = '{"credential":"pairing-token"}'
+        return process
+
+    setup.sandbox.exec.side_effect = exec_t3
+    probe = MagicMock(side_effect=RuntimeError("probe timeout"))
+    if from_snapshot:
+        probe.side_effect = None
+        probe.return_value = True
+        monkeypatch.setattr("sandbox.launcher._sandbox_has_t3", probe)
+    else:
+        monkeypatch.setattr("sandbox.launcher._sandbox_has_t3", probe)
+
+    def record_setup(*args):
+        setup_calls.append(args)
+        from sandbox.t3 import setup_t3
+        return setup_t3(*args)
+
+    monkeypatch.setattr("sandbox.launcher._setup_t3", record_setup)
+    monkeypatch.setattr("sandbox.t3.generate_ascii_qr", lambda _: "PAIRING-QR")
+    apply_on_launch = MagicMock()
+    monkeypatch.setattr("sandbox.writing_model.apply_on_launch", apply_on_launch)
+    record_connection = MagicMock()
+    monkeypatch.setattr("sandbox.lifecycle.record_sandbox_connection_info", record_connection)
+
+    running = setup.launcher.launch(LaunchRequest(
+        name="paired", from_snapshot=from_snapshot, snapshot_has_t3=True,
+    ))
+
+    assert running.response.t3_url == tunnel.url
+    assert running.response.t3_pair_url == pair_url
+    assert running.response.t3_qr_code == "PAIRING-QR"
+    assert running.response.t3_port == 3775
+    assert setup_calls == [(setup.sandbox, tunnel.url, running.sandbox_name)]
+    apply_on_launch.assert_called_once()
+    assert apply_on_launch.call_args.args[0] is setup.sandbox
+    assert callable(apply_on_launch.call_args.args[2])
+    assert record_connection.call_args.kwargs["has_t3"] is True
+    if from_snapshot:
+        probe.assert_called_once_with(setup.sandbox)
+    else:
+        probe.assert_not_called()
 
 
 @pytest.mark.parametrize(("record", "expected"), [

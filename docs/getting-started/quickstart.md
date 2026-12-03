@@ -38,15 +38,15 @@ ssh -N -L 3000:127.0.0.1:3000 dev-box-a1b2c3d4
 
 Open `http://localhost:3000`. For public HTTPS, configure a Cloudflare tunnel token and route, then launch without `--no-cloudflare`; see [ingress](../architecture/ingress.md). Startup does not create a credential-free quick tunnel.
 
-## Launch a repository with T3 Code
+## Launch a repository with T3 Code and browser tooling
 
 With GitHub access configured:
 
 ```bash
-modal-sandbox --repo my-org/my-repo --t3 --no-cloudflare
+modal-sandbox --repo my-org/my-repo --no-cloudflare
 ```
 
-T3 Code uses its own Modal HTTPS endpoint and pairing URL. `--t3` also enables browser tooling; provider authentication is described in [AI tooling](../guides/ai-tooling.md).
+Every new launch includes T3 Code on port `3775` and browser tooling. T3 Code uses its own Modal HTTPS endpoint and pairing URL. T3 history synchronization is enabled by default; `--testing` keeps the shared history volume clean. Provider authentication is described in [AI tooling](../guides/ai-tooling.md).
 
 ## Stop the sandbox
 

@@ -534,45 +534,46 @@
     }
   },
   "testing": {
+    "env": {
+      "NO_REPO": "1",
+      "ENABLE_BROWSER": "1",
+      "ENABLE_T3": "1",
+      "T3_PORT": "3775",
+      "FLAGS_enforce_kernel_ipv6_support": "false",
+      "T3_SSH_HOST": "box-00000000",
+      "ENABLE_T3_PERSISTENCE": "0"
+    },
     "encrypted_ports": [
       3775
     ],
-    "env": {
-      "ENABLE_BROWSER": "1",
-      "ENABLE_T3": "1",
-      "FLAGS_enforce_kernel_ipv6_support": "false",
-      "NO_REPO": "1",
-      "T3_PORT": "3775",
-      "T3_SSH_HOST": "box-00000000"
-    },
+    "unencrypted_ports": [
+      22
+    ],
+    "volumes": {},
+    "runtime": "gvisor",
     "image_args": {
       "modal_tooling": false,
       "react_native": false,
       "xfce": false
     },
     "response": {
-      "claude_profile": null,
-      "cloudflare_enabled": true,
-      "codex_profile": null,
-      "is_vm": false,
-      "memory_gb": null,
-      "metro_port": null,
-      "metro_url": null,
-      "sops_enabled": false,
-      "ssh_command": null,
       "ssh_info": null,
-      "t3_connect": null,
-      "t3_pair_url": null,
-      "t3_persist": false,
+      "ssh_command": null,
+      "metro_url": null,
+      "metro_port": null,
       "t3_port": 3775,
+      "t3_pair_url": null,
+      "codex_profile": null,
+      "claude_profile": null,
+      "t3_persist": false,
+      "t3_connect": null,
+      "xfce_port": null,
       "xfce_password": null,
-      "xfce_port": null
-    },
-    "runtime": "gvisor",
-    "unencrypted_ports": [
-      22
-    ],
-    "volumes": {}
+      "memory_gb": null,
+      "cloudflare_enabled": true,
+      "sops_enabled": false,
+      "is_vm": false
+    }
   },
   "vm": {
     "encrypted_ports": [

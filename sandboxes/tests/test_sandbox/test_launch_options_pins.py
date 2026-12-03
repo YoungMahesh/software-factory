@@ -195,4 +195,4 @@ def test_testing_launch_skips_history_volume_while_normal_launch_mounts_it():
     assert normal["volumes"]["/root/.t3-storage"] == "volume:t3code-usage-v1"
     assert "/root/.t3-storage" not in testing["volumes"]
     assert normal["env"]["ENABLE_T3_PERSISTENCE"] == "1"
-    assert "ENABLE_T3_PERSISTENCE" not in testing["env"]
+    assert testing["env"]["ENABLE_T3_PERSISTENCE"] == "0"

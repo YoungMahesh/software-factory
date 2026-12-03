@@ -68,5 +68,5 @@ def test_normal_launch_gets_fixed_t3_environment_image_tunnel_and_volume():
 def test_testing_launch_skips_t3_history_mount_and_sync():
     options, _ = _launch(testing=True)
     assert options["env"]["ENABLE_T3"] == "1"
-    assert "ENABLE_T3_PERSISTENCE" not in options["env"]
+    assert options["env"]["ENABLE_T3_PERSISTENCE"] == "0"
     assert T3_STORAGE_MOUNT_PATH not in options["volumes"]

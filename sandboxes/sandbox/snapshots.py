@@ -17,7 +17,8 @@ from typing import Any
 
 import modal
 
-from sandbox.config import DEFAULT_SNAPSHOT_TIMEOUT, DEFAULT_T3_PORT
+from sandbox.config import DEFAULT_SNAPSHOT_TIMEOUT
+from sandbox._sandbox_startup import _sandbox_has_t3
 
 logger = logging.getLogger(__name__)
 
@@ -325,11 +326,7 @@ def capture_sandbox_snapshot(
         )
 
     rootfs_bytes = _measure_rootfs_used_bytes(sandbox)
-    has_t3: bool | None = None
-    try:
-        has_t3 = DEFAULT_T3_PORT in (sandbox.tunnels(timeout=2) or {})
-    except Exception:
-        pass
+    has_t3 = _sandbox_has_t3(sandbox)
 
     ttl_seconds = ttl_days * 86400
     if echo:
