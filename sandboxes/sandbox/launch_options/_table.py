@@ -9,6 +9,7 @@ from sandbox.config import DEFAULT_METRO_PORT, DEFAULT_T3_PORT, DEFAULT_WEB_PORT
 from shared.image import DEFAULT_T3_USAGE_VOLUME
 
 from ._option import EnvVar, LaunchOption, Tunnel
+from ._stages import Stage
 from ._validate import validate_options
 
 _ON = "1"
@@ -25,6 +26,7 @@ LAUNCH_OPTIONS: tuple[LaunchOption, ...] = (
         "browser", "--browser", "switch", False,
         "Also pre-bake a headless Google Chrome shared by the Playwright and Chrome DevTools MCP servers. Implied by --t3.",
         env=(EnvVar("ENABLE_BROWSER", _ON),), match_rank=3,
+        stage=(Stage("tooling", "browser", 40),), image_layers=("browser",),
         doc='Pre-bake headless Playwright Chromium for browser automation (implied by `--t3`).',
     ),
     LaunchOption(
@@ -36,6 +38,8 @@ LAUNCH_OPTIONS: tuple[LaunchOption, ...] = (
             EnvVar("FLAGS_enforce_kernel_ipv6_support", "false"), EnvVar("T3_SSH_HOST", option="t3_ssh_host"),
         ),
         tunnel=Tunnel("t3_port", rank=1), hook="t3_persistence", implies=("browser",),
+        stage=(Stage("tooling", "t3-profile", 10), Stage("tooling", "t3-inspector", 50), Stage("services", "t3-server", 20)),
+        image_layers=("t3_opencode", "t3_runtime"),
         doc='Launch T3 Code server with encrypted pairing URL and ASCII QR code.',
     ),
     LaunchOption(
@@ -68,12 +72,14 @@ LAUNCH_OPTIONS: tuple[LaunchOption, ...] = (
         "Also configure Android SDK, NDK, OpenJDK 17, Gradle cache volumes, and Metro bundler port forwarding for React Native.",
         env=(EnvVar("ENABLE_REACT_NATIVE", _ON), EnvVar("METRO_PORT", option="metro_port")),
         tunnel=Tunnel("metro_port", rank=3), hook="gradle_volumes", match_rank=2,
+        stage=(Stage("tooling", "react-native", 20),), image_layers=("react_native",),
         doc='Install Android SDK/NDK, OpenJDK 17, Watchman, and Metro bundler tunnel.',
     ),
     LaunchOption(
         "modal", "--modal", "switch", False,
         "Also configure Python 3, virtual environment, Modal SDK, and decrypt Modal client credentials.",
         env=(EnvVar("ENABLE_MODAL", _ON),), match_rank=5,
+        stage=(Stage("tooling", "modal", 30),), image_layers=("modal_tooling",),
         doc='Create the sandbox virtualenv, install Modal and requirements.txt, and configure Modal Profiles from required `MODAL_TOKENS`.',
     ),
     LaunchOption(
@@ -92,6 +98,7 @@ LAUNCH_OPTIONS: tuple[LaunchOption, ...] = (
         "vm", "--vm", "switch", False,
         "Launch as a full Linux VM Sandbox (virtualization, Docker daemon, custom kernel privileges, swapfile allocation).",
         env=(EnvVar("ENABLE_DOCKER", _ON),), hook="vm_swap", match_rank=1,
+        stage=(Stage("daemons", "docker", 20),),
         doc='Provision a Linux VM Sandbox with Docker daemon instead of standard container.',
     ),
     LaunchOption(
@@ -107,12 +114,14 @@ LAUNCH_OPTIONS: tuple[LaunchOption, ...] = (
         "no_cloudflare", "--no-cloudflare", "switch", False,
         "Disable the default Cloudflare Tunnel for this sandbox.",
         env=(EnvVar("ENABLE_CLOUDFLARE", "0"),),
+        stage=(Stage("daemons", "cloudflare-tunnel", 10), Stage("tooling", "cloudflare-inspector", 60)),  # on unless this is set
         doc='Disable Cloudflare application ingress; without a tunnel token startup also skips initialization.',
     ),
     LaunchOption(
         "sops", "--sops", "switch", False,
         "Retain SOPS age private key and credentials in ~/.config/sops for interactive debugging.",
         env=(EnvVar("ENABLE_SOPS", _ON),), match_rank=6,
+        stage=(Stage("credentials", "sops", 10),),
         doc='Retain Age private key in `~/.config/sops` for interactive debugging.',
     ),
     LaunchOption(
@@ -123,6 +132,7 @@ LAUNCH_OPTIONS: tuple[LaunchOption, ...] = (
             EnvVar("XFCE_PASSWORD", option="xfce_password"),
         ),
         tunnel=Tunnel("xfce_port", rank=2, skip_port=DEFAULT_WEB_PORT), implies=("vm",), match_rank=4,
+        stage=(Stage("tooling", "xfce-inspector", 70), Stage("services", "xfce-desktop", 10)), image_layers=("xfce",),
         doc='Provision an interactive XFCE 4 desktop and Google Chrome (automatically enforces `--vm`).',
     ),
     LaunchOption(

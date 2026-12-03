@@ -13,6 +13,7 @@ import pytest
 from shared.t3_usage_sync import T3UsageSync
 from sandbox.core import LaunchRequest
 from sandbox.launcher import SandboxLauncher
+from startup_support import inlined_startup
 
 SANDBOXES = Path(__file__).resolve().parents[2]
 
@@ -20,7 +21,7 @@ SANDBOXES = Path(__file__).resolve().parents[2]
 @pytest.mark.parametrize("script", ["shared/startup.sh", "scripts/setup.sh"])
 @pytest.mark.parametrize("config_dir", [None, "/root/.claude-profile"])
 def test_t3_enables_claude_and_preserves_existing_settings(script, config_dir, monkeypatch):
-    content = (SANDBOXES / script).read_text()
+    content = (inlined_startup() if script == "shared/startup.sh" else SANDBOXES / script).read_text()
     block = content.split('if "claudeAgent" not in settings["providerInstances"]:', 1)[1]
     block = 'if "claudeAgent" not in settings["providerInstances"]:' + block.split(
         'if "codex" not in settings["providerInstances"]:', 1,
@@ -41,7 +42,7 @@ def test_t3_enables_claude_and_preserves_existing_settings(script, config_dir, m
 
 
 def test_startup_keeps_status_token_private_and_exports_profile_to_ssh(tmp_path):
-    content = (SANDBOXES / "shared/startup.sh").read_text()
+    content = inlined_startup().read_text()
     start = '    if [ -x /usr/local/bin/claudeprofile ]'
     block = start + content.split(start, 1)[1].split(
         '    # Allow Chrome headless shell', 1,

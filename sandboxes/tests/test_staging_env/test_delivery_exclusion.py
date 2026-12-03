@@ -25,6 +25,7 @@ from sandbox.staging_env import is_staging_env_name
 from scripts.pull_repo_env import pull_repo_env
 
 from .conftest import OWNER, REPO, SECRET, dump, snapshot_tree
+from startup_support import inlined_startup
 
 STAGING_TEXT = f"DATABASE_URL=postgresql://app:{SECRET}@db.example.test:54320/my_app\nAWS_SECRET_ACCESS_KEY={SECRET}\n"
 SHARED = Path(__file__).resolve().parents[2] / "shared"
@@ -169,7 +170,7 @@ def hostile_bundle() -> str:
 
 
 def test_in_sandbox_startup_unpacker_refuses_a_bundle_that_lists_staging(tmp_path):
-    startup = (SHARED / "startup.sh").read_text()
+    startup = inlined_startup().read_text()
     code = re.search(r'python3 -c "\n(import base64, json, os, sys\n.*?)" "\$TARGET_DIR"', startup, re.S).group(1)
     (tmp_path / ".git").mkdir()
     subprocess.run([sys.executable, "-c", code, str(tmp_path)], check=True, env={"VAULT_ENV_BUNDLE_B64": hostile_bundle()})

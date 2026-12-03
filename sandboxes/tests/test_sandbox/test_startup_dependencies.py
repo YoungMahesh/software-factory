@@ -5,9 +5,10 @@ from pathlib import Path
 import subprocess
 
 import pytest
+from startup_support import inlined_startup
 
 
-STARTUP = Path(__file__).resolve().parents[2] / "shared" / "startup.sh"
+STARTUP = inlined_startup()
 
 
 @pytest.mark.parametrize("manager", ["pnpm", "npm"])

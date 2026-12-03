@@ -15,6 +15,7 @@ from sandbox.db_host import DatabaseConnectionInfo
 from sandbox.s3_host import S3BucketInfo
 from scripts.create_app import create_parser, _resolve_options, main as create_app_main
 from shared.image import stage_app_template_into_image
+from startup_support import inlined_startup
 
 
 def _repo_root() -> Path:
@@ -311,7 +312,7 @@ class TestCreateAppCliAndCloud(unittest.TestCase):
         self.assertTrue(ignore_fn(Path("close-modal-sandboxes/SKILL.md")))
 
     def test_startup_sh_caches_resource_plane_ca_and_includes_create_app_precedence(self):
-        startup_sh = self.factory_root / "sandboxes" / "shared" / "startup.sh"
+        startup_sh = inlined_startup()
         content = startup_sh.read_text(encoding="utf-8")
         self.assertIn("create-app", content)
         self.assertIn("/root/.config/resource-plane/ca.crt", content)

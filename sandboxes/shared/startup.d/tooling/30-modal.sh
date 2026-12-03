@@ -1,0 +1,50 @@
+if [ "${ENABLE_MODAL:-}" = "1" ]; then
+    VENV_DIR="$TARGET_DIR/.venv"
+    if [ ! -d "$VENV_DIR" ]; then
+        echo "⚡ Creating virtual environment at $VENV_DIR..."
+        uv venv --seed "$VENV_DIR"
+    fi
+
+    grep -qxF "source $VENV_DIR/bin/activate" ~/.bashrc 2>/dev/null || echo "source $VENV_DIR/bin/activate" >> ~/.bashrc
+    grep -qxF "VIRTUAL_ENV=\"$VENV_DIR\"" /etc/environment 2>/dev/null || echo "VIRTUAL_ENV=\"$VENV_DIR\"" >> /etc/environment
+
+    # Also persist to /etc/profile.d for system-wide login shell activation
+    if [[ "$VENV_DIR" != *tmp* ]] && [ -d /etc/profile.d ]; then
+        cat << EOF > /etc/profile.d/python-venv.sh
+if [ -f "$VENV_DIR/bin/activate" ]; then
+    source "$VENV_DIR/bin/activate"
+fi
+EOF
+        chmod +x /etc/profile.d/python-venv.sh 2>/dev/null || true
+    fi
+
+    if [ "${RESUME_SNAPSHOT:-0}" != "1" ] || [ ! -x "$VENV_DIR/bin/modal" ]; then
+        echo "⚡ Installing Modal client package into .venv..."
+        uv pip install --python "$VENV_DIR/bin/python" --quiet modal
+    fi
+
+    # Quick verification banner
+    PYTHON_VER=$("$VENV_DIR/bin/python3" --version 2>&1 | cut -d' ' -f2 || echo "Not found")
+    PIP_VER=$("$VENV_DIR/bin/pip" --version 2>&1 | cut -d' ' -f2 || echo "Not found")
+    MODAL_VER=$("$VENV_DIR/bin/modal" --version 2>&1 | cut -d' ' -f3 || echo "Installed")
+
+    echo "⚡ Modal Development Tooling Active:"
+    echo "   • Virtualenv: $VENV_DIR"
+    echo "   • Python: $PYTHON_VER"
+    echo "   • Pip: $PIP_VER"
+    echo "   • Modal SDK: $MODAL_VER"
+
+    # Install on-demand inspection utility
+    cat << EOF > /usr/local/bin/check-modal
+#!/usr/bin/env bash
+echo "=== Python ===" && "$VENV_DIR/bin/python3" --version
+echo "=== Pip ===" && "$VENV_DIR/bin/pip" --version
+echo "=== Virtual Environment ===" && echo "VIRTUAL_ENV: \${VIRTUAL_ENV:-$VENV_DIR}"
+echo "=== Modal CLI ===" && "$VENV_DIR/bin/modal" --version
+echo "=== Modal Profile ===" && ("$VENV_DIR/bin/modal" profile current 2>/dev/null || echo "Configured at ~/.modal.toml")
+echo "=== Installed Packages in .venv ===" && "$VENV_DIR/bin/pip" list
+EOF
+    chmod +x /usr/local/bin/check-modal 2>/dev/null || true
+    ln -sf /usr/local/bin/check-modal /usr/local/bin/check-python
+fi
+

@@ -4,6 +4,7 @@ from pathlib import Path
 import subprocess
 import unittest
 from unittest.mock import ANY, MagicMock, patch
+from startup_support import inlined_startup
 
 class TestSandboxCliArgs(unittest.TestCase):
     def setUp(self):
@@ -104,7 +105,7 @@ class TestSandboxCliArgs(unittest.TestCase):
         self.assertIn("unrecognized arguments: --github-ref", res.stderr)
 
     def test_startup_script_verifies_symbolic_ref_and_uses_branch(self):
-        startup_sh = self.repo_root / "shared" / "startup.sh"
+        startup_sh = inlined_startup()
         content = startup_sh.read_text()
         self.assertIn('BRANCH="${1:-main}"', content)
         self.assertNotIn('REF="${1:-main}"', content)
@@ -112,12 +113,12 @@ class TestSandboxCliArgs(unittest.TestCase):
         self.assertIn("Only Git branches are supported", content)
 
     def test_startup_script_shallow_clone_depth_limit(self):
-        startup_sh = self.repo_root / "shared" / "startup.sh"
+        startup_sh = inlined_startup()
         content = startup_sh.read_text()
         self.assertIn("git clone --quiet --depth 50 --branch", content)
 
     def test_startup_script_does_not_mutate_bashrc_working_directory(self):
-        startup_sh = self.repo_root / "shared" / "startup.sh"
+        startup_sh = inlined_startup()
         content = startup_sh.read_text()
         self.assertNotIn("cd $TARGET_DIR", content)
         self.assertNotIn('~/.bashrc" || echo "cd', content)
@@ -125,7 +126,7 @@ class TestSandboxCliArgs(unittest.TestCase):
     def test_startup_script_standalone_no_repo_initializes_git_workspace(self):
         import tempfile
 
-        startup_sh = self.repo_root / "shared" / "startup.sh"
+        startup_sh = inlined_startup()
 
         with tempfile.TemporaryDirectory() as tmpdir:
             fake_root = Path(tmpdir) / "root"
@@ -469,13 +470,13 @@ class TestSandboxCliArgs(unittest.TestCase):
             self.assertIn("Full Git Clone", stdout_buf.getvalue())
 
     def test_startup_script_full_clone_support(self):
-        startup_sh = self.repo_root / "shared" / "startup.sh"
+        startup_sh = inlined_startup()
         content = startup_sh.read_text()
         self.assertIn('if [ "${FULL_CLONE:-0}" = "1" ]; then', content)
         self.assertIn("git clone --quiet --branch", content)
         self.assertIn("git clone --quiet --depth 50 --branch", content)
 
     def test_startup_script_configures_wildcard_fetch_refspec(self):
-        startup_sh = self.repo_root / "shared" / "startup.sh"
+        startup_sh = inlined_startup()
         content = startup_sh.read_text()
         self.assertIn('config remote.origin.fetch "+refs/heads/*:refs/remotes/origin/*"', content)

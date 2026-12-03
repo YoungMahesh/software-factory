@@ -5,6 +5,8 @@ from __future__ import annotations
 from dataclasses import dataclass
 from typing import Any, Literal
 
+from ._stages import Stage
+
 
 @dataclass(frozen=True)
 class EnvVar:
@@ -42,7 +44,8 @@ class LaunchOption:
     with; ``implies`` lists options it turns on. ``match_rank`` marks a Sandbox Feature the Builder matches on
     and orders the names in its "does not provide" message; ``feature`` is its name when it is not ``name``.
     ``check_rank`` orders requirement errors when several apply (the lowest is reported first; the table order
-    breaks ties). ``doc`` is the wording of the CLI reference and ``doc_default`` its Default cell when that is
+    breaks ties). ``stage`` lists the startup stage scripts the option owns (see ``_stages.py``) and
+    ``image_layers`` the optional image layers it adds (see ``shared.image``). ``doc`` is the wording of the CLI reference and ``doc_default`` its Default cell when that is
     not the plain default.
     """
 
@@ -64,6 +67,8 @@ class LaunchOption:
     match_rank: int | None = None
     feature: str | None = None
     check_rank: int = 0
+    stage: tuple[Stage, ...] = ()
+    image_layers: tuple[str, ...] = ()
     doc: str = ""
     doc_default: str | None = None
 

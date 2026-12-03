@@ -6,7 +6,7 @@ Each part has its own private module:
 - `_tools.py`: the `TOOLS` table; the staged files, `chmod` and symlinks are generated from it.
 - `_versions.py`: pinned tool versions and the T3 release URLs.
 - `_base.py`: the Shared Base Image itself.
-- `_sandbox.py`: `build_sandbox_image`, layered on the base image.
+- `_sandbox.py`: the ranked `OPTIONAL_LAYERS` and `build_sandbox_image`, layered on the base image.
 - `_volumes.py`: persistent Modal volumes.
 - `_paths.py`: filesystem anchors and dot-directory resolution."""
 
@@ -48,6 +48,8 @@ from ._sandbox import (
     LOCAL_OPENCODE_CONFIG,
     LOCAL_T3_KEYBINDINGS,
     LOCAL_T3_WRAPPER,
+    OPTIONAL_LAYER_IDS,
+    OPTIONAL_LAYERS,
     REMOTE_CLAUDEPROFILE,
     REMOTE_CODEXPROFILE,
     REMOTE_OPENCODE_CONFIG,
@@ -74,6 +76,7 @@ from ._tools import (
     LOCAL_PUSH_REPO_ENV,
     LOCAL_SETUP_SCRIPT,
     LOCAL_STARTUP_SCRIPT,
+    LOCAL_STARTUP_STAGES_DIR,
     LOCAL_T3_USAGE_SYNC,
     LOCAL_WRITING_MODEL,
     REMOTE_AGYPROFILE,
@@ -92,6 +95,7 @@ from ._tools import (
     REMOTE_PUSH_REPO_ENV,
     REMOTE_SETUP_SCRIPT,
     REMOTE_STARTUP_SCRIPT,
+    REMOTE_STARTUP_STAGES_DIR,
     REMOTE_T3_USAGE_SYNC,
     REMOTE_WRITING_MODEL,
 )
@@ -155,11 +159,14 @@ __all__ = [
     "LOCAL_SCRIPTS_DIR",
     "LOCAL_SETUP_SCRIPT",
     "LOCAL_STARTUP_SCRIPT",
+    "LOCAL_STARTUP_STAGES_DIR",
     "LOCAL_T3_KEYBINDINGS",
     "LOCAL_T3_USAGE_SYNC",
     "LOCAL_T3_WRAPPER",
     "LOCAL_WRITING_MODEL",
     "NODE_MAJOR",
+    "OPTIONAL_LAYERS",
+    "OPTIONAL_LAYER_IDS",
     "PNPM_VERSION",
     "REMOTE_AGYPROFILE",
     "REMOTE_AGYQ",
@@ -182,6 +189,7 @@ __all__ = [
     "REMOTE_SANDBOX_RUNTIME_DIR",
     "REMOTE_SETUP_SCRIPT",
     "REMOTE_STARTUP_SCRIPT",
+    "REMOTE_STARTUP_STAGES_DIR",
     "REMOTE_T3_KEYBINDINGS",
     "REMOTE_T3_USAGE_SYNC",
     "REMOTE_T3_WRAPPER",
