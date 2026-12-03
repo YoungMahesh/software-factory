@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useRef, useState, type ComponentType } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { RefreshCw } from "lucide-react";
 import type {
@@ -9,8 +9,10 @@ import type {
   ProviderSignInView,
 } from "@dashboard/types";
 import { useModalProfile } from "@/hooks/use-dashboard";
+import { useProviderManifest } from "@/hooks/use-provider-manifest";
 import { LocalFactoryStatusNotice } from "@/components/local-factory-status-notice";
 import { PoolPrefixSetting } from "@/components/pool-prefix-setting";
+import type { PoolSignInUi } from "@/components/provider-ui";
 import { useSearchQuery } from "@/components/search-query";
 import { extractApiError } from "@/lib/format";
 
@@ -24,32 +26,21 @@ export interface ProviderSignInCardProps<TAttempt extends ProviderLoginAttemptBa
   act: SignInActionFn;
 }
 
-interface ProviderSignInsPageProps<TAttempt extends ProviderLoginAttemptBase> {
-  title: string;
-  subtitle: string;
-  apiBase: string;
-  selectId: string;
-  searchPrefix: string;
-  loadingLabel: string;
-  unavailableLabel: string;
-  guidanceText: string;
-  /** The Host Configuration key of this provider's Sign-in Pool prefix, edited under Advanced until a Sign-in exists. */
-  prefixSetting?: string;
-  Card: ComponentType<ProviderSignInCardProps<TAttempt>>;
-}
-
-export function ProviderSignInsPage<TAttempt extends ProviderLoginAttemptBase>({
-  title,
-  subtitle,
-  apiBase,
-  selectId,
-  searchPrefix,
-  loadingLabel,
-  unavailableLabel,
-  guidanceText,
-  prefixSetting,
-  Card,
-}: ProviderSignInsPageProps<TAttempt>) {
+/** The Sign-in page of a Provider with a Sign-in Pool, configured by its PROVIDER_UI row (ADR 0149). */
+export function ProviderSignInsPage({ ui }: { ui: PoolSignInUi }) {
+  const {
+    title,
+    subtitle,
+    apiBase,
+    selectId,
+    searchPrefix,
+    loadingLabel,
+    unavailableLabel,
+    guidanceText,
+    prefixSetting,
+    Card,
+  } = ui;
+  const manifest = useProviderManifest();
   const {
     selected: selectedProfile,
     select: selectProfile,
@@ -68,7 +59,7 @@ export function ProviderSignInsPage<TAttempt extends ProviderLoginAttemptBase>({
   const inFlightKeyRef = useRef<string | null>(null);
   const [result, setResult] = useState<{
     key: string;
-    pool: ProviderSignInPool<TAttempt>;
+    pool: ProviderSignInPool;
   } | null>(null);
   const [error, setError] = useState<{ key: string; message: string } | null>(null);
   const [busy, setBusy] = useState<string | null>(null);
@@ -87,7 +78,7 @@ export function ProviderSignInsPage<TAttempt extends ProviderLoginAttemptBase>({
       try {
         const response = await fetch(`${apiBase}${query}`, { cache: "no-store", signal });
         if (!response.ok) throw new Error((await extractApiError(response)).message);
-        const data: ProviderSignInPool<TAttempt> = await response.json();
+        const data: ProviderSignInPool = await response.json();
         if (!signal?.aborted && currentKey.current === scopeKey) {
           setResult({ key: scopeKey, pool: data });
           setError(null);
@@ -153,6 +144,8 @@ export function ProviderSignInsPage<TAttempt extends ProviderLoginAttemptBase>({
   );
 
   const query = searchQuery.toLowerCase().trim();
+  // Once the Factory Backend has answered, a Provider without a pool there is a dashboard/backend mismatch.
+  const undeclared = manifest !== null && !manifest.some((entry) => entry.id === ui.id && entry.pool !== null);
 
   return (
     <div className="space-y-6">
@@ -214,8 +207,13 @@ export function ProviderSignInsPage<TAttempt extends ProviderLoginAttemptBase>({
         )}
         <p className="text-xs text-muted">{guidanceText}</p>
         {pool?.local_factory && <LocalFactoryStatusNotice />}
-        {prefixSetting && <PoolPrefixSetting settingKey={prefixSetting} pool={pool} />}
+        <PoolPrefixSetting settingKey={prefixSetting} pool={pool} />
       </section>
+      {undeclared && (
+        <p role="alert" className="rounded-lg border border-error p-3 text-error break-words">
+          The Factory Backend does not declare a Sign-in Pool for this Provider.
+        </p>
+      )}
       {error?.key === scopeKey && (
         <p role="alert" className="rounded-lg border border-error p-3 text-error break-words">
           {error.message}

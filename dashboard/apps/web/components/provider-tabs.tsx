@@ -2,11 +2,9 @@
 
 import { Suspense, type ComponentType, type ReactNode } from "react";
 import { usePathname, useSearchParams } from "next/navigation";
-import { AntigravitySignInsPage } from "@/components/antigravity-sign-ins-page";
-import { ClaudeSignInsPage } from "@/components/claude-sign-ins-page";
-import { CodexSignInsPage } from "@/components/codex-sign-ins-page";
-import { OpenCodeSignInPage } from "@/components/opencode-sign-in-page";
 import { HostSignInsPage } from "@/components/host-sign-ins-page";
+import { ProviderSignInsPage } from "@/components/provider-sign-ins-page";
+import { PROVIDER_UI, type ProviderUi } from "@/components/provider-ui";
 
 export const PROVIDERS_PATH = "/providers";
 
@@ -20,12 +18,14 @@ export interface ProviderTab {
   Panel: ComponentType;
 }
 
-/** The tab registry: adding a provider to the Providers page is one entry here. The first entry is the default. */
+/** A Provider's tab body: a Sign-in Pool page configured by its row, or the row's own page. */
+function panelFor(ui: ProviderUi): ComponentType {
+  return ui.kind === "pool" ? () => <ProviderSignInsPage ui={ui} /> : ui.Page;
+}
+
+/** The tab registry: one tab per Provider in PROVIDER_UI, then the Factory Host. The first entry is the default. */
 export const PROVIDER_TABS: readonly ProviderTab[] = [
-  { id: "codex", label: "Codex", hostWide: false, Panel: CodexSignInsPage },
-  { id: "claude", label: "Claude", hostWide: false, Panel: ClaudeSignInsPage },
-  { id: "antigravity", label: "Antigravity", hostWide: true, Panel: AntigravitySignInsPage },
-  { id: "opencode", label: "OpenCode", hostWide: true, Panel: OpenCodeSignInPage },
+  ...Object.values(PROVIDER_UI).map((ui) => ({ id: ui.id, label: ui.tabLabel, hostWide: ui.hostWide, Panel: panelFor(ui) })),
   { id: "host", label: "Factory Host", hostWide: true, Panel: HostSignInsPage },
 ];
 
