@@ -1,0 +1,85 @@
+usage: modal-sandbox [-h] [--remote] [--endpoint-url URL] [--snapshot SANDBOX_ID]
+                     [--from-snapshot IMAGE_ID] [--snapshot-ttl DAYS] [--snapshot-timeout SECONDS]
+                     [--terminate] [-n NAME] [-b GITHUB_BRANCH] [--full-clone] [-r REPO]
+                     [--testing] [--browser] [--t3] [--t3-port T3_PORT]
+                     [--t3-ssh-host T3_SSH_HOST] [--t3-usage-volume T3_USAGE_VOLUME]
+                     [--no-t3-persist] [--react-native] [--modal] [--profile PROFILE]
+                     [--metro-port METRO_PORT] [--vm] [--memory GB] [--no-cloudflare]
+                     [--no-ssh-config] [--sops] [--xfce] [--xfce-port XFCE_PORT]
+                     [--xfce-password XFCE_PASSWORD]
+
+Launch a repository in a Modal Sandbox (Standard Container or Linux VM) with SSH & Cloudflare Ingress
+
+options:
+  -h, --help            show this help message and exit
+  --remote              Delegate execution to the hosted Modal control plane function.
+  --endpoint-url URL    Override endpoint URL for --remote (defaults to
+                        https://<APPS_BASE_DOMAIN>; contributor MODAL_SANDBOX_ENDPOINT_URL
+                        overrides it).
+  --snapshot SANDBOX_ID
+                        Capture a root filesystem snapshot of an active sandbox by ID.
+  --from-snapshot IMAGE_ID
+                        Launch a new sandbox restored from a filesystem snapshot image ID.
+  --snapshot-ttl DAYS   Snapshot retention time in days (default: 30 days).
+  --snapshot-timeout SECONDS
+                        Snapshot filesystem capture timeout in seconds (default: 180s).
+  --terminate           Terminate the target sandbox immediately after snapshot capture.
+  -n NAME, --name NAME  Instance name for standalone launches without a repository (e.g.
+                        standalone-my-box).
+  -b GITHUB_BRANCH, --github-branch GITHUB_BRANCH
+                        Git branch to checkout. Only branches are supported (not tags or commits).
+                        Default: main
+  --full-clone          Clone complete Git commit history instead of default shallow clone
+                        (--depth 50).
+  -r REPO, --repo REPO  Target GitHub repository name (e.g. owner/repo or shorthand repo). When
+                        omitted, launches a Standalone Sandbox without repository fetch.
+  --testing, --test     Use testing mode. The default organization's software-factory baseline
+                        keeps its repository name; other targets get a test- prefix.
+  --browser             Also pre-bake a headless Google Chrome shared by the Playwright and Chrome
+                        DevTools MCP servers. Implied by --t3.
+  --t3, --t3code        Also run a T3 Code server in the sandbox and expose its WebUI over public
+                        HTTPS URL.
+  --t3-port T3_PORT     Port for the T3 Code server, only used with --t3 (default: 3775)
+  --t3-ssh-host T3_SSH_HOST
+                        SSH host alias to use in T3 Code for 'Open in VS Code' links (defaults to
+                        sandbox instance name).
+  --t3-usage-volume T3_USAGE_VOLUME
+                        Modal Volume name used to persist T3 Code usage and transcripts (default:
+                        t3code-usage-v1).
+  --no-t3-persist       Disable persistent T3 Code usage and transcript volume synchronization
+                        across sandboxes.
+  --react-native        Also configure Android SDK, NDK, OpenJDK 17, Gradle cache volumes, and
+                        Metro bundler port forwarding for React Native.
+  --modal               Also configure Python 3, virtual environment, Modal SDK, and decrypt Modal
+                        client credentials.
+  --profile PROFILE     Modal workspace profile to launch the sandbox in and set as active in the
+                        sandbox.
+  --metro-port METRO_PORT
+                        Port for the React Native Metro bundler, only used with --react-native
+                        (default: 8081)
+  --vm                  Launch as a full Linux VM Sandbox (virtualization, Docker daemon, custom
+                        kernel privileges, swapfile allocation).
+  --memory GB           (Deprecated) Formerly set static VM RAM; VM sandboxes now use burstable
+                        RAM (128, 16384) MiB. If provided with --vm, sizes swapfile to 2 * N GB.
+  --no-cloudflare       Disable the default Cloudflare Tunnel for this sandbox.
+  --no-ssh-config       Do not automatically append SSH connection details to ~/.ssh/config.
+  --sops                Retain SOPS age private key and credentials in ~/.config/sops for
+                        interactive debugging.
+  --xfce                Also run an XFCE 4 desktop with TigerVNC, noVNC, and Google Chrome exposed
+                        over Cloudflare Tunnel (implies --vm).
+  --xfce-port XFCE_PORT
+                        Port for the noVNC web server, only used with --xfce (default: 3000)
+  --xfce-password XFCE_PASSWORD
+                        Optional password for VNC / noVNC authentication (defaults to passwordless
+                        with auto-connect).
+
+Subcommands:
+  modal-sandbox infra <deploy|dashboard|deployer|deployment-backend|caddy>   Manage Factory Host stacks
+  modal-sandbox deployment <status|pause|resume|refresh-config|backup|restore|import|recover>   Operate Deployment Backend
+  modal-sandbox host pin                         Pin the Factory Host's SSH key once (stored in the Central Config Store)
+  modal-sandbox doctor credentials               Check each Factory Host and Resource Plane credential (never shows a value)
+  modal-sandbox state <migrate|backup|restore>   Migrate JSON state and backup/restore SQLite
+  modal-sandbox projects <connect|detect|provision|sync|verify|retry|migrate-manifests> Register projects, detect services, sync payload files, verify and record features
+  modal-sandbox automations <register|check>     Register or check a Factory Automation Task
+  modal-sandbox create-app [OPTIONS]             Scaffold a new Next.js / Expo application
+  modal-sandbox deploy-app [OPTIONS]             Deploy a Hosted App to the VPS

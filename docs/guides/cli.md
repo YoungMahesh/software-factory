@@ -12,24 +12,15 @@ modal-sandbox [OPTIONS]
 
 ## Command Options
 
+These flags choose the target, the run mode and snapshots. The launch options that follow them are generated from the Launch Option registry.
+
 | Flag | Type | Default | Description |
 | :--- | :--- | :--- | :--- |
 | `-n, --name` | string | `None` | Modal App name for standalone runs; the instance gets a generated suffix. Mutually exclusive with `--repo`. |
 | `-r, --repo` | string | `None` | Target GitHub repository (`<owner>/<repo>` or shorthand `<repo>`). |
 | `-b, --github-branch` | string | `main` | Git branch to clone and checkout. |
-| `--full-clone` | flag | `False` | Perform a full Git clone (default is shallow clone with depth 50). |
-| `--vm` | flag | `False` | Provision a Linux VM Sandbox with Docker daemon instead of standard container. |
-| `--xfce` | flag | `False` | Provision an interactive XFCE 4 desktop and Google Chrome (automatically enforces `--vm`). |
-| `--xfce-port` | integer | `3000` | Port for the noVNC websockify desktop bridge. |
-| `--xfce-password` | string | `None` | Optional password for VNC session authentication (defaults to passwordless). |
 | `--testing` | flag | `False` | Use testing mode. The `${GH_ORG_NAME}/software-factory` baseline keeps its repository name. Other targets receive a `test-` prefix if needed. |
-| `--t3` | flag | `False` | Launch T3 Code server with encrypted pairing URL and ASCII QR code. |
-| `--browser` | flag | `False` | Pre-bake headless Playwright Chromium for browser automation (implied by `--t3`). |
-| `--react-native` | flag | `False` | Install Android SDK/NDK, OpenJDK 17, Watchman, and Metro bundler tunnel. |
-| `--modal` | flag | `False` | Create the sandbox virtualenv, install Modal and requirements.txt, and configure Modal Profiles from required `MODAL_TOKENS`. |
-| `--no-cloudflare` | flag | `False` | Disable Cloudflare application ingress; without a tunnel token startup also skips initialization. |
 | `--no-ssh-config` | flag | `False` | Do not automatically append SSH connection details to `~/.ssh/config`. |
-| `--sops` | flag | `False` | Retain Age private key in `~/.config/sops` for interactive debugging. |
 | `--remote` | flag | `False` | Send launch or snapshot requests to the Factory Backend HTTP API. |
 | `--snapshot <id>` | string | `None` | Capture a filesystem snapshot of a running sandbox ID. |
 | `--from-snapshot <img-id>` | string | `None` | Launch a fresh sandbox from an existing filesystem snapshot image ID. |
@@ -37,13 +28,31 @@ modal-sandbox [OPTIONS]
 | `--terminate` | flag | `False` | Terminate the sandbox immediately after taking a snapshot. |
 | `--endpoint-url` | URL | `https://<APPS_BASE_DOMAIN>` | Factory Backend URL; only valid with `--remote`. Contributor CLI callers can set `MODAL_SANDBOX_ENDPOINT_URL` as an override. |
 | `--snapshot-timeout` | integer | `180` | Capture timeout in seconds; only valid with `--snapshot`, must be positive. |
-| `--profile` | string | `None` | Modal Profile for launch and in-sandbox tooling. |
+
+### Launch options
+
+<!-- generated:launch-options - edit the registry, then run python -m sandbox.docgen -->
+| Flag | Type | Default | Description |
+| :--- | :--- | :--- | :--- |
+| `--full-clone` | flag | `False` | Perform a full Git clone (default is shallow clone with depth 50). |
+| `--browser` | flag | `False` | Pre-bake headless Playwright Chromium for browser automation (implied by `--t3`). |
+| `--t3` | flag | `False` | Launch T3 Code server with encrypted pairing URL and ASCII QR code. |
 | `--t3-port` | integer | `3775` | T3 server port, used with `--t3`. |
 | `--t3-ssh-host` | string | Instance name | Override SSH alias used by T3 and CLI connection registration; requires `--t3`. |
 | `--t3-usage-volume` | string | `t3code-usage-v1` | History/transcript volume; requires `--t3`, incompatible with `--no-t3-persist`. |
 | `--no-t3-persist` | flag | `False` | Disable T3 history/transcript synchronization; requires `--t3`. |
+| `--react-native` | flag | `False` | Install Android SDK/NDK, OpenJDK 17, Watchman, and Metro bundler tunnel. |
+| `--modal` | flag | `False` | Create the sandbox virtualenv, install Modal and requirements.txt, and configure Modal Profiles from required `MODAL_TOKENS`. |
+| `--profile` | string | `None` | Modal Profile for launch and in-sandbox tooling. |
 | `--metro-port` | integer | `8081` | Metro port, used with `--react-native`. |
+| `--vm` | flag | `False` | Provision a Linux VM Sandbox with Docker daemon instead of standard container. |
 | `--memory` | integer | `None` | Deprecated: with `--vm`, sets swap to twice this value in GB; does not set VM RAM. |
+| `--no-cloudflare` | flag | `False` | Disable Cloudflare application ingress; without a tunnel token startup also skips initialization. |
+| `--sops` | flag | `False` | Retain Age private key in `~/.config/sops` for interactive debugging. |
+| `--xfce` | flag | `False` | Provision an interactive XFCE 4 desktop and Google Chrome (automatically enforces `--vm`). |
+| `--xfce-port` | integer | `3000` | Port for the noVNC websockify desktop bridge. |
+| `--xfce-password` | string | `None` | Optional password for VNC session authentication (defaults to passwordless). |
+<!-- /generated:launch-options -->
 
 `--testing` also accepts `--test`, and `--t3` accepts `--t3code`. `--t3` implies browser tooling. Capture-only flags cannot be combined with launch configuration. `--name` and `--repo` are mutually exclusive; restoring without `--repo` requires `--name`. See [setup](../getting-started/prerequisites.md) for SSH keys and [ingress](../architecture/ingress.md) for tunnel prerequisites.
 

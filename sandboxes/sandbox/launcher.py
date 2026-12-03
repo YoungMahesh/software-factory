@@ -27,19 +27,16 @@ from sandbox.env_store import (
 from sandbox import host_config
 from sandbox.provenance import resolve_host_git_identity, resolve_host_software_factory_provenance
 from sandbox.config import (
-    CLAUDE_SUBAGENT_MODEL, DEFAULT_METRO_PORT, DEFAULT_T3_PORT, DEFAULT_WEB_PORT,
+    CLAUDE_SUBAGENT_MODEL, DEFAULT_WEB_PORT,
     IDLE_TIMEOUT_SECS, TEST_BASELINE_REPO, TIMEOUT_SECS, resolve_factory_credentials, resolve_factory_root, resolve_timezone,
 )
 from sandbox.profile_pool import sandbox_claims
 from sandbox.core import LaunchRequest, LaunchResponse, validate_launch_request
+from sandbox.launch_options import apply_launch_options, launch_values
 from sandbox._sandbox_startup import STARTUP_READY_CHECK, sandbox_startup_args, wait_for_startup
 from sandbox.formatting import append_ssh_config, generate_ssh_config_snippet
 from sandbox.t3 import setup_t3 as _setup_t3
-from shared.image import (
-    DEFAULT_T3_USAGE_VOLUME, REMOTE_STARTUP_SCRIPT, T3_STORAGE_MOUNT_PATH,
-    browser_enabled, build_sandbox_image, get_gradle_volumes,
-    get_t3_usage_volumes, load_ssh_pub_key,
-)
+from shared.image import REMOTE_STARTUP_SCRIPT, build_sandbox_image, load_ssh_pub_key
 
 
 @dataclass
@@ -203,7 +200,9 @@ class SandboxLauncher:
             else modal.App.lookup(app_name, create_if_missing=True)
         )
 
-        browser_active = browser_enabled(browser=req.browser, t3=req.t3)
+        t3_ssh_alias = req.t3_ssh_host or sandbox_name
+        effects = apply_launch_options({**launch_values(req), "t3_ssh_host": t3_ssh_alias})
+        browser_active = "browser" in effects.active
 
         if req.from_snapshot:
             self._emit_log(f"🏗️ Loading container image from snapshot {req.from_snapshot}...")
@@ -219,7 +218,6 @@ class SandboxLauncher:
             )
 
         cloudflare_active = not req.no_cloudflare
-        encrypted_ports: list[int] = []
         from sandbox._launcher_secrets import build_sandbox_secrets
 
         on_host = os.environ.get("FACTORY_BACKEND_LOCAL") == "1"
@@ -292,51 +290,10 @@ class SandboxLauncher:
         if clean_repo is None: env["NO_REPO"] = "1"
         if target_repo: env["GH_REPO"] = target_repo
         if org_name: env["GH_ORG"] = org_name
-        if req.full_clone: env["FULL_CLONE"] = "1"
-        if not cloudflare_active: env["ENABLE_CLOUDFLARE"] = "0"
-        if req.profile: env["MODAL_PROFILE"] = req.profile
-        elif os.environ.get("MODAL_PROFILE"): env["MODAL_PROFILE"] = os.environ["MODAL_PROFILE"]
-
-        memory_gb: int | None = None
-        if req.vm:
-            memory_gb = req.memory if req.memory is not None else None
-            env["SWAP_GB"] = str(memory_gb * 2 if memory_gb else 2)
-            env["ENABLE_DOCKER"] = "1"
-
-        t3_persist_enabled = req.t3 and not req.no_t3_persist
-        t3_ssh_alias = req.t3_ssh_host or sandbox_name
-        if req.t3:
-            encrypted_ports.append(req.t3_port)
-            env["ENABLE_T3"] = "1"
-            env["T3_PORT"] = str(req.t3_port)
-            env["FLAGS_enforce_kernel_ipv6_support"] = "false"
-            env["T3_SSH_HOST"] = t3_ssh_alias
-            if t3_persist_enabled:
-                env["ENABLE_T3_PERSISTENCE"] = "1"
-                env["T3_USAGE_VOLUME"] = req.t3_usage_volume
-                env["ANTIGRAVITY_DATA_DIR"] = f"{T3_STORAGE_MOUNT_PATH}/conversations"
-
-        for flag, key in [(req.modal, "ENABLE_MODAL"), (req.sops, "ENABLE_SOPS"), (browser_active, "ENABLE_BROWSER")]:
-            if flag: env[key] = "1"
-
-        if req.xfce:
-            env["ENABLE_XFCE"] = "1"
-            env["XFCE_PORT"] = str(req.xfce_port)
-            if req.xfce_password:
-                env["XFCE_PASSWORD"] = req.xfce_password
-            if req.xfce_port != DEFAULT_WEB_PORT:
-                encrypted_ports.append(req.xfce_port)
-
-        if req.react_native:
-            encrypted_ports.append(req.metro_port)
-            env["ENABLE_REACT_NATIVE"] = "1"
-            env["METRO_PORT"] = str(req.metro_port)
-
-        volumes: dict[str, modal.Volume] = {}
-        if req.react_native:
-            volumes.update(get_gradle_volumes())
-        if t3_persist_enabled:
-            volumes.update(get_t3_usage_volumes(name=req.t3_usage_volume))
+        env.update(effects.env)  # Launch Options: variables, tunnel ports and volumes come from the registry
+        if "MODAL_PROFILE" not in env and os.environ.get("MODAL_PROFILE"): env["MODAL_PROFILE"] = os.environ["MODAL_PROFILE"]
+        encrypted_ports, volumes, memory_gb = effects.encrypted_ports, effects.volumes, effects.memory_gb
+        t3_persist_enabled = effects.t3_persist
 
         feature_flags = [
             (not req.no_cloudflare, "Cloudflare Tunnel"), (req.full_clone, "Full Git Clone"),
