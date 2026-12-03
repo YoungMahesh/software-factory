@@ -344,7 +344,7 @@ class TestSandboxCliArgs(unittest.TestCase):
     @patch("modal.App.lookup")
     @patch("sandbox.main.build_sandbox_image")
     @patch("sandbox.main.load_ssh_pub_key", return_value="ssh-rsa dummy")
-    def test_vm_launch_with_memory_soft_deprecation(self, mock_load_pubkey, mock_build_image, mock_app_lookup, mock_sandbox_create):
+    def test_vm_launch_with_memory_sizes_swap_without_a_deprecation_warning(self, mock_load_pubkey, mock_build_image, mock_app_lookup, mock_sandbox_create):
         import io
         from sandbox.main import create_parser, run_sandbox_launch
 
@@ -362,7 +362,7 @@ class TestSandboxCliArgs(unittest.TestCase):
         with patch("sys.stderr", stderr_buf):
             run_sandbox_launch(args)
 
-        self.assertIn("Warning: --memory is deprecated", stderr_buf.getvalue())
+        self.assertNotIn("--memory is deprecated", stderr_buf.getvalue())
         call_kwargs = mock_sandbox_create.call_args.kwargs
         self.assertEqual(call_kwargs["runtime"], "vm")
         self.assertEqual(call_kwargs["memory"], (128, 16384))

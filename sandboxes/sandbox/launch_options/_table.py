@@ -57,12 +57,11 @@ LAUNCH_OPTIONS: tuple[LaunchOption, ...] = (
     ),
     LaunchOption(
         "memory", "--memory", "value", None,
-        "(Deprecated) Formerly set static VM RAM; VM sandboxes now use burstable RAM (128, 16384) MiB. "
-        "If provided with --vm, sizes swapfile to 2 * N GB.",
+        "With --vm, sizes the swapfile to 2 * N GB (2 GB by default); VM RAM is burstable up to 16 GB.",
         metavar="GB", type=int, requires=("vm",),
         requires_error=MEMORY_ERROR,
         check_rank=-1,
-        doc='Deprecated: with `--vm`, sets swap to twice this value in GB; does not set VM RAM.',
+        doc='With `--vm`, sizes the swapfile to 2 x this value in GB (2 GB by default); VM RAM is burstable up to 16 GB.',
     ),
     LaunchOption(
         "no_cloudflare", "--no-cloudflare", "switch", False,

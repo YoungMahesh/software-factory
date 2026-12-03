@@ -15,7 +15,7 @@ if TYPE_CHECKING:
 
 
 def vm_swap(values: Mapping[str, Any], effects: LaunchEffects) -> None:
-    """A VM sizes its swapfile at twice the deprecated ``--memory`` (2 GB when none is given)."""
+    """A VM sizes its swapfile at twice ``--memory`` (2 GB when none is given)."""
     memory_gb = values["memory"]
     effects.memory_gb = memory_gb
     effects.env["SWAP_GB"] = str(memory_gb * 2 if memory_gb else 2)
