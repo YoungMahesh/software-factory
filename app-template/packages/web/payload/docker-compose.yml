@@ -1,8 +1,32 @@
-# Factory-owned (ADR 0137): synced into the project by `modal-sandbox projects sync`,
-# never edited by hand. The Hosted App's `web` service and the `migrate` profile
-# service that `deploy-app` runs before it starts (the web workspace's `db:migrate`
-# script applies the factory's migrations first and then the project's, ADR 0139).
-# Per-project values come from the project's environment variables only.
+# Factory-owned (ADR 0137, ADR 0144): synced into the project by `modal-sandbox
+# projects sync`, never edited by hand. The Portable Core of the Hosted App: the
+# `web` service and the `migrate` profile service that applies the factory's
+# migrations and then the project's (the web workspace's `db:migrate` script,
+# ADR 0139). It runs on any Docker host with `docker compose`. Every per-project
+# value comes from environment variables (the project's `.env`, copied from
+# `.env.example`); there is no external network, no certificate mount and no
+# container name. What only the Factory Host needs is the factory's own Host
+# Overlay, which `deploy-app` adds at deploy time and which is not in the project.
+#
+# Run it together with the local PostgreSQL 16 of the `database` feature
+# (docker-compose.db.yml). Both files share one Compose project, so they share a
+# network, and the database is reachable from `web` and `migrate` by its service
+# name `database`:
+#
+#   # .env: DATABASE_URL=postgres://postgres:postgres@database:5432/app
+#   docker compose -f docker-compose.yml -f docker-compose.db.yml up -d --build --wait database
+#   docker compose -f docker-compose.yml -f docker-compose.db.yml --profile migrate run --rm migrate
+#   docker compose -f docker-compose.yml -f docker-compose.db.yml up -d --build --wait
+#
+# (`localhost` in DATABASE_URL, which is right for `pnpm dev` on the host, points at
+# the container itself here.) Without the database file, set DATABASE_URL to any
+# PostgreSQL the container can reach.
+#
+# `web` publishes its port on the loopback address only, so the app is not exposed
+# to your network: open http://127.0.0.1:3000 in a browser (WEB_PORT in `.env` or
+# the environment changes the host port). Or check it without a port with
+# `docker compose exec web curl -fsS http://127.0.0.1:3000/api/health`. The Factory
+# Host's overlay removes the port: several Hosted Apps share that machine.
 services:
   web:
     build:
@@ -12,7 +36,6 @@ services:
       args:
         NEXT_PUBLIC_APP_URL: ${NEXT_PUBLIC_APP_URL:-http://localhost:3000}
         EXPO_PUBLIC_API_URL: ${EXPO_PUBLIC_API_URL:-http://localhost:3000}
-    container_name: ${APP_CONTAINER_NAME:-app-web}
     restart: unless-stopped
     env_file:
       - .env
@@ -20,11 +43,8 @@ services:
       NODE_ENV: production
       PORT: 3000
       HOSTNAME: 0.0.0.0
-      RESOURCE_PLANE_CA_CERT: /app/.certs/ca.crt
-    volumes:
-      - ./.certs:/app/.certs:ro
-    networks:
-      - dbhost-network
+    ports:
+      - "127.0.0.1:${WEB_PORT:-3000}:3000"
     healthcheck:
       test: ["CMD", "curl", "-fsS", "http://127.0.0.1:3000/api/health"]
       interval: 10s
@@ -41,15 +61,4 @@ services:
       - migrate
     env_file:
       - .env
-    environment:
-      RESOURCE_PLANE_CA_CERT: /app/.certs/ca.crt
-    volumes:
-      - ./.certs:/app/.certs:ro
-    networks:
-      - dbhost-network
     command: ["pnpm", "--filter", "./apps/web", "db:migrate"]
-
-networks:
-  dbhost-network:
-    name: dbhost-network
-    external: true

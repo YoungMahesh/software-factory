@@ -10,6 +10,7 @@ from __future__ import annotations
 import json
 import time
 import urllib.error
+import urllib.parse
 import urllib.request
 from collections.abc import Callable, Iterable
 from dataclasses import dataclass
@@ -18,6 +19,12 @@ from dataclasses import dataclass
 HEALTH_CHECKS = {"database": "database", "object-storage": "storage"}
 HEALTH_PATH = "/api/health"
 MAX_BODY_BYTES = 1_000_000
+# `checks.database` also reports `unavailable` for a database whose factory migrations were not applied (`db` 1.1.0),
+# which is what a deploy that skipped the compose `migrate` service leaves behind.
+DATABASE_MIGRATIONS_HINT = (
+    "The database check also fails when the database migrations have not been applied: "
+    "run the app's compose `migrate` service."
+)
 
 
 class HealthError(RuntimeError):
@@ -29,9 +36,21 @@ class _NoRedirect(urllib.request.HTTPRedirectHandler):
         return None
 
 
+def _is_loopback_http(url: str) -> bool:
+    try:
+        parsed = urllib.parse.urlsplit(url)
+        return parsed.scheme == "http" and parsed.hostname == "127.0.0.1" and parsed.username is None and parsed.port is not None
+    except ValueError:
+        return False
+
+
 def fetch_health(url: str, *, timeout: float = 10.0) -> dict:
-    """GET the route once, without credentials and without following redirects (a redirect is not the health route)."""
-    if not url.startswith("https://"):
+    """GET the route once, without credentials and without following redirects (a redirect is not the health route).
+
+    Only https is read, except the Clean-Room Run's own port on the loopback address (`http://127.0.0.1:<port>`),
+    which is a container the run itself started and which has no certificate.
+    """
+    if not (url.startswith("https://") or _is_loopback_http(url)):
         raise HealthError("The health route is only read over https.")
     request = urllib.request.Request(url, headers={"Accept": "application/json", "User-Agent": "software-factory-verify"})
     try:
@@ -77,6 +96,8 @@ def evaluate_health(body: dict, required: dict[str, str]) -> HealthOutcome:
             failures[feature] = f"the health route reports no checks.{key}"
         elif checks[key] != "ok":
             failures[feature] = f"checks.{key} is {checks[key]!r}, not 'ok'"
+            if key == "database":
+                failures[feature] += f". {DATABASE_MIGRATIONS_HINT}"
     return HealthOutcome(not failures, status, checks, failures)
 
 

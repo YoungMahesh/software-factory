@@ -34,6 +34,7 @@ from sandbox.infra_deploy import (
 )
 
 from ._caddy import ensure_app_caddy_route, remove_app_caddy_route
+from ._compose import HOST_OVERLAY_NAME, compose_command, install_overlay_script
 from ._ownership import claim_hosted_app
 from ._config import (
     AppDeployRequest,
@@ -55,9 +56,7 @@ def _should_migrate(vps_config: VpsSshConfig, remote_dir: str, app_slug: str) ->
     top-level `apps/web/drizzle/*.sql` files decide.
     """
     services = _ssh_run(
-        vps_config,
-        f"cd '{remote_dir}' && docker compose -p '{app_slug}' --profile migrate config --services",
-        timeout=30,
+        vps_config, compose_command(remote_dir, app_slug, "--profile", "migrate", "config", "--services"), timeout=30,
     )
     if services.returncode == 0 and "migrate" in services.stdout.split():
         return True
@@ -280,6 +279,9 @@ def deploy_app(
             )
 
         ownership.ensure_locked()
+        overlay = _ssh_run(vps_config, install_overlay_script(remote_dir), timeout=15)
+        if overlay.returncode != 0:
+            raise RuntimeError(f"Failed writing '{remote_dir}/{HOST_OVERLAY_NAME}': {overlay.stderr.strip()}")
         ok_env, msg_env = _write_remote_b64(vps_config, f"{remote_dir}/.env", serialize_dotenv(remote_env), mode="0600")
         if not ok_env:
             raise RuntimeError(msg_env)
@@ -298,7 +300,7 @@ def deploy_app(
         ownership.ensure_locked()
         print("==> Building Hosted App container...")
         build_res = subprocess.run(
-            build_ssh_cmd(vps_config, f"cd '{remote_dir}' && docker compose -p '{target.app_slug}' build"),
+            build_ssh_cmd(vps_config, compose_command(remote_dir, target.app_slug, "build")),
             timeout=600, capture_output=False, check=False,
         )
         if build_res.returncode != 0:
@@ -310,7 +312,7 @@ def deploy_app(
         elif _should_migrate(vps_config, remote_dir, target.app_slug):
             print("==> Applying Drizzle database migrations...")
             mig_res = subprocess.run(
-                build_ssh_cmd(vps_config, f"cd '{remote_dir}' && docker compose -p '{target.app_slug}' --profile migrate run --rm migrate"),
+                build_ssh_cmd(vps_config, compose_command(remote_dir, target.app_slug, "--profile", "migrate", "run", "--rm", "migrate")),
                 timeout=300, capture_output=False, check=False,
             )
             if mig_res.returncode != 0:
@@ -322,7 +324,7 @@ def deploy_app(
         ownership.ensure_locked()
         print("==> Starting Hosted App container...")
         up_res = subprocess.run(
-            build_ssh_cmd(vps_config, f"cd '{remote_dir}' && docker compose -p '{target.app_slug}' up -d --remove-orphans"),
+            build_ssh_cmd(vps_config, compose_command(remote_dir, target.app_slug, "up", "-d", "--remove-orphans")),
             timeout=180, capture_output=False, check=False,
         )
         if up_res.returncode != 0:
@@ -334,7 +336,7 @@ def deploy_app(
             f"  if [ \"$st\" = 'healthy' ] || [ \"$st\" = 'running' ]; then echo ok; exit 0; fi; "
             f"  sleep 1; "
             f"done; "
-            f"docker compose -f '{remote_dir}/docker-compose.yml' -p '{target.app_slug}' logs --tail=40 >&2; exit 1"
+            f"{compose_command(remote_dir, target.app_slug, 'logs', '--tail=40')} >&2; exit 1"
         )
         h_res = _ssh_run(vps_config, health_script, timeout=45)
         if h_res.returncode != 0 or "ok" not in h_res.stdout:
@@ -395,9 +397,10 @@ def teardown_app(
     with claim_hosted_app(vps_config, target, remote_dir, create=False) as ownership:
         remote_dir = ownership.remote_dir
         ownership.ensure_locked()
+        # An app deployed before the overlay existed has none on the host yet, and `down` needs the same files `up` used.
         down_script = (
             f"set -e; if [ -f '{remote_dir}/docker-compose.yml' ]; then "
-            f"cd '{remote_dir}' && docker compose -p '{target.app_slug}' down; fi"
+            f"{install_overlay_script(remote_dir)} && {compose_command(remote_dir, target.app_slug, 'down')}; fi"
         )
         res = _ssh_run(vps_config, down_script, timeout=120)
         if res.returncode != 0:

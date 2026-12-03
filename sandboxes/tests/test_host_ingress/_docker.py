@@ -73,6 +73,12 @@ if args[0] == "exec":
 if args[0] == "compose" and "-p" in args:
     project = args[args.index("-p") + 1]
     container_name = f"{project}-web"
+    # Like Compose, fail when a file named with -f is not in the project directory.
+    for index, arg in enumerate(args):
+        if arg == "-f" and not Path(args[index + 1]).is_file():
+            finish(1, f"open {args[index + 1]}: no such file or directory")
+    if "logs" in args:
+        finish(output="simulated application log")
     if "down" in args:
         if state.get("fail_app_stops", 0):
             state["fail_app_stops"] -= 1
@@ -100,7 +106,7 @@ if args[0] == "compose" and "-p" in args:
                 "com.docker.compose.project": project,
                 "com.docker.compose.project.working_dir": os.getcwd(),
             },
-            "running": True,
+            "running": not state.get("app_unhealthy"),
         }
         finish()
 if args[0] == "compose" and "up" in args:
