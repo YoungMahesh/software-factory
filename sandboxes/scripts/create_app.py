@@ -49,9 +49,8 @@ def create_parser() -> argparse.ArgumentParser:
     parser.add_argument("--provision-s3", action="store_true", help="Provision Resource Plane S3 bucket and inject AWS SDK variables.")
     parser.add_argument("--bucket-name", default=None, help="Explicit Resource Plane S3 bucket name.")
     parser.add_argument("--push-vault", action="store_true", help="Encrypt and push .env to Central Config Store (config/env/<repo>/).")
-    parser.add_argument("--launch", action="store_true", help="Launch a Modal Sandbox with T3 Code after scaffolding.")
+    parser.add_argument("--launch", action="store_true", help="Launch a Modal Sandbox after scaffolding.")
     parser.add_argument("--vm", action="store_true", help="Launch sandbox as a full Linux VM (used with --launch).")
-    parser.add_argument("--no-t3", action="store_true", help="Disable T3 Code when launching sandbox with --launch.")
     parser.add_argument("--profile", default=None, help="Modal workspace profile to use with --launch.")
     parser.add_argument("--deploy", action="store_true", help="Deploy the scaffolded app live to the Resource Plane VPS (/root/<repo-name>) with wildcard HTTPS.")
     parser.add_argument("--subdomain", default=None, help="Override subdomain label when used with --deploy.")
@@ -147,7 +146,6 @@ def _resolve_options(args: argparse.Namespace, argv: list[str]) -> tuple[AppScaf
         push_vault=push_vault,
         launch=launch,
         vm=args.vm,
-        t3=not args.no_t3,
         profile=args.profile,
         mobile_app=mobile_app,
         deploy=bool(args.deploy),

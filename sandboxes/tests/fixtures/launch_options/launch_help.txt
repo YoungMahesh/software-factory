@@ -1,9 +1,7 @@
 usage: modal-sandbox [-h] [--remote] [--endpoint-url URL] [--snapshot SANDBOX_ID]
                      [--from-snapshot IMAGE_ID] [--snapshot-ttl DAYS] [--snapshot-timeout SECONDS]
                      [--terminate] [-n NAME] [-b GITHUB_BRANCH] [--full-clone] [-r REPO]
-                     [--testing] [--browser] [--t3] [--t3-port T3_PORT]
-                     [--t3-ssh-host T3_SSH_HOST] [--t3-usage-volume T3_USAGE_VOLUME]
-                     [--no-t3-persist] [--react-native] [--modal] [--profile PROFILE]
+                     [--testing] [--react-native] [--modal] [--profile PROFILE]
                      [--metro-port METRO_PORT] [--vm] [--memory GB] [--no-cloudflare]
                      [--no-ssh-config] [--sops] [--xfce] [--xfce-port XFCE_PORT]
                      [--xfce-password XFCE_PASSWORD]
@@ -35,19 +33,6 @@ options:
                         omitted, launches a Standalone Sandbox without repository fetch.
   --testing, --test     Use testing mode. The default organization's software-factory baseline
                         keeps its repository name; other targets get a test- prefix.
-  --browser             Also pre-bake a headless Google Chrome shared by the Playwright and Chrome
-                        DevTools MCP servers. Implied by --t3.
-  --t3, --t3code        Also run a T3 Code server in the sandbox and expose its WebUI over public
-                        HTTPS URL.
-  --t3-port T3_PORT     Port for the T3 Code server, only used with --t3 (default: 3775)
-  --t3-ssh-host T3_SSH_HOST
-                        SSH host alias to use in T3 Code for 'Open in VS Code' links (defaults to
-                        sandbox instance name).
-  --t3-usage-volume T3_USAGE_VOLUME
-                        Modal Volume name used to persist T3 Code usage and transcripts (default:
-                        t3code-usage-v1).
-  --no-t3-persist       Disable persistent T3 Code usage and transcript volume synchronization
-                        across sandboxes.
   --react-native        Also configure Android SDK, NDK, OpenJDK 17, Gradle cache volumes, and
                         Metro bundler port forwarding for React Native.
   --modal               Also configure Python 3, virtual environment, Modal SDK, and decrypt Modal

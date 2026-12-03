@@ -32,7 +32,7 @@ def test_launch_tests_cannot_reserve_a_configured_provider_profile(tmp_path, mon
             "Unit test attempted to reserve an operator profile"
         )) as reserve,
     ):
-        running = launcher.launch(LaunchRequest(name="fixture", t3=True, no_t3_persist=True))
+        running = launcher.launch(LaunchRequest(name="fixture"))
 
     reserve.assert_not_called()
     assert getattr(running.response, f"{provider}_profile") is None

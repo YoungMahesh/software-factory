@@ -35,12 +35,12 @@ class TestWebFreshLaunch(unittest.TestCase):
         fresh = FreshSandboxLaunchPayload()
         self.assertTrue(fresh.sops)
         self.assertTrue(fresh.modal)
-        self.assertTrue(fresh.t3)
+        self.assertNotIn("t3", FreshSandboxLaunchPayload.model_fields)
 
         snap = SnapshotLaunchPayload()
         self.assertFalse(snap.sops)
         self.assertFalse(snap.modal)
-        self.assertTrue(snap.t3)
+        self.assertNotIn("t3", SnapshotLaunchPayload.model_fields)
 
     @patch("sandbox.launcher.launch_sandbox")
     def test_launch_fresh_sandbox_propagates_sops(self, mock_launch):
@@ -58,7 +58,6 @@ class TestWebFreshLaunch(unittest.TestCase):
             "repo": "software-factory",
             "sops": True,
             "modal": True,
-            "t3": True,
         }
         res = self.client.post("/api/sandboxes", json=payload)
         self.assertEqual(res.status_code, 200)
@@ -66,7 +65,6 @@ class TestWebFreshLaunch(unittest.TestCase):
         req: LaunchRequest = mock_launch.call_args[0][0]
         self.assertTrue(req.sops)
         self.assertTrue(req.modal)
-        self.assertTrue(req.t3)
 
     @patch("sandbox.launcher.launch_sandbox")
     def test_launch_stream_success(self, mock_launch):

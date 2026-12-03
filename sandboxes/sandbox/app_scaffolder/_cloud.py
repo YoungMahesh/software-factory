@@ -400,7 +400,6 @@ def wire_cloud_resources(
         launcher = launch_fn or launch_sandbox
         req = LaunchRequest(
             repo=target_repo,
-            t3=options.t3,
             react_native=options.mobile_app,
             vm=options.vm,
             profile=options.profile,

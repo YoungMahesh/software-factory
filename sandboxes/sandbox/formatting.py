@@ -9,6 +9,7 @@ from typing import Any
 import modal
 
 from .config import DEFAULT_WEB_PORT, DEFAULT_XFCE_PORT
+from shared.image import DEFAULT_T3_USAGE_VOLUME
 
 
 def generate_ascii_qr(data: str) -> str | None:
@@ -92,9 +93,7 @@ def print_access_info(
     t3_port: int | None = None,
     t3_pair_url: str | None = None,
     t3_qr_code: str | None = None,
-    t3_ssh_host: str | None = None,
     t3_persist: bool = False,
-    t3_usage_volume: str | None = None,
     xfce_url: str | None = None,
     xfce_port: int | None = None,
     xfce_password: str | None = None,
@@ -142,8 +141,8 @@ def print_access_info(
     if claude_profile or t3_port is not None:
         print(f"  • Claude profile: {claude_profile or 'none (manual sign-in)'}")
     if t3_persist and (t3_pair_url or t3_url):
-        print(f"  • T3 Storage: Persistent volume ({t3_usage_volume or 't3code-usage-v1'})")
-    instance_name = t3_ssh_host or sandbox_name or app_name
+        print(f"  • T3 Storage: Persistent volume ({DEFAULT_T3_USAGE_VOLUME})")
+    instance_name = sandbox_name or app_name
     if ssh_info:
         ssh_host, ssh_port = ssh_info
         ssh_cmd = (
@@ -213,7 +212,6 @@ def display_launch_summary(
     app_name = data.get("app_name", "")
     sandbox_name = data.get("sandbox_name")
     sandbox_id = data.get("sandbox_id")
-    t3_ssh_host = data.get("t3_ssh_host")
 
     main_mod = sys.modules.get("sandbox.main")
     main_print = getattr(main_mod, "print_access_info", None) if main_mod else None
@@ -235,9 +233,7 @@ def display_launch_summary(
         t3_port=data.get("t3_port"),
         t3_pair_url=data.get("t3_pair_url"),
         t3_qr_code=data.get("t3_qr_code"),
-        t3_ssh_host=t3_ssh_host,
         t3_persist=bool(data.get("t3_persist", False)),
-        t3_usage_volume=data.get("t3_usage_volume"),
         codex_profile=data.get("codex_profile"),
         claude_profile=data.get("claude_profile"),
         xfce_url=data.get("xfce_url"),
@@ -250,7 +246,7 @@ def display_launch_summary(
     )
 
     if ssh_info and register_ssh:
-        instance_name = t3_ssh_host or sandbox_name or app_name
+        instance_name = sandbox_name or app_name
         main_append = getattr(main_mod, "append_ssh_config", None) if main_mod else None
         append_fn = (
             main_append

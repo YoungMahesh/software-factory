@@ -35,12 +35,6 @@ These flags choose the target, the run mode and snapshots. The launch options th
 | Flag | Type | Default | Description |
 | :--- | :--- | :--- | :--- |
 | `--full-clone` | flag | `False` | Perform a full Git clone (default is shallow clone with depth 50). |
-| `--browser` | flag | `False` | Pre-bake headless Playwright Chromium for browser automation (implied by `--t3`). |
-| `--t3` | flag | `False` | Launch T3 Code server with encrypted pairing URL and ASCII QR code. |
-| `--t3-port` | integer | `3775` | T3 server port, used with `--t3`. |
-| `--t3-ssh-host` | string | Instance name | Override SSH alias used by T3 and CLI connection registration; requires `--t3`. |
-| `--t3-usage-volume` | string | `t3code-usage-v1` | History/transcript volume; requires `--t3`, incompatible with `--no-t3-persist`. |
-| `--no-t3-persist` | flag | `False` | Disable T3 history/transcript synchronization; requires `--t3`. |
 | `--react-native` | flag | `False` | Install Android SDK/NDK, OpenJDK 17, Watchman, and Metro bundler tunnel. |
 | `--modal` | flag | `False` | Create the sandbox virtualenv, install Modal and requirements.txt, and configure Modal Profiles from required `MODAL_TOKENS`. |
 | `--profile` | string | `None` | Modal Profile for launch and in-sandbox tooling. |
@@ -54,7 +48,7 @@ These flags choose the target, the run mode and snapshots. The launch options th
 | `--xfce-password` | string | `None` | Optional password for VNC session authentication (defaults to passwordless). |
 <!-- /generated:launch-options -->
 
-`--testing` also accepts `--test`, and `--t3` accepts `--t3code`. `--t3` implies browser tooling. Capture-only flags cannot be combined with launch configuration. `--name` and `--repo` are mutually exclusive; restoring without `--repo` requires `--name`. See [setup](../getting-started/prerequisites.md) for SSH keys and [ingress](../architecture/ingress.md) for tunnel prerequisites.
+`--testing` also accepts `--test`. Every new launch includes T3 Code and headless browser tooling; `--testing` skips T3 history persistence. Capture-only flags cannot be combined with launch configuration. `--name` and `--repo` are mutually exclusive; restoring without `--repo` requires `--name`. See [setup](../getting-started/prerequisites.md) for SSH keys and [ingress](../architecture/ingress.md) for tunnel prerequisites.
 
 
 ---
@@ -68,7 +62,7 @@ modal-sandbox --name dev-box
 
 ### 2. Clone a Target Repository with AI Agent Stack
 ```bash
-modal-sandbox -r my-service -b feature-auth --t3 --browser
+modal-sandbox -r my-service -b feature-auth
 ```
 
 ### 3. Launch a Full Linux VM with Docker Daemon
@@ -112,7 +106,7 @@ The host builds and preflights each revision's task image, runs required tool ch
 
 ## In-Sandbox Claude Sign-in Utility
 
-New `--t3` images include `claudeprofile`:
+New sandbox images include `claudeprofile`:
 
 ```bash
 claudeprofile current
@@ -749,9 +743,8 @@ modal-sandbox create-app my-app --cloud
 | `--provision-s3` | flag | `False` | Provision a Resource Plane S3 bucket via `create-s3` and write AWS SDK vars to `.env`. |
 | `--bucket-name` | string | Derived | Explicit Resource Plane S3 bucket name. |
 | `--push-vault` | flag | `False` | Encrypt and push `.env` to Central Config Store (`config/env/<repo>/`). |
-| `--launch` | flag | `False` | Launch a Modal Sandbox with `--t3` (plus `--react-native` if `--mobile-app`) after scaffolding. |
+| `--launch` | flag | `False` | Launch a Modal Sandbox after scaffolding (plus `--react-native` if `--mobile-app`). |
 | `--vm` | flag | `False` | Launch the sandbox as a full Linux VM (used with `--launch`). |
-| `--no-t3` | flag | `False` | Disable T3 Code when launching with `--launch`. |
 | `--profile` | string | `None` | Modal Profile for `--launch`. |
 | `--deploy` | flag | `False` | Deploy the scaffolded Hosted App to `/root/<repo-name>` on the VPS with wildcard HTTPS. |
 | `--subdomain` | string | Repo slug | Override subdomain label under `APPS_BASE_DOMAIN` when used with `--deploy`. |

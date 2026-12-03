@@ -244,13 +244,12 @@ class TestSSHConfigLaunchIntegration(unittest.TestCase):
             app_name="app-summary",
             sandbox_name="app-summary-1234",
             ssh_info=("10.0.0.1", 2222),
-            t3_ssh_host="custom-ssh-host",
         )
         display_launch_summary(resp, register_ssh=True)
         mock_print.assert_called_once()
         self.assertEqual(mock_print.call_args.kwargs["sandbox_id"], "sb-summary-1")
         mock_append.assert_called_once_with(
-            instance_name="custom-ssh-host",
+            instance_name="app-summary-1234",
             ssh_host="10.0.0.1",
             ssh_port=2222,
         )

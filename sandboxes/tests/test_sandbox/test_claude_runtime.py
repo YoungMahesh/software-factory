@@ -127,7 +127,7 @@ def test_t3_launcher_records_attached_claude_or_allows_manual_signin(tmp_path, m
 
     launcher = SandboxLauncher(repo_root=tmp_path, build_image_fn=MagicMock(), sandbox_claims_fn=claims,
                                load_pubkey_fn=lambda: "test-key", resolve_provenance_fn=lambda _: {})
-    running = launcher.launch(LaunchRequest(name="claude-test", t3=True, no_t3_persist=True))
+    running = launcher.launch(LaunchRequest(name="claude-test"))
     assert running.response.claude_profile == ("C" if selected else None)
     options = create.call_args.kwargs
     assert options["env"]["ENABLE_T3"] == "1"
@@ -156,6 +156,6 @@ def test_launcher_defaults_claude_subagents_to_haiku_for_fresh_and_restored_sand
     monkeypatch.setattr("sandbox._launcher_secrets.build_sandbox_secrets", lambda _: [])
     launcher = SandboxLauncher(repo_root=tmp_path, build_image_fn=MagicMock(),
                                load_pubkey_fn=lambda: "test-key", resolve_provenance_fn=lambda _: {})
-    launcher.launch(LaunchRequest(name="subagent-test", t3=True, no_t3_persist=True,
+    launcher.launch(LaunchRequest(name="subagent-test",
                                   from_snapshot=from_snapshot))
     assert create.call_args.kwargs["env"]["CLAUDE_CODE_SUBAGENT_MODEL"] == "claude-haiku-5-5"

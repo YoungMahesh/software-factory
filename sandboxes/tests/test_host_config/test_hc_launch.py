@@ -133,10 +133,9 @@ def launch_options(monkeypatch, tmp_path, *, on_host, **args):
 
 
 @pytest.mark.parametrize("args, on_host, expected", [
-    ({"t3": True, "no_t3_persist": True}, True, True),
-    ({"t3": False}, True, True),  # host configuration applies to every host launch, not only T3 ones
-    ({"t3": True, "no_t3_persist": True, "from_snapshot": "im-snapshot"}, True, True),
-    ({"t3": True, "no_t3_persist": True}, False, False),
+    ({}, True, True),
+    ({"from_snapshot": "im-snapshot"}, True, True),
+    ({}, False, False),
 ])
 def test_host_launches_ask_for_host_configuration_and_local_cli_launches_do_not(monkeypatch, tmp_path, args, on_host, expected):
     options = launch_options(monkeypatch, tmp_path, on_host=on_host, **args)

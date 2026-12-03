@@ -18,6 +18,7 @@ from typing import Any
 import modal
 
 from sandbox.config import DEFAULT_SNAPSHOT_TIMEOUT
+from sandbox._sandbox_startup import _sandbox_has_t3
 
 logger = logging.getLogger(__name__)
 
@@ -102,6 +103,7 @@ def record_snapshot(
     software_factory_dirty: str | None = None,
     rootfs_bytes: int | None = None,
     source_sandbox_name: str | None = None,
+    has_t3: bool | None = None,
 ) -> dict[str, Any]:
     """Records metadata for a captured snapshot in the registry."""
     now_iso = datetime.now(timezone.utc).isoformat()
@@ -129,6 +131,7 @@ def record_snapshot(
         "software_factory_commit": software_factory_commit,
         "software_factory_dirty": software_factory_dirty or "0",
         "rootfs_bytes": rootfs_bytes,
+        "has_t3": has_t3,
     }
 
     modal_dict = _get_modal_dict(store_name)
@@ -187,6 +190,14 @@ def get_snapshot(image_id: str, store_name: str = SNAPSHOT_DICT_NAME) -> dict[st
 
     local_data = _load_local_registry()
     return local_data.get(image_id)
+
+
+def snapshot_has_t3(image_id: str) -> bool | None:
+    """Returns recorded T3 presence, or None for legacy snapshots without the field."""
+    record = get_snapshot(image_id)
+    if not record or not isinstance(record.get("has_t3"), bool):
+        return None
+    return record["has_t3"]
 
 
 def delete_snapshot(image_id: str, store_name: str = SNAPSHOT_DICT_NAME) -> bool:
@@ -315,6 +326,7 @@ def capture_sandbox_snapshot(
         )
 
     rootfs_bytes = _measure_rootfs_used_bytes(sandbox)
+    has_t3 = _sandbox_has_t3(sandbox)
 
     ttl_seconds = ttl_days * 86400
     if echo:
@@ -333,6 +345,7 @@ def capture_sandbox_snapshot(
             "is_vm": is_vm,
             "profile": target_profile,
             "store_name": store_name,
+            "has_t3": has_t3,
         }
         if rootfs_bytes is not None:
             record_kwargs["rootfs_bytes"] = rootfs_bytes

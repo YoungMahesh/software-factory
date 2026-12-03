@@ -283,7 +283,7 @@ class TestCreateAppCliAndCloud(unittest.TestCase):
         )
         launch_req = mock_launch.call_args.args[0]
         self.assertEqual(launch_req.repo, "sFactory0/my-saas")
-        self.assertTrue(launch_req.t3)
+        self.assertNotIn("t3", launch_req.model_fields_set)
         self.assertTrue(launch_req.react_native)
 
     def test_stage_app_template_into_image_stages_blueprint_and_filtered_skills(self):

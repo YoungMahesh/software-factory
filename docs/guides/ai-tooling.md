@@ -6,27 +6,27 @@ Modal Sandboxes provide pre-configured integrations for autonomous coding agent 
 
 | Tool | CLI Flag | Port / Ingress | Description |
 | :--- | :--- | :--- | :--- |
-| **T3 Code** | `--t3` | Port `3775` (Encrypted Tunnel) | Visual coding agent harness with terminal, file editor, worktree orchestration, and mobile pairing QR. Orchestrates Antigravity (`gemini-4-hydrogen` default builder model), OpenCode, Codex, and Claude Code providers. |
-| **Headless Chromium** | `--browser` | Local Headless | Pre-baked Playwright Chromium for headless browser automation and MCP tooling (also implied by `--t3`, which adds `/opt/t3/t3 browser setup`). Full Google Chrome is installed separately by `--xfce`. |
+| **T3 Code** | Always included | Port `3775` (Encrypted Tunnel) | Visual coding agent harness with terminal, file editor, worktree orchestration, and mobile pairing QR. Orchestrates Antigravity (`gemini-4-hydrogen` default builder model), OpenCode, Codex, and Claude Code providers. |
+| **Headless Chromium** | Always included | Local Headless | Pre-baked Playwright Chromium for headless browser automation and MCP tooling. T3 also runs `/opt/t3/t3 browser setup`. Full Google Chrome is installed separately by `--xfce`. |
 
 ---
 
-## 1. T3 Code Server (`--t3`)
+## 1. T3 Code Server
 
-Passing `--t3` provisions the T3 Code server inside the sandbox:
+Every new Development Sandbox includes the T3 Code server:
 - Starts the T3 Code server (`t3 serve`) on internal port `3775`.
 - Defaults new threads to isolated Git worktrees (`"defaultThreadEnvMode": "worktree"` in `/root/.t3/userdata/settings.json` when unset, and in the repository's root `t3.json`).
-- Mounts `t3code-usage-v1` at `/root/.t3-storage` and synchronizes supported conversation state, provider transcripts, and usage caches. Arbitrary repository files and worktrees require Git or filesystem snapshots.
+- Mounts `t3code-usage-v1` at `/root/.t3-storage` and synchronizes supported conversation state, provider transcripts, and usage caches. `--testing` launches skip the mount and synchronization so throwaway runs leave shared history unchanged. Arbitrary repository files and worktrees require Git or filesystem snapshots.
 - Generates an encrypted pairing URL and prints an ASCII QR code in your terminal on launch.
 - Scan the QR code or click the pairing URL to connect your desktop app, browser, or mobile device directly to the sandbox.
 
 ```bash
-modal-sandbox -r my-repo --t3
+modal-sandbox -r my-repo
 ```
 
 ### Integrated Providers in T3 Code
 
-When `--t3` is enabled, the sandbox automatically provisions provider backends:
+The sandbox automatically provisions provider backends:
 - **Antigravity Provider**: Official Antigravity CLI runtime staged under `/root/.t3/tools/antigravity-acp/linux-x64`; startup configures Sign-ins from `ANTIGRAVITY_TOKENS`. The older PAR runtime is historical (see [ADR 0076](../adr/0076-t3-code-v0-1-11-and-official-antigravity-cli-runtime.md)).
 - **OpenCode Provider**: Pre-baked `/root/.opencode/bin/opencode` binary with configuration and the OpenCode Go API key injected into `~/.config/opencode/opencode.env`. Fresh hosted launches take the key from the [OpenCode Sign-in](#opencode-sign-in) on the Factory Host; local CLI launches use `OPENCODE_GO_API_KEY`.
 - **Codex Provider**: Pre-installed Codex CLI on newly built T3 images. Use `codexprofile login` to sign in through ChatGPT. Factory supplies native Codex subagent defaults of `gpt-6-luna` with `xhigh` reasoning effort and asks Codex to delegate to the same model; see [Codex subagent defaults](#codex-subagent-defaults) and [Delegated tasks](#delegated-tasks-in-t3-code).
@@ -39,9 +39,9 @@ When `--t3` is enabled, the sandbox automatically provisions provider backends:
 
 ---
 
-### Persistence and connection options
+### Persistence and connection settings
 
-Use `--t3-port` to change the server port and `--t3-ssh-host` to select the SSH alias used in editor links. `--t3-usage-volume <name>` selects the history volume; `--no-t3-persist` disables history synchronization. These require `--t3`, and the last two options are mutually exclusive. Codex Sign-ins are configured independently of T3 history persistence.
+T3 uses port `3775`, the sandbox instance name as its SSH alias, and the `t3code-usage-v1` history volume. These are fixed launch settings. Testing launches skip history persistence; Codex Sign-ins are configured independently of T3 history.
 
 ### Codex subagent defaults
 
@@ -138,15 +138,15 @@ A launch that fails before its sandbox exists releases its own claim immediately
 
 B is the Quota Refresher, never holds a Sandbox Claim, and has no refresh control. Refresh is refused while a login or Quota Refresher run holds the Sign-in.
 
-## 2. Headless Chromium & Browser Tooling (`--browser`)
+## 2. Headless Chromium & Browser Tooling
 
-Passing `--browser` pre-bakes Playwright Chromium (`uvx playwright install --with-deps chromium`) and system browser libraries into the sandbox image layer:
-- Automatically enabled when `--t3` is passed (which also runs `/opt/t3/t3 browser setup`).
+Every new Development Sandbox pre-bakes Playwright Chromium (`uvx playwright install --with-deps chromium`) and system browser libraries into the sandbox image layer:
+- T3 runs `/opt/t3/t3 browser setup` as part of its image setup.
 - Compatible with Playwright and headless browser automation tools inside containers without a display server.
 - Separate from `--xfce`, which installs full Google Chrome (`google-chrome-stable`) on desktop VMs (see [ADR 0070](../adr/0070-xfce-desktop-and-chrome-in-vm-sandboxes.md) and [runtimes](../architecture/runtimes.md)).
 
 ```bash
-modal-sandbox -r my-repo --browser
+modal-sandbox -r my-repo
 ```
 
 

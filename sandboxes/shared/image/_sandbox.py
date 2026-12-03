@@ -36,20 +36,6 @@ LOCAL_T3_WRAPPER = SHARED_DIR / "t3-wrapper.sh"
 REMOTE_T3_WRAPPER = "/usr/local/bin/t3"
 
 
-def browser_enabled(
-    *,
-    browser: bool = False,
-    t3: bool = False,
-) -> bool:
-    """Resolves whether Browser Tooling should be provisioned.
-
-    A standalone `--browser` launch is supported, but `--t3` implies it so
-    browser MCP servers and built-in browser panels work out of the box."""
-    from sandbox.launch_options import active_options  # read when called: the registry imports this package
-
-    return "browser" in active_options({"browser": browser, "t3": t3})
-
-
 @dataclass(frozen=True)
 class Layer:
     """One optional image layer: what it adds to the image and the PATH entries it contributes."""
@@ -189,10 +175,8 @@ OPTIONAL_LAYER_IDS: tuple[str, ...] = tuple(layer.id for layer in sorted(OPTIONA
 
 def build_sandbox_image(
     *,
-    browser: bool = False,
     modal_tooling: bool = False,
     react_native: bool = False,
-    t3: bool = False,
     xfce: bool = False,
 ) -> modal.Image:
     """Builds a customized sandbox image layered on top of base_image.
@@ -201,7 +185,7 @@ def build_sandbox_image(
     applied in `rank` order."""
     from sandbox.launch_options import image_layers  # read when called: the registry imports this package
 
-    requested = {"browser": browser, "modal": modal_tooling, "react_native": react_native, "t3": t3, "xfce": xfce}
+    requested = {"modal": modal_tooling, "react_native": react_native, "xfce": xfce}
     enabled = image_layers(name for name, on in requested.items() if on)
     image = base_image
     path_prefixes: list[str] = []

@@ -29,18 +29,9 @@ def read_json(path):
     except Exception:
         return None
 
-def parse_port(val):
-    try:
-        p = int(val)
-        return p if p > 0 else None
-    except Exception:
-        return None
-
 runtime = read_json("/root/.t3/userdata/server-runtime.json")
 runtime_present = isinstance(runtime, dict)
-runtime_port = parse_port(runtime.get("port")) if runtime_present else None
 dev_url = runtime.get("devUrl") if runtime_present and isinstance(runtime.get("devUrl"), str) else None
-env_t3_port = parse_port(os.environ.get("T3_PORT"))
 
 server_running = None
 if runtime_present:
@@ -91,8 +82,6 @@ if os.path.isfile(db_path):
 
 print(json.dumps({
     "runtime_present": runtime_present,
-    "runtime_port": runtime_port,
-    "env_t3_port": env_t3_port,
     "dev_url": dev_url,
     "public_url": public_url,
     "server_running": server_running,
@@ -182,7 +171,7 @@ def probe_active_pairing_ids_cli(sb: Any) -> set[str] | None:
 
 
 def resolve_t3_origin(sb: Any, probe: dict[str, Any]) -> tuple[str | None, str | None]:
-    """Resolves active T3 Code Server public HTTPS tunnel URL, supporting custom --t3-port."""
+    """Resolves the T3 Code Server public HTTPS tunnel URL on its fixed port."""
     if probe.get("runtime_present") and probe.get("server_running") is False:
         return None, "T3 Code Server process is not running inside this sandbox."
 
@@ -193,16 +182,10 @@ def resolve_t3_origin(sb: Any, probe: dict[str, Any]) -> tuple[str | None, str |
         except Exception as exc:
             logger.debug("Failed resolving tunnels for %s: %s", getattr(sb, "object_id", "?"), exc)
 
-    candidate_ports: list[int] = []
-    for raw_port in (probe.get("runtime_port"), probe.get("env_t3_port"), DEFAULT_T3_PORT):
-        if isinstance(raw_port, int) and raw_port > 0 and raw_port not in candidate_ports:
-            candidate_ports.append(raw_port)
-
-    for port in candidate_ports:
-        tunnel = tunnels.get(port)
-        raw_url = getattr(tunnel, "url", None) if tunnel is not None else None
-        if isinstance(raw_url, str) and raw_url.strip():
-            return raw_url.rstrip("/"), None
+    tunnel = tunnels.get(DEFAULT_T3_PORT)
+    raw_url = getattr(tunnel, "url", None) if tunnel is not None else None
+    if isinstance(raw_url, str) and raw_url.strip():
+        return raw_url.rstrip("/"), None
 
     if probe.get("server_running") is True or probe.get("runtime_present"):
         for fallback in (probe.get("dev_url"), probe.get("public_url")):

@@ -54,6 +54,15 @@ def wait_for_startup(sandbox: Any, log: Callable[[str], None], *, timeout: int =
         raise
     log("✓ Sandbox startup completed.")
 
+
+def _sandbox_has_t3(sandbox: Any) -> bool | None:
+    """Checks a restored image for T3; returns None when the probe cannot run."""
+    try:
+        process = sandbox.exec("sh", "-c", "test -x /opt/t3/t3 || command -v t3 >/dev/null", timeout=10)
+        return process.wait() == 0
+    except Exception:
+        return None
+
 # Passed by the launcher, rather than baked into startup.sh, so historical
 # snapshots receive current defaults too. No profile volume is modified, and a
 # failed write exits before any service starts. argv: JSON {path: text}, command...
@@ -61,6 +70,7 @@ INSTALL_DEFAULTS = """
 import json
 import os
 from pathlib import Path
+import shutil
 import sys
 
 for name, text in json.loads(sys.argv[1]).items():
@@ -70,6 +80,9 @@ for name, text in json.loads(sys.argv[1]).items():
     temporary.write_text(text, encoding='utf-8')
     temporary.chmod(0o644)
     temporary.replace(path)
+if os.environ.get('RESUME_SNAPSHOT') == '1' and not (Path('/opt/t3/t3').is_file() or shutil.which('t3')):
+    for name in ('ENABLE_T3', 'ENABLE_BROWSER', 'ENABLE_T3_PERSISTENCE', 'T3_PORT', 'T3_USAGE_VOLUME'):
+        os.environ.pop(name, None)
 os.execvp(sys.argv[2], sys.argv[2:])
 """.strip()
 

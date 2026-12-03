@@ -73,7 +73,6 @@ class PipelineDeps:
     terminate_quietly: Callable[..., None]
     get_running_sandbox: Callable[[str | None, str | None], Any | None]
     effective_env: Callable[[], dict[str, str]]
-    no_t3_persist: bool = False
     sandbox_wait_timeout_secs: float = SANDBOX_WAIT_TIMEOUT_SECS
     sandbox_poll_interval_secs: float = SANDBOX_POLL_INTERVAL_SECS
     resolve_bundle_fn: Callable[..., Any] | None = None
@@ -136,7 +135,6 @@ def run_launch_pipeline(
             get_running_sandbox=deps.get_running_sandbox,
             launch_fn=deps.launch_fn,
             terminate_quietly=deps.terminate_quietly,
-            no_t3_persist=deps.no_t3_persist,
             log_cb=flusher.append,
             record_progress=lambda st, lbl, log_line: _record_progress(deps.store, request_id, st, lbl, log_line),
             assert_active=lambda: _assert_request_active(deps.store, app.app_id, request_id),

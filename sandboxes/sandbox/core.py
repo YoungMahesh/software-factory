@@ -14,7 +14,6 @@ from sandbox.config import (
     DEFAULT_WEB_PORT,
     DEFAULT_XFCE_PORT,
 )
-from shared.image import DEFAULT_T3_USAGE_VOLUME
 from sandbox.launch_options import MEMORY_ERROR, active_options, launch_values, option_error
 from sandbox.profile_pool import SandboxProfilesPreview
 
@@ -27,20 +26,15 @@ class LaunchRequest(BaseModel):
     full_clone: bool = False
     name: str | None = None
     from_snapshot: str | None = None
+    snapshot_has_t3: bool | None = None
     vm: bool = False
     memory: int | None = None
     no_cloudflare: bool = False
-    t3: bool = False
-    t3_port: int = DEFAULT_T3_PORT
-    t3_ssh_host: str | None = None
-    t3_usage_volume: str = DEFAULT_T3_USAGE_VOLUME
-    no_t3_persist: bool = False
     react_native: bool = False
     metro_port: int = DEFAULT_METRO_PORT
     modal: bool = False
     profile: str | None = None
     sops: bool = False
-    browser: bool = False
     xfce: bool = False
     xfce_port: int = DEFAULT_XFCE_PORT
     xfce_password: str | None = None
@@ -59,11 +53,9 @@ class LaunchResponse(BaseModel):
     t3_port: int | None = None
     t3_pair_url: str | None = None
     t3_qr_code: str | None = None
-    t3_ssh_host: str | None = None
     codex_profile: str | None = None
     claude_profile: str | None = None
     t3_persist: bool = False
-    t3_usage_volume: str | None = None
     t3_connect: dict[str, Any] | None = None
     xfce_url: str | None = None
     xfce_port: int | None = None
@@ -111,8 +103,7 @@ def validate_launch_request(req: LaunchRequest) -> None:
     ports: list[tuple[str, int]] = []
     if req.react_native:
         ports.append(("--metro-port", req.metro_port))
-    if req.t3:
-        ports.append(("--t3-port", req.t3_port))
+    ports.append(("T3 Code", DEFAULT_T3_PORT))
     if req.xfce and req.xfce_port != DEFAULT_WEB_PORT:
         ports.append(("--xfce-port", req.xfce_port))
 

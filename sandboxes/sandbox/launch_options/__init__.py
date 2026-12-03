@@ -11,16 +11,16 @@ from __future__ import annotations
 from ._cli import add_launch_arguments, launch_values
 from ._docs import render_launch_options_table
 from ._effects import LaunchEffects, apply_launch_options
-from ._option import EnvVar, LaunchOption, Tunnel
+from ._option import EnvVar, LaunchOption, Tunnel, UnconditionalEffect
 from ._rules import active_options, image_layers, option_error
 from ._stages import STARTUP_PHASES, Phase, Stage
 from ._startup import check_stage_files, startup_stage_files, startup_stages
-from ._table import LAUNCH_OPTIONS, MEMORY_ERROR
+from ._table import LAUNCH_OPTIONS, MEMORY_ERROR, UNCONDITIONAL_EFFECTS
 from ._validate import validate_options
 
 __all__ = [
-    "LAUNCH_OPTIONS", "MEMORY_ERROR", "STARTUP_PHASES", "EnvVar", "LaunchEffects", "LaunchOption", "Phase", "Stage",
-    "Tunnel", "active_options", "add_launch_arguments", "apply_launch_options", "check_stage_files", "image_layers",
+    "LAUNCH_OPTIONS", "UNCONDITIONAL_EFFECTS", "MEMORY_ERROR", "STARTUP_PHASES", "EnvVar", "LaunchEffects", "LaunchOption", "Phase", "Stage",
+    "Tunnel", "UnconditionalEffect", "active_options", "add_launch_arguments", "apply_launch_options", "check_stage_files", "image_layers",
     "launch_values", "option_error", "render_launch_options_table", "startup_stage_files", "startup_stages",
     "validate_options",
 ]

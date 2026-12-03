@@ -234,8 +234,10 @@ class TestSnapshotRunnerExecution(unittest.TestCase):
 
         mock_sb = MagicMock()
         mock_sb.get_tags.return_value = {"instance_name": "resumed-original-deadbeef"}
+        mock_sb.tunnels.side_effect = RuntimeError("tunnel metadata unavailable")
         mock_from_id.return_value = mock_sb
         mock_sync, mock_vm = MagicMock(wait=MagicMock(return_value=0)), MagicMock(wait=MagicMock(return_value=1))
+        mock_vm.wait.side_effect = RuntimeError("probe unavailable")
         mock_sb.exec.side_effect = lambda *a, **kw: mock_sync if a and a[0] == "sync" else mock_vm
         mock_sb.snapshot_filesystem.return_value = MagicMock(object_id="im-catalog-123")
         mock_record.return_value = {"image_id": "im-catalog-123", "name": "custom-name"}
@@ -252,7 +254,23 @@ class TestSnapshotRunnerExecution(unittest.TestCase):
             is_vm=False,
             profile="test-prof",
             store_name="sandbox-snapshots",
+            has_t3=None,
         )
+
+    @patch("modal.Sandbox.from_id")
+    def test_capture_snapshot_checks_t3_binary_even_when_tunnel_is_declared(self, mock_from_id, mock_record):
+        from sandbox.snapshots import capture_sandbox_snapshot
+
+        mock_sb = mock_from_id.return_value
+        mock_sb.tunnels.return_value = {3775: MagicMock()}
+        mock_sb.exec.side_effect = lambda *args, **kwargs: MagicMock(
+            wait=MagicMock(return_value=0 if args and args[0] == "sync" else 1),
+        )
+        mock_sb.snapshot_filesystem.return_value.object_id = "im-without-t3"
+
+        capture_sandbox_snapshot("sb-without-t3", client=MagicMock())
+
+        self.assertFalse(mock_record.call_args.kwargs["has_t3"])
 
     @patch("sandbox.lifecycle.resolve_instance_name", side_effect=RuntimeError("metadata unavailable"))
     @patch("modal.Sandbox.from_id")

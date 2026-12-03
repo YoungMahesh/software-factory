@@ -6,14 +6,14 @@ from collections.abc import Iterable, Mapping
 from typing import Any
 
 from ._option import LaunchOption
-from ._table import LAUNCH_OPTIONS
+from ._table import LAUNCH_OPTIONS, UNCONDITIONAL_EFFECTS
 
 _BY_NAME = {option.name: option for option in LAUNCH_OPTIONS}
 
 
 def is_set(option: LaunchOption, values: Mapping[str, Any]) -> bool:
     """Whether a value turns the option on: a switch or an option with no default needs a truthy value
-    (an empty ``--t3-ssh-host`` is not set), and an option with a default must differ from it."""
+    and an option with a default must differ from it."""
     value = values.get(option.name, option.default)
     if option.default is None or option.default is False:
         return bool(value)
@@ -35,7 +35,10 @@ def active_options(values: Mapping[str, Any]) -> frozenset[str]:
 def image_layers(names: Iterable[str]) -> frozenset[str]:
     """The optional image layers that the named options enable, with those of the options they imply."""
     active = active_options({name: True for name in names})
-    return frozenset(layer for option in LAUNCH_OPTIONS if option.name in active for layer in option.image_layers)
+    return frozenset(
+        [layer for option in LAUNCH_OPTIONS if option.name in active for layer in option.image_layers]
+        + [layer for effect in UNCONDITIONAL_EFFECTS for layer in effect.image_layers]
+    )
 
 
 def option_error(values: Mapping[str, Any], *, command_line: bool = False) -> str | None:

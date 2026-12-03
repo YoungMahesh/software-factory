@@ -40,7 +40,6 @@ class CloudWiringOptions:
     push_vault: bool = False
     launch: bool = False
     vm: bool = False
-    t3: bool = True
     profile: str | None = None
     mobile_app: bool = False
     deploy: bool = False

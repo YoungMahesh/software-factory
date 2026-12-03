@@ -108,7 +108,7 @@ def test_changed_second_provider_releases_first_claim_before_creating_any_sandbo
             transport_for=lambda adapter, config: LocalTransport(environment.store.profile_pool(adapter.name)), **kwargs),
     )
     with pytest.raises(ProfilePreviewChanged, match="Claude profiles changed"):
-        launcher.launch(LaunchRequest(name="app", t3=True, no_t3_persist=True, profile_preview=SandboxProfilesPreview(**reviewed)))
+        launcher.launch(LaunchRequest(name="app", profile_preview=SandboxProfilesPreview(**reviewed)))
     create.assert_not_called()
     assert OWNER not in environment.backend.volumes[("one", "dev", "profiles-a")].files
     assert OWNER not in environment.backend.volumes[("one", "dev", "claude-profiles-c")].files

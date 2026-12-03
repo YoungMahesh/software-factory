@@ -134,7 +134,7 @@ def test_launcher_provisions_agent_system_defaults_for_fresh_and_restored_sandbo
     monkeypatch.setattr("sandbox._launcher_secrets.build_sandbox_secrets", lambda _: [])
     launcher = SandboxLauncher(repo_root=tmp_path, build_image_fn=MagicMock(),
                                load_pubkey_fn=lambda: "test-key", resolve_provenance_fn=lambda _: {})
-    launcher.launch(LaunchRequest(name="codex-defaults", t3=True, no_t3_persist=True,
+    launcher.launch(LaunchRequest(name="codex-defaults",
                                   from_snapshot=from_snapshot))
     args = create.call_args.args
     assert args == sandbox_startup_args("main", "/root/startup.sh", from_snapshot=bool(from_snapshot))

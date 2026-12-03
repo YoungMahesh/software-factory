@@ -93,7 +93,7 @@ class TestFactoryHostServerAndRoutes(unittest.TestCase):
         self.assertEqual(response.json()["t3_pair_url"], "https://test.modal.run/pair#token=abc")
         launched_req = mock_launch.call_args[0][0]
         self.assertEqual(launched_req.name, "my-app")
-        self.assertTrue(launched_req.t3)
+        self.assertNotIn("t3", LaunchRequest.model_fields)
 
     def test_internal_maintenance_endpoints_and_gate_persistence(self):
         env = {

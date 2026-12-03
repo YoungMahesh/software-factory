@@ -51,7 +51,7 @@ class TestSandboxT3PairingAPI(unittest.TestCase):
         sb.poll.return_value = None
         tunnel = MagicMock()
         tunnel.url = "https://t3-custom.modal.host/"
-        sb.tunnels.return_value = {4100: tunnel}
+        sb.tunnels.return_value = {3775: tunnel}
 
         record_sandbox_connection_info(
             "sb-1",
@@ -61,8 +61,8 @@ class TestSandboxT3PairingAPI(unittest.TestCase):
 
         probe_payload = {
             "runtime_present": True,
-            "runtime_port": 4100,
-            "env_t3_port": 4100,
+            "runtime_port": 3775,
+            "env_t3_port": 3775,
             "server_running": True,
             "boot_record": {
                 "id": "id-boot",

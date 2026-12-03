@@ -1,43 +1,4 @@
 {
-  "browser": {
-    "encrypted_ports": [],
-    "env": {
-      "ENABLE_BROWSER": "1",
-      "NO_REPO": "1"
-    },
-    "image_args": {
-      "browser": true,
-      "modal_tooling": false,
-      "react_native": false,
-      "t3": false,
-      "xfce": false
-    },
-    "response": {
-      "claude_profile": null,
-      "cloudflare_enabled": true,
-      "codex_profile": null,
-      "is_vm": false,
-      "memory_gb": null,
-      "metro_port": null,
-      "metro_url": null,
-      "sops_enabled": false,
-      "ssh_command": null,
-      "ssh_info": null,
-      "t3_connect": null,
-      "t3_pair_url": null,
-      "t3_persist": false,
-      "t3_port": null,
-      "t3_ssh_host": "box-00000000",
-      "t3_usage_volume": null,
-      "xfce_password": null,
-      "xfce_port": null
-    },
-    "runtime": "gvisor",
-    "unencrypted_ports": [
-      22
-    ],
-    "volumes": {}
-  },
   "everything": {
     "encrypted_ports": [
       3775,
@@ -65,10 +26,8 @@
       "XFCE_PORT": "6080"
     },
     "image_args": {
-      "browser": true,
       "modal_tooling": true,
       "react_native": true,
-      "t3": true,
       "xfce": true
     },
     "response": {
@@ -86,8 +45,6 @@
       "t3_pair_url": null,
       "t3_persist": true,
       "t3_port": 3775,
-      "t3_ssh_host": "box-00000000",
-      "t3_usage_volume": "t3code-usage-v1",
       "xfce_password": null,
       "xfce_port": 6080
     },
@@ -102,16 +59,24 @@
     }
   },
   "modal": {
-    "encrypted_ports": [],
+    "encrypted_ports": [
+      3775
+    ],
     "env": {
+      "ANTIGRAVITY_DATA_DIR": "/root/.t3-storage/conversations",
+      "ENABLE_BROWSER": "1",
       "ENABLE_MODAL": "1",
-      "NO_REPO": "1"
+      "ENABLE_T3": "1",
+      "ENABLE_T3_PERSISTENCE": "1",
+      "FLAGS_enforce_kernel_ipv6_support": "false",
+      "NO_REPO": "1",
+      "T3_PORT": "3775",
+      "T3_SSH_HOST": "box-00000000",
+      "T3_USAGE_VOLUME": "t3code-usage-v1"
     },
     "image_args": {
-      "browser": false,
       "modal_tooling": true,
       "react_native": false,
-      "t3": false,
       "xfce": false
     },
     "response": {
@@ -127,10 +92,8 @@
       "ssh_info": null,
       "t3_connect": null,
       "t3_pair_url": null,
-      "t3_persist": false,
-      "t3_port": null,
-      "t3_ssh_host": "box-00000000",
-      "t3_usage_volume": null,
+      "t3_persist": true,
+      "t3_port": 3775,
       "xfce_password": null,
       "xfce_port": null
     },
@@ -138,21 +101,30 @@
     "unencrypted_ports": [
       22
     ],
-    "volumes": {}
+    "volumes": {
+      "/root/.t3-storage": "volume:t3code-usage-v1"
+    }
   },
-  "modal_sops_browser": {
-    "encrypted_ports": [],
+  "modal_sops": {
+    "encrypted_ports": [
+      3775
+    ],
     "env": {
+      "ANTIGRAVITY_DATA_DIR": "/root/.t3-storage/conversations",
       "ENABLE_BROWSER": "1",
       "ENABLE_MODAL": "1",
       "ENABLE_SOPS": "1",
-      "NO_REPO": "1"
+      "ENABLE_T3": "1",
+      "ENABLE_T3_PERSISTENCE": "1",
+      "FLAGS_enforce_kernel_ipv6_support": "false",
+      "NO_REPO": "1",
+      "T3_PORT": "3775",
+      "T3_SSH_HOST": "box-00000000",
+      "T3_USAGE_VOLUME": "t3code-usage-v1"
     },
     "image_args": {
-      "browser": true,
       "modal_tooling": true,
       "react_native": false,
-      "t3": false,
       "xfce": false
     },
     "response": {
@@ -168,10 +140,8 @@
       "ssh_info": null,
       "t3_connect": null,
       "t3_pair_url": null,
-      "t3_persist": false,
-      "t3_port": null,
-      "t3_ssh_host": "box-00000000",
-      "t3_usage_volume": null,
+      "t3_persist": true,
+      "t3_port": 3775,
       "xfce_password": null,
       "xfce_port": null
     },
@@ -179,19 +149,29 @@
     "unencrypted_ports": [
       22
     ],
-    "volumes": {}
+    "volumes": {
+      "/root/.t3-storage": "volume:t3code-usage-v1"
+    }
   },
   "no_cloudflare": {
-    "encrypted_ports": [],
+    "encrypted_ports": [
+      3775
+    ],
     "env": {
+      "ANTIGRAVITY_DATA_DIR": "/root/.t3-storage/conversations",
+      "ENABLE_BROWSER": "1",
       "ENABLE_CLOUDFLARE": "0",
-      "NO_REPO": "1"
+      "ENABLE_T3": "1",
+      "ENABLE_T3_PERSISTENCE": "1",
+      "FLAGS_enforce_kernel_ipv6_support": "false",
+      "NO_REPO": "1",
+      "T3_PORT": "3775",
+      "T3_SSH_HOST": "box-00000000",
+      "T3_USAGE_VOLUME": "t3code-usage-v1"
     },
     "image_args": {
-      "browser": false,
       "modal_tooling": false,
       "react_native": false,
-      "t3": false,
       "xfce": false
     },
     "response": {
@@ -207,10 +187,8 @@
       "ssh_info": null,
       "t3_connect": null,
       "t3_pair_url": null,
-      "t3_persist": false,
-      "t3_port": null,
-      "t3_ssh_host": "box-00000000",
-      "t3_usage_volume": null,
+      "t3_persist": true,
+      "t3_port": 3775,
       "xfce_password": null,
       "xfce_port": null
     },
@@ -218,288 +196,11 @@
     "unencrypted_ports": [
       22
     ],
-    "volumes": {}
+    "volumes": {
+      "/root/.t3-storage": "volume:t3code-usage-v1"
+    }
   },
   "none": {
-    "encrypted_ports": [],
-    "env": {
-      "NO_REPO": "1"
-    },
-    "image_args": {
-      "browser": false,
-      "modal_tooling": false,
-      "react_native": false,
-      "t3": false,
-      "xfce": false
-    },
-    "response": {
-      "claude_profile": null,
-      "cloudflare_enabled": true,
-      "codex_profile": null,
-      "is_vm": false,
-      "memory_gb": null,
-      "metro_port": null,
-      "metro_url": null,
-      "sops_enabled": false,
-      "ssh_command": null,
-      "ssh_info": null,
-      "t3_connect": null,
-      "t3_pair_url": null,
-      "t3_persist": false,
-      "t3_port": null,
-      "t3_ssh_host": "box-00000000",
-      "t3_usage_volume": null,
-      "xfce_password": null,
-      "xfce_port": null
-    },
-    "runtime": "gvisor",
-    "unencrypted_ports": [
-      22
-    ],
-    "volumes": {}
-  },
-  "profile": {
-    "encrypted_ports": [],
-    "env": {
-      "MODAL_PROFILE": "work",
-      "NO_REPO": "1"
-    },
-    "image_args": {
-      "browser": false,
-      "modal_tooling": false,
-      "react_native": false,
-      "t3": false,
-      "xfce": false
-    },
-    "response": {
-      "claude_profile": null,
-      "cloudflare_enabled": true,
-      "codex_profile": null,
-      "is_vm": false,
-      "memory_gb": null,
-      "metro_port": null,
-      "metro_url": null,
-      "sops_enabled": false,
-      "ssh_command": null,
-      "ssh_info": null,
-      "t3_connect": null,
-      "t3_pair_url": null,
-      "t3_persist": false,
-      "t3_port": null,
-      "t3_ssh_host": "box-00000000",
-      "t3_usage_volume": null,
-      "xfce_password": null,
-      "xfce_port": null
-    },
-    "runtime": "gvisor",
-    "unencrypted_ports": [
-      22
-    ],
-    "volumes": {}
-  },
-  "react_native": {
-    "encrypted_ports": [
-      8081
-    ],
-    "env": {
-      "ENABLE_REACT_NATIVE": "1",
-      "METRO_PORT": "8081",
-      "NO_REPO": "1"
-    },
-    "image_args": {
-      "browser": false,
-      "modal_tooling": false,
-      "react_native": true,
-      "t3": false,
-      "xfce": false
-    },
-    "response": {
-      "claude_profile": null,
-      "cloudflare_enabled": true,
-      "codex_profile": null,
-      "is_vm": false,
-      "memory_gb": null,
-      "metro_port": 8081,
-      "metro_url": null,
-      "sops_enabled": false,
-      "ssh_command": null,
-      "ssh_info": null,
-      "t3_connect": null,
-      "t3_pair_url": null,
-      "t3_persist": false,
-      "t3_port": null,
-      "t3_ssh_host": "box-00000000",
-      "t3_usage_volume": null,
-      "xfce_password": null,
-      "xfce_port": null
-    },
-    "runtime": "gvisor",
-    "unencrypted_ports": [
-      22
-    ],
-    "volumes": {
-      "/root/.gradle/caches": "volume:gradle-caches",
-      "/root/.gradle/wrapper": "volume:gradle-wrapper"
-    }
-  },
-  "react_native_port": {
-    "encrypted_ports": [
-      9000
-    ],
-    "env": {
-      "ENABLE_REACT_NATIVE": "1",
-      "METRO_PORT": "9000",
-      "NO_REPO": "1"
-    },
-    "image_args": {
-      "browser": false,
-      "modal_tooling": false,
-      "react_native": true,
-      "t3": false,
-      "xfce": false
-    },
-    "response": {
-      "claude_profile": null,
-      "cloudflare_enabled": true,
-      "codex_profile": null,
-      "is_vm": false,
-      "memory_gb": null,
-      "metro_port": 9000,
-      "metro_url": null,
-      "sops_enabled": false,
-      "ssh_command": null,
-      "ssh_info": null,
-      "t3_connect": null,
-      "t3_pair_url": null,
-      "t3_persist": false,
-      "t3_port": null,
-      "t3_ssh_host": "box-00000000",
-      "t3_usage_volume": null,
-      "xfce_password": null,
-      "xfce_port": null
-    },
-    "runtime": "gvisor",
-    "unencrypted_ports": [
-      22
-    ],
-    "volumes": {
-      "/root/.gradle/caches": "volume:gradle-caches",
-      "/root/.gradle/wrapper": "volume:gradle-wrapper"
-    }
-  },
-  "repo_full_clone": {
-    "encrypted_ports": [],
-    "env": {
-      "FULL_CLONE": "1",
-      "GH_ORG": "owner",
-      "GH_REPO": "owner/repo"
-    },
-    "image_args": {
-      "browser": false,
-      "modal_tooling": false,
-      "react_native": false,
-      "t3": false,
-      "xfce": false
-    },
-    "response": {
-      "claude_profile": null,
-      "cloudflare_enabled": true,
-      "codex_profile": null,
-      "is_vm": false,
-      "memory_gb": null,
-      "metro_port": null,
-      "metro_url": null,
-      "sops_enabled": false,
-      "ssh_command": null,
-      "ssh_info": null,
-      "t3_connect": null,
-      "t3_pair_url": null,
-      "t3_persist": false,
-      "t3_port": null,
-      "t3_ssh_host": "repo-00000000",
-      "t3_usage_volume": null,
-      "xfce_password": null,
-      "xfce_port": null
-    },
-    "runtime": "gvisor",
-    "unencrypted_ports": [
-      22
-    ],
-    "volumes": {}
-  },
-  "snapshot": {
-    "encrypted_ports": [],
-    "env": {
-      "NO_REPO": "1",
-      "RESUME_SNAPSHOT": "1"
-    },
-    "image_args": null,
-    "response": {
-      "claude_profile": null,
-      "cloudflare_enabled": true,
-      "codex_profile": null,
-      "is_vm": false,
-      "memory_gb": null,
-      "metro_port": null,
-      "metro_url": null,
-      "sops_enabled": false,
-      "ssh_command": null,
-      "ssh_info": null,
-      "t3_connect": null,
-      "t3_pair_url": null,
-      "t3_persist": false,
-      "t3_port": null,
-      "t3_ssh_host": "box-00000000",
-      "t3_usage_volume": null,
-      "xfce_password": null,
-      "xfce_port": null
-    },
-    "runtime": "gvisor",
-    "unencrypted_ports": [
-      22
-    ],
-    "volumes": {}
-  },
-  "sops": {
-    "encrypted_ports": [],
-    "env": {
-      "ENABLE_SOPS": "1",
-      "NO_REPO": "1"
-    },
-    "image_args": {
-      "browser": false,
-      "modal_tooling": false,
-      "react_native": false,
-      "t3": false,
-      "xfce": false
-    },
-    "response": {
-      "claude_profile": null,
-      "cloudflare_enabled": true,
-      "codex_profile": null,
-      "is_vm": false,
-      "memory_gb": null,
-      "metro_port": null,
-      "metro_url": null,
-      "sops_enabled": true,
-      "ssh_command": null,
-      "ssh_info": null,
-      "t3_connect": null,
-      "t3_pair_url": null,
-      "t3_persist": false,
-      "t3_port": null,
-      "t3_ssh_host": "box-00000000",
-      "t3_usage_volume": null,
-      "xfce_password": null,
-      "xfce_port": null
-    },
-    "runtime": "gvisor",
-    "unencrypted_ports": [
-      22
-    ],
-    "volumes": {}
-  },
-  "t3": {
     "encrypted_ports": [
       3775
     ],
@@ -515,10 +216,8 @@
       "T3_USAGE_VOLUME": "t3code-usage-v1"
     },
     "image_args": {
-      "browser": true,
       "modal_tooling": false,
       "react_native": false,
-      "t3": true,
       "xfce": false
     },
     "response": {
@@ -536,8 +235,6 @@
       "t3_pair_url": null,
       "t3_persist": true,
       "t3_port": 3775,
-      "t3_ssh_host": "box-00000000",
-      "t3_usage_volume": "t3code-usage-v1",
       "xfce_password": null,
       "xfce_port": null
     },
@@ -549,9 +246,9 @@
       "/root/.t3-storage": "volume:t3code-usage-v1"
     }
   },
-  "t3_custom": {
+  "profile": {
     "encrypted_ports": [
-      4000
+      3775
     ],
     "env": {
       "ANTIGRAVITY_DATA_DIR": "/root/.t3-storage/conversations",
@@ -559,16 +256,15 @@
       "ENABLE_T3": "1",
       "ENABLE_T3_PERSISTENCE": "1",
       "FLAGS_enforce_kernel_ipv6_support": "false",
+      "MODAL_PROFILE": "work",
       "NO_REPO": "1",
-      "T3_PORT": "4000",
-      "T3_SSH_HOST": "my-alias",
-      "T3_USAGE_VOLUME": "my-volume"
+      "T3_PORT": "3775",
+      "T3_SSH_HOST": "box-00000000",
+      "T3_USAGE_VOLUME": "t3code-usage-v1"
     },
     "image_args": {
-      "browser": true,
       "modal_tooling": false,
       "react_native": false,
-      "t3": true,
       "xfce": false
     },
     "response": {
@@ -585,9 +281,7 @@
       "t3_connect": null,
       "t3_pair_url": null,
       "t3_persist": true,
-      "t3_port": 4000,
-      "t3_ssh_host": "my-alias",
-      "t3_usage_volume": "my-volume",
+      "t3_port": 3775,
       "xfce_password": null,
       "xfce_port": null
     },
@@ -596,26 +290,131 @@
       22
     ],
     "volumes": {
-      "/root/.t3-storage": "volume:my-volume"
+      "/root/.t3-storage": "volume:t3code-usage-v1"
     }
   },
-  "t3_no_persist": {
+  "react_native": {
+    "encrypted_ports": [
+      3775,
+      8081
+    ],
+    "env": {
+      "ANTIGRAVITY_DATA_DIR": "/root/.t3-storage/conversations",
+      "ENABLE_BROWSER": "1",
+      "ENABLE_REACT_NATIVE": "1",
+      "ENABLE_T3": "1",
+      "ENABLE_T3_PERSISTENCE": "1",
+      "FLAGS_enforce_kernel_ipv6_support": "false",
+      "METRO_PORT": "8081",
+      "NO_REPO": "1",
+      "T3_PORT": "3775",
+      "T3_SSH_HOST": "box-00000000",
+      "T3_USAGE_VOLUME": "t3code-usage-v1"
+    },
+    "image_args": {
+      "modal_tooling": false,
+      "react_native": true,
+      "xfce": false
+    },
+    "response": {
+      "claude_profile": null,
+      "cloudflare_enabled": true,
+      "codex_profile": null,
+      "is_vm": false,
+      "memory_gb": null,
+      "metro_port": 8081,
+      "metro_url": null,
+      "sops_enabled": false,
+      "ssh_command": null,
+      "ssh_info": null,
+      "t3_connect": null,
+      "t3_pair_url": null,
+      "t3_persist": true,
+      "t3_port": 3775,
+      "xfce_password": null,
+      "xfce_port": null
+    },
+    "runtime": "gvisor",
+    "unencrypted_ports": [
+      22
+    ],
+    "volumes": {
+      "/root/.gradle/caches": "volume:gradle-caches",
+      "/root/.gradle/wrapper": "volume:gradle-wrapper",
+      "/root/.t3-storage": "volume:t3code-usage-v1"
+    }
+  },
+  "react_native_port": {
+    "encrypted_ports": [
+      3775,
+      9000
+    ],
+    "env": {
+      "ANTIGRAVITY_DATA_DIR": "/root/.t3-storage/conversations",
+      "ENABLE_BROWSER": "1",
+      "ENABLE_REACT_NATIVE": "1",
+      "ENABLE_T3": "1",
+      "ENABLE_T3_PERSISTENCE": "1",
+      "FLAGS_enforce_kernel_ipv6_support": "false",
+      "METRO_PORT": "9000",
+      "NO_REPO": "1",
+      "T3_PORT": "3775",
+      "T3_SSH_HOST": "box-00000000",
+      "T3_USAGE_VOLUME": "t3code-usage-v1"
+    },
+    "image_args": {
+      "modal_tooling": false,
+      "react_native": true,
+      "xfce": false
+    },
+    "response": {
+      "claude_profile": null,
+      "cloudflare_enabled": true,
+      "codex_profile": null,
+      "is_vm": false,
+      "memory_gb": null,
+      "metro_port": 9000,
+      "metro_url": null,
+      "sops_enabled": false,
+      "ssh_command": null,
+      "ssh_info": null,
+      "t3_connect": null,
+      "t3_pair_url": null,
+      "t3_persist": true,
+      "t3_port": 3775,
+      "xfce_password": null,
+      "xfce_port": null
+    },
+    "runtime": "gvisor",
+    "unencrypted_ports": [
+      22
+    ],
+    "volumes": {
+      "/root/.gradle/caches": "volume:gradle-caches",
+      "/root/.gradle/wrapper": "volume:gradle-wrapper",
+      "/root/.t3-storage": "volume:t3code-usage-v1"
+    }
+  },
+  "repo_full_clone": {
     "encrypted_ports": [
       3775
     ],
     "env": {
+      "ANTIGRAVITY_DATA_DIR": "/root/.t3-storage/conversations",
       "ENABLE_BROWSER": "1",
       "ENABLE_T3": "1",
+      "ENABLE_T3_PERSISTENCE": "1",
       "FLAGS_enforce_kernel_ipv6_support": "false",
-      "NO_REPO": "1",
+      "FULL_CLONE": "1",
+      "GH_ORG": "owner",
+      "GH_REPO": "owner/repo",
       "T3_PORT": "3775",
-      "T3_SSH_HOST": "box-00000000"
+      "T3_SSH_HOST": "repo-00000000",
+      "T3_USAGE_VOLUME": "t3code-usage-v1"
     },
     "image_args": {
-      "browser": true,
       "modal_tooling": false,
       "react_native": false,
-      "t3": true,
       "xfce": false
     },
     "response": {
@@ -631,10 +430,8 @@
       "ssh_info": null,
       "t3_connect": null,
       "t3_pair_url": null,
-      "t3_persist": false,
+      "t3_persist": true,
       "t3_port": 3775,
-      "t3_ssh_host": "box-00000000",
-      "t3_usage_volume": null,
       "xfce_password": null,
       "xfce_port": null
     },
@@ -642,20 +439,162 @@
     "unencrypted_ports": [
       22
     ],
-    "volumes": {}
+    "volumes": {
+      "/root/.t3-storage": "volume:t3code-usage-v1"
+    }
   },
-  "vm": {
-    "encrypted_ports": [],
+  "snapshot": {
+    "encrypted_ports": [
+      3775
+    ],
     "env": {
-      "ENABLE_DOCKER": "1",
+      "ANTIGRAVITY_DATA_DIR": "/root/.t3-storage/conversations",
+      "ENABLE_BROWSER": "1",
+      "ENABLE_T3": "1",
+      "ENABLE_T3_PERSISTENCE": "1",
+      "FLAGS_enforce_kernel_ipv6_support": "false",
       "NO_REPO": "1",
-      "SWAP_GB": "2"
+      "RESUME_SNAPSHOT": "1",
+      "T3_PORT": "3775",
+      "T3_SSH_HOST": "box-00000000",
+      "T3_USAGE_VOLUME": "t3code-usage-v1"
+    },
+    "image_args": null,
+    "response": {
+      "claude_profile": null,
+      "cloudflare_enabled": true,
+      "codex_profile": null,
+      "is_vm": false,
+      "memory_gb": null,
+      "metro_port": null,
+      "metro_url": null,
+      "sops_enabled": false,
+      "ssh_command": null,
+      "ssh_info": null,
+      "t3_connect": null,
+      "t3_pair_url": null,
+      "t3_persist": true,
+      "t3_port": 3775,
+      "xfce_password": null,
+      "xfce_port": null
+    },
+    "runtime": "gvisor",
+    "unencrypted_ports": [
+      22
+    ],
+    "volumes": {
+      "/root/.t3-storage": "volume:t3code-usage-v1"
+    }
+  },
+  "sops": {
+    "encrypted_ports": [
+      3775
+    ],
+    "env": {
+      "ANTIGRAVITY_DATA_DIR": "/root/.t3-storage/conversations",
+      "ENABLE_BROWSER": "1",
+      "ENABLE_SOPS": "1",
+      "ENABLE_T3": "1",
+      "ENABLE_T3_PERSISTENCE": "1",
+      "FLAGS_enforce_kernel_ipv6_support": "false",
+      "NO_REPO": "1",
+      "T3_PORT": "3775",
+      "T3_SSH_HOST": "box-00000000",
+      "T3_USAGE_VOLUME": "t3code-usage-v1"
     },
     "image_args": {
-      "browser": false,
       "modal_tooling": false,
       "react_native": false,
-      "t3": false,
+      "xfce": false
+    },
+    "response": {
+      "claude_profile": null,
+      "cloudflare_enabled": true,
+      "codex_profile": null,
+      "is_vm": false,
+      "memory_gb": null,
+      "metro_port": null,
+      "metro_url": null,
+      "sops_enabled": true,
+      "ssh_command": null,
+      "ssh_info": null,
+      "t3_connect": null,
+      "t3_pair_url": null,
+      "t3_persist": true,
+      "t3_port": 3775,
+      "xfce_password": null,
+      "xfce_port": null
+    },
+    "runtime": "gvisor",
+    "unencrypted_ports": [
+      22
+    ],
+    "volumes": {
+      "/root/.t3-storage": "volume:t3code-usage-v1"
+    }
+  },
+  "testing": {
+    "env": {
+      "NO_REPO": "1",
+      "ENABLE_BROWSER": "1",
+      "ENABLE_T3": "1",
+      "T3_PORT": "3775",
+      "FLAGS_enforce_kernel_ipv6_support": "false",
+      "T3_SSH_HOST": "box-00000000",
+      "ENABLE_T3_PERSISTENCE": "0"
+    },
+    "encrypted_ports": [
+      3775
+    ],
+    "unencrypted_ports": [
+      22
+    ],
+    "volumes": {},
+    "runtime": "gvisor",
+    "image_args": {
+      "modal_tooling": false,
+      "react_native": false,
+      "xfce": false
+    },
+    "response": {
+      "ssh_info": null,
+      "ssh_command": null,
+      "metro_url": null,
+      "metro_port": null,
+      "t3_port": 3775,
+      "t3_pair_url": null,
+      "codex_profile": null,
+      "claude_profile": null,
+      "t3_persist": false,
+      "t3_connect": null,
+      "xfce_port": null,
+      "xfce_password": null,
+      "memory_gb": null,
+      "cloudflare_enabled": true,
+      "sops_enabled": false,
+      "is_vm": false
+    }
+  },
+  "vm": {
+    "encrypted_ports": [
+      3775
+    ],
+    "env": {
+      "ANTIGRAVITY_DATA_DIR": "/root/.t3-storage/conversations",
+      "ENABLE_BROWSER": "1",
+      "ENABLE_DOCKER": "1",
+      "ENABLE_T3": "1",
+      "ENABLE_T3_PERSISTENCE": "1",
+      "FLAGS_enforce_kernel_ipv6_support": "false",
+      "NO_REPO": "1",
+      "SWAP_GB": "2",
+      "T3_PORT": "3775",
+      "T3_SSH_HOST": "box-00000000",
+      "T3_USAGE_VOLUME": "t3code-usage-v1"
+    },
+    "image_args": {
+      "modal_tooling": false,
+      "react_native": false,
       "xfce": false
     },
     "response": {
@@ -671,10 +610,8 @@
       "ssh_info": null,
       "t3_connect": null,
       "t3_pair_url": null,
-      "t3_persist": false,
-      "t3_port": null,
-      "t3_ssh_host": "box-00000000",
-      "t3_usage_volume": null,
+      "t3_persist": true,
+      "t3_port": 3775,
       "xfce_password": null,
       "xfce_port": null
     },
@@ -682,20 +619,30 @@
     "unencrypted_ports": [
       22
     ],
-    "volumes": {}
+    "volumes": {
+      "/root/.t3-storage": "volume:t3code-usage-v1"
+    }
   },
   "vm_memory": {
-    "encrypted_ports": [],
+    "encrypted_ports": [
+      3775
+    ],
     "env": {
+      "ANTIGRAVITY_DATA_DIR": "/root/.t3-storage/conversations",
+      "ENABLE_BROWSER": "1",
       "ENABLE_DOCKER": "1",
+      "ENABLE_T3": "1",
+      "ENABLE_T3_PERSISTENCE": "1",
+      "FLAGS_enforce_kernel_ipv6_support": "false",
       "NO_REPO": "1",
-      "SWAP_GB": "8"
+      "SWAP_GB": "8",
+      "T3_PORT": "3775",
+      "T3_SSH_HOST": "box-00000000",
+      "T3_USAGE_VOLUME": "t3code-usage-v1"
     },
     "image_args": {
-      "browser": false,
       "modal_tooling": false,
       "react_native": false,
-      "t3": false,
       "xfce": false
     },
     "response": {
@@ -711,10 +658,8 @@
       "ssh_info": null,
       "t3_connect": null,
       "t3_pair_url": null,
-      "t3_persist": false,
-      "t3_port": null,
-      "t3_ssh_host": "box-00000000",
-      "t3_usage_volume": null,
+      "t3_persist": true,
+      "t3_port": 3775,
       "xfce_password": null,
       "xfce_port": null
     },
@@ -722,22 +667,32 @@
     "unencrypted_ports": [
       22
     ],
-    "volumes": {}
+    "volumes": {
+      "/root/.t3-storage": "volume:t3code-usage-v1"
+    }
   },
   "xfce": {
-    "encrypted_ports": [],
+    "encrypted_ports": [
+      3775
+    ],
     "env": {
+      "ANTIGRAVITY_DATA_DIR": "/root/.t3-storage/conversations",
+      "ENABLE_BROWSER": "1",
       "ENABLE_DOCKER": "1",
+      "ENABLE_T3": "1",
+      "ENABLE_T3_PERSISTENCE": "1",
       "ENABLE_XFCE": "1",
+      "FLAGS_enforce_kernel_ipv6_support": "false",
       "NO_REPO": "1",
       "SWAP_GB": "2",
+      "T3_PORT": "3775",
+      "T3_SSH_HOST": "box-00000000",
+      "T3_USAGE_VOLUME": "t3code-usage-v1",
       "XFCE_PORT": "3000"
     },
     "image_args": {
-      "browser": false,
       "modal_tooling": false,
       "react_native": false,
-      "t3": false,
       "xfce": true
     },
     "response": {
@@ -753,10 +708,8 @@
       "ssh_info": null,
       "t3_connect": null,
       "t3_pair_url": null,
-      "t3_persist": false,
-      "t3_port": null,
-      "t3_ssh_host": "box-00000000",
-      "t3_usage_volume": null,
+      "t3_persist": true,
+      "t3_port": 3775,
       "xfce_password": null,
       "xfce_port": 3000
     },
@@ -764,25 +717,34 @@
     "unencrypted_ports": [
       22
     ],
-    "volumes": {}
+    "volumes": {
+      "/root/.t3-storage": "volume:t3code-usage-v1"
+    }
   },
   "xfce_custom": {
     "encrypted_ports": [
+      3775,
       6080
     ],
     "env": {
+      "ANTIGRAVITY_DATA_DIR": "/root/.t3-storage/conversations",
+      "ENABLE_BROWSER": "1",
       "ENABLE_DOCKER": "1",
+      "ENABLE_T3": "1",
+      "ENABLE_T3_PERSISTENCE": "1",
       "ENABLE_XFCE": "1",
+      "FLAGS_enforce_kernel_ipv6_support": "false",
       "NO_REPO": "1",
       "SWAP_GB": "2",
+      "T3_PORT": "3775",
+      "T3_SSH_HOST": "box-00000000",
+      "T3_USAGE_VOLUME": "t3code-usage-v1",
       "XFCE_PASSWORD": "pw",
       "XFCE_PORT": "6080"
     },
     "image_args": {
-      "browser": false,
       "modal_tooling": false,
       "react_native": false,
-      "t3": false,
       "xfce": true
     },
     "response": {
@@ -798,10 +760,8 @@
       "ssh_info": null,
       "t3_connect": null,
       "t3_pair_url": null,
-      "t3_persist": false,
-      "t3_port": null,
-      "t3_ssh_host": "box-00000000",
-      "t3_usage_volume": null,
+      "t3_persist": true,
+      "t3_port": 3775,
       "xfce_password": "pw",
       "xfce_port": 6080
     },
@@ -809,23 +769,33 @@
     "unencrypted_ports": [
       22
     ],
-    "volumes": {}
+    "volumes": {
+      "/root/.t3-storage": "volume:t3code-usage-v1"
+    }
   },
   "xfce_web_port_password": {
-    "encrypted_ports": [],
+    "encrypted_ports": [
+      3775
+    ],
     "env": {
+      "ANTIGRAVITY_DATA_DIR": "/root/.t3-storage/conversations",
+      "ENABLE_BROWSER": "1",
       "ENABLE_DOCKER": "1",
+      "ENABLE_T3": "1",
+      "ENABLE_T3_PERSISTENCE": "1",
       "ENABLE_XFCE": "1",
+      "FLAGS_enforce_kernel_ipv6_support": "false",
       "NO_REPO": "1",
       "SWAP_GB": "2",
+      "T3_PORT": "3775",
+      "T3_SSH_HOST": "box-00000000",
+      "T3_USAGE_VOLUME": "t3code-usage-v1",
       "XFCE_PASSWORD": "pw",
       "XFCE_PORT": "3000"
     },
     "image_args": {
-      "browser": false,
       "modal_tooling": false,
       "react_native": false,
-      "t3": false,
       "xfce": true
     },
     "response": {
@@ -841,10 +811,8 @@
       "ssh_info": null,
       "t3_connect": null,
       "t3_pair_url": null,
-      "t3_persist": false,
-      "t3_port": null,
-      "t3_ssh_host": "box-00000000",
-      "t3_usage_volume": null,
+      "t3_persist": true,
+      "t3_port": 3775,
       "xfce_password": "pw",
       "xfce_port": 3000
     },
@@ -852,6 +820,8 @@
     "unencrypted_ports": [
       22
     ],
-    "volumes": {}
+    "volumes": {
+      "/root/.t3-storage": "volume:t3code-usage-v1"
+    }
   }
 }

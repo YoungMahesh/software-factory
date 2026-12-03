@@ -92,13 +92,12 @@ def launch_options(monkeypatch, tmp_path, request, *, on_host):
 
 
 @pytest.mark.parametrize("request_args, on_host, expected", [
-    ({"t3": True}, True, True),
-    ({"t3": True}, False, False),
-    ({"t3": False}, True, False),
-    ({"t3": True, "from_snapshot": "im-snapshot"}, True, False),
+    ({}, True, True),
+    ({}, False, False),
+    ({"from_snapshot": "im-snapshot"}, True, False),
 ])
 def test_only_fresh_t3_launches_on_the_host_ask_for_the_host_sign_in(monkeypatch, tmp_path, request_args, on_host, expected):
-    options = launch_options(monkeypatch, tmp_path, LaunchRequest(name="box", no_t3_persist=request_args["t3"], **request_args), on_host=on_host)
+    options = launch_options(monkeypatch, tmp_path, LaunchRequest(name="box", **request_args), on_host=on_host)
     assert bool(options.get("host_opencode")) is expected and bool(options.get("host_antigravity")) is expected
 
 
