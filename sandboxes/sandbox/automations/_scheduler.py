@@ -2,7 +2,9 @@
 from datetime import date, datetime, time, timedelta
 from zoneinfo import ZoneInfo
 
-IST = ZoneInfo("Asia/Kolkata")
+# The schedule clock of Automation Tasks: daily and IST only (ADR 0147). Its Task field is a Literal that must match.
+AUTOMATION_TIMEZONE = "Asia/Kolkata"
+IST = ZoneInfo(AUTOMATION_TIMEZONE)
 
 def _require_aware(now: datetime) -> datetime:
     if now.tzinfo is None:
