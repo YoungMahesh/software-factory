@@ -159,9 +159,29 @@ _LAUNCH_FAILURE_RULES: tuple[FailureRule, ...] = (
 )
 
 
+def validate_failure_rules(rules: tuple[FailureRule, ...]) -> None:
+    """Raises ValueError unless the table is non-empty, every status is 4xx or 5xx, no matcher repeats, and the last row is the catch-all."""
+    if not rules:
+        raise ValueError("launch failure table is empty")
+    matchers: set[tuple[type[Exception], tuple[str, ...] | None]] = set()
+    for row in rules:
+        if not isinstance(row.status, int) or not 400 <= row.status <= 599:
+            raise ValueError(f"launch failure rule for {row.exc_type.__name__} has status {row.status}, not 400-599")
+        key = (row.exc_type, row.markers)
+        if key in matchers:
+            raise ValueError(f"duplicate launch failure matcher: {row.exc_type.__name__} markers={row.markers}")
+        matchers.add(key)
+    last = rules[-1]
+    if last.exc_type is not Exception or last.markers is not None:
+        raise ValueError("the last launch failure rule must be the catch-all Exception row")
+
+
 def _launch_failure(exc: Exception) -> HTTPException:
     message = str(exc)
     rule = next(row for row in _LAUNCH_FAILURE_RULES if row.matches(exc))
     if rule.log is not None:
         logger.error("%s", rule.log.format(message=message))
     return HTTPException(status_code=rule.status, detail=rule.detail.format(message=message))
+
+
+validate_failure_rules(_LAUNCH_FAILURE_RULES)

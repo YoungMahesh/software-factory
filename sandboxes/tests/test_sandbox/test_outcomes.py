@@ -334,5 +334,36 @@ class TestLaunchFailureMapping(unittest.TestCase):
         self.assertEqual(self._map(KeyError("gone")), (500, "Failed to launch sandbox: 'gone'"))
 
 
+class TestFailureRuleValidation(unittest.TestCase):
+    CATCH_ALL = _outcomes.FailureRule(Exception, 500)
+
+    def test_the_shipped_table_validates(self):
+        _outcomes.validate_failure_rules(_outcomes._LAUNCH_FAILURE_RULES)
+
+    def test_an_empty_table_is_rejected(self):
+        with self.assertRaisesRegex(ValueError, "empty"):
+            _outcomes.validate_failure_rules(())
+
+    def test_a_status_outside_400_to_599_is_rejected(self):
+        for bad in (200, 399, 600):
+            with self.subTest(status=bad):
+                with self.assertRaisesRegex(ValueError, "not 400-599"):
+                    _outcomes.validate_failure_rules((_outcomes.FailureRule(ValueError, bad), self.CATCH_ALL))
+
+    def test_a_repeated_matcher_is_rejected(self):
+        with self.assertRaisesRegex(ValueError, "duplicate launch failure matcher"):
+            _outcomes.validate_failure_rules((
+                _outcomes.FailureRule(ValueError, 400),
+                _outcomes.FailureRule(ValueError, 422),
+                self.CATCH_ALL,
+            ))
+
+    def test_the_last_row_must_be_the_catch_all(self):
+        with self.assertRaisesRegex(ValueError, "catch-all"):
+            _outcomes.validate_failure_rules((_outcomes.FailureRule(ValueError, 400),))
+        with self.assertRaisesRegex(ValueError, "catch-all"):
+            _outcomes.validate_failure_rules((self.CATCH_ALL, _outcomes.FailureRule(ValueError, 400)))
+
+
 if __name__ == "__main__":
     unittest.main()
