@@ -401,7 +401,7 @@ export default function BuilderPage() {
                     {launchingNew && (
                       <div>
                         <label className="block text-muted mb-1">
-                          VM Swap Memory (GB)
+                          Swap base (GB)
                         </label>
                         <input
                           type="number"
@@ -421,6 +421,9 @@ export default function BuilderPage() {
                           placeholder={builderDraft.vm || builderDraft.xfce ? "1" : "VM off"}
                           className="w-full bg-canvas border border-hairline rounded-lg px-3 py-2 sm:py-1.5 text-base sm:text-xs text-ink focus:outline-none focus:border-primary disabled:opacity-50"
                         />
+                        <p className="mt-1 text-[11px] text-muted">
+                          The swapfile is 2 x this value. VM RAM is burstable up to 16 GB.
+                        </p>
                       </div>
                     )}
                   </div>

@@ -138,13 +138,6 @@ def run_sandbox_launch(
     if parser is None:
         parser = create_parser()
 
-    if args.memory is not None:
-        print(
-            "⚠️  Warning: --memory is deprecated. VM Sandboxes now use standard burstable RAM (128, 16384) MiB. "
-            f"Using value to configure swapfile ({args.memory * 2} GB).",
-            file=sys.stderr,
-        )
-
     req = LaunchRequest(
         repo=args.repo,
         testing=args.testing,

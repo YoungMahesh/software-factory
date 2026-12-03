@@ -214,7 +214,7 @@ function SnapshotLaunchModalContent({
             {vm && (
               <div className="pt-2 border-t border-hairline">
                 <label className="block text-[11px] font-medium text-muted mb-1">
-                  RAM Memory (GB)
+                  Swap base (GB)
                 </label>
                 <input
                   type="number"
@@ -227,6 +227,9 @@ function SnapshotLaunchModalContent({
                   placeholder="1"
                   className="w-full sm:w-24 bg-canvas border border-hairline rounded px-2.5 py-1.5 sm:py-1 text-base sm:text-xs text-ink"
                 />
+                <p className="text-[11px] text-muted mt-1">
+                  The swapfile is 2 x this value. VM RAM is burstable up to 16 GB.
+                </p>
               </div>
             )}
           </div>

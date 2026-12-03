@@ -97,6 +97,8 @@ modal-sandbox --name vm-box --vm --no-cloudflare
 modal-sandbox --name desktop-box --xfce
 ```
 
+With `--vm`, `--memory N` sizes the swapfile to 2 x N GB (2 GB by default); VM RAM is burstable up to 16 GB.
+
 Standalone launches (`--name`) require only `modal setup`. Repository launches (`--repo`) require `GH_TOKEN`; shorthand repository names also require `GH_ORG_NAME`. These direct launches are contributor-only; configure their environment using the [local development variables](docs/reference/environment.md#local-development-and-migration-seeds). The root `.env.example` is for Factory Host deployment.
 
 The launcher authorizes the public key in [`sandboxes/shared/ssh-key.pub`](sandboxes/shared/ssh-key.pub) and configures SSH to look for `~/.ssh/modal-sandbox`. The repository ships the maintainer's public key only (no private key), so generate your own pair and update `sandboxes/shared/ssh-key.pub` before connecting over SSH (or use `modal shell <sandbox-id>` directly):

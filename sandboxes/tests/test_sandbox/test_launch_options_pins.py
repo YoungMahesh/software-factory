@@ -102,6 +102,11 @@ def test_the_pinned_matrix_covers_exactly_the_cases_listed_here():
     assert set(json.loads((FIXTURES / "launcher_matrix.json").read_text())) == set(CASES)
 
 
+def test_vm_memory_sizes_swapfile_to_twice_the_value_or_two_gb_by_default():
+    assert run_case({"vm": True})["env"]["SWAP_GB"] == "2"
+    assert run_case({"vm": True, "memory": 4})["env"]["SWAP_GB"] == "8"
+
+
 # --- command line: parse result and --help text -------------------------------------------------
 
 LAUNCH_ARGV = [

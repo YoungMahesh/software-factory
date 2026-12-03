@@ -40,7 +40,7 @@ These flags choose the target, the run mode and snapshots. The launch options th
 | `--profile` | string | `None` | Modal Profile for launch and in-sandbox tooling. |
 | `--metro-port` | integer | `8081` | Metro port, used with `--react-native`. |
 | `--vm` | flag | `False` | Provision a Linux VM Sandbox with Docker daemon instead of standard container. |
-| `--memory` | integer | `None` | Deprecated: with `--vm`, sets swap to twice this value in GB; does not set VM RAM. |
+| `--memory` | integer | `None` | With `--vm`, sizes the swapfile to 2 x this value in GB (2 GB by default); VM RAM is burstable up to 16 GB. |
 | `--no-cloudflare` | flag | `False` | Disable Cloudflare application ingress; without a tunnel token startup also skips initialization. |
 | `--sops` | flag | `False` | Retain Age private key in `~/.config/sops` for interactive debugging. |
 | `--xfce` | flag | `False` | Provision an interactive XFCE 4 desktop and Google Chrome (automatically enforces `--vm`). |
