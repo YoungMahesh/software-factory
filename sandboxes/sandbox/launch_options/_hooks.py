@@ -8,7 +8,7 @@ from __future__ import annotations
 from collections.abc import Callable, Mapping
 from typing import TYPE_CHECKING, Any
 
-from shared.image import T3_STORAGE_MOUNT_PATH, get_gradle_volumes, get_t3_usage_volumes
+from shared.image import DEFAULT_T3_USAGE_VOLUME, T3_STORAGE_MOUNT_PATH, get_gradle_volumes, get_t3_usage_volumes
 
 if TYPE_CHECKING:
     from ._effects import LaunchEffects
@@ -22,14 +22,14 @@ def vm_swap(values: Mapping[str, Any], effects: LaunchEffects) -> None:
 
 
 def t3_persistence(values: Mapping[str, Any], effects: LaunchEffects) -> None:
-    """T3 Code usage persistence is derived: on with ``--t3`` unless ``--no-t3-persist``; it needs the usage volume."""
-    if values["no_t3_persist"]:
+    """Keep shared T3 history clean for throwaway test launches."""
+    if values.get("testing", False):
         return
     effects.t3_persist = True
     effects.env["ENABLE_T3_PERSISTENCE"] = "1"
-    effects.env["T3_USAGE_VOLUME"] = values["t3_usage_volume"]
+    effects.env["T3_USAGE_VOLUME"] = DEFAULT_T3_USAGE_VOLUME
     effects.env["ANTIGRAVITY_DATA_DIR"] = f"{T3_STORAGE_MOUNT_PATH}/conversations"
-    effects.volumes.update(get_t3_usage_volumes(name=values["t3_usage_volume"]))
+    effects.volumes.update(get_t3_usage_volumes(name=DEFAULT_T3_USAGE_VOLUME))
 
 
 def gradle_volumes(values: Mapping[str, Any], effects: LaunchEffects) -> None:

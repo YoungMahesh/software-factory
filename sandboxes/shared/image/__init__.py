@@ -55,7 +55,6 @@ from ._sandbox import (
     REMOTE_OPENCODE_CONFIG,
     REMOTE_T3_KEYBINDINGS,
     REMOTE_T3_WRAPPER,
-    browser_enabled,
     build_sandbox_image,
 )
 from ._tools import (
@@ -217,7 +216,6 @@ __all__ = [
     "UV_TOOL_DIR",
     "add_local_files_if_present",
     "base_image",
-    "browser_enabled",
     "build_sandbox_image",
     "get_gradle_volumes",
     "get_t3_usage_volume",

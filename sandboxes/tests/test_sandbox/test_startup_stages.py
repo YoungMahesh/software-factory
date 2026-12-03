@@ -9,12 +9,13 @@ from pathlib import Path
 import pytest
 
 from sandbox.launch_options import (
-    LAUNCH_OPTIONS, STARTUP_PHASES, Stage, check_stage_files, startup_stage_files, startup_stages, validate_options,
+    LAUNCH_OPTIONS, STARTUP_PHASES, UNCONDITIONAL_EFFECTS, Stage, check_stage_files, startup_stage_files,
+    startup_stages, validate_options,
 )
 from shared.image import LOCAL_STARTUP_SCRIPT, LOCAL_STARTUP_STAGES_DIR
 from sandbox.launch_options._validate import validate_stage_files
 
-BY_NAME = {option.name: option for option in LAUNCH_OPTIONS}
+BY_NAME = {option.name: option for option in (*LAUNCH_OPTIONS, *UNCONDITIONAL_EFFECTS)}
 BASH = shutil.which("bash")
 GUARD = re.compile(r'if \[ "\$\{(?P<var>ENABLE_[A-Z_0-9]+):-[01]?\}" (=|!=) "[01]" \]')
 
@@ -65,7 +66,7 @@ def test_each_stage_guards_itself_on_an_enable_variable_its_option_sets():
 
 
 def test_every_option_with_an_enable_variable_has_a_stage():
-    for option in LAUNCH_OPTIONS:
+    for option in (*LAUNCH_OPTIONS, *UNCONDITIONAL_EFFECTS):
         sets_enable = any(var.name.startswith("ENABLE_") for var in option.env)
         assert bool(option.stage) is sets_enable, option.name
 
@@ -107,14 +108,14 @@ def test_a_phase_without_a_stage_is_rejected():
 def test_stage_files_must_match_the_table(tmp_path):
     shutil.copytree(LOCAL_STARTUP_STAGES_DIR, tmp_path / "startup.d")
     stages = tmp_path / "startup.d"
-    validate_stage_files(LAUNCH_OPTIONS, stages)
+    validate_stage_files((*LAUNCH_OPTIONS, *UNCONDITIONAL_EFFECTS), stages)
     (stages / "tooling" / "20-react-native.sh").unlink()
     with pytest.raises(ValueError, match="tooling/20-react-native.sh is missing"):
-        validate_stage_files(LAUNCH_OPTIONS, stages)
+        validate_stage_files((*LAUNCH_OPTIONS, *UNCONDITIONAL_EFFECTS), stages)
     shutil.copy(LOCAL_STARTUP_STAGES_DIR / "tooling" / "20-react-native.sh", stages / "tooling" / "20-react-native.sh")
     (stages / "tooling" / "25-extra.sh").write_text("true\n")
     with pytest.raises(ValueError, match="no launch option declares"):
-        validate_stage_files(LAUNCH_OPTIONS, stages)
+        validate_stage_files((*LAUNCH_OPTIONS, *UNCONDITIONAL_EFFECTS), stages)
 
 
 # --- bash syntax -------------------------------------------------------------------------------------------------

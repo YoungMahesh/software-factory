@@ -269,8 +269,8 @@ class TestSandboxImageStaging(unittest.TestCase):
         mock_add_files.side_effect = lambda img, *args, **kwargs: img
 
         with patch("shared.image._sandbox.base_image", mock_image):
-            # Test T3
-            build_sandbox_image(t3=True)
+            # T3 and browser layers are included in every image.
+            build_sandbox_image()
             mock_add_files.assert_any_call(
                 mock_image,
                 [
@@ -289,12 +289,8 @@ class TestSandboxImageStaging(unittest.TestCase):
         mock_image.env.return_value = mock_image
 
         with patch("shared.image._sandbox.add_local_files_if_present", side_effect=lambda img, *args, **kwargs: img):
-            # Test vanilla launch
+            # T3 and browser layers are part of the default image.
             img = build_sandbox_image()
-            self.assertEqual(img, mock_base)
-
-            # Test t3 launch
-            build_sandbox_image(t3=True)
             mock_base.run_commands.assert_called_with(
                 "curl -fsSL https://opencode.ai/v2/install | bash"
             )

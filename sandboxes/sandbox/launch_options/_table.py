@@ -6,9 +6,8 @@ The order is the order of the options in ``modal-sandbox --help``. Add an option
 from __future__ import annotations
 
 from sandbox.config import DEFAULT_METRO_PORT, DEFAULT_T3_PORT, DEFAULT_WEB_PORT, DEFAULT_XFCE_PORT
-from shared.image import DEFAULT_T3_USAGE_VOLUME
 
-from ._option import EnvVar, LaunchOption, Tunnel
+from ._option import EnvVar, LaunchOption, Tunnel, UnconditionalEffect
 from ._stages import Stage
 from ._validate import validate_options
 
@@ -21,51 +20,6 @@ LAUNCH_OPTIONS: tuple[LaunchOption, ...] = (
         "Clone complete Git commit history instead of default shallow clone (--depth 50).",
         env=(EnvVar("FULL_CLONE", _ON),),
         doc='Perform a full Git clone (default is shallow clone with depth 50).',
-    ),
-    LaunchOption(
-        "browser", "--browser", "switch", False,
-        "Also pre-bake a headless Google Chrome shared by the Playwright and Chrome DevTools MCP servers. Implied by --t3.",
-        env=(EnvVar("ENABLE_BROWSER", _ON),), match_rank=3,
-        stage=(Stage("tooling", "browser", 40),), image_layers=("browser",),
-        doc='Pre-bake headless Playwright Chromium for browser automation (implied by `--t3`).',
-    ),
-    LaunchOption(
-        "t3", "--t3", "switch", False,
-        "Also run a T3 Code server in the sandbox and expose its WebUI over public HTTPS URL.",
-        aliases=("--t3code",),
-        env=(
-            EnvVar("ENABLE_T3", _ON), EnvVar("T3_PORT", option="t3_port"),
-            EnvVar("FLAGS_enforce_kernel_ipv6_support", "false"), EnvVar("T3_SSH_HOST", option="t3_ssh_host"),
-        ),
-        tunnel=Tunnel("t3_port", rank=1), hook="t3_persistence", implies=("browser",),
-        stage=(Stage("tooling", "t3-profile", 10), Stage("tooling", "t3-inspector", 50), Stage("services", "t3-server", 20)),
-        image_layers=("t3_opencode", "t3_runtime"),
-        doc='Launch T3 Code server with encrypted pairing URL and ASCII QR code.',
-    ),
-    LaunchOption(
-        "t3_port", "--t3-port", "value", DEFAULT_T3_PORT,
-        f"Port for the T3 Code server, only used with --t3 (default: {DEFAULT_T3_PORT})", type=int,
-        doc='T3 server port, used with `--t3`.',
-    ),
-    LaunchOption(
-        "t3_ssh_host", "--t3-ssh-host", "value", None,
-        "SSH host alias to use in T3 Code for 'Open in VS Code' links (defaults to sandbox instance name).",
-        requires=("t3",),
-        doc='Override SSH alias used by T3 and CLI connection registration; requires `--t3`.',
-        doc_default="Instance name",
-    ),
-    LaunchOption(
-        "t3_usage_volume", "--t3-usage-volume", "value", DEFAULT_T3_USAGE_VOLUME,
-        f"Modal Volume name used to persist T3 Code usage and transcripts (default: {DEFAULT_T3_USAGE_VOLUME}).",
-        requires=("t3",),
-        check_rank=1,
-        doc='History/transcript volume; requires `--t3`, incompatible with `--no-t3-persist`.',
-    ),
-    LaunchOption(
-        "no_t3_persist", "--no-t3-persist", "switch", False,
-        "Disable persistent T3 Code usage and transcript volume synchronization across sandboxes.",
-        requires=("t3",), conflicts=("t3_usage_volume",), match_rank=7, feature="t3_persist",
-        doc='Disable T3 history/transcript synchronization; requires `--t3`.',
     ),
     LaunchOption(
         "react_native", "--react-native", "switch", False,
@@ -147,4 +101,20 @@ LAUNCH_OPTIONS: tuple[LaunchOption, ...] = (
     ),
 )
 
-validate_options(LAUNCH_OPTIONS)
+UNCONDITIONAL_EFFECTS: tuple[UnconditionalEffect, ...] = (
+    UnconditionalEffect(
+        "browser", env=(EnvVar("ENABLE_BROWSER", _ON),),
+        stage=(Stage("tooling", "browser", 40),), image_layers=("browser",),
+    ),
+    UnconditionalEffect(
+        "t3", env=(EnvVar("ENABLE_T3", _ON), EnvVar("T3_PORT", str(DEFAULT_T3_PORT)),
+                  EnvVar("FLAGS_enforce_kernel_ipv6_support", "false"),
+                  EnvVar("T3_SSH_HOST", instance_name=True)),
+        tunnel_port=DEFAULT_T3_PORT, hook="t3_persistence",
+        stage=(Stage("tooling", "t3-profile", 10), Stage("tooling", "t3-inspector", 50),
+               Stage("services", "t3-server", 20)),
+        image_layers=("t3_opencode", "t3_runtime"),
+    ),
+)
+
+validate_options(LAUNCH_OPTIONS, UNCONDITIONAL_EFFECTS)

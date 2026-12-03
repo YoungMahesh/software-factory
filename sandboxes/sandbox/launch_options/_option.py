@@ -12,13 +12,14 @@ from ._stages import Stage
 class EnvVar:
     """An environment variable the launcher sets while its option is active.
 
-    Give either a constant ``value`` or the name of the option whose value is used (``option``).
+    Give a constant ``value``, an option name, or ``instance_name`` as its source.
     A variable that takes an option's value is left out when that value is empty.
     """
 
     name: str
     value: str | None = None
     option: str | None = None
+    instance_name: bool = False
 
 
 @dataclass(frozen=True)
@@ -66,6 +67,8 @@ class LaunchOption:
     implies: tuple[str, ...] = ()
     match_rank: int | None = None
     feature: str | None = None
+
+
     check_rank: int = 0
     stage: tuple[Stage, ...] = ()
     image_layers: tuple[str, ...] = ()
@@ -87,3 +90,15 @@ class LaunchOption:
     @property
     def matched(self) -> bool:
         return self.match_rank is not None
+
+
+@dataclass(frozen=True)
+class UnconditionalEffect:
+    """Effects installed for every new Development Sandbox launch."""
+
+    name: str
+    env: tuple[EnvVar, ...] = ()
+    tunnel_port: int | None = None
+    hook: str | None = None
+    stage: tuple[Stage, ...] = ()
+    image_layers: tuple[str, ...] = ()

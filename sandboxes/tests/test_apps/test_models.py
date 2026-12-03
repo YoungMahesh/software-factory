@@ -25,7 +25,7 @@ class TestAppModels(unittest.TestCase):
         self.assertFalse(payload.mobile_app)
         self.assertTrue(payload.vm)
         self.assertEqual(payload.memory, 1)
-        self.assertTrue(payload.t3)
+        self.assertNotIn("t3", CreateAppPayload.model_fields)
         self.assertTrue(payload.modal)
         self.assertTrue(payload.sops)
         self.assertTrue(payload.no_cloudflare)

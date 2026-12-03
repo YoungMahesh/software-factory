@@ -1,6 +1,9 @@
 """Fresh and snapshot launches claim provider profiles through the shared Profile Pool."""
 
 import json
+import os
+import subprocess
+import sys
 from types import SimpleNamespace
 from unittest.mock import MagicMock
 
@@ -12,6 +15,7 @@ from sandbox.core import LaunchRequest
 from sandbox.launcher import SandboxLauncher
 from sandbox.profile_pool import sandbox_claims
 from sandbox.profile_pool._launch import LocalTransport
+from sandbox.snapshots import snapshot_has_t3
 
 
 @pytest.fixture
@@ -58,7 +62,7 @@ def test_snapshot_and_fresh_launches_attach_available_profiles(launch_profiles, 
             for label in ("A", "C"):
                 setup.store.profile_pool(provider).begin_login({}, label)
     running = setup.launcher.launch(LaunchRequest(
-        name="new-sandbox", from_snapshot=from_snapshot, t3=True, no_t3_persist=True,
+        name="new-sandbox", from_snapshot=from_snapshot, snapshot_has_t3=True,
         profile="selected-modal-profile",
     ))
     options = setup.create.call_args.kwargs
@@ -84,10 +88,50 @@ def test_snapshot_and_fresh_launches_attach_available_profiles(launch_profiles, 
 
 def test_snapshot_without_t3_does_not_reserve_profiles(launch_profiles):
     setup = launch_profiles
-    setup.launcher.launch(LaunchRequest(name="plain", from_snapshot="im-snapshot", t3=False))
+    logs = []
+    setup.launcher._emit_log = logs.append
+    running = setup.launcher.launch(LaunchRequest(name="plain", from_snapshot="im-snapshot", snapshot_has_t3=False))
+    assert any("T3 Code is absent in this snapshot" in line for line in logs)
+    assert running.response.t3_port is None and not running.response.t3_persist
     for provider in ("codex", "claude"):
         assert OWNER not in volume(setup, provider).files
         assert not volume(setup, provider).mounts
+
+
+def test_snapshot_startup_preserves_t3_only_when_the_saved_image_has_it(tmp_path):
+    from sandbox._sandbox_startup import INSTALL_DEFAULTS
+
+    binary = tmp_path / "snapshot" / "opt" / "t3" / "t3"
+    script = INSTALL_DEFAULTS.replace("Path('/opt/t3/t3')", f"Path({str(binary)!r})")
+    command = "import json, os; print(json.dumps({key: os.environ.get(key) for key in ('ENABLE_T3', 'ENABLE_BROWSER', 'ENABLE_T3_PERSISTENCE', 'T3_PORT', 'T3_USAGE_VOLUME')}))"
+    env = {
+        "PATH": str(tmp_path / "empty-path"), "RESUME_SNAPSHOT": "1",
+        "ENABLE_T3": "1", "ENABLE_BROWSER": "1", "ENABLE_T3_PERSISTENCE": "1",
+        "T3_PORT": "3775", "T3_USAGE_VOLUME": "t3code-usage-v1",
+    }
+    argv = [sys.executable, "-c", script, "{}", sys.executable, "-c", command]
+
+    absent = subprocess.run(argv, env=env, capture_output=True, text=True, check=True)
+    assert json.loads(absent.stdout) == {key: None for key in json.loads(absent.stdout)}
+
+    binary.parent.mkdir(parents=True)
+    binary.touch()
+    present = subprocess.run(argv, env=env, capture_output=True, text=True, check=True)
+    assert json.loads(present.stdout) == {
+        "ENABLE_T3": "1", "ENABLE_BROWSER": "1", "ENABLE_T3_PERSISTENCE": "1",
+        "T3_PORT": "3775", "T3_USAGE_VOLUME": "t3code-usage-v1",
+    }
+
+
+@pytest.mark.parametrize(("record", "expected"), [
+    ({"image_id": "legacy", "t3": False, "t3_port": 4100}, None),
+    ({"image_id": "unknown", "has_t3": None}, None),
+    ({"image_id": "known-plain", "has_t3": False}, False),
+    ({"image_id": "known-t3", "has_t3": True}, True),
+])
+def test_snapshot_metadata_t3_presence_is_optional_for_legacy_records(monkeypatch, record, expected):
+    monkeypatch.setattr("sandbox.snapshots.get_snapshot", lambda image_id: record)
+    assert snapshot_has_t3(record["image_id"]) is expected
 
 
 @pytest.mark.parametrize("failure", ["claude-reservation", "sandbox-creation"])
@@ -99,7 +143,7 @@ def test_failed_snapshot_launch_releases_new_claims(launch_profiles, monkeypatch
         setup.create.side_effect = RuntimeError("creation failed")
     with pytest.raises(RuntimeError, match="failed"):
         setup.launcher.launch(LaunchRequest(name="new-sandbox", from_snapshot="im-snapshot",
-                                          t3=True, no_t3_persist=True))
+                                          snapshot_has_t3=True))
     for provider in ("codex", "claude"):
         assert OWNER not in volume(setup, provider).files
     if failure == "claude-reservation":

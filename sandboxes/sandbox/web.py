@@ -18,7 +18,6 @@ from fastapi import APIRouter, Depends, FastAPI, HTTPException, Query, Request, 
 from fastapi.responses import HTMLResponse, StreamingResponse
 from pydantic import BaseModel
 
-from shared.image import DEFAULT_T3_USAGE_VOLUME
 from sandbox import _outcomes
 from sandbox._auth import check_authentication
 from sandbox._host_routes import host_router
@@ -34,7 +33,6 @@ from sandbox.config import (
     DEFAULT_SNAPSHOT_TIMEOUT,
 )
 from sandbox.core import (
-    DEFAULT_T3_PORT,
     LaunchRequest,
     LaunchResponse,
     SnapshotResponse,
@@ -130,9 +128,6 @@ class SnapshotLaunchPayload(BaseModel):
     vm: bool = False
     memory: int | None = None
     no_cloudflare: bool = False
-    t3: bool = True
-    t3_usage_volume: str = DEFAULT_T3_USAGE_VOLUME
-    no_t3_persist: bool = False
     modal: bool = False
     sops: bool = False
     profile: str | None = None
@@ -150,13 +145,9 @@ class FreshSandboxLaunchPayload(BaseModel):
     vm: bool = True
     memory: int | None = 1
     no_cloudflare: bool = False
-    t3: bool = True
     t3_connect: bool = True
-    t3_usage_volume: str = DEFAULT_T3_USAGE_VOLUME
-    no_t3_persist: bool = False
     modal: bool = True
     sops: bool = True
-    browser: bool = False
     react_native: bool = False
 
 
@@ -261,7 +252,7 @@ def api_launch_fresh_sandbox(payload: FreshSandboxLaunchPayload) -> LaunchRespon
     """
     req = _build_fresh_launch_request(payload)
     response = _outcomes.launch(req, profile=payload.profile, origin="sandboxes")
-    return auto_link_launch(response, enabled=payload.t3_connect, t3=payload.t3,
+    return auto_link_launch(response, enabled=payload.t3_connect,
                             profile=payload.profile)
 
 
@@ -283,7 +274,7 @@ def api_launch_fresh_sandbox_stream(payload: FreshSandboxLaunchPayload) -> Strea
             try:
                 req = _build_fresh_launch_request(payload)
                 response = _outcomes.launch(req, profile=payload.profile, log_cb=log_cb, origin="sandboxes")
-                response = auto_link_launch(response, enabled=payload.t3_connect, t3=payload.t3,
+                response = auto_link_launch(response, enabled=payload.t3_connect,
                                             profile=payload.profile, log_cb=log_cb)
                 q.put({"type": "done", "response": response.model_dump()})
             except HTTPException as exc:

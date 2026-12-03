@@ -167,7 +167,6 @@ class TestLaunchCoordinator(unittest.TestCase):
 
             launch_req_arg = mock_launch.call_args[0][0]
             self.assertTrue(launch_req_arg.no_cloudflare)
-            self.assertTrue(launch_req_arg.t3)
             self.assertTrue(launch_req_arg.modal)
             self.assertTrue(launch_req_arg.sops)
             self.assertTrue(launch_req_arg.vm)

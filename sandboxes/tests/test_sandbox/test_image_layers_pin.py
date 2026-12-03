@@ -1,7 +1,8 @@
-"""Pins every combination of the optional layers of `build_sandbox_image` (ADR 0150 decision 5, ADR 0148 decision 7).
+"""Pins every combination of the remaining optional layers (ADR 0150 decision 5, ADR 0148 decision 7).
 
 Modal caches an image layer by its command text and the order of the layers before it, so the optional layers must
-keep their text AND their order for each of the 32 combinations of browser, modal_tooling, react_native, t3 and xfce.
+keep their text AND their order for each combination of modal_tooling, react_native and xfce. T3 and browser
+layers are unconditional and therefore appear in every recording.
 `fixtures/sandbox_image/layers.json` was recorded from `build_sandbox_image` as it was before the layers were
 declared in the Launch Option registry. The recorder stands in for the base image and logs every call made on it."""
 
@@ -16,7 +17,7 @@ import pytest
 
 SANDBOXES = Path(__file__).resolve().parents[2]
 FIXTURE = SANDBOXES / "tests" / "fixtures" / "sandbox_image" / "layers.json"
-FLAGS = ("browser", "modal_tooling", "react_native", "t3", "xfce")
+FLAGS = ("modal_tooling", "react_native", "xfce")
 
 
 class _Recorder:
@@ -72,7 +73,7 @@ def golden() -> dict[str, list]:
 
 def test_fixture_covers_every_combination(golden):
     assert sorted(golden) == sorted(combination_name(**flags) for flags in COMBINATIONS)
-    assert len(golden) == 32
+    assert len(golden) == 8
 
 
 @pytest.mark.parametrize("flags", COMBINATIONS, ids=[combination_name(**flags) for flags in COMBINATIONS])

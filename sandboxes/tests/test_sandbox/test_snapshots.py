@@ -234,6 +234,7 @@ class TestSnapshotRunnerExecution(unittest.TestCase):
 
         mock_sb = MagicMock()
         mock_sb.get_tags.return_value = {"instance_name": "resumed-original-deadbeef"}
+        mock_sb.tunnels.side_effect = RuntimeError("tunnel metadata unavailable")
         mock_from_id.return_value = mock_sb
         mock_sync, mock_vm = MagicMock(wait=MagicMock(return_value=0)), MagicMock(wait=MagicMock(return_value=1))
         mock_sb.exec.side_effect = lambda *a, **kw: mock_sync if a and a[0] == "sync" else mock_vm
@@ -252,6 +253,7 @@ class TestSnapshotRunnerExecution(unittest.TestCase):
             is_vm=False,
             profile="test-prof",
             store_name="sandbox-snapshots",
+            has_t3=None,
         )
 
     @patch("sandbox.lifecycle.resolve_instance_name", side_effect=RuntimeError("metadata unavailable"))

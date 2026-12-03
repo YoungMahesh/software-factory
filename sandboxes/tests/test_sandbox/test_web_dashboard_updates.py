@@ -84,7 +84,7 @@ class TestSandboxWebDashboardUpdates(unittest.TestCase):
         defaults = FreshSandboxLaunchPayload()
         self.assertTrue(defaults.vm)
         self.assertEqual(defaults.memory, 1)
-        self.assertTrue(defaults.t3)
+        self.assertNotIn("t3", FreshSandboxLaunchPayload.model_fields)
         self.assertTrue(defaults.modal)
         self.assertTrue(defaults.sops)
 
@@ -122,13 +122,10 @@ class TestSandboxWebDashboardUpdates(unittest.TestCase):
                     thought_level="medium",
                     memory=4,
                     testing=True,
-                    browser=True,
-                    no_t3_persist=True,
                     modal=False,
                     sops=False,
                     xfce=True,
                     xfce_port=3005,
-                    t3_port=3779,
                 )
             )
             self.assertEqual(custom_app.thought_level, "medium")

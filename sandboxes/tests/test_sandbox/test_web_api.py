@@ -8,7 +8,7 @@ from unittest.mock import MagicMock, patch
 
 from fastapi.testclient import TestClient
 
-from sandbox.core import LaunchResponse
+from sandbox.core import LaunchRequest, LaunchResponse
 from sandbox.web import FreshSandboxLaunchPayload, SnapshotLaunchPayload, app
 
 
@@ -288,14 +288,13 @@ class TestWebAPI(unittest.TestCase):
         mock_launch.return_value = (MagicMock(), mock_response)
 
         payload_obj = SnapshotLaunchPayload()
-        self.assertTrue(payload_obj.t3)
+        self.assertNotIn("t3", SnapshotLaunchPayload.model_fields)
         self.assertFalse(payload_obj.modal)
 
         response = self.client.post("/api/snapshots/im-snap1/launch", json={})
         self.assertEqual(response.status_code, 200)
         mock_launch.assert_called_once()
         req = mock_launch.call_args[0][0]
-        self.assertTrue(req.t3)
         self.assertFalse(req.modal)
         self.assertFalse(req.vm)
         self.assertIsNone(req.memory)
@@ -330,7 +329,7 @@ class TestWebAPI(unittest.TestCase):
         self.assertEqual(req.github_branch, "feature-x")
         self.assertTrue(req.testing)
         self.assertTrue(req.full_clone)
-        self.assertTrue(req.t3)
+        self.assertNotIn("t3", LaunchRequest.model_fields)
 
     @patch("sandbox.launcher.launch_sandbox")
     def test_launch_fresh_sandbox_standalone_mode(self, mock_launch):

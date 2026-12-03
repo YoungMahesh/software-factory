@@ -312,7 +312,7 @@ def test_a_launcher_whose_sandbox_cannot_be_created_gives_every_claim_back(launc
     launching.backend.default_liveness = ABSENT
     monkeypatch.setattr("modal.Sandbox.create", MagicMock(side_effect=RuntimeError("scheduling failed")))
     with pytest.raises(RuntimeError, match="scheduling failed"):
-        launcher(launching, tmp_path).launch(LaunchRequest(name="box", t3=True))
+        launcher(launching, tmp_path).launch(LaunchRequest(name="box"))
     assert owner_of(launching, "codex") is None and owner_of(launching, "claude") is None
 
 
@@ -323,7 +323,7 @@ def test_a_launcher_that_creates_its_sandbox_binds_it_within_modals_tag_limit(la
     create = MagicMock(return_value=sandbox)
     monkeypatch.setattr("modal.Sandbox.create", create)
 
-    running = launcher(launching, tmp_path).launch(LaunchRequest(name="box", t3=True, no_t3_persist=True))
+    running = launcher(launching, tmp_path).launch(LaunchRequest(name="box"))
 
     for provider in ("codex", "claude"):
         assert owner_of(launching, provider) == {"name": running.sandbox_name, "app": running.app_name, "id": "sb-1"}

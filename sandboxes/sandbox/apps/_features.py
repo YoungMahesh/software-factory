@@ -15,8 +15,7 @@ BUILDER_APP_NAME = "builder-sandbox"
 BOOTING_PREFIX = "booting-"
 
 # Features match as "at least these": the Launch Options marked `match_rank` (ADR 0150), listed in that
-# order. Modal Profile and testing mode match exactly and a T3 Code Server is always required. Settings
-# (memory, ports, volume, SSH host, passwords, full clone, Cloudflare) are never matched.
+# order. Modal Profile and testing mode match exactly and a T3 Code Server is always required.
 FEATURE_FLAGS = tuple(
     option.feature_name for option in sorted((o for o in LAUNCH_OPTIONS if o.matched), key=lambda o: o.match_rank)
 )
@@ -70,11 +69,11 @@ class FeatureRequirements(BaseModel):
             testing=bool(getattr(app, "testing", False)),
             vm="vm" in active_options({"vm": getattr(app, "vm", False), "xfce": getattr(app, "xfce", False)}),
             react_native=bool(getattr(app, "react_native", False) or getattr(app, "mobile_app", False)),
-            browser=bool(getattr(app, "browser", False)),
+            browser=True,
             xfce=bool(getattr(app, "xfce", False)),
             modal=bool(getattr(app, "modal", False)),
             sops=bool(getattr(app, "sops", False)),
-            t3_persist=not getattr(app, "no_t3_persist", False),
+            t3_persist=not bool(getattr(app, "testing", False)),
         )
 
 
@@ -112,8 +111,8 @@ def features_from_launch(
     profile: str | None = None,
 ) -> SandboxFeatures:
     """Builds the record for a sandbox the backend just launched."""
-    t3 = bool(req.t3)
-    active = active_options(launch_values(req))  # --xfce implies --vm, --t3 implies browser tooling
+    active = active_options(launch_values(req))
+    t3 = bool(response.t3_port is not None or response.t3_url or response.t3_pair_url)
     return SandboxFeatures(
         sandbox_id=response.sandbox_id,
         sandbox_name=response.sandbox_name,
@@ -126,9 +125,9 @@ def features_from_launch(
         vm="vm" in active,
         memory=req.memory if "vm" in active else None,
         react_native=bool(req.react_native),
-        browser="browser" in active,
+        browser=True,
         xfce=bool(req.xfce),
         modal=bool(req.modal),
         sops=bool(req.sops),
-        t3_persist=bool(t3 and not req.no_t3_persist),
+        t3_persist=bool(t3 and not req.testing),
     )

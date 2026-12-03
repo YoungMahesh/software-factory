@@ -50,7 +50,7 @@ class TestLaunchRoutesRecordSandboxFeatures(unittest.TestCase):
         rec = self._recorded()
         self.assertEqual((rec.sandbox_id, rec.origin, rec.status), ("sb-new", "sandboxes", "ready"))
         self.assertEqual((rec.vm, rec.memory, rec.react_native, rec.testing), (True, 2, True, True))
-        self.assertEqual((rec.t3, rec.modal, rec.sops, rec.t3_persist), (True, True, False, True))
+        self.assertEqual((rec.t3, rec.modal, rec.sops, rec.t3_persist), (True, True, False, False))
         self.assertEqual(rec.t3_url, "https://t3.example/sb-new")
 
     @patch(LAUNCH)

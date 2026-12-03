@@ -4,7 +4,7 @@ import dataclasses
 
 import pytest
 
-from sandbox.launch_options import LAUNCH_OPTIONS, active_options, image_layers, validate_options
+from sandbox.launch_options import LAUNCH_OPTIONS, UNCONDITIONAL_EFFECTS, active_options, image_layers, validate_options
 from shared.image import OPTIONAL_LAYER_IDS, OPTIONAL_LAYERS
 
 
@@ -13,16 +13,15 @@ def _with(name: str, **changes) -> list:
 
 
 def test_image_layers_come_from_the_options_that_add_them_and_those_they_imply():
-    assert image_layers([]) == frozenset()
-    assert image_layers(["browser"]) == {"browser"}
-    assert image_layers(["modal"]) == {"modal_tooling"}
-    assert image_layers(["t3"]) == {"t3_opencode", "t3_runtime", "browser"}
-    assert image_layers(["xfce", "react_native"]) == {"xfce", "react_native"}
-    assert "browser" in active_options({"t3": True})
+    unconditional = {"t3_opencode", "t3_runtime", "browser"}
+    assert image_layers([]) == unconditional
+    assert image_layers(["modal"]) == unconditional | {"modal_tooling"}
+    assert image_layers(["xfce", "react_native"]) == unconditional | {"xfce", "react_native"}
+    assert {item.name for item in UNCONDITIONAL_EFFECTS} == {"t3", "browser"}
 
 
 def test_every_optional_image_layer_belongs_to_exactly_one_option():
-    owned = [layer for option in LAUNCH_OPTIONS for layer in option.image_layers]
+    owned = [layer for option in (*LAUNCH_OPTIONS, *UNCONDITIONAL_EFFECTS) for layer in option.image_layers]
     assert sorted(owned) == sorted(OPTIONAL_LAYER_IDS)
 
 
@@ -36,8 +35,8 @@ def test_layers_are_applied_in_the_rank_order_of_the_cached_image():
 
 def test_a_bad_image_layer_is_rejected():
     with pytest.raises(ValueError, match="unknown image layer 'nope'"):
-        validate_options(_with("browser", image_layers=("nope",)))
+        validate_options(_with("modal", image_layers=("nope",)))
     with pytest.raises(ValueError, match="belongs to no option"):
-        validate_options(_with("browser", image_layers=()))
+        validate_options(_with("modal", image_layers=()))
     with pytest.raises(ValueError, match="duplicate image layer owner"):
         validate_options(_with("modal", image_layers=("modal_tooling", "browser")))

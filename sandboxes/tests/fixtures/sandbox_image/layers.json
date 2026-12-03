@@ -1,2893 +1,1066 @@
 {
- "none": [],
- "xfce": [
-  [
-   "apt_install",
-   [
-    "xfce4",
-    "xfce4-terminal",
-    "dbus-x11",
-    "tigervnc-standalone-server",
-    "tigervnc-tools",
-    "novnc",
-    "websockify",
-    "xdotool",
-    "scrot"
-   ],
-   {}
+  "none": [
+    [
+      "run_commands",
+      [
+        "curl -fsSL https://opencode.ai/v2/install | bash"
+      ],
+      {}
+    ],
+    [
+      "add_local_file",
+      [
+        "shared/opencode.json",
+        "/root/.config/opencode/opencode.json"
+      ],
+      {
+        "copy": true
+      }
+    ],
+    [
+      "add_local_file",
+      [
+        "scripts/codexprofile",
+        "/usr/local/bin/codexprofile"
+      ],
+      {
+        "copy": true
+      }
+    ],
+    [
+      "add_local_file",
+      [
+        "scripts/claudeprofile",
+        "/usr/local/bin/claudeprofile"
+      ],
+      {
+        "copy": true
+      }
+    ],
+    [
+      "run_commands",
+      [
+        "uvx playwright install --with-deps chromium",
+        "chmod -R 777 /root/.cache/ms-playwright 2>/dev/null || true"
+      ],
+      {}
+    ],
+    [
+      "run_commands",
+      [
+        "chmod 755 /usr/local/bin/codexprofile",
+        "chmod 755 /usr/local/bin/claudeprofile",
+        "npm install -g @openai/codex@0.171.0 @anthropic-ai/claude-code@2.1.332",
+        "mkdir -p /opt/t3",
+        "curl -fsSL https://github.com/pingdotgg/t3code/releases/download/v0.1.11/t3-0.1.11-linux-x64.tar.gz -o /tmp/t3.tar.gz",
+        "echo '2b691c07f5bcb5adea4a863d5324aae7db21bd6d82280cec7787836dcaa013e1  /tmp/t3.tar.gz' | sha256sum -c -",
+        "tar -xzf /tmp/t3.tar.gz -C /opt/t3 --strip-components=1",
+        "rm -f /tmp/t3.tar.gz",
+        "ln -sf /opt/t3/t3 /usr/local/bin/t3",
+        "python3 -c 'import base64; p = \"/opt/t3/t3\"; t1 = base64.b64decode(\"Y29uc3Qgc2hvcnRIb3N0bmFtZSA9ICh5aWVsZCogSG9zdG5hbWUpLnNwbGl0KCIuIilbMF0/LnRyaW0oKTsKCQkJaWYgKHNob3J0SG9zdG5hbWUgIT09IHZvaWQgMCAmJiBzaG9ydEhvc3RuYW1lLmxlbmd0aCA+IDApIHRhcmdldHMucHVzaCh7CgkJCQlraW5kOiAibWRucyIsCgkJCQlob3N0OiBgJHtzaG9ydEhvc3RuYW1lfS5sb2NhbGAsCgkJCQkuLi51c2VybmFtZSA9PT0gbnVsbCA/IHt9IDogeyB1c2VybmFtZSB9CgkJCX0pOwoJCQk=\"); r1 = base64.b64decode(\"Y29uc3QgaCA9IHByb2Nlc3MuZW52LlQzX1NTSF9IT1NUfHwgcHJvY2Vzcy5lbnYuU0FOREJPWF9OQU1FOwoJCQljb25zdCBzID0gaCB8fCAoeWllbGQqIEhvc3RuYW1lKS5zcGxpdCgiLiIpWzBdPy50cmltKCk7CgkJCWlmIChzKSB0YXJnZXRzLnB1c2goewoJCQkJa2luZDogIm1kbnMiLAoJCQkJaG9zdDogaCB8fCBgJHtzfS5sb2NhbGAsCgkJCQkuLi51c2VybmFtZSA9PT0gbnVsbCA/IHt9IDogeyB1c2VybmFtZSB9CgkJCX0pOwoJCQk=\"); t2 = base64.b64decode(\"QlVJTFRfSU5fRFJJVkVSX09SREVSID0gWwoJCSJjb2RleCIsCgkJImNsYXVkZUFnZW50IiwKCQkiY3Vyc29yIiwKCQkiZ3JvayIsCgkJIm9wZW5jb2RlIiwKCQkiYW50aWdyYXZpdHkiLAoJCSJmeCIsCgkJImtpcm8iCgldOw==\"); r2 = base64.b64decode(\"QlVJTFRfSU5fRFJJVkVSX09SREVSID0gWwoJCSJjb2RleCIsCgkJImNsYXVkZUFnZW50IiwKCQkiY3Vyc29yIiwKCQkiZ3JvayIsCgkJImFudGlncmF2aXR5IiwKCQkib3BlbmNvZGUiLAoJCSJmeCIsCgkJImtpcm8iCgldOw==\"); assert len(t1) == len(r1) == 248; assert len(t2) == len(r2) == 127; c = open(p, \"rb\").read(); c = c.replace(t1, r1, 1) if t1 in c else c; c = c.replace(t2, r2, 1) if t2 in c else c; open(p, \"wb\").write(c)'",
+        "mkdir -p /root/.t3/tools/antigravity-acp/linux-x64/versions/af3f0be58b8475940d79f9abea19e762ecc3d265ea9f56cff8dd805e27ba299b",
+        "curl -fsSL https://storage.googleapis.com/antigravity-public/antigravity-cli/1.5.15-5514532022517760/linux-x64/cli_linux_x64.tar.gz | tar -xz -C /root/.t3/tools/antigravity-acp/linux-x64/versions/af3f0be58b8475940d79f9abea19e762ecc3d265ea9f56cff8dd805e27ba299b",
+        "chmod 0755 /root/.t3/tools/antigravity-acp/linux-x64/versions/af3f0be58b8475940d79f9abea19e762ecc3d265ea9f56cff8dd805e27ba299b/antigravity",
+        "echo '{\"releaseId\":\"af3f0be58b8475940d79f9abea19e762ecc3d265ea9f56cff8dd805e27ba299b\",\"version\":\"1.5.15\",\"executable\":{\"name\":\"antigravity\",\"bytes\":273879752}}' > /root/.t3/tools/antigravity-acp/linux-x64/versions/af3f0be58b8475940d79f9abea19e762ecc3d265ea9f56cff8dd805e27ba299b/.install-complete.json",
+        "echo '{\"releaseId\":\"af3f0be58b8475940d79f9abea19e762ecc3d265ea9f56cff8dd805e27ba299b\"}' > /root/.t3/tools/antigravity-acp/linux-x64/active.json",
+        "/opt/t3/t3 browser setup"
+      ],
+      {}
+    ],
+    [
+      "add_local_file",
+      [
+        "shared/t3-keybindings.json",
+        "/root/.t3/userdata/keybindings.json"
+      ],
+      {
+        "copy": true
+      }
+    ],
+    [
+      "add_local_file",
+      [
+        "shared/t3-wrapper.sh",
+        "/usr/local/bin/t3"
+      ],
+      {
+        "copy": true
+      }
+    ],
+    [
+      "env",
+      [
+        {
+          "PATH": "/root/.opencode/bin:${PATH}"
+        }
+      ],
+      {}
+    ]
   ],
-  [
-   "run_commands",
-   [
-    "wget -q -O /tmp/chrome.deb https://dl.google.com/linux/direct/google-chrome-stable_current_amd64.deb",
-    "apt-get install -y /tmp/chrome.deb && rm -f /tmp/chrome.deb",
-    "sed -i 's/CLEANUP => 1/CLEANUP => 0/' /usr/share/perl5/TigerVNC/Wrapper.pm 2>/dev/null || true",
-    "sed -i 's|\"$HERE/chrome\"|\"$HERE/chrome\" --no-sandbox --disable-dev-shm-usage|' /opt/google/chrome/google-chrome 2>/dev/null || true",
-    "sed -i 's|Exec=/usr/bin/google-chrome-stable|Exec=/usr/bin/google-chrome-stable --no-sandbox --disable-dev-shm-usage|' /usr/share/applications/google-chrome.desktop 2>/dev/null || true"
-   ],
-   {}
+  "xfce": [
+    [
+      "run_commands",
+      [
+        "curl -fsSL https://opencode.ai/v2/install | bash"
+      ],
+      {}
+    ],
+    [
+      "add_local_file",
+      [
+        "shared/opencode.json",
+        "/root/.config/opencode/opencode.json"
+      ],
+      {
+        "copy": true
+      }
+    ],
+    [
+      "add_local_file",
+      [
+        "scripts/codexprofile",
+        "/usr/local/bin/codexprofile"
+      ],
+      {
+        "copy": true
+      }
+    ],
+    [
+      "add_local_file",
+      [
+        "scripts/claudeprofile",
+        "/usr/local/bin/claudeprofile"
+      ],
+      {
+        "copy": true
+      }
+    ],
+    [
+      "run_commands",
+      [
+        "uvx playwright install --with-deps chromium",
+        "chmod -R 777 /root/.cache/ms-playwright 2>/dev/null || true"
+      ],
+      {}
+    ],
+    [
+      "run_commands",
+      [
+        "chmod 755 /usr/local/bin/codexprofile",
+        "chmod 755 /usr/local/bin/claudeprofile",
+        "npm install -g @openai/codex@0.171.0 @anthropic-ai/claude-code@2.1.332",
+        "mkdir -p /opt/t3",
+        "curl -fsSL https://github.com/pingdotgg/t3code/releases/download/v0.1.11/t3-0.1.11-linux-x64.tar.gz -o /tmp/t3.tar.gz",
+        "echo '2b691c07f5bcb5adea4a863d5324aae7db21bd6d82280cec7787836dcaa013e1  /tmp/t3.tar.gz' | sha256sum -c -",
+        "tar -xzf /tmp/t3.tar.gz -C /opt/t3 --strip-components=1",
+        "rm -f /tmp/t3.tar.gz",
+        "ln -sf /opt/t3/t3 /usr/local/bin/t3",
+        "python3 -c 'import base64; p = \"/opt/t3/t3\"; t1 = base64.b64decode(\"Y29uc3Qgc2hvcnRIb3N0bmFtZSA9ICh5aWVsZCogSG9zdG5hbWUpLnNwbGl0KCIuIilbMF0/LnRyaW0oKTsKCQkJaWYgKHNob3J0SG9zdG5hbWUgIT09IHZvaWQgMCAmJiBzaG9ydEhvc3RuYW1lLmxlbmd0aCA+IDApIHRhcmdldHMucHVzaCh7CgkJCQlraW5kOiAibWRucyIsCgkJCQlob3N0OiBgJHtzaG9ydEhvc3RuYW1lfS5sb2NhbGAsCgkJCQkuLi51c2VybmFtZSA9PT0gbnVsbCA/IHt9IDogeyB1c2VybmFtZSB9CgkJCX0pOwoJCQk=\"); r1 = base64.b64decode(\"Y29uc3QgaCA9IHByb2Nlc3MuZW52LlQzX1NTSF9IT1NUfHwgcHJvY2Vzcy5lbnYuU0FOREJPWF9OQU1FOwoJCQljb25zdCBzID0gaCB8fCAoeWllbGQqIEhvc3RuYW1lKS5zcGxpdCgiLiIpWzBdPy50cmltKCk7CgkJCWlmIChzKSB0YXJnZXRzLnB1c2goewoJCQkJa2luZDogIm1kbnMiLAoJCQkJaG9zdDogaCB8fCBgJHtzfS5sb2NhbGAsCgkJCQkuLi51c2VybmFtZSA9PT0gbnVsbCA/IHt9IDogeyB1c2VybmFtZSB9CgkJCX0pOwoJCQk=\"); t2 = base64.b64decode(\"QlVJTFRfSU5fRFJJVkVSX09SREVSID0gWwoJCSJjb2RleCIsCgkJImNsYXVkZUFnZW50IiwKCQkiY3Vyc29yIiwKCQkiZ3JvayIsCgkJIm9wZW5jb2RlIiwKCQkiYW50aWdyYXZpdHkiLAoJCSJmeCIsCgkJImtpcm8iCgldOw==\"); r2 = base64.b64decode(\"QlVJTFRfSU5fRFJJVkVSX09SREVSID0gWwoJCSJjb2RleCIsCgkJImNsYXVkZUFnZW50IiwKCQkiY3Vyc29yIiwKCQkiZ3JvayIsCgkJImFudGlncmF2aXR5IiwKCQkib3BlbmNvZGUiLAoJCSJmeCIsCgkJImtpcm8iCgldOw==\"); assert len(t1) == len(r1) == 248; assert len(t2) == len(r2) == 127; c = open(p, \"rb\").read(); c = c.replace(t1, r1, 1) if t1 in c else c; c = c.replace(t2, r2, 1) if t2 in c else c; open(p, \"wb\").write(c)'",
+        "mkdir -p /root/.t3/tools/antigravity-acp/linux-x64/versions/af3f0be58b8475940d79f9abea19e762ecc3d265ea9f56cff8dd805e27ba299b",
+        "curl -fsSL https://storage.googleapis.com/antigravity-public/antigravity-cli/1.5.15-5514532022517760/linux-x64/cli_linux_x64.tar.gz | tar -xz -C /root/.t3/tools/antigravity-acp/linux-x64/versions/af3f0be58b8475940d79f9abea19e762ecc3d265ea9f56cff8dd805e27ba299b",
+        "chmod 0755 /root/.t3/tools/antigravity-acp/linux-x64/versions/af3f0be58b8475940d79f9abea19e762ecc3d265ea9f56cff8dd805e27ba299b/antigravity",
+        "echo '{\"releaseId\":\"af3f0be58b8475940d79f9abea19e762ecc3d265ea9f56cff8dd805e27ba299b\",\"version\":\"1.5.15\",\"executable\":{\"name\":\"antigravity\",\"bytes\":273879752}}' > /root/.t3/tools/antigravity-acp/linux-x64/versions/af3f0be58b8475940d79f9abea19e762ecc3d265ea9f56cff8dd805e27ba299b/.install-complete.json",
+        "echo '{\"releaseId\":\"af3f0be58b8475940d79f9abea19e762ecc3d265ea9f56cff8dd805e27ba299b\"}' > /root/.t3/tools/antigravity-acp/linux-x64/active.json",
+        "/opt/t3/t3 browser setup"
+      ],
+      {}
+    ],
+    [
+      "add_local_file",
+      [
+        "shared/t3-keybindings.json",
+        "/root/.t3/userdata/keybindings.json"
+      ],
+      {
+        "copy": true
+      }
+    ],
+    [
+      "add_local_file",
+      [
+        "shared/t3-wrapper.sh",
+        "/usr/local/bin/t3"
+      ],
+      {
+        "copy": true
+      }
+    ],
+    [
+      "apt_install",
+      [
+        "xfce4",
+        "xfce4-terminal",
+        "dbus-x11",
+        "tigervnc-standalone-server",
+        "tigervnc-tools",
+        "novnc",
+        "websockify",
+        "xdotool",
+        "scrot"
+      ],
+      {}
+    ],
+    [
+      "run_commands",
+      [
+        "wget -q -O /tmp/chrome.deb https://dl.google.com/linux/direct/google-chrome-stable_current_amd64.deb",
+        "apt-get install -y /tmp/chrome.deb && rm -f /tmp/chrome.deb",
+        "sed -i 's/CLEANUP => 1/CLEANUP => 0/' /usr/share/perl5/TigerVNC/Wrapper.pm 2>/dev/null || true",
+        "sed -i 's|\"$HERE/chrome\"|\"$HERE/chrome\" --no-sandbox --disable-dev-shm-usage|' /opt/google/chrome/google-chrome 2>/dev/null || true",
+        "sed -i 's|Exec=/usr/bin/google-chrome-stable|Exec=/usr/bin/google-chrome-stable --no-sandbox --disable-dev-shm-usage|' /usr/share/applications/google-chrome.desktop 2>/dev/null || true"
+      ],
+      {}
+    ],
+    [
+      "env",
+      [
+        {
+          "PATH": "/root/.opencode/bin:${PATH}"
+        }
+      ],
+      {}
+    ]
+  ],
+  "react_native": [
+    [
+      "env",
+      [
+        {
+          "DEBIAN_FRONTEND": "noninteractive",
+          "ANDROID_HOME": "/opt/android-sdk",
+          "ANDROID_SDK_ROOT": "/opt/android-sdk",
+          "JAVA_HOME": "/usr/lib/jvm/java-17-openjdk-amd64"
+        }
+      ],
+      {}
+    ],
+    [
+      "apt_install",
+      [
+        "openjdk-17-jdk",
+        "watchman"
+      ],
+      {}
+    ],
+    [
+      "run_commands",
+      [
+        "npm install -g --ignore-scripts @expo/ngrok",
+        "mkdir -p /opt/android-sdk/cmdline-tools",
+        "curl -fsSL https://dl.google.com/android/repository/commandlinetools-linux-11076708_latest.zip -o /tmp/cmdline-tools.zip",
+        "unzip -q /tmp/cmdline-tools.zip -d /opt/android-sdk/cmdline-tools",
+        "mv /opt/android-sdk/cmdline-tools/cmdline-tools /opt/android-sdk/cmdline-tools/latest",
+        "rm -f /tmp/cmdline-tools.zip",
+        "yes | /opt/android-sdk/cmdline-tools/latest/bin/sdkmanager --licenses > /dev/null || true",
+        "/opt/android-sdk/cmdline-tools/latest/bin/sdkmanager 'platform-tools' 'platforms;android-34' 'build-tools;34.0.0' 'cmake;3.22.1' 'ndk;26.1.10909125'",
+        "mkdir -p /root/.gradle /run/user/0"
+      ],
+      {}
+    ],
+    [
+      "run_commands",
+      [
+        "curl -fsSL https://opencode.ai/v2/install | bash"
+      ],
+      {}
+    ],
+    [
+      "add_local_file",
+      [
+        "shared/opencode.json",
+        "/root/.config/opencode/opencode.json"
+      ],
+      {
+        "copy": true
+      }
+    ],
+    [
+      "add_local_file",
+      [
+        "scripts/codexprofile",
+        "/usr/local/bin/codexprofile"
+      ],
+      {
+        "copy": true
+      }
+    ],
+    [
+      "add_local_file",
+      [
+        "scripts/claudeprofile",
+        "/usr/local/bin/claudeprofile"
+      ],
+      {
+        "copy": true
+      }
+    ],
+    [
+      "run_commands",
+      [
+        "uvx playwright install --with-deps chromium",
+        "chmod -R 777 /root/.cache/ms-playwright 2>/dev/null || true"
+      ],
+      {}
+    ],
+    [
+      "run_commands",
+      [
+        "chmod 755 /usr/local/bin/codexprofile",
+        "chmod 755 /usr/local/bin/claudeprofile",
+        "npm install -g @openai/codex@0.171.0 @anthropic-ai/claude-code@2.1.332",
+        "mkdir -p /opt/t3",
+        "curl -fsSL https://github.com/pingdotgg/t3code/releases/download/v0.1.11/t3-0.1.11-linux-x64.tar.gz -o /tmp/t3.tar.gz",
+        "echo '2b691c07f5bcb5adea4a863d5324aae7db21bd6d82280cec7787836dcaa013e1  /tmp/t3.tar.gz' | sha256sum -c -",
+        "tar -xzf /tmp/t3.tar.gz -C /opt/t3 --strip-components=1",
+        "rm -f /tmp/t3.tar.gz",
+        "ln -sf /opt/t3/t3 /usr/local/bin/t3",
+        "python3 -c 'import base64; p = \"/opt/t3/t3\"; t1 = base64.b64decode(\"Y29uc3Qgc2hvcnRIb3N0bmFtZSA9ICh5aWVsZCogSG9zdG5hbWUpLnNwbGl0KCIuIilbMF0/LnRyaW0oKTsKCQkJaWYgKHNob3J0SG9zdG5hbWUgIT09IHZvaWQgMCAmJiBzaG9ydEhvc3RuYW1lLmxlbmd0aCA+IDApIHRhcmdldHMucHVzaCh7CgkJCQlraW5kOiAibWRucyIsCgkJCQlob3N0OiBgJHtzaG9ydEhvc3RuYW1lfS5sb2NhbGAsCgkJCQkuLi51c2VybmFtZSA9PT0gbnVsbCA/IHt9IDogeyB1c2VybmFtZSB9CgkJCX0pOwoJCQk=\"); r1 = base64.b64decode(\"Y29uc3QgaCA9IHByb2Nlc3MuZW52LlQzX1NTSF9IT1NUfHwgcHJvY2Vzcy5lbnYuU0FOREJPWF9OQU1FOwoJCQljb25zdCBzID0gaCB8fCAoeWllbGQqIEhvc3RuYW1lKS5zcGxpdCgiLiIpWzBdPy50cmltKCk7CgkJCWlmIChzKSB0YXJnZXRzLnB1c2goewoJCQkJa2luZDogIm1kbnMiLAoJCQkJaG9zdDogaCB8fCBgJHtzfS5sb2NhbGAsCgkJCQkuLi51c2VybmFtZSA9PT0gbnVsbCA/IHt9IDogeyB1c2VybmFtZSB9CgkJCX0pOwoJCQk=\"); t2 = base64.b64decode(\"QlVJTFRfSU5fRFJJVkVSX09SREVSID0gWwoJCSJjb2RleCIsCgkJImNsYXVkZUFnZW50IiwKCQkiY3Vyc29yIiwKCQkiZ3JvayIsCgkJIm9wZW5jb2RlIiwKCQkiYW50aWdyYXZpdHkiLAoJCSJmeCIsCgkJImtpcm8iCgldOw==\"); r2 = base64.b64decode(\"QlVJTFRfSU5fRFJJVkVSX09SREVSID0gWwoJCSJjb2RleCIsCgkJImNsYXVkZUFnZW50IiwKCQkiY3Vyc29yIiwKCQkiZ3JvayIsCgkJImFudGlncmF2aXR5IiwKCQkib3BlbmNvZGUiLAoJCSJmeCIsCgkJImtpcm8iCgldOw==\"); assert len(t1) == len(r1) == 248; assert len(t2) == len(r2) == 127; c = open(p, \"rb\").read(); c = c.replace(t1, r1, 1) if t1 in c else c; c = c.replace(t2, r2, 1) if t2 in c else c; open(p, \"wb\").write(c)'",
+        "mkdir -p /root/.t3/tools/antigravity-acp/linux-x64/versions/af3f0be58b8475940d79f9abea19e762ecc3d265ea9f56cff8dd805e27ba299b",
+        "curl -fsSL https://storage.googleapis.com/antigravity-public/antigravity-cli/1.5.15-5514532022517760/linux-x64/cli_linux_x64.tar.gz | tar -xz -C /root/.t3/tools/antigravity-acp/linux-x64/versions/af3f0be58b8475940d79f9abea19e762ecc3d265ea9f56cff8dd805e27ba299b",
+        "chmod 0755 /root/.t3/tools/antigravity-acp/linux-x64/versions/af3f0be58b8475940d79f9abea19e762ecc3d265ea9f56cff8dd805e27ba299b/antigravity",
+        "echo '{\"releaseId\":\"af3f0be58b8475940d79f9abea19e762ecc3d265ea9f56cff8dd805e27ba299b\",\"version\":\"1.5.15\",\"executable\":{\"name\":\"antigravity\",\"bytes\":273879752}}' > /root/.t3/tools/antigravity-acp/linux-x64/versions/af3f0be58b8475940d79f9abea19e762ecc3d265ea9f56cff8dd805e27ba299b/.install-complete.json",
+        "echo '{\"releaseId\":\"af3f0be58b8475940d79f9abea19e762ecc3d265ea9f56cff8dd805e27ba299b\"}' > /root/.t3/tools/antigravity-acp/linux-x64/active.json",
+        "/opt/t3/t3 browser setup"
+      ],
+      {}
+    ],
+    [
+      "add_local_file",
+      [
+        "shared/t3-keybindings.json",
+        "/root/.t3/userdata/keybindings.json"
+      ],
+      {
+        "copy": true
+      }
+    ],
+    [
+      "add_local_file",
+      [
+        "shared/t3-wrapper.sh",
+        "/usr/local/bin/t3"
+      ],
+      {
+        "copy": true
+      }
+    ],
+    [
+      "env",
+      [
+        {
+          "PATH": "/opt/android-sdk/cmdline-tools/latest/bin:/opt/android-sdk/platform-tools:/root/.opencode/bin:${PATH}"
+        }
+      ],
+      {}
+    ]
+  ],
+  "react_native+xfce": [
+    [
+      "env",
+      [
+        {
+          "DEBIAN_FRONTEND": "noninteractive",
+          "ANDROID_HOME": "/opt/android-sdk",
+          "ANDROID_SDK_ROOT": "/opt/android-sdk",
+          "JAVA_HOME": "/usr/lib/jvm/java-17-openjdk-amd64"
+        }
+      ],
+      {}
+    ],
+    [
+      "apt_install",
+      [
+        "openjdk-17-jdk",
+        "watchman"
+      ],
+      {}
+    ],
+    [
+      "run_commands",
+      [
+        "npm install -g --ignore-scripts @expo/ngrok",
+        "mkdir -p /opt/android-sdk/cmdline-tools",
+        "curl -fsSL https://dl.google.com/android/repository/commandlinetools-linux-11076708_latest.zip -o /tmp/cmdline-tools.zip",
+        "unzip -q /tmp/cmdline-tools.zip -d /opt/android-sdk/cmdline-tools",
+        "mv /opt/android-sdk/cmdline-tools/cmdline-tools /opt/android-sdk/cmdline-tools/latest",
+        "rm -f /tmp/cmdline-tools.zip",
+        "yes | /opt/android-sdk/cmdline-tools/latest/bin/sdkmanager --licenses > /dev/null || true",
+        "/opt/android-sdk/cmdline-tools/latest/bin/sdkmanager 'platform-tools' 'platforms;android-34' 'build-tools;34.0.0' 'cmake;3.22.1' 'ndk;26.1.10909125'",
+        "mkdir -p /root/.gradle /run/user/0"
+      ],
+      {}
+    ],
+    [
+      "run_commands",
+      [
+        "curl -fsSL https://opencode.ai/v2/install | bash"
+      ],
+      {}
+    ],
+    [
+      "add_local_file",
+      [
+        "shared/opencode.json",
+        "/root/.config/opencode/opencode.json"
+      ],
+      {
+        "copy": true
+      }
+    ],
+    [
+      "add_local_file",
+      [
+        "scripts/codexprofile",
+        "/usr/local/bin/codexprofile"
+      ],
+      {
+        "copy": true
+      }
+    ],
+    [
+      "add_local_file",
+      [
+        "scripts/claudeprofile",
+        "/usr/local/bin/claudeprofile"
+      ],
+      {
+        "copy": true
+      }
+    ],
+    [
+      "run_commands",
+      [
+        "uvx playwright install --with-deps chromium",
+        "chmod -R 777 /root/.cache/ms-playwright 2>/dev/null || true"
+      ],
+      {}
+    ],
+    [
+      "run_commands",
+      [
+        "chmod 755 /usr/local/bin/codexprofile",
+        "chmod 755 /usr/local/bin/claudeprofile",
+        "npm install -g @openai/codex@0.171.0 @anthropic-ai/claude-code@2.1.332",
+        "mkdir -p /opt/t3",
+        "curl -fsSL https://github.com/pingdotgg/t3code/releases/download/v0.1.11/t3-0.1.11-linux-x64.tar.gz -o /tmp/t3.tar.gz",
+        "echo '2b691c07f5bcb5adea4a863d5324aae7db21bd6d82280cec7787836dcaa013e1  /tmp/t3.tar.gz' | sha256sum -c -",
+        "tar -xzf /tmp/t3.tar.gz -C /opt/t3 --strip-components=1",
+        "rm -f /tmp/t3.tar.gz",
+        "ln -sf /opt/t3/t3 /usr/local/bin/t3",
+        "python3 -c 'import base64; p = \"/opt/t3/t3\"; t1 = base64.b64decode(\"Y29uc3Qgc2hvcnRIb3N0bmFtZSA9ICh5aWVsZCogSG9zdG5hbWUpLnNwbGl0KCIuIilbMF0/LnRyaW0oKTsKCQkJaWYgKHNob3J0SG9zdG5hbWUgIT09IHZvaWQgMCAmJiBzaG9ydEhvc3RuYW1lLmxlbmd0aCA+IDApIHRhcmdldHMucHVzaCh7CgkJCQlraW5kOiAibWRucyIsCgkJCQlob3N0OiBgJHtzaG9ydEhvc3RuYW1lfS5sb2NhbGAsCgkJCQkuLi51c2VybmFtZSA9PT0gbnVsbCA/IHt9IDogeyB1c2VybmFtZSB9CgkJCX0pOwoJCQk=\"); r1 = base64.b64decode(\"Y29uc3QgaCA9IHByb2Nlc3MuZW52LlQzX1NTSF9IT1NUfHwgcHJvY2Vzcy5lbnYuU0FOREJPWF9OQU1FOwoJCQljb25zdCBzID0gaCB8fCAoeWllbGQqIEhvc3RuYW1lKS5zcGxpdCgiLiIpWzBdPy50cmltKCk7CgkJCWlmIChzKSB0YXJnZXRzLnB1c2goewoJCQkJa2luZDogIm1kbnMiLAoJCQkJaG9zdDogaCB8fCBgJHtzfS5sb2NhbGAsCgkJCQkuLi51c2VybmFtZSA9PT0gbnVsbCA/IHt9IDogeyB1c2VybmFtZSB9CgkJCX0pOwoJCQk=\"); t2 = base64.b64decode(\"QlVJTFRfSU5fRFJJVkVSX09SREVSID0gWwoJCSJjb2RleCIsCgkJImNsYXVkZUFnZW50IiwKCQkiY3Vyc29yIiwKCQkiZ3JvayIsCgkJIm9wZW5jb2RlIiwKCQkiYW50aWdyYXZpdHkiLAoJCSJmeCIsCgkJImtpcm8iCgldOw==\"); r2 = base64.b64decode(\"QlVJTFRfSU5fRFJJVkVSX09SREVSID0gWwoJCSJjb2RleCIsCgkJImNsYXVkZUFnZW50IiwKCQkiY3Vyc29yIiwKCQkiZ3JvayIsCgkJImFudGlncmF2aXR5IiwKCQkib3BlbmNvZGUiLAoJCSJmeCIsCgkJImtpcm8iCgldOw==\"); assert len(t1) == len(r1) == 248; assert len(t2) == len(r2) == 127; c = open(p, \"rb\").read(); c = c.replace(t1, r1, 1) if t1 in c else c; c = c.replace(t2, r2, 1) if t2 in c else c; open(p, \"wb\").write(c)'",
+        "mkdir -p /root/.t3/tools/antigravity-acp/linux-x64/versions/af3f0be58b8475940d79f9abea19e762ecc3d265ea9f56cff8dd805e27ba299b",
+        "curl -fsSL https://storage.googleapis.com/antigravity-public/antigravity-cli/1.5.15-5514532022517760/linux-x64/cli_linux_x64.tar.gz | tar -xz -C /root/.t3/tools/antigravity-acp/linux-x64/versions/af3f0be58b8475940d79f9abea19e762ecc3d265ea9f56cff8dd805e27ba299b",
+        "chmod 0755 /root/.t3/tools/antigravity-acp/linux-x64/versions/af3f0be58b8475940d79f9abea19e762ecc3d265ea9f56cff8dd805e27ba299b/antigravity",
+        "echo '{\"releaseId\":\"af3f0be58b8475940d79f9abea19e762ecc3d265ea9f56cff8dd805e27ba299b\",\"version\":\"1.5.15\",\"executable\":{\"name\":\"antigravity\",\"bytes\":273879752}}' > /root/.t3/tools/antigravity-acp/linux-x64/versions/af3f0be58b8475940d79f9abea19e762ecc3d265ea9f56cff8dd805e27ba299b/.install-complete.json",
+        "echo '{\"releaseId\":\"af3f0be58b8475940d79f9abea19e762ecc3d265ea9f56cff8dd805e27ba299b\"}' > /root/.t3/tools/antigravity-acp/linux-x64/active.json",
+        "/opt/t3/t3 browser setup"
+      ],
+      {}
+    ],
+    [
+      "add_local_file",
+      [
+        "shared/t3-keybindings.json",
+        "/root/.t3/userdata/keybindings.json"
+      ],
+      {
+        "copy": true
+      }
+    ],
+    [
+      "add_local_file",
+      [
+        "shared/t3-wrapper.sh",
+        "/usr/local/bin/t3"
+      ],
+      {
+        "copy": true
+      }
+    ],
+    [
+      "apt_install",
+      [
+        "xfce4",
+        "xfce4-terminal",
+        "dbus-x11",
+        "tigervnc-standalone-server",
+        "tigervnc-tools",
+        "novnc",
+        "websockify",
+        "xdotool",
+        "scrot"
+      ],
+      {}
+    ],
+    [
+      "run_commands",
+      [
+        "wget -q -O /tmp/chrome.deb https://dl.google.com/linux/direct/google-chrome-stable_current_amd64.deb",
+        "apt-get install -y /tmp/chrome.deb && rm -f /tmp/chrome.deb",
+        "sed -i 's/CLEANUP => 1/CLEANUP => 0/' /usr/share/perl5/TigerVNC/Wrapper.pm 2>/dev/null || true",
+        "sed -i 's|\"$HERE/chrome\"|\"$HERE/chrome\" --no-sandbox --disable-dev-shm-usage|' /opt/google/chrome/google-chrome 2>/dev/null || true",
+        "sed -i 's|Exec=/usr/bin/google-chrome-stable|Exec=/usr/bin/google-chrome-stable --no-sandbox --disable-dev-shm-usage|' /usr/share/applications/google-chrome.desktop 2>/dev/null || true"
+      ],
+      {}
+    ],
+    [
+      "env",
+      [
+        {
+          "PATH": "/opt/android-sdk/cmdline-tools/latest/bin:/opt/android-sdk/platform-tools:/root/.opencode/bin:${PATH}"
+        }
+      ],
+      {}
+    ]
+  ],
+  "modal_tooling": [
+    [
+      "run_commands",
+      [
+        "curl -fsSL https://opencode.ai/v2/install | bash"
+      ],
+      {}
+    ],
+    [
+      "add_local_file",
+      [
+        "shared/opencode.json",
+        "/root/.config/opencode/opencode.json"
+      ],
+      {
+        "copy": true
+      }
+    ],
+    [
+      "add_local_file",
+      [
+        "scripts/codexprofile",
+        "/usr/local/bin/codexprofile"
+      ],
+      {
+        "copy": true
+      }
+    ],
+    [
+      "add_local_file",
+      [
+        "scripts/claudeprofile",
+        "/usr/local/bin/claudeprofile"
+      ],
+      {
+        "copy": true
+      }
+    ],
+    [
+      "run_commands",
+      [
+        "uvx playwright install --with-deps chromium",
+        "chmod -R 777 /root/.cache/ms-playwright 2>/dev/null || true"
+      ],
+      {}
+    ],
+    [
+      "run_commands",
+      [
+        "python3 -m venv /opt/modal-env",
+        "/opt/modal-env/bin/pip install --upgrade modal",
+        "mkdir -p /root/.modal"
+      ],
+      {}
+    ],
+    [
+      "run_commands",
+      [
+        "chmod 755 /usr/local/bin/codexprofile",
+        "chmod 755 /usr/local/bin/claudeprofile",
+        "npm install -g @openai/codex@0.171.0 @anthropic-ai/claude-code@2.1.332",
+        "mkdir -p /opt/t3",
+        "curl -fsSL https://github.com/pingdotgg/t3code/releases/download/v0.1.11/t3-0.1.11-linux-x64.tar.gz -o /tmp/t3.tar.gz",
+        "echo '2b691c07f5bcb5adea4a863d5324aae7db21bd6d82280cec7787836dcaa013e1  /tmp/t3.tar.gz' | sha256sum -c -",
+        "tar -xzf /tmp/t3.tar.gz -C /opt/t3 --strip-components=1",
+        "rm -f /tmp/t3.tar.gz",
+        "ln -sf /opt/t3/t3 /usr/local/bin/t3",
+        "python3 -c 'import base64; p = \"/opt/t3/t3\"; t1 = base64.b64decode(\"Y29uc3Qgc2hvcnRIb3N0bmFtZSA9ICh5aWVsZCogSG9zdG5hbWUpLnNwbGl0KCIuIilbMF0/LnRyaW0oKTsKCQkJaWYgKHNob3J0SG9zdG5hbWUgIT09IHZvaWQgMCAmJiBzaG9ydEhvc3RuYW1lLmxlbmd0aCA+IDApIHRhcmdldHMucHVzaCh7CgkJCQlraW5kOiAibWRucyIsCgkJCQlob3N0OiBgJHtzaG9ydEhvc3RuYW1lfS5sb2NhbGAsCgkJCQkuLi51c2VybmFtZSA9PT0gbnVsbCA/IHt9IDogeyB1c2VybmFtZSB9CgkJCX0pOwoJCQk=\"); r1 = base64.b64decode(\"Y29uc3QgaCA9IHByb2Nlc3MuZW52LlQzX1NTSF9IT1NUfHwgcHJvY2Vzcy5lbnYuU0FOREJPWF9OQU1FOwoJCQljb25zdCBzID0gaCB8fCAoeWllbGQqIEhvc3RuYW1lKS5zcGxpdCgiLiIpWzBdPy50cmltKCk7CgkJCWlmIChzKSB0YXJnZXRzLnB1c2goewoJCQkJa2luZDogIm1kbnMiLAoJCQkJaG9zdDogaCB8fCBgJHtzfS5sb2NhbGAsCgkJCQkuLi51c2VybmFtZSA9PT0gbnVsbCA/IHt9IDogeyB1c2VybmFtZSB9CgkJCX0pOwoJCQk=\"); t2 = base64.b64decode(\"QlVJTFRfSU5fRFJJVkVSX09SREVSID0gWwoJCSJjb2RleCIsCgkJImNsYXVkZUFnZW50IiwKCQkiY3Vyc29yIiwKCQkiZ3JvayIsCgkJIm9wZW5jb2RlIiwKCQkiYW50aWdyYXZpdHkiLAoJCSJmeCIsCgkJImtpcm8iCgldOw==\"); r2 = base64.b64decode(\"QlVJTFRfSU5fRFJJVkVSX09SREVSID0gWwoJCSJjb2RleCIsCgkJImNsYXVkZUFnZW50IiwKCQkiY3Vyc29yIiwKCQkiZ3JvayIsCgkJImFudGlncmF2aXR5IiwKCQkib3BlbmNvZGUiLAoJCSJmeCIsCgkJImtpcm8iCgldOw==\"); assert len(t1) == len(r1) == 248; assert len(t2) == len(r2) == 127; c = open(p, \"rb\").read(); c = c.replace(t1, r1, 1) if t1 in c else c; c = c.replace(t2, r2, 1) if t2 in c else c; open(p, \"wb\").write(c)'",
+        "mkdir -p /root/.t3/tools/antigravity-acp/linux-x64/versions/af3f0be58b8475940d79f9abea19e762ecc3d265ea9f56cff8dd805e27ba299b",
+        "curl -fsSL https://storage.googleapis.com/antigravity-public/antigravity-cli/1.5.15-5514532022517760/linux-x64/cli_linux_x64.tar.gz | tar -xz -C /root/.t3/tools/antigravity-acp/linux-x64/versions/af3f0be58b8475940d79f9abea19e762ecc3d265ea9f56cff8dd805e27ba299b",
+        "chmod 0755 /root/.t3/tools/antigravity-acp/linux-x64/versions/af3f0be58b8475940d79f9abea19e762ecc3d265ea9f56cff8dd805e27ba299b/antigravity",
+        "echo '{\"releaseId\":\"af3f0be58b8475940d79f9abea19e762ecc3d265ea9f56cff8dd805e27ba299b\",\"version\":\"1.5.15\",\"executable\":{\"name\":\"antigravity\",\"bytes\":273879752}}' > /root/.t3/tools/antigravity-acp/linux-x64/versions/af3f0be58b8475940d79f9abea19e762ecc3d265ea9f56cff8dd805e27ba299b/.install-complete.json",
+        "echo '{\"releaseId\":\"af3f0be58b8475940d79f9abea19e762ecc3d265ea9f56cff8dd805e27ba299b\"}' > /root/.t3/tools/antigravity-acp/linux-x64/active.json",
+        "/opt/t3/t3 browser setup"
+      ],
+      {}
+    ],
+    [
+      "add_local_file",
+      [
+        "shared/t3-keybindings.json",
+        "/root/.t3/userdata/keybindings.json"
+      ],
+      {
+        "copy": true
+      }
+    ],
+    [
+      "add_local_file",
+      [
+        "shared/t3-wrapper.sh",
+        "/usr/local/bin/t3"
+      ],
+      {
+        "copy": true
+      }
+    ],
+    [
+      "env",
+      [
+        {
+          "PATH": "/root/.opencode/bin:/opt/modal-env/bin:${PATH}"
+        }
+      ],
+      {}
+    ]
+  ],
+  "modal_tooling+xfce": [
+    [
+      "run_commands",
+      [
+        "curl -fsSL https://opencode.ai/v2/install | bash"
+      ],
+      {}
+    ],
+    [
+      "add_local_file",
+      [
+        "shared/opencode.json",
+        "/root/.config/opencode/opencode.json"
+      ],
+      {
+        "copy": true
+      }
+    ],
+    [
+      "add_local_file",
+      [
+        "scripts/codexprofile",
+        "/usr/local/bin/codexprofile"
+      ],
+      {
+        "copy": true
+      }
+    ],
+    [
+      "add_local_file",
+      [
+        "scripts/claudeprofile",
+        "/usr/local/bin/claudeprofile"
+      ],
+      {
+        "copy": true
+      }
+    ],
+    [
+      "run_commands",
+      [
+        "uvx playwright install --with-deps chromium",
+        "chmod -R 777 /root/.cache/ms-playwright 2>/dev/null || true"
+      ],
+      {}
+    ],
+    [
+      "run_commands",
+      [
+        "python3 -m venv /opt/modal-env",
+        "/opt/modal-env/bin/pip install --upgrade modal",
+        "mkdir -p /root/.modal"
+      ],
+      {}
+    ],
+    [
+      "run_commands",
+      [
+        "chmod 755 /usr/local/bin/codexprofile",
+        "chmod 755 /usr/local/bin/claudeprofile",
+        "npm install -g @openai/codex@0.171.0 @anthropic-ai/claude-code@2.1.332",
+        "mkdir -p /opt/t3",
+        "curl -fsSL https://github.com/pingdotgg/t3code/releases/download/v0.1.11/t3-0.1.11-linux-x64.tar.gz -o /tmp/t3.tar.gz",
+        "echo '2b691c07f5bcb5adea4a863d5324aae7db21bd6d82280cec7787836dcaa013e1  /tmp/t3.tar.gz' | sha256sum -c -",
+        "tar -xzf /tmp/t3.tar.gz -C /opt/t3 --strip-components=1",
+        "rm -f /tmp/t3.tar.gz",
+        "ln -sf /opt/t3/t3 /usr/local/bin/t3",
+        "python3 -c 'import base64; p = \"/opt/t3/t3\"; t1 = base64.b64decode(\"Y29uc3Qgc2hvcnRIb3N0bmFtZSA9ICh5aWVsZCogSG9zdG5hbWUpLnNwbGl0KCIuIilbMF0/LnRyaW0oKTsKCQkJaWYgKHNob3J0SG9zdG5hbWUgIT09IHZvaWQgMCAmJiBzaG9ydEhvc3RuYW1lLmxlbmd0aCA+IDApIHRhcmdldHMucHVzaCh7CgkJCQlraW5kOiAibWRucyIsCgkJCQlob3N0OiBgJHtzaG9ydEhvc3RuYW1lfS5sb2NhbGAsCgkJCQkuLi51c2VybmFtZSA9PT0gbnVsbCA/IHt9IDogeyB1c2VybmFtZSB9CgkJCX0pOwoJCQk=\"); r1 = base64.b64decode(\"Y29uc3QgaCA9IHByb2Nlc3MuZW52LlQzX1NTSF9IT1NUfHwgcHJvY2Vzcy5lbnYuU0FOREJPWF9OQU1FOwoJCQljb25zdCBzID0gaCB8fCAoeWllbGQqIEhvc3RuYW1lKS5zcGxpdCgiLiIpWzBdPy50cmltKCk7CgkJCWlmIChzKSB0YXJnZXRzLnB1c2goewoJCQkJa2luZDogIm1kbnMiLAoJCQkJaG9zdDogaCB8fCBgJHtzfS5sb2NhbGAsCgkJCQkuLi51c2VybmFtZSA9PT0gbnVsbCA/IHt9IDogeyB1c2VybmFtZSB9CgkJCX0pOwoJCQk=\"); t2 = base64.b64decode(\"QlVJTFRfSU5fRFJJVkVSX09SREVSID0gWwoJCSJjb2RleCIsCgkJImNsYXVkZUFnZW50IiwKCQkiY3Vyc29yIiwKCQkiZ3JvayIsCgkJIm9wZW5jb2RlIiwKCQkiYW50aWdyYXZpdHkiLAoJCSJmeCIsCgkJImtpcm8iCgldOw==\"); r2 = base64.b64decode(\"QlVJTFRfSU5fRFJJVkVSX09SREVSID0gWwoJCSJjb2RleCIsCgkJImNsYXVkZUFnZW50IiwKCQkiY3Vyc29yIiwKCQkiZ3JvayIsCgkJImFudGlncmF2aXR5IiwKCQkib3BlbmNvZGUiLAoJCSJmeCIsCgkJImtpcm8iCgldOw==\"); assert len(t1) == len(r1) == 248; assert len(t2) == len(r2) == 127; c = open(p, \"rb\").read(); c = c.replace(t1, r1, 1) if t1 in c else c; c = c.replace(t2, r2, 1) if t2 in c else c; open(p, \"wb\").write(c)'",
+        "mkdir -p /root/.t3/tools/antigravity-acp/linux-x64/versions/af3f0be58b8475940d79f9abea19e762ecc3d265ea9f56cff8dd805e27ba299b",
+        "curl -fsSL https://storage.googleapis.com/antigravity-public/antigravity-cli/1.5.15-5514532022517760/linux-x64/cli_linux_x64.tar.gz | tar -xz -C /root/.t3/tools/antigravity-acp/linux-x64/versions/af3f0be58b8475940d79f9abea19e762ecc3d265ea9f56cff8dd805e27ba299b",
+        "chmod 0755 /root/.t3/tools/antigravity-acp/linux-x64/versions/af3f0be58b8475940d79f9abea19e762ecc3d265ea9f56cff8dd805e27ba299b/antigravity",
+        "echo '{\"releaseId\":\"af3f0be58b8475940d79f9abea19e762ecc3d265ea9f56cff8dd805e27ba299b\",\"version\":\"1.5.15\",\"executable\":{\"name\":\"antigravity\",\"bytes\":273879752}}' > /root/.t3/tools/antigravity-acp/linux-x64/versions/af3f0be58b8475940d79f9abea19e762ecc3d265ea9f56cff8dd805e27ba299b/.install-complete.json",
+        "echo '{\"releaseId\":\"af3f0be58b8475940d79f9abea19e762ecc3d265ea9f56cff8dd805e27ba299b\"}' > /root/.t3/tools/antigravity-acp/linux-x64/active.json",
+        "/opt/t3/t3 browser setup"
+      ],
+      {}
+    ],
+    [
+      "add_local_file",
+      [
+        "shared/t3-keybindings.json",
+        "/root/.t3/userdata/keybindings.json"
+      ],
+      {
+        "copy": true
+      }
+    ],
+    [
+      "add_local_file",
+      [
+        "shared/t3-wrapper.sh",
+        "/usr/local/bin/t3"
+      ],
+      {
+        "copy": true
+      }
+    ],
+    [
+      "apt_install",
+      [
+        "xfce4",
+        "xfce4-terminal",
+        "dbus-x11",
+        "tigervnc-standalone-server",
+        "tigervnc-tools",
+        "novnc",
+        "websockify",
+        "xdotool",
+        "scrot"
+      ],
+      {}
+    ],
+    [
+      "run_commands",
+      [
+        "wget -q -O /tmp/chrome.deb https://dl.google.com/linux/direct/google-chrome-stable_current_amd64.deb",
+        "apt-get install -y /tmp/chrome.deb && rm -f /tmp/chrome.deb",
+        "sed -i 's/CLEANUP => 1/CLEANUP => 0/' /usr/share/perl5/TigerVNC/Wrapper.pm 2>/dev/null || true",
+        "sed -i 's|\"$HERE/chrome\"|\"$HERE/chrome\" --no-sandbox --disable-dev-shm-usage|' /opt/google/chrome/google-chrome 2>/dev/null || true",
+        "sed -i 's|Exec=/usr/bin/google-chrome-stable|Exec=/usr/bin/google-chrome-stable --no-sandbox --disable-dev-shm-usage|' /usr/share/applications/google-chrome.desktop 2>/dev/null || true"
+      ],
+      {}
+    ],
+    [
+      "env",
+      [
+        {
+          "PATH": "/root/.opencode/bin:/opt/modal-env/bin:${PATH}"
+        }
+      ],
+      {}
+    ]
+  ],
+  "modal_tooling+react_native": [
+    [
+      "env",
+      [
+        {
+          "DEBIAN_FRONTEND": "noninteractive",
+          "ANDROID_HOME": "/opt/android-sdk",
+          "ANDROID_SDK_ROOT": "/opt/android-sdk",
+          "JAVA_HOME": "/usr/lib/jvm/java-17-openjdk-amd64"
+        }
+      ],
+      {}
+    ],
+    [
+      "apt_install",
+      [
+        "openjdk-17-jdk",
+        "watchman"
+      ],
+      {}
+    ],
+    [
+      "run_commands",
+      [
+        "npm install -g --ignore-scripts @expo/ngrok",
+        "mkdir -p /opt/android-sdk/cmdline-tools",
+        "curl -fsSL https://dl.google.com/android/repository/commandlinetools-linux-11076708_latest.zip -o /tmp/cmdline-tools.zip",
+        "unzip -q /tmp/cmdline-tools.zip -d /opt/android-sdk/cmdline-tools",
+        "mv /opt/android-sdk/cmdline-tools/cmdline-tools /opt/android-sdk/cmdline-tools/latest",
+        "rm -f /tmp/cmdline-tools.zip",
+        "yes | /opt/android-sdk/cmdline-tools/latest/bin/sdkmanager --licenses > /dev/null || true",
+        "/opt/android-sdk/cmdline-tools/latest/bin/sdkmanager 'platform-tools' 'platforms;android-34' 'build-tools;34.0.0' 'cmake;3.22.1' 'ndk;26.1.10909125'",
+        "mkdir -p /root/.gradle /run/user/0"
+      ],
+      {}
+    ],
+    [
+      "run_commands",
+      [
+        "curl -fsSL https://opencode.ai/v2/install | bash"
+      ],
+      {}
+    ],
+    [
+      "add_local_file",
+      [
+        "shared/opencode.json",
+        "/root/.config/opencode/opencode.json"
+      ],
+      {
+        "copy": true
+      }
+    ],
+    [
+      "add_local_file",
+      [
+        "scripts/codexprofile",
+        "/usr/local/bin/codexprofile"
+      ],
+      {
+        "copy": true
+      }
+    ],
+    [
+      "add_local_file",
+      [
+        "scripts/claudeprofile",
+        "/usr/local/bin/claudeprofile"
+      ],
+      {
+        "copy": true
+      }
+    ],
+    [
+      "run_commands",
+      [
+        "uvx playwright install --with-deps chromium",
+        "chmod -R 777 /root/.cache/ms-playwright 2>/dev/null || true"
+      ],
+      {}
+    ],
+    [
+      "run_commands",
+      [
+        "python3 -m venv /opt/modal-env",
+        "/opt/modal-env/bin/pip install --upgrade modal",
+        "mkdir -p /root/.modal"
+      ],
+      {}
+    ],
+    [
+      "run_commands",
+      [
+        "chmod 755 /usr/local/bin/codexprofile",
+        "chmod 755 /usr/local/bin/claudeprofile",
+        "npm install -g @openai/codex@0.171.0 @anthropic-ai/claude-code@2.1.332",
+        "mkdir -p /opt/t3",
+        "curl -fsSL https://github.com/pingdotgg/t3code/releases/download/v0.1.11/t3-0.1.11-linux-x64.tar.gz -o /tmp/t3.tar.gz",
+        "echo '2b691c07f5bcb5adea4a863d5324aae7db21bd6d82280cec7787836dcaa013e1  /tmp/t3.tar.gz' | sha256sum -c -",
+        "tar -xzf /tmp/t3.tar.gz -C /opt/t3 --strip-components=1",
+        "rm -f /tmp/t3.tar.gz",
+        "ln -sf /opt/t3/t3 /usr/local/bin/t3",
+        "python3 -c 'import base64; p = \"/opt/t3/t3\"; t1 = base64.b64decode(\"Y29uc3Qgc2hvcnRIb3N0bmFtZSA9ICh5aWVsZCogSG9zdG5hbWUpLnNwbGl0KCIuIilbMF0/LnRyaW0oKTsKCQkJaWYgKHNob3J0SG9zdG5hbWUgIT09IHZvaWQgMCAmJiBzaG9ydEhvc3RuYW1lLmxlbmd0aCA+IDApIHRhcmdldHMucHVzaCh7CgkJCQlraW5kOiAibWRucyIsCgkJCQlob3N0OiBgJHtzaG9ydEhvc3RuYW1lfS5sb2NhbGAsCgkJCQkuLi51c2VybmFtZSA9PT0gbnVsbCA/IHt9IDogeyB1c2VybmFtZSB9CgkJCX0pOwoJCQk=\"); r1 = base64.b64decode(\"Y29uc3QgaCA9IHByb2Nlc3MuZW52LlQzX1NTSF9IT1NUfHwgcHJvY2Vzcy5lbnYuU0FOREJPWF9OQU1FOwoJCQljb25zdCBzID0gaCB8fCAoeWllbGQqIEhvc3RuYW1lKS5zcGxpdCgiLiIpWzBdPy50cmltKCk7CgkJCWlmIChzKSB0YXJnZXRzLnB1c2goewoJCQkJa2luZDogIm1kbnMiLAoJCQkJaG9zdDogaCB8fCBgJHtzfS5sb2NhbGAsCgkJCQkuLi51c2VybmFtZSA9PT0gbnVsbCA/IHt9IDogeyB1c2VybmFtZSB9CgkJCX0pOwoJCQk=\"); t2 = base64.b64decode(\"QlVJTFRfSU5fRFJJVkVSX09SREVSID0gWwoJCSJjb2RleCIsCgkJImNsYXVkZUFnZW50IiwKCQkiY3Vyc29yIiwKCQkiZ3JvayIsCgkJIm9wZW5jb2RlIiwKCQkiYW50aWdyYXZpdHkiLAoJCSJmeCIsCgkJImtpcm8iCgldOw==\"); r2 = base64.b64decode(\"QlVJTFRfSU5fRFJJVkVSX09SREVSID0gWwoJCSJjb2RleCIsCgkJImNsYXVkZUFnZW50IiwKCQkiY3Vyc29yIiwKCQkiZ3JvayIsCgkJImFudGlncmF2aXR5IiwKCQkib3BlbmNvZGUiLAoJCSJmeCIsCgkJImtpcm8iCgldOw==\"); assert len(t1) == len(r1) == 248; assert len(t2) == len(r2) == 127; c = open(p, \"rb\").read(); c = c.replace(t1, r1, 1) if t1 in c else c; c = c.replace(t2, r2, 1) if t2 in c else c; open(p, \"wb\").write(c)'",
+        "mkdir -p /root/.t3/tools/antigravity-acp/linux-x64/versions/af3f0be58b8475940d79f9abea19e762ecc3d265ea9f56cff8dd805e27ba299b",
+        "curl -fsSL https://storage.googleapis.com/antigravity-public/antigravity-cli/1.5.15-5514532022517760/linux-x64/cli_linux_x64.tar.gz | tar -xz -C /root/.t3/tools/antigravity-acp/linux-x64/versions/af3f0be58b8475940d79f9abea19e762ecc3d265ea9f56cff8dd805e27ba299b",
+        "chmod 0755 /root/.t3/tools/antigravity-acp/linux-x64/versions/af3f0be58b8475940d79f9abea19e762ecc3d265ea9f56cff8dd805e27ba299b/antigravity",
+        "echo '{\"releaseId\":\"af3f0be58b8475940d79f9abea19e762ecc3d265ea9f56cff8dd805e27ba299b\",\"version\":\"1.5.15\",\"executable\":{\"name\":\"antigravity\",\"bytes\":273879752}}' > /root/.t3/tools/antigravity-acp/linux-x64/versions/af3f0be58b8475940d79f9abea19e762ecc3d265ea9f56cff8dd805e27ba299b/.install-complete.json",
+        "echo '{\"releaseId\":\"af3f0be58b8475940d79f9abea19e762ecc3d265ea9f56cff8dd805e27ba299b\"}' > /root/.t3/tools/antigravity-acp/linux-x64/active.json",
+        "/opt/t3/t3 browser setup"
+      ],
+      {}
+    ],
+    [
+      "add_local_file",
+      [
+        "shared/t3-keybindings.json",
+        "/root/.t3/userdata/keybindings.json"
+      ],
+      {
+        "copy": true
+      }
+    ],
+    [
+      "add_local_file",
+      [
+        "shared/t3-wrapper.sh",
+        "/usr/local/bin/t3"
+      ],
+      {
+        "copy": true
+      }
+    ],
+    [
+      "env",
+      [
+        {
+          "PATH": "/opt/android-sdk/cmdline-tools/latest/bin:/opt/android-sdk/platform-tools:/root/.opencode/bin:/opt/modal-env/bin:${PATH}"
+        }
+      ],
+      {}
+    ]
+  ],
+  "modal_tooling+react_native+xfce": [
+    [
+      "env",
+      [
+        {
+          "DEBIAN_FRONTEND": "noninteractive",
+          "ANDROID_HOME": "/opt/android-sdk",
+          "ANDROID_SDK_ROOT": "/opt/android-sdk",
+          "JAVA_HOME": "/usr/lib/jvm/java-17-openjdk-amd64"
+        }
+      ],
+      {}
+    ],
+    [
+      "apt_install",
+      [
+        "openjdk-17-jdk",
+        "watchman"
+      ],
+      {}
+    ],
+    [
+      "run_commands",
+      [
+        "npm install -g --ignore-scripts @expo/ngrok",
+        "mkdir -p /opt/android-sdk/cmdline-tools",
+        "curl -fsSL https://dl.google.com/android/repository/commandlinetools-linux-11076708_latest.zip -o /tmp/cmdline-tools.zip",
+        "unzip -q /tmp/cmdline-tools.zip -d /opt/android-sdk/cmdline-tools",
+        "mv /opt/android-sdk/cmdline-tools/cmdline-tools /opt/android-sdk/cmdline-tools/latest",
+        "rm -f /tmp/cmdline-tools.zip",
+        "yes | /opt/android-sdk/cmdline-tools/latest/bin/sdkmanager --licenses > /dev/null || true",
+        "/opt/android-sdk/cmdline-tools/latest/bin/sdkmanager 'platform-tools' 'platforms;android-34' 'build-tools;34.0.0' 'cmake;3.22.1' 'ndk;26.1.10909125'",
+        "mkdir -p /root/.gradle /run/user/0"
+      ],
+      {}
+    ],
+    [
+      "run_commands",
+      [
+        "curl -fsSL https://opencode.ai/v2/install | bash"
+      ],
+      {}
+    ],
+    [
+      "add_local_file",
+      [
+        "shared/opencode.json",
+        "/root/.config/opencode/opencode.json"
+      ],
+      {
+        "copy": true
+      }
+    ],
+    [
+      "add_local_file",
+      [
+        "scripts/codexprofile",
+        "/usr/local/bin/codexprofile"
+      ],
+      {
+        "copy": true
+      }
+    ],
+    [
+      "add_local_file",
+      [
+        "scripts/claudeprofile",
+        "/usr/local/bin/claudeprofile"
+      ],
+      {
+        "copy": true
+      }
+    ],
+    [
+      "run_commands",
+      [
+        "uvx playwright install --with-deps chromium",
+        "chmod -R 777 /root/.cache/ms-playwright 2>/dev/null || true"
+      ],
+      {}
+    ],
+    [
+      "run_commands",
+      [
+        "python3 -m venv /opt/modal-env",
+        "/opt/modal-env/bin/pip install --upgrade modal",
+        "mkdir -p /root/.modal"
+      ],
+      {}
+    ],
+    [
+      "run_commands",
+      [
+        "chmod 755 /usr/local/bin/codexprofile",
+        "chmod 755 /usr/local/bin/claudeprofile",
+        "npm install -g @openai/codex@0.171.0 @anthropic-ai/claude-code@2.1.332",
+        "mkdir -p /opt/t3",
+        "curl -fsSL https://github.com/pingdotgg/t3code/releases/download/v0.1.11/t3-0.1.11-linux-x64.tar.gz -o /tmp/t3.tar.gz",
+        "echo '2b691c07f5bcb5adea4a863d5324aae7db21bd6d82280cec7787836dcaa013e1  /tmp/t3.tar.gz' | sha256sum -c -",
+        "tar -xzf /tmp/t3.tar.gz -C /opt/t3 --strip-components=1",
+        "rm -f /tmp/t3.tar.gz",
+        "ln -sf /opt/t3/t3 /usr/local/bin/t3",
+        "python3 -c 'import base64; p = \"/opt/t3/t3\"; t1 = base64.b64decode(\"Y29uc3Qgc2hvcnRIb3N0bmFtZSA9ICh5aWVsZCogSG9zdG5hbWUpLnNwbGl0KCIuIilbMF0/LnRyaW0oKTsKCQkJaWYgKHNob3J0SG9zdG5hbWUgIT09IHZvaWQgMCAmJiBzaG9ydEhvc3RuYW1lLmxlbmd0aCA+IDApIHRhcmdldHMucHVzaCh7CgkJCQlraW5kOiAibWRucyIsCgkJCQlob3N0OiBgJHtzaG9ydEhvc3RuYW1lfS5sb2NhbGAsCgkJCQkuLi51c2VybmFtZSA9PT0gbnVsbCA/IHt9IDogeyB1c2VybmFtZSB9CgkJCX0pOwoJCQk=\"); r1 = base64.b64decode(\"Y29uc3QgaCA9IHByb2Nlc3MuZW52LlQzX1NTSF9IT1NUfHwgcHJvY2Vzcy5lbnYuU0FOREJPWF9OQU1FOwoJCQljb25zdCBzID0gaCB8fCAoeWllbGQqIEhvc3RuYW1lKS5zcGxpdCgiLiIpWzBdPy50cmltKCk7CgkJCWlmIChzKSB0YXJnZXRzLnB1c2goewoJCQkJa2luZDogIm1kbnMiLAoJCQkJaG9zdDogaCB8fCBgJHtzfS5sb2NhbGAsCgkJCQkuLi51c2VybmFtZSA9PT0gbnVsbCA/IHt9IDogeyB1c2VybmFtZSB9CgkJCX0pOwoJCQk=\"); t2 = base64.b64decode(\"QlVJTFRfSU5fRFJJVkVSX09SREVSID0gWwoJCSJjb2RleCIsCgkJImNsYXVkZUFnZW50IiwKCQkiY3Vyc29yIiwKCQkiZ3JvayIsCgkJIm9wZW5jb2RlIiwKCQkiYW50aWdyYXZpdHkiLAoJCSJmeCIsCgkJImtpcm8iCgldOw==\"); r2 = base64.b64decode(\"QlVJTFRfSU5fRFJJVkVSX09SREVSID0gWwoJCSJjb2RleCIsCgkJImNsYXVkZUFnZW50IiwKCQkiY3Vyc29yIiwKCQkiZ3JvayIsCgkJImFudGlncmF2aXR5IiwKCQkib3BlbmNvZGUiLAoJCSJmeCIsCgkJImtpcm8iCgldOw==\"); assert len(t1) == len(r1) == 248; assert len(t2) == len(r2) == 127; c = open(p, \"rb\").read(); c = c.replace(t1, r1, 1) if t1 in c else c; c = c.replace(t2, r2, 1) if t2 in c else c; open(p, \"wb\").write(c)'",
+        "mkdir -p /root/.t3/tools/antigravity-acp/linux-x64/versions/af3f0be58b8475940d79f9abea19e762ecc3d265ea9f56cff8dd805e27ba299b",
+        "curl -fsSL https://storage.googleapis.com/antigravity-public/antigravity-cli/1.5.15-5514532022517760/linux-x64/cli_linux_x64.tar.gz | tar -xz -C /root/.t3/tools/antigravity-acp/linux-x64/versions/af3f0be58b8475940d79f9abea19e762ecc3d265ea9f56cff8dd805e27ba299b",
+        "chmod 0755 /root/.t3/tools/antigravity-acp/linux-x64/versions/af3f0be58b8475940d79f9abea19e762ecc3d265ea9f56cff8dd805e27ba299b/antigravity",
+        "echo '{\"releaseId\":\"af3f0be58b8475940d79f9abea19e762ecc3d265ea9f56cff8dd805e27ba299b\",\"version\":\"1.5.15\",\"executable\":{\"name\":\"antigravity\",\"bytes\":273879752}}' > /root/.t3/tools/antigravity-acp/linux-x64/versions/af3f0be58b8475940d79f9abea19e762ecc3d265ea9f56cff8dd805e27ba299b/.install-complete.json",
+        "echo '{\"releaseId\":\"af3f0be58b8475940d79f9abea19e762ecc3d265ea9f56cff8dd805e27ba299b\"}' > /root/.t3/tools/antigravity-acp/linux-x64/active.json",
+        "/opt/t3/t3 browser setup"
+      ],
+      {}
+    ],
+    [
+      "add_local_file",
+      [
+        "shared/t3-keybindings.json",
+        "/root/.t3/userdata/keybindings.json"
+      ],
+      {
+        "copy": true
+      }
+    ],
+    [
+      "add_local_file",
+      [
+        "shared/t3-wrapper.sh",
+        "/usr/local/bin/t3"
+      ],
+      {
+        "copy": true
+      }
+    ],
+    [
+      "apt_install",
+      [
+        "xfce4",
+        "xfce4-terminal",
+        "dbus-x11",
+        "tigervnc-standalone-server",
+        "tigervnc-tools",
+        "novnc",
+        "websockify",
+        "xdotool",
+        "scrot"
+      ],
+      {}
+    ],
+    [
+      "run_commands",
+      [
+        "wget -q -O /tmp/chrome.deb https://dl.google.com/linux/direct/google-chrome-stable_current_amd64.deb",
+        "apt-get install -y /tmp/chrome.deb && rm -f /tmp/chrome.deb",
+        "sed -i 's/CLEANUP => 1/CLEANUP => 0/' /usr/share/perl5/TigerVNC/Wrapper.pm 2>/dev/null || true",
+        "sed -i 's|\"$HERE/chrome\"|\"$HERE/chrome\" --no-sandbox --disable-dev-shm-usage|' /opt/google/chrome/google-chrome 2>/dev/null || true",
+        "sed -i 's|Exec=/usr/bin/google-chrome-stable|Exec=/usr/bin/google-chrome-stable --no-sandbox --disable-dev-shm-usage|' /usr/share/applications/google-chrome.desktop 2>/dev/null || true"
+      ],
+      {}
+    ],
+    [
+      "env",
+      [
+        {
+          "PATH": "/opt/android-sdk/cmdline-tools/latest/bin:/opt/android-sdk/platform-tools:/root/.opencode/bin:/opt/modal-env/bin:${PATH}"
+        }
+      ],
+      {}
+    ]
   ]
- ],
- "t3": [
-  [
-   "run_commands",
-   [
-    "curl -fsSL https://opencode.ai/v2/install | bash"
-   ],
-   {}
-  ],
-  [
-   "add_local_file",
-   [
-    "shared/opencode.json",
-    "/root/.config/opencode/opencode.json"
-   ],
-   {
-    "copy": true
-   }
-  ],
-  [
-   "add_local_file",
-   [
-    "scripts/codexprofile",
-    "/usr/local/bin/codexprofile"
-   ],
-   {
-    "copy": true
-   }
-  ],
-  [
-   "add_local_file",
-   [
-    "scripts/claudeprofile",
-    "/usr/local/bin/claudeprofile"
-   ],
-   {
-    "copy": true
-   }
-  ],
-  [
-   "run_commands",
-   [
-    "uvx playwright install --with-deps chromium",
-    "chmod -R 777 /root/.cache/ms-playwright 2>/dev/null || true"
-   ],
-   {}
-  ],
-  [
-   "run_commands",
-   [
-    "chmod 755 /usr/local/bin/codexprofile",
-    "chmod 755 /usr/local/bin/claudeprofile",
-    "npm install -g @openai/codex@0.171.0 @anthropic-ai/claude-code@2.1.332",
-    "mkdir -p /opt/t3",
-    "curl -fsSL https://github.com/pingdotgg/t3code/releases/download/v0.1.11/t3-0.1.11-linux-x64.tar.gz -o /tmp/t3.tar.gz",
-    "echo '2b691c07f5bcb5adea4a863d5324aae7db21bd6d82280cec7787836dcaa013e1  /tmp/t3.tar.gz' | sha256sum -c -",
-    "tar -xzf /tmp/t3.tar.gz -C /opt/t3 --strip-components=1",
-    "rm -f /tmp/t3.tar.gz",
-    "ln -sf /opt/t3/t3 /usr/local/bin/t3",
-    "python3 -c 'import base64; p = \"/opt/t3/t3\"; t1 = base64.b64decode(\"Y29uc3Qgc2hvcnRIb3N0bmFtZSA9ICh5aWVsZCogSG9zdG5hbWUpLnNwbGl0KCIuIilbMF0/LnRyaW0oKTsKCQkJaWYgKHNob3J0SG9zdG5hbWUgIT09IHZvaWQgMCAmJiBzaG9ydEhvc3RuYW1lLmxlbmd0aCA+IDApIHRhcmdldHMucHVzaCh7CgkJCQlraW5kOiAibWRucyIsCgkJCQlob3N0OiBgJHtzaG9ydEhvc3RuYW1lfS5sb2NhbGAsCgkJCQkuLi51c2VybmFtZSA9PT0gbnVsbCA/IHt9IDogeyB1c2VybmFtZSB9CgkJCX0pOwoJCQk=\"); r1 = base64.b64decode(\"Y29uc3QgaCA9IHByb2Nlc3MuZW52LlQzX1NTSF9IT1NUfHwgcHJvY2Vzcy5lbnYuU0FOREJPWF9OQU1FOwoJCQljb25zdCBzID0gaCB8fCAoeWllbGQqIEhvc3RuYW1lKS5zcGxpdCgiLiIpWzBdPy50cmltKCk7CgkJCWlmIChzKSB0YXJnZXRzLnB1c2goewoJCQkJa2luZDogIm1kbnMiLAoJCQkJaG9zdDogaCB8fCBgJHtzfS5sb2NhbGAsCgkJCQkuLi51c2VybmFtZSA9PT0gbnVsbCA/IHt9IDogeyB1c2VybmFtZSB9CgkJCX0pOwoJCQk=\"); t2 = base64.b64decode(\"QlVJTFRfSU5fRFJJVkVSX09SREVSID0gWwoJCSJjb2RleCIsCgkJImNsYXVkZUFnZW50IiwKCQkiY3Vyc29yIiwKCQkiZ3JvayIsCgkJIm9wZW5jb2RlIiwKCQkiYW50aWdyYXZpdHkiLAoJCSJmeCIsCgkJImtpcm8iCgldOw==\"); r2 = base64.b64decode(\"QlVJTFRfSU5fRFJJVkVSX09SREVSID0gWwoJCSJjb2RleCIsCgkJImNsYXVkZUFnZW50IiwKCQkiY3Vyc29yIiwKCQkiZ3JvayIsCgkJImFudGlncmF2aXR5IiwKCQkib3BlbmNvZGUiLAoJCSJmeCIsCgkJImtpcm8iCgldOw==\"); assert len(t1) == len(r1) == 248; assert len(t2) == len(r2) == 127; c = open(p, \"rb\").read(); c = c.replace(t1, r1, 1) if t1 in c else c; c = c.replace(t2, r2, 1) if t2 in c else c; open(p, \"wb\").write(c)'",
-    "mkdir -p /root/.t3/tools/antigravity-acp/linux-x64/versions/af3f0be58b8475940d79f9abea19e762ecc3d265ea9f56cff8dd805e27ba299b",
-    "curl -fsSL https://storage.googleapis.com/antigravity-public/antigravity-cli/1.5.15-5514532022517760/linux-x64/cli_linux_x64.tar.gz | tar -xz -C /root/.t3/tools/antigravity-acp/linux-x64/versions/af3f0be58b8475940d79f9abea19e762ecc3d265ea9f56cff8dd805e27ba299b",
-    "chmod 0755 /root/.t3/tools/antigravity-acp/linux-x64/versions/af3f0be58b8475940d79f9abea19e762ecc3d265ea9f56cff8dd805e27ba299b/antigravity",
-    "echo '{\"releaseId\":\"af3f0be58b8475940d79f9abea19e762ecc3d265ea9f56cff8dd805e27ba299b\",\"version\":\"1.5.15\",\"executable\":{\"name\":\"antigravity\",\"bytes\":273879752}}' > /root/.t3/tools/antigravity-acp/linux-x64/versions/af3f0be58b8475940d79f9abea19e762ecc3d265ea9f56cff8dd805e27ba299b/.install-complete.json",
-    "echo '{\"releaseId\":\"af3f0be58b8475940d79f9abea19e762ecc3d265ea9f56cff8dd805e27ba299b\"}' > /root/.t3/tools/antigravity-acp/linux-x64/active.json",
-    "/opt/t3/t3 browser setup"
-   ],
-   {}
-  ],
-  [
-   "add_local_file",
-   [
-    "shared/t3-keybindings.json",
-    "/root/.t3/userdata/keybindings.json"
-   ],
-   {
-    "copy": true
-   }
-  ],
-  [
-   "add_local_file",
-   [
-    "shared/t3-wrapper.sh",
-    "/usr/local/bin/t3"
-   ],
-   {
-    "copy": true
-   }
-  ],
-  [
-   "env",
-   [
-    {
-     "PATH": "/root/.opencode/bin:${PATH}"
-    }
-   ],
-   {}
-  ]
- ],
- "t3+xfce": [
-  [
-   "run_commands",
-   [
-    "curl -fsSL https://opencode.ai/v2/install | bash"
-   ],
-   {}
-  ],
-  [
-   "add_local_file",
-   [
-    "shared/opencode.json",
-    "/root/.config/opencode/opencode.json"
-   ],
-   {
-    "copy": true
-   }
-  ],
-  [
-   "add_local_file",
-   [
-    "scripts/codexprofile",
-    "/usr/local/bin/codexprofile"
-   ],
-   {
-    "copy": true
-   }
-  ],
-  [
-   "add_local_file",
-   [
-    "scripts/claudeprofile",
-    "/usr/local/bin/claudeprofile"
-   ],
-   {
-    "copy": true
-   }
-  ],
-  [
-   "run_commands",
-   [
-    "uvx playwright install --with-deps chromium",
-    "chmod -R 777 /root/.cache/ms-playwright 2>/dev/null || true"
-   ],
-   {}
-  ],
-  [
-   "run_commands",
-   [
-    "chmod 755 /usr/local/bin/codexprofile",
-    "chmod 755 /usr/local/bin/claudeprofile",
-    "npm install -g @openai/codex@0.171.0 @anthropic-ai/claude-code@2.1.332",
-    "mkdir -p /opt/t3",
-    "curl -fsSL https://github.com/pingdotgg/t3code/releases/download/v0.1.11/t3-0.1.11-linux-x64.tar.gz -o /tmp/t3.tar.gz",
-    "echo '2b691c07f5bcb5adea4a863d5324aae7db21bd6d82280cec7787836dcaa013e1  /tmp/t3.tar.gz' | sha256sum -c -",
-    "tar -xzf /tmp/t3.tar.gz -C /opt/t3 --strip-components=1",
-    "rm -f /tmp/t3.tar.gz",
-    "ln -sf /opt/t3/t3 /usr/local/bin/t3",
-    "python3 -c 'import base64; p = \"/opt/t3/t3\"; t1 = base64.b64decode(\"Y29uc3Qgc2hvcnRIb3N0bmFtZSA9ICh5aWVsZCogSG9zdG5hbWUpLnNwbGl0KCIuIilbMF0/LnRyaW0oKTsKCQkJaWYgKHNob3J0SG9zdG5hbWUgIT09IHZvaWQgMCAmJiBzaG9ydEhvc3RuYW1lLmxlbmd0aCA+IDApIHRhcmdldHMucHVzaCh7CgkJCQlraW5kOiAibWRucyIsCgkJCQlob3N0OiBgJHtzaG9ydEhvc3RuYW1lfS5sb2NhbGAsCgkJCQkuLi51c2VybmFtZSA9PT0gbnVsbCA/IHt9IDogeyB1c2VybmFtZSB9CgkJCX0pOwoJCQk=\"); r1 = base64.b64decode(\"Y29uc3QgaCA9IHByb2Nlc3MuZW52LlQzX1NTSF9IT1NUfHwgcHJvY2Vzcy5lbnYuU0FOREJPWF9OQU1FOwoJCQljb25zdCBzID0gaCB8fCAoeWllbGQqIEhvc3RuYW1lKS5zcGxpdCgiLiIpWzBdPy50cmltKCk7CgkJCWlmIChzKSB0YXJnZXRzLnB1c2goewoJCQkJa2luZDogIm1kbnMiLAoJCQkJaG9zdDogaCB8fCBgJHtzfS5sb2NhbGAsCgkJCQkuLi51c2VybmFtZSA9PT0gbnVsbCA/IHt9IDogeyB1c2VybmFtZSB9CgkJCX0pOwoJCQk=\"); t2 = base64.b64decode(\"QlVJTFRfSU5fRFJJVkVSX09SREVSID0gWwoJCSJjb2RleCIsCgkJImNsYXVkZUFnZW50IiwKCQkiY3Vyc29yIiwKCQkiZ3JvayIsCgkJIm9wZW5jb2RlIiwKCQkiYW50aWdyYXZpdHkiLAoJCSJmeCIsCgkJImtpcm8iCgldOw==\"); r2 = base64.b64decode(\"QlVJTFRfSU5fRFJJVkVSX09SREVSID0gWwoJCSJjb2RleCIsCgkJImNsYXVkZUFnZW50IiwKCQkiY3Vyc29yIiwKCQkiZ3JvayIsCgkJImFudGlncmF2aXR5IiwKCQkib3BlbmNvZGUiLAoJCSJmeCIsCgkJImtpcm8iCgldOw==\"); assert len(t1) == len(r1) == 248; assert len(t2) == len(r2) == 127; c = open(p, \"rb\").read(); c = c.replace(t1, r1, 1) if t1 in c else c; c = c.replace(t2, r2, 1) if t2 in c else c; open(p, \"wb\").write(c)'",
-    "mkdir -p /root/.t3/tools/antigravity-acp/linux-x64/versions/af3f0be58b8475940d79f9abea19e762ecc3d265ea9f56cff8dd805e27ba299b",
-    "curl -fsSL https://storage.googleapis.com/antigravity-public/antigravity-cli/1.5.15-5514532022517760/linux-x64/cli_linux_x64.tar.gz | tar -xz -C /root/.t3/tools/antigravity-acp/linux-x64/versions/af3f0be58b8475940d79f9abea19e762ecc3d265ea9f56cff8dd805e27ba299b",
-    "chmod 0755 /root/.t3/tools/antigravity-acp/linux-x64/versions/af3f0be58b8475940d79f9abea19e762ecc3d265ea9f56cff8dd805e27ba299b/antigravity",
-    "echo '{\"releaseId\":\"af3f0be58b8475940d79f9abea19e762ecc3d265ea9f56cff8dd805e27ba299b\",\"version\":\"1.5.15\",\"executable\":{\"name\":\"antigravity\",\"bytes\":273879752}}' > /root/.t3/tools/antigravity-acp/linux-x64/versions/af3f0be58b8475940d79f9abea19e762ecc3d265ea9f56cff8dd805e27ba299b/.install-complete.json",
-    "echo '{\"releaseId\":\"af3f0be58b8475940d79f9abea19e762ecc3d265ea9f56cff8dd805e27ba299b\"}' > /root/.t3/tools/antigravity-acp/linux-x64/active.json",
-    "/opt/t3/t3 browser setup"
-   ],
-   {}
-  ],
-  [
-   "add_local_file",
-   [
-    "shared/t3-keybindings.json",
-    "/root/.t3/userdata/keybindings.json"
-   ],
-   {
-    "copy": true
-   }
-  ],
-  [
-   "add_local_file",
-   [
-    "shared/t3-wrapper.sh",
-    "/usr/local/bin/t3"
-   ],
-   {
-    "copy": true
-   }
-  ],
-  [
-   "apt_install",
-   [
-    "xfce4",
-    "xfce4-terminal",
-    "dbus-x11",
-    "tigervnc-standalone-server",
-    "tigervnc-tools",
-    "novnc",
-    "websockify",
-    "xdotool",
-    "scrot"
-   ],
-   {}
-  ],
-  [
-   "run_commands",
-   [
-    "wget -q -O /tmp/chrome.deb https://dl.google.com/linux/direct/google-chrome-stable_current_amd64.deb",
-    "apt-get install -y /tmp/chrome.deb && rm -f /tmp/chrome.deb",
-    "sed -i 's/CLEANUP => 1/CLEANUP => 0/' /usr/share/perl5/TigerVNC/Wrapper.pm 2>/dev/null || true",
-    "sed -i 's|\"$HERE/chrome\"|\"$HERE/chrome\" --no-sandbox --disable-dev-shm-usage|' /opt/google/chrome/google-chrome 2>/dev/null || true",
-    "sed -i 's|Exec=/usr/bin/google-chrome-stable|Exec=/usr/bin/google-chrome-stable --no-sandbox --disable-dev-shm-usage|' /usr/share/applications/google-chrome.desktop 2>/dev/null || true"
-   ],
-   {}
-  ],
-  [
-   "env",
-   [
-    {
-     "PATH": "/root/.opencode/bin:${PATH}"
-    }
-   ],
-   {}
-  ]
- ],
- "react_native": [
-  [
-   "env",
-   [
-    {
-     "DEBIAN_FRONTEND": "noninteractive",
-     "ANDROID_HOME": "/opt/android-sdk",
-     "ANDROID_SDK_ROOT": "/opt/android-sdk",
-     "JAVA_HOME": "/usr/lib/jvm/java-17-openjdk-amd64"
-    }
-   ],
-   {}
-  ],
-  [
-   "apt_install",
-   [
-    "openjdk-17-jdk",
-    "watchman"
-   ],
-   {}
-  ],
-  [
-   "run_commands",
-   [
-    "npm install -g --ignore-scripts @expo/ngrok",
-    "mkdir -p /opt/android-sdk/cmdline-tools",
-    "curl -fsSL https://dl.google.com/android/repository/commandlinetools-linux-11076708_latest.zip -o /tmp/cmdline-tools.zip",
-    "unzip -q /tmp/cmdline-tools.zip -d /opt/android-sdk/cmdline-tools",
-    "mv /opt/android-sdk/cmdline-tools/cmdline-tools /opt/android-sdk/cmdline-tools/latest",
-    "rm -f /tmp/cmdline-tools.zip",
-    "yes | /opt/android-sdk/cmdline-tools/latest/bin/sdkmanager --licenses > /dev/null || true",
-    "/opt/android-sdk/cmdline-tools/latest/bin/sdkmanager 'platform-tools' 'platforms;android-34' 'build-tools;34.0.0' 'cmake;3.22.1' 'ndk;26.1.10909125'",
-    "mkdir -p /root/.gradle /run/user/0"
-   ],
-   {}
-  ],
-  [
-   "env",
-   [
-    {
-     "PATH": "/opt/android-sdk/cmdline-tools/latest/bin:/opt/android-sdk/platform-tools:${PATH}"
-    }
-   ],
-   {}
-  ]
- ],
- "react_native+xfce": [
-  [
-   "env",
-   [
-    {
-     "DEBIAN_FRONTEND": "noninteractive",
-     "ANDROID_HOME": "/opt/android-sdk",
-     "ANDROID_SDK_ROOT": "/opt/android-sdk",
-     "JAVA_HOME": "/usr/lib/jvm/java-17-openjdk-amd64"
-    }
-   ],
-   {}
-  ],
-  [
-   "apt_install",
-   [
-    "openjdk-17-jdk",
-    "watchman"
-   ],
-   {}
-  ],
-  [
-   "run_commands",
-   [
-    "npm install -g --ignore-scripts @expo/ngrok",
-    "mkdir -p /opt/android-sdk/cmdline-tools",
-    "curl -fsSL https://dl.google.com/android/repository/commandlinetools-linux-11076708_latest.zip -o /tmp/cmdline-tools.zip",
-    "unzip -q /tmp/cmdline-tools.zip -d /opt/android-sdk/cmdline-tools",
-    "mv /opt/android-sdk/cmdline-tools/cmdline-tools /opt/android-sdk/cmdline-tools/latest",
-    "rm -f /tmp/cmdline-tools.zip",
-    "yes | /opt/android-sdk/cmdline-tools/latest/bin/sdkmanager --licenses > /dev/null || true",
-    "/opt/android-sdk/cmdline-tools/latest/bin/sdkmanager 'platform-tools' 'platforms;android-34' 'build-tools;34.0.0' 'cmake;3.22.1' 'ndk;26.1.10909125'",
-    "mkdir -p /root/.gradle /run/user/0"
-   ],
-   {}
-  ],
-  [
-   "apt_install",
-   [
-    "xfce4",
-    "xfce4-terminal",
-    "dbus-x11",
-    "tigervnc-standalone-server",
-    "tigervnc-tools",
-    "novnc",
-    "websockify",
-    "xdotool",
-    "scrot"
-   ],
-   {}
-  ],
-  [
-   "run_commands",
-   [
-    "wget -q -O /tmp/chrome.deb https://dl.google.com/linux/direct/google-chrome-stable_current_amd64.deb",
-    "apt-get install -y /tmp/chrome.deb && rm -f /tmp/chrome.deb",
-    "sed -i 's/CLEANUP => 1/CLEANUP => 0/' /usr/share/perl5/TigerVNC/Wrapper.pm 2>/dev/null || true",
-    "sed -i 's|\"$HERE/chrome\"|\"$HERE/chrome\" --no-sandbox --disable-dev-shm-usage|' /opt/google/chrome/google-chrome 2>/dev/null || true",
-    "sed -i 's|Exec=/usr/bin/google-chrome-stable|Exec=/usr/bin/google-chrome-stable --no-sandbox --disable-dev-shm-usage|' /usr/share/applications/google-chrome.desktop 2>/dev/null || true"
-   ],
-   {}
-  ],
-  [
-   "env",
-   [
-    {
-     "PATH": "/opt/android-sdk/cmdline-tools/latest/bin:/opt/android-sdk/platform-tools:${PATH}"
-    }
-   ],
-   {}
-  ]
- ],
- "react_native+t3": [
-  [
-   "env",
-   [
-    {
-     "DEBIAN_FRONTEND": "noninteractive",
-     "ANDROID_HOME": "/opt/android-sdk",
-     "ANDROID_SDK_ROOT": "/opt/android-sdk",
-     "JAVA_HOME": "/usr/lib/jvm/java-17-openjdk-amd64"
-    }
-   ],
-   {}
-  ],
-  [
-   "apt_install",
-   [
-    "openjdk-17-jdk",
-    "watchman"
-   ],
-   {}
-  ],
-  [
-   "run_commands",
-   [
-    "npm install -g --ignore-scripts @expo/ngrok",
-    "mkdir -p /opt/android-sdk/cmdline-tools",
-    "curl -fsSL https://dl.google.com/android/repository/commandlinetools-linux-11076708_latest.zip -o /tmp/cmdline-tools.zip",
-    "unzip -q /tmp/cmdline-tools.zip -d /opt/android-sdk/cmdline-tools",
-    "mv /opt/android-sdk/cmdline-tools/cmdline-tools /opt/android-sdk/cmdline-tools/latest",
-    "rm -f /tmp/cmdline-tools.zip",
-    "yes | /opt/android-sdk/cmdline-tools/latest/bin/sdkmanager --licenses > /dev/null || true",
-    "/opt/android-sdk/cmdline-tools/latest/bin/sdkmanager 'platform-tools' 'platforms;android-34' 'build-tools;34.0.0' 'cmake;3.22.1' 'ndk;26.1.10909125'",
-    "mkdir -p /root/.gradle /run/user/0"
-   ],
-   {}
-  ],
-  [
-   "run_commands",
-   [
-    "curl -fsSL https://opencode.ai/v2/install | bash"
-   ],
-   {}
-  ],
-  [
-   "add_local_file",
-   [
-    "shared/opencode.json",
-    "/root/.config/opencode/opencode.json"
-   ],
-   {
-    "copy": true
-   }
-  ],
-  [
-   "add_local_file",
-   [
-    "scripts/codexprofile",
-    "/usr/local/bin/codexprofile"
-   ],
-   {
-    "copy": true
-   }
-  ],
-  [
-   "add_local_file",
-   [
-    "scripts/claudeprofile",
-    "/usr/local/bin/claudeprofile"
-   ],
-   {
-    "copy": true
-   }
-  ],
-  [
-   "run_commands",
-   [
-    "uvx playwright install --with-deps chromium",
-    "chmod -R 777 /root/.cache/ms-playwright 2>/dev/null || true"
-   ],
-   {}
-  ],
-  [
-   "run_commands",
-   [
-    "chmod 755 /usr/local/bin/codexprofile",
-    "chmod 755 /usr/local/bin/claudeprofile",
-    "npm install -g @openai/codex@0.171.0 @anthropic-ai/claude-code@2.1.332",
-    "mkdir -p /opt/t3",
-    "curl -fsSL https://github.com/pingdotgg/t3code/releases/download/v0.1.11/t3-0.1.11-linux-x64.tar.gz -o /tmp/t3.tar.gz",
-    "echo '2b691c07f5bcb5adea4a863d5324aae7db21bd6d82280cec7787836dcaa013e1  /tmp/t3.tar.gz' | sha256sum -c -",
-    "tar -xzf /tmp/t3.tar.gz -C /opt/t3 --strip-components=1",
-    "rm -f /tmp/t3.tar.gz",
-    "ln -sf /opt/t3/t3 /usr/local/bin/t3",
-    "python3 -c 'import base64; p = \"/opt/t3/t3\"; t1 = base64.b64decode(\"Y29uc3Qgc2hvcnRIb3N0bmFtZSA9ICh5aWVsZCogSG9zdG5hbWUpLnNwbGl0KCIuIilbMF0/LnRyaW0oKTsKCQkJaWYgKHNob3J0SG9zdG5hbWUgIT09IHZvaWQgMCAmJiBzaG9ydEhvc3RuYW1lLmxlbmd0aCA+IDApIHRhcmdldHMucHVzaCh7CgkJCQlraW5kOiAibWRucyIsCgkJCQlob3N0OiBgJHtzaG9ydEhvc3RuYW1lfS5sb2NhbGAsCgkJCQkuLi51c2VybmFtZSA9PT0gbnVsbCA/IHt9IDogeyB1c2VybmFtZSB9CgkJCX0pOwoJCQk=\"); r1 = base64.b64decode(\"Y29uc3QgaCA9IHByb2Nlc3MuZW52LlQzX1NTSF9IT1NUfHwgcHJvY2Vzcy5lbnYuU0FOREJPWF9OQU1FOwoJCQljb25zdCBzID0gaCB8fCAoeWllbGQqIEhvc3RuYW1lKS5zcGxpdCgiLiIpWzBdPy50cmltKCk7CgkJCWlmIChzKSB0YXJnZXRzLnB1c2goewoJCQkJa2luZDogIm1kbnMiLAoJCQkJaG9zdDogaCB8fCBgJHtzfS5sb2NhbGAsCgkJCQkuLi51c2VybmFtZSA9PT0gbnVsbCA/IHt9IDogeyB1c2VybmFtZSB9CgkJCX0pOwoJCQk=\"); t2 = base64.b64decode(\"QlVJTFRfSU5fRFJJVkVSX09SREVSID0gWwoJCSJjb2RleCIsCgkJImNsYXVkZUFnZW50IiwKCQkiY3Vyc29yIiwKCQkiZ3JvayIsCgkJIm9wZW5jb2RlIiwKCQkiYW50aWdyYXZpdHkiLAoJCSJmeCIsCgkJImtpcm8iCgldOw==\"); r2 = base64.b64decode(\"QlVJTFRfSU5fRFJJVkVSX09SREVSID0gWwoJCSJjb2RleCIsCgkJImNsYXVkZUFnZW50IiwKCQkiY3Vyc29yIiwKCQkiZ3JvayIsCgkJImFudGlncmF2aXR5IiwKCQkib3BlbmNvZGUiLAoJCSJmeCIsCgkJImtpcm8iCgldOw==\"); assert len(t1) == len(r1) == 248; assert len(t2) == len(r2) == 127; c = open(p, \"rb\").read(); c = c.replace(t1, r1, 1) if t1 in c else c; c = c.replace(t2, r2, 1) if t2 in c else c; open(p, \"wb\").write(c)'",
-    "mkdir -p /root/.t3/tools/antigravity-acp/linux-x64/versions/af3f0be58b8475940d79f9abea19e762ecc3d265ea9f56cff8dd805e27ba299b",
-    "curl -fsSL https://storage.googleapis.com/antigravity-public/antigravity-cli/1.5.15-5514532022517760/linux-x64/cli_linux_x64.tar.gz | tar -xz -C /root/.t3/tools/antigravity-acp/linux-x64/versions/af3f0be58b8475940d79f9abea19e762ecc3d265ea9f56cff8dd805e27ba299b",
-    "chmod 0755 /root/.t3/tools/antigravity-acp/linux-x64/versions/af3f0be58b8475940d79f9abea19e762ecc3d265ea9f56cff8dd805e27ba299b/antigravity",
-    "echo '{\"releaseId\":\"af3f0be58b8475940d79f9abea19e762ecc3d265ea9f56cff8dd805e27ba299b\",\"version\":\"1.5.15\",\"executable\":{\"name\":\"antigravity\",\"bytes\":273879752}}' > /root/.t3/tools/antigravity-acp/linux-x64/versions/af3f0be58b8475940d79f9abea19e762ecc3d265ea9f56cff8dd805e27ba299b/.install-complete.json",
-    "echo '{\"releaseId\":\"af3f0be58b8475940d79f9abea19e762ecc3d265ea9f56cff8dd805e27ba299b\"}' > /root/.t3/tools/antigravity-acp/linux-x64/active.json",
-    "/opt/t3/t3 browser setup"
-   ],
-   {}
-  ],
-  [
-   "add_local_file",
-   [
-    "shared/t3-keybindings.json",
-    "/root/.t3/userdata/keybindings.json"
-   ],
-   {
-    "copy": true
-   }
-  ],
-  [
-   "add_local_file",
-   [
-    "shared/t3-wrapper.sh",
-    "/usr/local/bin/t3"
-   ],
-   {
-    "copy": true
-   }
-  ],
-  [
-   "env",
-   [
-    {
-     "PATH": "/opt/android-sdk/cmdline-tools/latest/bin:/opt/android-sdk/platform-tools:/root/.opencode/bin:${PATH}"
-    }
-   ],
-   {}
-  ]
- ],
- "react_native+t3+xfce": [
-  [
-   "env",
-   [
-    {
-     "DEBIAN_FRONTEND": "noninteractive",
-     "ANDROID_HOME": "/opt/android-sdk",
-     "ANDROID_SDK_ROOT": "/opt/android-sdk",
-     "JAVA_HOME": "/usr/lib/jvm/java-17-openjdk-amd64"
-    }
-   ],
-   {}
-  ],
-  [
-   "apt_install",
-   [
-    "openjdk-17-jdk",
-    "watchman"
-   ],
-   {}
-  ],
-  [
-   "run_commands",
-   [
-    "npm install -g --ignore-scripts @expo/ngrok",
-    "mkdir -p /opt/android-sdk/cmdline-tools",
-    "curl -fsSL https://dl.google.com/android/repository/commandlinetools-linux-11076708_latest.zip -o /tmp/cmdline-tools.zip",
-    "unzip -q /tmp/cmdline-tools.zip -d /opt/android-sdk/cmdline-tools",
-    "mv /opt/android-sdk/cmdline-tools/cmdline-tools /opt/android-sdk/cmdline-tools/latest",
-    "rm -f /tmp/cmdline-tools.zip",
-    "yes | /opt/android-sdk/cmdline-tools/latest/bin/sdkmanager --licenses > /dev/null || true",
-    "/opt/android-sdk/cmdline-tools/latest/bin/sdkmanager 'platform-tools' 'platforms;android-34' 'build-tools;34.0.0' 'cmake;3.22.1' 'ndk;26.1.10909125'",
-    "mkdir -p /root/.gradle /run/user/0"
-   ],
-   {}
-  ],
-  [
-   "run_commands",
-   [
-    "curl -fsSL https://opencode.ai/v2/install | bash"
-   ],
-   {}
-  ],
-  [
-   "add_local_file",
-   [
-    "shared/opencode.json",
-    "/root/.config/opencode/opencode.json"
-   ],
-   {
-    "copy": true
-   }
-  ],
-  [
-   "add_local_file",
-   [
-    "scripts/codexprofile",
-    "/usr/local/bin/codexprofile"
-   ],
-   {
-    "copy": true
-   }
-  ],
-  [
-   "add_local_file",
-   [
-    "scripts/claudeprofile",
-    "/usr/local/bin/claudeprofile"
-   ],
-   {
-    "copy": true
-   }
-  ],
-  [
-   "run_commands",
-   [
-    "uvx playwright install --with-deps chromium",
-    "chmod -R 777 /root/.cache/ms-playwright 2>/dev/null || true"
-   ],
-   {}
-  ],
-  [
-   "run_commands",
-   [
-    "chmod 755 /usr/local/bin/codexprofile",
-    "chmod 755 /usr/local/bin/claudeprofile",
-    "npm install -g @openai/codex@0.171.0 @anthropic-ai/claude-code@2.1.332",
-    "mkdir -p /opt/t3",
-    "curl -fsSL https://github.com/pingdotgg/t3code/releases/download/v0.1.11/t3-0.1.11-linux-x64.tar.gz -o /tmp/t3.tar.gz",
-    "echo '2b691c07f5bcb5adea4a863d5324aae7db21bd6d82280cec7787836dcaa013e1  /tmp/t3.tar.gz' | sha256sum -c -",
-    "tar -xzf /tmp/t3.tar.gz -C /opt/t3 --strip-components=1",
-    "rm -f /tmp/t3.tar.gz",
-    "ln -sf /opt/t3/t3 /usr/local/bin/t3",
-    "python3 -c 'import base64; p = \"/opt/t3/t3\"; t1 = base64.b64decode(\"Y29uc3Qgc2hvcnRIb3N0bmFtZSA9ICh5aWVsZCogSG9zdG5hbWUpLnNwbGl0KCIuIilbMF0/LnRyaW0oKTsKCQkJaWYgKHNob3J0SG9zdG5hbWUgIT09IHZvaWQgMCAmJiBzaG9ydEhvc3RuYW1lLmxlbmd0aCA+IDApIHRhcmdldHMucHVzaCh7CgkJCQlraW5kOiAibWRucyIsCgkJCQlob3N0OiBgJHtzaG9ydEhvc3RuYW1lfS5sb2NhbGAsCgkJCQkuLi51c2VybmFtZSA9PT0gbnVsbCA/IHt9IDogeyB1c2VybmFtZSB9CgkJCX0pOwoJCQk=\"); r1 = base64.b64decode(\"Y29uc3QgaCA9IHByb2Nlc3MuZW52LlQzX1NTSF9IT1NUfHwgcHJvY2Vzcy5lbnYuU0FOREJPWF9OQU1FOwoJCQljb25zdCBzID0gaCB8fCAoeWllbGQqIEhvc3RuYW1lKS5zcGxpdCgiLiIpWzBdPy50cmltKCk7CgkJCWlmIChzKSB0YXJnZXRzLnB1c2goewoJCQkJa2luZDogIm1kbnMiLAoJCQkJaG9zdDogaCB8fCBgJHtzfS5sb2NhbGAsCgkJCQkuLi51c2VybmFtZSA9PT0gbnVsbCA/IHt9IDogeyB1c2VybmFtZSB9CgkJCX0pOwoJCQk=\"); t2 = base64.b64decode(\"QlVJTFRfSU5fRFJJVkVSX09SREVSID0gWwoJCSJjb2RleCIsCgkJImNsYXVkZUFnZW50IiwKCQkiY3Vyc29yIiwKCQkiZ3JvayIsCgkJIm9wZW5jb2RlIiwKCQkiYW50aWdyYXZpdHkiLAoJCSJmeCIsCgkJImtpcm8iCgldOw==\"); r2 = base64.b64decode(\"QlVJTFRfSU5fRFJJVkVSX09SREVSID0gWwoJCSJjb2RleCIsCgkJImNsYXVkZUFnZW50IiwKCQkiY3Vyc29yIiwKCQkiZ3JvayIsCgkJImFudGlncmF2aXR5IiwKCQkib3BlbmNvZGUiLAoJCSJmeCIsCgkJImtpcm8iCgldOw==\"); assert len(t1) == len(r1) == 248; assert len(t2) == len(r2) == 127; c = open(p, \"rb\").read(); c = c.replace(t1, r1, 1) if t1 in c else c; c = c.replace(t2, r2, 1) if t2 in c else c; open(p, \"wb\").write(c)'",
-    "mkdir -p /root/.t3/tools/antigravity-acp/linux-x64/versions/af3f0be58b8475940d79f9abea19e762ecc3d265ea9f56cff8dd805e27ba299b",
-    "curl -fsSL https://storage.googleapis.com/antigravity-public/antigravity-cli/1.5.15-5514532022517760/linux-x64/cli_linux_x64.tar.gz | tar -xz -C /root/.t3/tools/antigravity-acp/linux-x64/versions/af3f0be58b8475940d79f9abea19e762ecc3d265ea9f56cff8dd805e27ba299b",
-    "chmod 0755 /root/.t3/tools/antigravity-acp/linux-x64/versions/af3f0be58b8475940d79f9abea19e762ecc3d265ea9f56cff8dd805e27ba299b/antigravity",
-    "echo '{\"releaseId\":\"af3f0be58b8475940d79f9abea19e762ecc3d265ea9f56cff8dd805e27ba299b\",\"version\":\"1.5.15\",\"executable\":{\"name\":\"antigravity\",\"bytes\":273879752}}' > /root/.t3/tools/antigravity-acp/linux-x64/versions/af3f0be58b8475940d79f9abea19e762ecc3d265ea9f56cff8dd805e27ba299b/.install-complete.json",
-    "echo '{\"releaseId\":\"af3f0be58b8475940d79f9abea19e762ecc3d265ea9f56cff8dd805e27ba299b\"}' > /root/.t3/tools/antigravity-acp/linux-x64/active.json",
-    "/opt/t3/t3 browser setup"
-   ],
-   {}
-  ],
-  [
-   "add_local_file",
-   [
-    "shared/t3-keybindings.json",
-    "/root/.t3/userdata/keybindings.json"
-   ],
-   {
-    "copy": true
-   }
-  ],
-  [
-   "add_local_file",
-   [
-    "shared/t3-wrapper.sh",
-    "/usr/local/bin/t3"
-   ],
-   {
-    "copy": true
-   }
-  ],
-  [
-   "apt_install",
-   [
-    "xfce4",
-    "xfce4-terminal",
-    "dbus-x11",
-    "tigervnc-standalone-server",
-    "tigervnc-tools",
-    "novnc",
-    "websockify",
-    "xdotool",
-    "scrot"
-   ],
-   {}
-  ],
-  [
-   "run_commands",
-   [
-    "wget -q -O /tmp/chrome.deb https://dl.google.com/linux/direct/google-chrome-stable_current_amd64.deb",
-    "apt-get install -y /tmp/chrome.deb && rm -f /tmp/chrome.deb",
-    "sed -i 's/CLEANUP => 1/CLEANUP => 0/' /usr/share/perl5/TigerVNC/Wrapper.pm 2>/dev/null || true",
-    "sed -i 's|\"$HERE/chrome\"|\"$HERE/chrome\" --no-sandbox --disable-dev-shm-usage|' /opt/google/chrome/google-chrome 2>/dev/null || true",
-    "sed -i 's|Exec=/usr/bin/google-chrome-stable|Exec=/usr/bin/google-chrome-stable --no-sandbox --disable-dev-shm-usage|' /usr/share/applications/google-chrome.desktop 2>/dev/null || true"
-   ],
-   {}
-  ],
-  [
-   "env",
-   [
-    {
-     "PATH": "/opt/android-sdk/cmdline-tools/latest/bin:/opt/android-sdk/platform-tools:/root/.opencode/bin:${PATH}"
-    }
-   ],
-   {}
-  ]
- ],
- "modal_tooling": [
-  [
-   "run_commands",
-   [
-    "python3 -m venv /opt/modal-env",
-    "/opt/modal-env/bin/pip install --upgrade modal",
-    "mkdir -p /root/.modal"
-   ],
-   {}
-  ],
-  [
-   "env",
-   [
-    {
-     "PATH": "/opt/modal-env/bin:${PATH}"
-    }
-   ],
-   {}
-  ]
- ],
- "modal_tooling+xfce": [
-  [
-   "run_commands",
-   [
-    "python3 -m venv /opt/modal-env",
-    "/opt/modal-env/bin/pip install --upgrade modal",
-    "mkdir -p /root/.modal"
-   ],
-   {}
-  ],
-  [
-   "apt_install",
-   [
-    "xfce4",
-    "xfce4-terminal",
-    "dbus-x11",
-    "tigervnc-standalone-server",
-    "tigervnc-tools",
-    "novnc",
-    "websockify",
-    "xdotool",
-    "scrot"
-   ],
-   {}
-  ],
-  [
-   "run_commands",
-   [
-    "wget -q -O /tmp/chrome.deb https://dl.google.com/linux/direct/google-chrome-stable_current_amd64.deb",
-    "apt-get install -y /tmp/chrome.deb && rm -f /tmp/chrome.deb",
-    "sed -i 's/CLEANUP => 1/CLEANUP => 0/' /usr/share/perl5/TigerVNC/Wrapper.pm 2>/dev/null || true",
-    "sed -i 's|\"$HERE/chrome\"|\"$HERE/chrome\" --no-sandbox --disable-dev-shm-usage|' /opt/google/chrome/google-chrome 2>/dev/null || true",
-    "sed -i 's|Exec=/usr/bin/google-chrome-stable|Exec=/usr/bin/google-chrome-stable --no-sandbox --disable-dev-shm-usage|' /usr/share/applications/google-chrome.desktop 2>/dev/null || true"
-   ],
-   {}
-  ],
-  [
-   "env",
-   [
-    {
-     "PATH": "/opt/modal-env/bin:${PATH}"
-    }
-   ],
-   {}
-  ]
- ],
- "modal_tooling+t3": [
-  [
-   "run_commands",
-   [
-    "curl -fsSL https://opencode.ai/v2/install | bash"
-   ],
-   {}
-  ],
-  [
-   "add_local_file",
-   [
-    "shared/opencode.json",
-    "/root/.config/opencode/opencode.json"
-   ],
-   {
-    "copy": true
-   }
-  ],
-  [
-   "add_local_file",
-   [
-    "scripts/codexprofile",
-    "/usr/local/bin/codexprofile"
-   ],
-   {
-    "copy": true
-   }
-  ],
-  [
-   "add_local_file",
-   [
-    "scripts/claudeprofile",
-    "/usr/local/bin/claudeprofile"
-   ],
-   {
-    "copy": true
-   }
-  ],
-  [
-   "run_commands",
-   [
-    "uvx playwright install --with-deps chromium",
-    "chmod -R 777 /root/.cache/ms-playwright 2>/dev/null || true"
-   ],
-   {}
-  ],
-  [
-   "run_commands",
-   [
-    "python3 -m venv /opt/modal-env",
-    "/opt/modal-env/bin/pip install --upgrade modal",
-    "mkdir -p /root/.modal"
-   ],
-   {}
-  ],
-  [
-   "run_commands",
-   [
-    "chmod 755 /usr/local/bin/codexprofile",
-    "chmod 755 /usr/local/bin/claudeprofile",
-    "npm install -g @openai/codex@0.171.0 @anthropic-ai/claude-code@2.1.332",
-    "mkdir -p /opt/t3",
-    "curl -fsSL https://github.com/pingdotgg/t3code/releases/download/v0.1.11/t3-0.1.11-linux-x64.tar.gz -o /tmp/t3.tar.gz",
-    "echo '2b691c07f5bcb5adea4a863d5324aae7db21bd6d82280cec7787836dcaa013e1  /tmp/t3.tar.gz' | sha256sum -c -",
-    "tar -xzf /tmp/t3.tar.gz -C /opt/t3 --strip-components=1",
-    "rm -f /tmp/t3.tar.gz",
-    "ln -sf /opt/t3/t3 /usr/local/bin/t3",
-    "python3 -c 'import base64; p = \"/opt/t3/t3\"; t1 = base64.b64decode(\"Y29uc3Qgc2hvcnRIb3N0bmFtZSA9ICh5aWVsZCogSG9zdG5hbWUpLnNwbGl0KCIuIilbMF0/LnRyaW0oKTsKCQkJaWYgKHNob3J0SG9zdG5hbWUgIT09IHZvaWQgMCAmJiBzaG9ydEhvc3RuYW1lLmxlbmd0aCA+IDApIHRhcmdldHMucHVzaCh7CgkJCQlraW5kOiAibWRucyIsCgkJCQlob3N0OiBgJHtzaG9ydEhvc3RuYW1lfS5sb2NhbGAsCgkJCQkuLi51c2VybmFtZSA9PT0gbnVsbCA/IHt9IDogeyB1c2VybmFtZSB9CgkJCX0pOwoJCQk=\"); r1 = base64.b64decode(\"Y29uc3QgaCA9IHByb2Nlc3MuZW52LlQzX1NTSF9IT1NUfHwgcHJvY2Vzcy5lbnYuU0FOREJPWF9OQU1FOwoJCQljb25zdCBzID0gaCB8fCAoeWllbGQqIEhvc3RuYW1lKS5zcGxpdCgiLiIpWzBdPy50cmltKCk7CgkJCWlmIChzKSB0YXJnZXRzLnB1c2goewoJCQkJa2luZDogIm1kbnMiLAoJCQkJaG9zdDogaCB8fCBgJHtzfS5sb2NhbGAsCgkJCQkuLi51c2VybmFtZSA9PT0gbnVsbCA/IHt9IDogeyB1c2VybmFtZSB9CgkJCX0pOwoJCQk=\"); t2 = base64.b64decode(\"QlVJTFRfSU5fRFJJVkVSX09SREVSID0gWwoJCSJjb2RleCIsCgkJImNsYXVkZUFnZW50IiwKCQkiY3Vyc29yIiwKCQkiZ3JvayIsCgkJIm9wZW5jb2RlIiwKCQkiYW50aWdyYXZpdHkiLAoJCSJmeCIsCgkJImtpcm8iCgldOw==\"); r2 = base64.b64decode(\"QlVJTFRfSU5fRFJJVkVSX09SREVSID0gWwoJCSJjb2RleCIsCgkJImNsYXVkZUFnZW50IiwKCQkiY3Vyc29yIiwKCQkiZ3JvayIsCgkJImFudGlncmF2aXR5IiwKCQkib3BlbmNvZGUiLAoJCSJmeCIsCgkJImtpcm8iCgldOw==\"); assert len(t1) == len(r1) == 248; assert len(t2) == len(r2) == 127; c = open(p, \"rb\").read(); c = c.replace(t1, r1, 1) if t1 in c else c; c = c.replace(t2, r2, 1) if t2 in c else c; open(p, \"wb\").write(c)'",
-    "mkdir -p /root/.t3/tools/antigravity-acp/linux-x64/versions/af3f0be58b8475940d79f9abea19e762ecc3d265ea9f56cff8dd805e27ba299b",
-    "curl -fsSL https://storage.googleapis.com/antigravity-public/antigravity-cli/1.5.15-5514532022517760/linux-x64/cli_linux_x64.tar.gz | tar -xz -C /root/.t3/tools/antigravity-acp/linux-x64/versions/af3f0be58b8475940d79f9abea19e762ecc3d265ea9f56cff8dd805e27ba299b",
-    "chmod 0755 /root/.t3/tools/antigravity-acp/linux-x64/versions/af3f0be58b8475940d79f9abea19e762ecc3d265ea9f56cff8dd805e27ba299b/antigravity",
-    "echo '{\"releaseId\":\"af3f0be58b8475940d79f9abea19e762ecc3d265ea9f56cff8dd805e27ba299b\",\"version\":\"1.5.15\",\"executable\":{\"name\":\"antigravity\",\"bytes\":273879752}}' > /root/.t3/tools/antigravity-acp/linux-x64/versions/af3f0be58b8475940d79f9abea19e762ecc3d265ea9f56cff8dd805e27ba299b/.install-complete.json",
-    "echo '{\"releaseId\":\"af3f0be58b8475940d79f9abea19e762ecc3d265ea9f56cff8dd805e27ba299b\"}' > /root/.t3/tools/antigravity-acp/linux-x64/active.json",
-    "/opt/t3/t3 browser setup"
-   ],
-   {}
-  ],
-  [
-   "add_local_file",
-   [
-    "shared/t3-keybindings.json",
-    "/root/.t3/userdata/keybindings.json"
-   ],
-   {
-    "copy": true
-   }
-  ],
-  [
-   "add_local_file",
-   [
-    "shared/t3-wrapper.sh",
-    "/usr/local/bin/t3"
-   ],
-   {
-    "copy": true
-   }
-  ],
-  [
-   "env",
-   [
-    {
-     "PATH": "/root/.opencode/bin:/opt/modal-env/bin:${PATH}"
-    }
-   ],
-   {}
-  ]
- ],
- "modal_tooling+t3+xfce": [
-  [
-   "run_commands",
-   [
-    "curl -fsSL https://opencode.ai/v2/install | bash"
-   ],
-   {}
-  ],
-  [
-   "add_local_file",
-   [
-    "shared/opencode.json",
-    "/root/.config/opencode/opencode.json"
-   ],
-   {
-    "copy": true
-   }
-  ],
-  [
-   "add_local_file",
-   [
-    "scripts/codexprofile",
-    "/usr/local/bin/codexprofile"
-   ],
-   {
-    "copy": true
-   }
-  ],
-  [
-   "add_local_file",
-   [
-    "scripts/claudeprofile",
-    "/usr/local/bin/claudeprofile"
-   ],
-   {
-    "copy": true
-   }
-  ],
-  [
-   "run_commands",
-   [
-    "uvx playwright install --with-deps chromium",
-    "chmod -R 777 /root/.cache/ms-playwright 2>/dev/null || true"
-   ],
-   {}
-  ],
-  [
-   "run_commands",
-   [
-    "python3 -m venv /opt/modal-env",
-    "/opt/modal-env/bin/pip install --upgrade modal",
-    "mkdir -p /root/.modal"
-   ],
-   {}
-  ],
-  [
-   "run_commands",
-   [
-    "chmod 755 /usr/local/bin/codexprofile",
-    "chmod 755 /usr/local/bin/claudeprofile",
-    "npm install -g @openai/codex@0.171.0 @anthropic-ai/claude-code@2.1.332",
-    "mkdir -p /opt/t3",
-    "curl -fsSL https://github.com/pingdotgg/t3code/releases/download/v0.1.11/t3-0.1.11-linux-x64.tar.gz -o /tmp/t3.tar.gz",
-    "echo '2b691c07f5bcb5adea4a863d5324aae7db21bd6d82280cec7787836dcaa013e1  /tmp/t3.tar.gz' | sha256sum -c -",
-    "tar -xzf /tmp/t3.tar.gz -C /opt/t3 --strip-components=1",
-    "rm -f /tmp/t3.tar.gz",
-    "ln -sf /opt/t3/t3 /usr/local/bin/t3",
-    "python3 -c 'import base64; p = \"/opt/t3/t3\"; t1 = base64.b64decode(\"Y29uc3Qgc2hvcnRIb3N0bmFtZSA9ICh5aWVsZCogSG9zdG5hbWUpLnNwbGl0KCIuIilbMF0/LnRyaW0oKTsKCQkJaWYgKHNob3J0SG9zdG5hbWUgIT09IHZvaWQgMCAmJiBzaG9ydEhvc3RuYW1lLmxlbmd0aCA+IDApIHRhcmdldHMucHVzaCh7CgkJCQlraW5kOiAibWRucyIsCgkJCQlob3N0OiBgJHtzaG9ydEhvc3RuYW1lfS5sb2NhbGAsCgkJCQkuLi51c2VybmFtZSA9PT0gbnVsbCA/IHt9IDogeyB1c2VybmFtZSB9CgkJCX0pOwoJCQk=\"); r1 = base64.b64decode(\"Y29uc3QgaCA9IHByb2Nlc3MuZW52LlQzX1NTSF9IT1NUfHwgcHJvY2Vzcy5lbnYuU0FOREJPWF9OQU1FOwoJCQljb25zdCBzID0gaCB8fCAoeWllbGQqIEhvc3RuYW1lKS5zcGxpdCgiLiIpWzBdPy50cmltKCk7CgkJCWlmIChzKSB0YXJnZXRzLnB1c2goewoJCQkJa2luZDogIm1kbnMiLAoJCQkJaG9zdDogaCB8fCBgJHtzfS5sb2NhbGAsCgkJCQkuLi51c2VybmFtZSA9PT0gbnVsbCA/IHt9IDogeyB1c2VybmFtZSB9CgkJCX0pOwoJCQk=\"); t2 = base64.b64decode(\"QlVJTFRfSU5fRFJJVkVSX09SREVSID0gWwoJCSJjb2RleCIsCgkJImNsYXVkZUFnZW50IiwKCQkiY3Vyc29yIiwKCQkiZ3JvayIsCgkJIm9wZW5jb2RlIiwKCQkiYW50aWdyYXZpdHkiLAoJCSJmeCIsCgkJImtpcm8iCgldOw==\"); r2 = base64.b64decode(\"QlVJTFRfSU5fRFJJVkVSX09SREVSID0gWwoJCSJjb2RleCIsCgkJImNsYXVkZUFnZW50IiwKCQkiY3Vyc29yIiwKCQkiZ3JvayIsCgkJImFudGlncmF2aXR5IiwKCQkib3BlbmNvZGUiLAoJCSJmeCIsCgkJImtpcm8iCgldOw==\"); assert len(t1) == len(r1) == 248; assert len(t2) == len(r2) == 127; c = open(p, \"rb\").read(); c = c.replace(t1, r1, 1) if t1 in c else c; c = c.replace(t2, r2, 1) if t2 in c else c; open(p, \"wb\").write(c)'",
-    "mkdir -p /root/.t3/tools/antigravity-acp/linux-x64/versions/af3f0be58b8475940d79f9abea19e762ecc3d265ea9f56cff8dd805e27ba299b",
-    "curl -fsSL https://storage.googleapis.com/antigravity-public/antigravity-cli/1.5.15-5514532022517760/linux-x64/cli_linux_x64.tar.gz | tar -xz -C /root/.t3/tools/antigravity-acp/linux-x64/versions/af3f0be58b8475940d79f9abea19e762ecc3d265ea9f56cff8dd805e27ba299b",
-    "chmod 0755 /root/.t3/tools/antigravity-acp/linux-x64/versions/af3f0be58b8475940d79f9abea19e762ecc3d265ea9f56cff8dd805e27ba299b/antigravity",
-    "echo '{\"releaseId\":\"af3f0be58b8475940d79f9abea19e762ecc3d265ea9f56cff8dd805e27ba299b\",\"version\":\"1.5.15\",\"executable\":{\"name\":\"antigravity\",\"bytes\":273879752}}' > /root/.t3/tools/antigravity-acp/linux-x64/versions/af3f0be58b8475940d79f9abea19e762ecc3d265ea9f56cff8dd805e27ba299b/.install-complete.json",
-    "echo '{\"releaseId\":\"af3f0be58b8475940d79f9abea19e762ecc3d265ea9f56cff8dd805e27ba299b\"}' > /root/.t3/tools/antigravity-acp/linux-x64/active.json",
-    "/opt/t3/t3 browser setup"
-   ],
-   {}
-  ],
-  [
-   "add_local_file",
-   [
-    "shared/t3-keybindings.json",
-    "/root/.t3/userdata/keybindings.json"
-   ],
-   {
-    "copy": true
-   }
-  ],
-  [
-   "add_local_file",
-   [
-    "shared/t3-wrapper.sh",
-    "/usr/local/bin/t3"
-   ],
-   {
-    "copy": true
-   }
-  ],
-  [
-   "apt_install",
-   [
-    "xfce4",
-    "xfce4-terminal",
-    "dbus-x11",
-    "tigervnc-standalone-server",
-    "tigervnc-tools",
-    "novnc",
-    "websockify",
-    "xdotool",
-    "scrot"
-   ],
-   {}
-  ],
-  [
-   "run_commands",
-   [
-    "wget -q -O /tmp/chrome.deb https://dl.google.com/linux/direct/google-chrome-stable_current_amd64.deb",
-    "apt-get install -y /tmp/chrome.deb && rm -f /tmp/chrome.deb",
-    "sed -i 's/CLEANUP => 1/CLEANUP => 0/' /usr/share/perl5/TigerVNC/Wrapper.pm 2>/dev/null || true",
-    "sed -i 's|\"$HERE/chrome\"|\"$HERE/chrome\" --no-sandbox --disable-dev-shm-usage|' /opt/google/chrome/google-chrome 2>/dev/null || true",
-    "sed -i 's|Exec=/usr/bin/google-chrome-stable|Exec=/usr/bin/google-chrome-stable --no-sandbox --disable-dev-shm-usage|' /usr/share/applications/google-chrome.desktop 2>/dev/null || true"
-   ],
-   {}
-  ],
-  [
-   "env",
-   [
-    {
-     "PATH": "/root/.opencode/bin:/opt/modal-env/bin:${PATH}"
-    }
-   ],
-   {}
-  ]
- ],
- "modal_tooling+react_native": [
-  [
-   "env",
-   [
-    {
-     "DEBIAN_FRONTEND": "noninteractive",
-     "ANDROID_HOME": "/opt/android-sdk",
-     "ANDROID_SDK_ROOT": "/opt/android-sdk",
-     "JAVA_HOME": "/usr/lib/jvm/java-17-openjdk-amd64"
-    }
-   ],
-   {}
-  ],
-  [
-   "apt_install",
-   [
-    "openjdk-17-jdk",
-    "watchman"
-   ],
-   {}
-  ],
-  [
-   "run_commands",
-   [
-    "npm install -g --ignore-scripts @expo/ngrok",
-    "mkdir -p /opt/android-sdk/cmdline-tools",
-    "curl -fsSL https://dl.google.com/android/repository/commandlinetools-linux-11076708_latest.zip -o /tmp/cmdline-tools.zip",
-    "unzip -q /tmp/cmdline-tools.zip -d /opt/android-sdk/cmdline-tools",
-    "mv /opt/android-sdk/cmdline-tools/cmdline-tools /opt/android-sdk/cmdline-tools/latest",
-    "rm -f /tmp/cmdline-tools.zip",
-    "yes | /opt/android-sdk/cmdline-tools/latest/bin/sdkmanager --licenses > /dev/null || true",
-    "/opt/android-sdk/cmdline-tools/latest/bin/sdkmanager 'platform-tools' 'platforms;android-34' 'build-tools;34.0.0' 'cmake;3.22.1' 'ndk;26.1.10909125'",
-    "mkdir -p /root/.gradle /run/user/0"
-   ],
-   {}
-  ],
-  [
-   "run_commands",
-   [
-    "python3 -m venv /opt/modal-env",
-    "/opt/modal-env/bin/pip install --upgrade modal",
-    "mkdir -p /root/.modal"
-   ],
-   {}
-  ],
-  [
-   "env",
-   [
-    {
-     "PATH": "/opt/android-sdk/cmdline-tools/latest/bin:/opt/android-sdk/platform-tools:/opt/modal-env/bin:${PATH}"
-    }
-   ],
-   {}
-  ]
- ],
- "modal_tooling+react_native+xfce": [
-  [
-   "env",
-   [
-    {
-     "DEBIAN_FRONTEND": "noninteractive",
-     "ANDROID_HOME": "/opt/android-sdk",
-     "ANDROID_SDK_ROOT": "/opt/android-sdk",
-     "JAVA_HOME": "/usr/lib/jvm/java-17-openjdk-amd64"
-    }
-   ],
-   {}
-  ],
-  [
-   "apt_install",
-   [
-    "openjdk-17-jdk",
-    "watchman"
-   ],
-   {}
-  ],
-  [
-   "run_commands",
-   [
-    "npm install -g --ignore-scripts @expo/ngrok",
-    "mkdir -p /opt/android-sdk/cmdline-tools",
-    "curl -fsSL https://dl.google.com/android/repository/commandlinetools-linux-11076708_latest.zip -o /tmp/cmdline-tools.zip",
-    "unzip -q /tmp/cmdline-tools.zip -d /opt/android-sdk/cmdline-tools",
-    "mv /opt/android-sdk/cmdline-tools/cmdline-tools /opt/android-sdk/cmdline-tools/latest",
-    "rm -f /tmp/cmdline-tools.zip",
-    "yes | /opt/android-sdk/cmdline-tools/latest/bin/sdkmanager --licenses > /dev/null || true",
-    "/opt/android-sdk/cmdline-tools/latest/bin/sdkmanager 'platform-tools' 'platforms;android-34' 'build-tools;34.0.0' 'cmake;3.22.1' 'ndk;26.1.10909125'",
-    "mkdir -p /root/.gradle /run/user/0"
-   ],
-   {}
-  ],
-  [
-   "run_commands",
-   [
-    "python3 -m venv /opt/modal-env",
-    "/opt/modal-env/bin/pip install --upgrade modal",
-    "mkdir -p /root/.modal"
-   ],
-   {}
-  ],
-  [
-   "apt_install",
-   [
-    "xfce4",
-    "xfce4-terminal",
-    "dbus-x11",
-    "tigervnc-standalone-server",
-    "tigervnc-tools",
-    "novnc",
-    "websockify",
-    "xdotool",
-    "scrot"
-   ],
-   {}
-  ],
-  [
-   "run_commands",
-   [
-    "wget -q -O /tmp/chrome.deb https://dl.google.com/linux/direct/google-chrome-stable_current_amd64.deb",
-    "apt-get install -y /tmp/chrome.deb && rm -f /tmp/chrome.deb",
-    "sed -i 's/CLEANUP => 1/CLEANUP => 0/' /usr/share/perl5/TigerVNC/Wrapper.pm 2>/dev/null || true",
-    "sed -i 's|\"$HERE/chrome\"|\"$HERE/chrome\" --no-sandbox --disable-dev-shm-usage|' /opt/google/chrome/google-chrome 2>/dev/null || true",
-    "sed -i 's|Exec=/usr/bin/google-chrome-stable|Exec=/usr/bin/google-chrome-stable --no-sandbox --disable-dev-shm-usage|' /usr/share/applications/google-chrome.desktop 2>/dev/null || true"
-   ],
-   {}
-  ],
-  [
-   "env",
-   [
-    {
-     "PATH": "/opt/android-sdk/cmdline-tools/latest/bin:/opt/android-sdk/platform-tools:/opt/modal-env/bin:${PATH}"
-    }
-   ],
-   {}
-  ]
- ],
- "modal_tooling+react_native+t3": [
-  [
-   "env",
-   [
-    {
-     "DEBIAN_FRONTEND": "noninteractive",
-     "ANDROID_HOME": "/opt/android-sdk",
-     "ANDROID_SDK_ROOT": "/opt/android-sdk",
-     "JAVA_HOME": "/usr/lib/jvm/java-17-openjdk-amd64"
-    }
-   ],
-   {}
-  ],
-  [
-   "apt_install",
-   [
-    "openjdk-17-jdk",
-    "watchman"
-   ],
-   {}
-  ],
-  [
-   "run_commands",
-   [
-    "npm install -g --ignore-scripts @expo/ngrok",
-    "mkdir -p /opt/android-sdk/cmdline-tools",
-    "curl -fsSL https://dl.google.com/android/repository/commandlinetools-linux-11076708_latest.zip -o /tmp/cmdline-tools.zip",
-    "unzip -q /tmp/cmdline-tools.zip -d /opt/android-sdk/cmdline-tools",
-    "mv /opt/android-sdk/cmdline-tools/cmdline-tools /opt/android-sdk/cmdline-tools/latest",
-    "rm -f /tmp/cmdline-tools.zip",
-    "yes | /opt/android-sdk/cmdline-tools/latest/bin/sdkmanager --licenses > /dev/null || true",
-    "/opt/android-sdk/cmdline-tools/latest/bin/sdkmanager 'platform-tools' 'platforms;android-34' 'build-tools;34.0.0' 'cmake;3.22.1' 'ndk;26.1.10909125'",
-    "mkdir -p /root/.gradle /run/user/0"
-   ],
-   {}
-  ],
-  [
-   "run_commands",
-   [
-    "curl -fsSL https://opencode.ai/v2/install | bash"
-   ],
-   {}
-  ],
-  [
-   "add_local_file",
-   [
-    "shared/opencode.json",
-    "/root/.config/opencode/opencode.json"
-   ],
-   {
-    "copy": true
-   }
-  ],
-  [
-   "add_local_file",
-   [
-    "scripts/codexprofile",
-    "/usr/local/bin/codexprofile"
-   ],
-   {
-    "copy": true
-   }
-  ],
-  [
-   "add_local_file",
-   [
-    "scripts/claudeprofile",
-    "/usr/local/bin/claudeprofile"
-   ],
-   {
-    "copy": true
-   }
-  ],
-  [
-   "run_commands",
-   [
-    "uvx playwright install --with-deps chromium",
-    "chmod -R 777 /root/.cache/ms-playwright 2>/dev/null || true"
-   ],
-   {}
-  ],
-  [
-   "run_commands",
-   [
-    "python3 -m venv /opt/modal-env",
-    "/opt/modal-env/bin/pip install --upgrade modal",
-    "mkdir -p /root/.modal"
-   ],
-   {}
-  ],
-  [
-   "run_commands",
-   [
-    "chmod 755 /usr/local/bin/codexprofile",
-    "chmod 755 /usr/local/bin/claudeprofile",
-    "npm install -g @openai/codex@0.171.0 @anthropic-ai/claude-code@2.1.332",
-    "mkdir -p /opt/t3",
-    "curl -fsSL https://github.com/pingdotgg/t3code/releases/download/v0.1.11/t3-0.1.11-linux-x64.tar.gz -o /tmp/t3.tar.gz",
-    "echo '2b691c07f5bcb5adea4a863d5324aae7db21bd6d82280cec7787836dcaa013e1  /tmp/t3.tar.gz' | sha256sum -c -",
-    "tar -xzf /tmp/t3.tar.gz -C /opt/t3 --strip-components=1",
-    "rm -f /tmp/t3.tar.gz",
-    "ln -sf /opt/t3/t3 /usr/local/bin/t3",
-    "python3 -c 'import base64; p = \"/opt/t3/t3\"; t1 = base64.b64decode(\"Y29uc3Qgc2hvcnRIb3N0bmFtZSA9ICh5aWVsZCogSG9zdG5hbWUpLnNwbGl0KCIuIilbMF0/LnRyaW0oKTsKCQkJaWYgKHNob3J0SG9zdG5hbWUgIT09IHZvaWQgMCAmJiBzaG9ydEhvc3RuYW1lLmxlbmd0aCA+IDApIHRhcmdldHMucHVzaCh7CgkJCQlraW5kOiAibWRucyIsCgkJCQlob3N0OiBgJHtzaG9ydEhvc3RuYW1lfS5sb2NhbGAsCgkJCQkuLi51c2VybmFtZSA9PT0gbnVsbCA/IHt9IDogeyB1c2VybmFtZSB9CgkJCX0pOwoJCQk=\"); r1 = base64.b64decode(\"Y29uc3QgaCA9IHByb2Nlc3MuZW52LlQzX1NTSF9IT1NUfHwgcHJvY2Vzcy5lbnYuU0FOREJPWF9OQU1FOwoJCQljb25zdCBzID0gaCB8fCAoeWllbGQqIEhvc3RuYW1lKS5zcGxpdCgiLiIpWzBdPy50cmltKCk7CgkJCWlmIChzKSB0YXJnZXRzLnB1c2goewoJCQkJa2luZDogIm1kbnMiLAoJCQkJaG9zdDogaCB8fCBgJHtzfS5sb2NhbGAsCgkJCQkuLi51c2VybmFtZSA9PT0gbnVsbCA/IHt9IDogeyB1c2VybmFtZSB9CgkJCX0pOwoJCQk=\"); t2 = base64.b64decode(\"QlVJTFRfSU5fRFJJVkVSX09SREVSID0gWwoJCSJjb2RleCIsCgkJImNsYXVkZUFnZW50IiwKCQkiY3Vyc29yIiwKCQkiZ3JvayIsCgkJIm9wZW5jb2RlIiwKCQkiYW50aWdyYXZpdHkiLAoJCSJmeCIsCgkJImtpcm8iCgldOw==\"); r2 = base64.b64decode(\"QlVJTFRfSU5fRFJJVkVSX09SREVSID0gWwoJCSJjb2RleCIsCgkJImNsYXVkZUFnZW50IiwKCQkiY3Vyc29yIiwKCQkiZ3JvayIsCgkJImFudGlncmF2aXR5IiwKCQkib3BlbmNvZGUiLAoJCSJmeCIsCgkJImtpcm8iCgldOw==\"); assert len(t1) == len(r1) == 248; assert len(t2) == len(r2) == 127; c = open(p, \"rb\").read(); c = c.replace(t1, r1, 1) if t1 in c else c; c = c.replace(t2, r2, 1) if t2 in c else c; open(p, \"wb\").write(c)'",
-    "mkdir -p /root/.t3/tools/antigravity-acp/linux-x64/versions/af3f0be58b8475940d79f9abea19e762ecc3d265ea9f56cff8dd805e27ba299b",
-    "curl -fsSL https://storage.googleapis.com/antigravity-public/antigravity-cli/1.5.15-5514532022517760/linux-x64/cli_linux_x64.tar.gz | tar -xz -C /root/.t3/tools/antigravity-acp/linux-x64/versions/af3f0be58b8475940d79f9abea19e762ecc3d265ea9f56cff8dd805e27ba299b",
-    "chmod 0755 /root/.t3/tools/antigravity-acp/linux-x64/versions/af3f0be58b8475940d79f9abea19e762ecc3d265ea9f56cff8dd805e27ba299b/antigravity",
-    "echo '{\"releaseId\":\"af3f0be58b8475940d79f9abea19e762ecc3d265ea9f56cff8dd805e27ba299b\",\"version\":\"1.5.15\",\"executable\":{\"name\":\"antigravity\",\"bytes\":273879752}}' > /root/.t3/tools/antigravity-acp/linux-x64/versions/af3f0be58b8475940d79f9abea19e762ecc3d265ea9f56cff8dd805e27ba299b/.install-complete.json",
-    "echo '{\"releaseId\":\"af3f0be58b8475940d79f9abea19e762ecc3d265ea9f56cff8dd805e27ba299b\"}' > /root/.t3/tools/antigravity-acp/linux-x64/active.json",
-    "/opt/t3/t3 browser setup"
-   ],
-   {}
-  ],
-  [
-   "add_local_file",
-   [
-    "shared/t3-keybindings.json",
-    "/root/.t3/userdata/keybindings.json"
-   ],
-   {
-    "copy": true
-   }
-  ],
-  [
-   "add_local_file",
-   [
-    "shared/t3-wrapper.sh",
-    "/usr/local/bin/t3"
-   ],
-   {
-    "copy": true
-   }
-  ],
-  [
-   "env",
-   [
-    {
-     "PATH": "/opt/android-sdk/cmdline-tools/latest/bin:/opt/android-sdk/platform-tools:/root/.opencode/bin:/opt/modal-env/bin:${PATH}"
-    }
-   ],
-   {}
-  ]
- ],
- "modal_tooling+react_native+t3+xfce": [
-  [
-   "env",
-   [
-    {
-     "DEBIAN_FRONTEND": "noninteractive",
-     "ANDROID_HOME": "/opt/android-sdk",
-     "ANDROID_SDK_ROOT": "/opt/android-sdk",
-     "JAVA_HOME": "/usr/lib/jvm/java-17-openjdk-amd64"
-    }
-   ],
-   {}
-  ],
-  [
-   "apt_install",
-   [
-    "openjdk-17-jdk",
-    "watchman"
-   ],
-   {}
-  ],
-  [
-   "run_commands",
-   [
-    "npm install -g --ignore-scripts @expo/ngrok",
-    "mkdir -p /opt/android-sdk/cmdline-tools",
-    "curl -fsSL https://dl.google.com/android/repository/commandlinetools-linux-11076708_latest.zip -o /tmp/cmdline-tools.zip",
-    "unzip -q /tmp/cmdline-tools.zip -d /opt/android-sdk/cmdline-tools",
-    "mv /opt/android-sdk/cmdline-tools/cmdline-tools /opt/android-sdk/cmdline-tools/latest",
-    "rm -f /tmp/cmdline-tools.zip",
-    "yes | /opt/android-sdk/cmdline-tools/latest/bin/sdkmanager --licenses > /dev/null || true",
-    "/opt/android-sdk/cmdline-tools/latest/bin/sdkmanager 'platform-tools' 'platforms;android-34' 'build-tools;34.0.0' 'cmake;3.22.1' 'ndk;26.1.10909125'",
-    "mkdir -p /root/.gradle /run/user/0"
-   ],
-   {}
-  ],
-  [
-   "run_commands",
-   [
-    "curl -fsSL https://opencode.ai/v2/install | bash"
-   ],
-   {}
-  ],
-  [
-   "add_local_file",
-   [
-    "shared/opencode.json",
-    "/root/.config/opencode/opencode.json"
-   ],
-   {
-    "copy": true
-   }
-  ],
-  [
-   "add_local_file",
-   [
-    "scripts/codexprofile",
-    "/usr/local/bin/codexprofile"
-   ],
-   {
-    "copy": true
-   }
-  ],
-  [
-   "add_local_file",
-   [
-    "scripts/claudeprofile",
-    "/usr/local/bin/claudeprofile"
-   ],
-   {
-    "copy": true
-   }
-  ],
-  [
-   "run_commands",
-   [
-    "uvx playwright install --with-deps chromium",
-    "chmod -R 777 /root/.cache/ms-playwright 2>/dev/null || true"
-   ],
-   {}
-  ],
-  [
-   "run_commands",
-   [
-    "python3 -m venv /opt/modal-env",
-    "/opt/modal-env/bin/pip install --upgrade modal",
-    "mkdir -p /root/.modal"
-   ],
-   {}
-  ],
-  [
-   "run_commands",
-   [
-    "chmod 755 /usr/local/bin/codexprofile",
-    "chmod 755 /usr/local/bin/claudeprofile",
-    "npm install -g @openai/codex@0.171.0 @anthropic-ai/claude-code@2.1.332",
-    "mkdir -p /opt/t3",
-    "curl -fsSL https://github.com/pingdotgg/t3code/releases/download/v0.1.11/t3-0.1.11-linux-x64.tar.gz -o /tmp/t3.tar.gz",
-    "echo '2b691c07f5bcb5adea4a863d5324aae7db21bd6d82280cec7787836dcaa013e1  /tmp/t3.tar.gz' | sha256sum -c -",
-    "tar -xzf /tmp/t3.tar.gz -C /opt/t3 --strip-components=1",
-    "rm -f /tmp/t3.tar.gz",
-    "ln -sf /opt/t3/t3 /usr/local/bin/t3",
-    "python3 -c 'import base64; p = \"/opt/t3/t3\"; t1 = base64.b64decode(\"Y29uc3Qgc2hvcnRIb3N0bmFtZSA9ICh5aWVsZCogSG9zdG5hbWUpLnNwbGl0KCIuIilbMF0/LnRyaW0oKTsKCQkJaWYgKHNob3J0SG9zdG5hbWUgIT09IHZvaWQgMCAmJiBzaG9ydEhvc3RuYW1lLmxlbmd0aCA+IDApIHRhcmdldHMucHVzaCh7CgkJCQlraW5kOiAibWRucyIsCgkJCQlob3N0OiBgJHtzaG9ydEhvc3RuYW1lfS5sb2NhbGAsCgkJCQkuLi51c2VybmFtZSA9PT0gbnVsbCA/IHt9IDogeyB1c2VybmFtZSB9CgkJCX0pOwoJCQk=\"); r1 = base64.b64decode(\"Y29uc3QgaCA9IHByb2Nlc3MuZW52LlQzX1NTSF9IT1NUfHwgcHJvY2Vzcy5lbnYuU0FOREJPWF9OQU1FOwoJCQljb25zdCBzID0gaCB8fCAoeWllbGQqIEhvc3RuYW1lKS5zcGxpdCgiLiIpWzBdPy50cmltKCk7CgkJCWlmIChzKSB0YXJnZXRzLnB1c2goewoJCQkJa2luZDogIm1kbnMiLAoJCQkJaG9zdDogaCB8fCBgJHtzfS5sb2NhbGAsCgkJCQkuLi51c2VybmFtZSA9PT0gbnVsbCA/IHt9IDogeyB1c2VybmFtZSB9CgkJCX0pOwoJCQk=\"); t2 = base64.b64decode(\"QlVJTFRfSU5fRFJJVkVSX09SREVSID0gWwoJCSJjb2RleCIsCgkJImNsYXVkZUFnZW50IiwKCQkiY3Vyc29yIiwKCQkiZ3JvayIsCgkJIm9wZW5jb2RlIiwKCQkiYW50aWdyYXZpdHkiLAoJCSJmeCIsCgkJImtpcm8iCgldOw==\"); r2 = base64.b64decode(\"QlVJTFRfSU5fRFJJVkVSX09SREVSID0gWwoJCSJjb2RleCIsCgkJImNsYXVkZUFnZW50IiwKCQkiY3Vyc29yIiwKCQkiZ3JvayIsCgkJImFudGlncmF2aXR5IiwKCQkib3BlbmNvZGUiLAoJCSJmeCIsCgkJImtpcm8iCgldOw==\"); assert len(t1) == len(r1) == 248; assert len(t2) == len(r2) == 127; c = open(p, \"rb\").read(); c = c.replace(t1, r1, 1) if t1 in c else c; c = c.replace(t2, r2, 1) if t2 in c else c; open(p, \"wb\").write(c)'",
-    "mkdir -p /root/.t3/tools/antigravity-acp/linux-x64/versions/af3f0be58b8475940d79f9abea19e762ecc3d265ea9f56cff8dd805e27ba299b",
-    "curl -fsSL https://storage.googleapis.com/antigravity-public/antigravity-cli/1.5.15-5514532022517760/linux-x64/cli_linux_x64.tar.gz | tar -xz -C /root/.t3/tools/antigravity-acp/linux-x64/versions/af3f0be58b8475940d79f9abea19e762ecc3d265ea9f56cff8dd805e27ba299b",
-    "chmod 0755 /root/.t3/tools/antigravity-acp/linux-x64/versions/af3f0be58b8475940d79f9abea19e762ecc3d265ea9f56cff8dd805e27ba299b/antigravity",
-    "echo '{\"releaseId\":\"af3f0be58b8475940d79f9abea19e762ecc3d265ea9f56cff8dd805e27ba299b\",\"version\":\"1.5.15\",\"executable\":{\"name\":\"antigravity\",\"bytes\":273879752}}' > /root/.t3/tools/antigravity-acp/linux-x64/versions/af3f0be58b8475940d79f9abea19e762ecc3d265ea9f56cff8dd805e27ba299b/.install-complete.json",
-    "echo '{\"releaseId\":\"af3f0be58b8475940d79f9abea19e762ecc3d265ea9f56cff8dd805e27ba299b\"}' > /root/.t3/tools/antigravity-acp/linux-x64/active.json",
-    "/opt/t3/t3 browser setup"
-   ],
-   {}
-  ],
-  [
-   "add_local_file",
-   [
-    "shared/t3-keybindings.json",
-    "/root/.t3/userdata/keybindings.json"
-   ],
-   {
-    "copy": true
-   }
-  ],
-  [
-   "add_local_file",
-   [
-    "shared/t3-wrapper.sh",
-    "/usr/local/bin/t3"
-   ],
-   {
-    "copy": true
-   }
-  ],
-  [
-   "apt_install",
-   [
-    "xfce4",
-    "xfce4-terminal",
-    "dbus-x11",
-    "tigervnc-standalone-server",
-    "tigervnc-tools",
-    "novnc",
-    "websockify",
-    "xdotool",
-    "scrot"
-   ],
-   {}
-  ],
-  [
-   "run_commands",
-   [
-    "wget -q -O /tmp/chrome.deb https://dl.google.com/linux/direct/google-chrome-stable_current_amd64.deb",
-    "apt-get install -y /tmp/chrome.deb && rm -f /tmp/chrome.deb",
-    "sed -i 's/CLEANUP => 1/CLEANUP => 0/' /usr/share/perl5/TigerVNC/Wrapper.pm 2>/dev/null || true",
-    "sed -i 's|\"$HERE/chrome\"|\"$HERE/chrome\" --no-sandbox --disable-dev-shm-usage|' /opt/google/chrome/google-chrome 2>/dev/null || true",
-    "sed -i 's|Exec=/usr/bin/google-chrome-stable|Exec=/usr/bin/google-chrome-stable --no-sandbox --disable-dev-shm-usage|' /usr/share/applications/google-chrome.desktop 2>/dev/null || true"
-   ],
-   {}
-  ],
-  [
-   "env",
-   [
-    {
-     "PATH": "/opt/android-sdk/cmdline-tools/latest/bin:/opt/android-sdk/platform-tools:/root/.opencode/bin:/opt/modal-env/bin:${PATH}"
-    }
-   ],
-   {}
-  ]
- ],
- "browser": [
-  [
-   "run_commands",
-   [
-    "uvx playwright install --with-deps chromium",
-    "chmod -R 777 /root/.cache/ms-playwright 2>/dev/null || true"
-   ],
-   {}
-  ]
- ],
- "browser+xfce": [
-  [
-   "run_commands",
-   [
-    "uvx playwright install --with-deps chromium",
-    "chmod -R 777 /root/.cache/ms-playwright 2>/dev/null || true"
-   ],
-   {}
-  ],
-  [
-   "apt_install",
-   [
-    "xfce4",
-    "xfce4-terminal",
-    "dbus-x11",
-    "tigervnc-standalone-server",
-    "tigervnc-tools",
-    "novnc",
-    "websockify",
-    "xdotool",
-    "scrot"
-   ],
-   {}
-  ],
-  [
-   "run_commands",
-   [
-    "wget -q -O /tmp/chrome.deb https://dl.google.com/linux/direct/google-chrome-stable_current_amd64.deb",
-    "apt-get install -y /tmp/chrome.deb && rm -f /tmp/chrome.deb",
-    "sed -i 's/CLEANUP => 1/CLEANUP => 0/' /usr/share/perl5/TigerVNC/Wrapper.pm 2>/dev/null || true",
-    "sed -i 's|\"$HERE/chrome\"|\"$HERE/chrome\" --no-sandbox --disable-dev-shm-usage|' /opt/google/chrome/google-chrome 2>/dev/null || true",
-    "sed -i 's|Exec=/usr/bin/google-chrome-stable|Exec=/usr/bin/google-chrome-stable --no-sandbox --disable-dev-shm-usage|' /usr/share/applications/google-chrome.desktop 2>/dev/null || true"
-   ],
-   {}
-  ]
- ],
- "browser+t3": [
-  [
-   "run_commands",
-   [
-    "curl -fsSL https://opencode.ai/v2/install | bash"
-   ],
-   {}
-  ],
-  [
-   "add_local_file",
-   [
-    "shared/opencode.json",
-    "/root/.config/opencode/opencode.json"
-   ],
-   {
-    "copy": true
-   }
-  ],
-  [
-   "add_local_file",
-   [
-    "scripts/codexprofile",
-    "/usr/local/bin/codexprofile"
-   ],
-   {
-    "copy": true
-   }
-  ],
-  [
-   "add_local_file",
-   [
-    "scripts/claudeprofile",
-    "/usr/local/bin/claudeprofile"
-   ],
-   {
-    "copy": true
-   }
-  ],
-  [
-   "run_commands",
-   [
-    "uvx playwright install --with-deps chromium",
-    "chmod -R 777 /root/.cache/ms-playwright 2>/dev/null || true"
-   ],
-   {}
-  ],
-  [
-   "run_commands",
-   [
-    "chmod 755 /usr/local/bin/codexprofile",
-    "chmod 755 /usr/local/bin/claudeprofile",
-    "npm install -g @openai/codex@0.171.0 @anthropic-ai/claude-code@2.1.332",
-    "mkdir -p /opt/t3",
-    "curl -fsSL https://github.com/pingdotgg/t3code/releases/download/v0.1.11/t3-0.1.11-linux-x64.tar.gz -o /tmp/t3.tar.gz",
-    "echo '2b691c07f5bcb5adea4a863d5324aae7db21bd6d82280cec7787836dcaa013e1  /tmp/t3.tar.gz' | sha256sum -c -",
-    "tar -xzf /tmp/t3.tar.gz -C /opt/t3 --strip-components=1",
-    "rm -f /tmp/t3.tar.gz",
-    "ln -sf /opt/t3/t3 /usr/local/bin/t3",
-    "python3 -c 'import base64; p = \"/opt/t3/t3\"; t1 = base64.b64decode(\"Y29uc3Qgc2hvcnRIb3N0bmFtZSA9ICh5aWVsZCogSG9zdG5hbWUpLnNwbGl0KCIuIilbMF0/LnRyaW0oKTsKCQkJaWYgKHNob3J0SG9zdG5hbWUgIT09IHZvaWQgMCAmJiBzaG9ydEhvc3RuYW1lLmxlbmd0aCA+IDApIHRhcmdldHMucHVzaCh7CgkJCQlraW5kOiAibWRucyIsCgkJCQlob3N0OiBgJHtzaG9ydEhvc3RuYW1lfS5sb2NhbGAsCgkJCQkuLi51c2VybmFtZSA9PT0gbnVsbCA/IHt9IDogeyB1c2VybmFtZSB9CgkJCX0pOwoJCQk=\"); r1 = base64.b64decode(\"Y29uc3QgaCA9IHByb2Nlc3MuZW52LlQzX1NTSF9IT1NUfHwgcHJvY2Vzcy5lbnYuU0FOREJPWF9OQU1FOwoJCQljb25zdCBzID0gaCB8fCAoeWllbGQqIEhvc3RuYW1lKS5zcGxpdCgiLiIpWzBdPy50cmltKCk7CgkJCWlmIChzKSB0YXJnZXRzLnB1c2goewoJCQkJa2luZDogIm1kbnMiLAoJCQkJaG9zdDogaCB8fCBgJHtzfS5sb2NhbGAsCgkJCQkuLi51c2VybmFtZSA9PT0gbnVsbCA/IHt9IDogeyB1c2VybmFtZSB9CgkJCX0pOwoJCQk=\"); t2 = base64.b64decode(\"QlVJTFRfSU5fRFJJVkVSX09SREVSID0gWwoJCSJjb2RleCIsCgkJImNsYXVkZUFnZW50IiwKCQkiY3Vyc29yIiwKCQkiZ3JvayIsCgkJIm9wZW5jb2RlIiwKCQkiYW50aWdyYXZpdHkiLAoJCSJmeCIsCgkJImtpcm8iCgldOw==\"); r2 = base64.b64decode(\"QlVJTFRfSU5fRFJJVkVSX09SREVSID0gWwoJCSJjb2RleCIsCgkJImNsYXVkZUFnZW50IiwKCQkiY3Vyc29yIiwKCQkiZ3JvayIsCgkJImFudGlncmF2aXR5IiwKCQkib3BlbmNvZGUiLAoJCSJmeCIsCgkJImtpcm8iCgldOw==\"); assert len(t1) == len(r1) == 248; assert len(t2) == len(r2) == 127; c = open(p, \"rb\").read(); c = c.replace(t1, r1, 1) if t1 in c else c; c = c.replace(t2, r2, 1) if t2 in c else c; open(p, \"wb\").write(c)'",
-    "mkdir -p /root/.t3/tools/antigravity-acp/linux-x64/versions/af3f0be58b8475940d79f9abea19e762ecc3d265ea9f56cff8dd805e27ba299b",
-    "curl -fsSL https://storage.googleapis.com/antigravity-public/antigravity-cli/1.5.15-5514532022517760/linux-x64/cli_linux_x64.tar.gz | tar -xz -C /root/.t3/tools/antigravity-acp/linux-x64/versions/af3f0be58b8475940d79f9abea19e762ecc3d265ea9f56cff8dd805e27ba299b",
-    "chmod 0755 /root/.t3/tools/antigravity-acp/linux-x64/versions/af3f0be58b8475940d79f9abea19e762ecc3d265ea9f56cff8dd805e27ba299b/antigravity",
-    "echo '{\"releaseId\":\"af3f0be58b8475940d79f9abea19e762ecc3d265ea9f56cff8dd805e27ba299b\",\"version\":\"1.5.15\",\"executable\":{\"name\":\"antigravity\",\"bytes\":273879752}}' > /root/.t3/tools/antigravity-acp/linux-x64/versions/af3f0be58b8475940d79f9abea19e762ecc3d265ea9f56cff8dd805e27ba299b/.install-complete.json",
-    "echo '{\"releaseId\":\"af3f0be58b8475940d79f9abea19e762ecc3d265ea9f56cff8dd805e27ba299b\"}' > /root/.t3/tools/antigravity-acp/linux-x64/active.json",
-    "/opt/t3/t3 browser setup"
-   ],
-   {}
-  ],
-  [
-   "add_local_file",
-   [
-    "shared/t3-keybindings.json",
-    "/root/.t3/userdata/keybindings.json"
-   ],
-   {
-    "copy": true
-   }
-  ],
-  [
-   "add_local_file",
-   [
-    "shared/t3-wrapper.sh",
-    "/usr/local/bin/t3"
-   ],
-   {
-    "copy": true
-   }
-  ],
-  [
-   "env",
-   [
-    {
-     "PATH": "/root/.opencode/bin:${PATH}"
-    }
-   ],
-   {}
-  ]
- ],
- "browser+t3+xfce": [
-  [
-   "run_commands",
-   [
-    "curl -fsSL https://opencode.ai/v2/install | bash"
-   ],
-   {}
-  ],
-  [
-   "add_local_file",
-   [
-    "shared/opencode.json",
-    "/root/.config/opencode/opencode.json"
-   ],
-   {
-    "copy": true
-   }
-  ],
-  [
-   "add_local_file",
-   [
-    "scripts/codexprofile",
-    "/usr/local/bin/codexprofile"
-   ],
-   {
-    "copy": true
-   }
-  ],
-  [
-   "add_local_file",
-   [
-    "scripts/claudeprofile",
-    "/usr/local/bin/claudeprofile"
-   ],
-   {
-    "copy": true
-   }
-  ],
-  [
-   "run_commands",
-   [
-    "uvx playwright install --with-deps chromium",
-    "chmod -R 777 /root/.cache/ms-playwright 2>/dev/null || true"
-   ],
-   {}
-  ],
-  [
-   "run_commands",
-   [
-    "chmod 755 /usr/local/bin/codexprofile",
-    "chmod 755 /usr/local/bin/claudeprofile",
-    "npm install -g @openai/codex@0.171.0 @anthropic-ai/claude-code@2.1.332",
-    "mkdir -p /opt/t3",
-    "curl -fsSL https://github.com/pingdotgg/t3code/releases/download/v0.1.11/t3-0.1.11-linux-x64.tar.gz -o /tmp/t3.tar.gz",
-    "echo '2b691c07f5bcb5adea4a863d5324aae7db21bd6d82280cec7787836dcaa013e1  /tmp/t3.tar.gz' | sha256sum -c -",
-    "tar -xzf /tmp/t3.tar.gz -C /opt/t3 --strip-components=1",
-    "rm -f /tmp/t3.tar.gz",
-    "ln -sf /opt/t3/t3 /usr/local/bin/t3",
-    "python3 -c 'import base64; p = \"/opt/t3/t3\"; t1 = base64.b64decode(\"Y29uc3Qgc2hvcnRIb3N0bmFtZSA9ICh5aWVsZCogSG9zdG5hbWUpLnNwbGl0KCIuIilbMF0/LnRyaW0oKTsKCQkJaWYgKHNob3J0SG9zdG5hbWUgIT09IHZvaWQgMCAmJiBzaG9ydEhvc3RuYW1lLmxlbmd0aCA+IDApIHRhcmdldHMucHVzaCh7CgkJCQlraW5kOiAibWRucyIsCgkJCQlob3N0OiBgJHtzaG9ydEhvc3RuYW1lfS5sb2NhbGAsCgkJCQkuLi51c2VybmFtZSA9PT0gbnVsbCA/IHt9IDogeyB1c2VybmFtZSB9CgkJCX0pOwoJCQk=\"); r1 = base64.b64decode(\"Y29uc3QgaCA9IHByb2Nlc3MuZW52LlQzX1NTSF9IT1NUfHwgcHJvY2Vzcy5lbnYuU0FOREJPWF9OQU1FOwoJCQljb25zdCBzID0gaCB8fCAoeWllbGQqIEhvc3RuYW1lKS5zcGxpdCgiLiIpWzBdPy50cmltKCk7CgkJCWlmIChzKSB0YXJnZXRzLnB1c2goewoJCQkJa2luZDogIm1kbnMiLAoJCQkJaG9zdDogaCB8fCBgJHtzfS5sb2NhbGAsCgkJCQkuLi51c2VybmFtZSA9PT0gbnVsbCA/IHt9IDogeyB1c2VybmFtZSB9CgkJCX0pOwoJCQk=\"); t2 = base64.b64decode(\"QlVJTFRfSU5fRFJJVkVSX09SREVSID0gWwoJCSJjb2RleCIsCgkJImNsYXVkZUFnZW50IiwKCQkiY3Vyc29yIiwKCQkiZ3JvayIsCgkJIm9wZW5jb2RlIiwKCQkiYW50aWdyYXZpdHkiLAoJCSJmeCIsCgkJImtpcm8iCgldOw==\"); r2 = base64.b64decode(\"QlVJTFRfSU5fRFJJVkVSX09SREVSID0gWwoJCSJjb2RleCIsCgkJImNsYXVkZUFnZW50IiwKCQkiY3Vyc29yIiwKCQkiZ3JvayIsCgkJImFudGlncmF2aXR5IiwKCQkib3BlbmNvZGUiLAoJCSJmeCIsCgkJImtpcm8iCgldOw==\"); assert len(t1) == len(r1) == 248; assert len(t2) == len(r2) == 127; c = open(p, \"rb\").read(); c = c.replace(t1, r1, 1) if t1 in c else c; c = c.replace(t2, r2, 1) if t2 in c else c; open(p, \"wb\").write(c)'",
-    "mkdir -p /root/.t3/tools/antigravity-acp/linux-x64/versions/af3f0be58b8475940d79f9abea19e762ecc3d265ea9f56cff8dd805e27ba299b",
-    "curl -fsSL https://storage.googleapis.com/antigravity-public/antigravity-cli/1.5.15-5514532022517760/linux-x64/cli_linux_x64.tar.gz | tar -xz -C /root/.t3/tools/antigravity-acp/linux-x64/versions/af3f0be58b8475940d79f9abea19e762ecc3d265ea9f56cff8dd805e27ba299b",
-    "chmod 0755 /root/.t3/tools/antigravity-acp/linux-x64/versions/af3f0be58b8475940d79f9abea19e762ecc3d265ea9f56cff8dd805e27ba299b/antigravity",
-    "echo '{\"releaseId\":\"af3f0be58b8475940d79f9abea19e762ecc3d265ea9f56cff8dd805e27ba299b\",\"version\":\"1.5.15\",\"executable\":{\"name\":\"antigravity\",\"bytes\":273879752}}' > /root/.t3/tools/antigravity-acp/linux-x64/versions/af3f0be58b8475940d79f9abea19e762ecc3d265ea9f56cff8dd805e27ba299b/.install-complete.json",
-    "echo '{\"releaseId\":\"af3f0be58b8475940d79f9abea19e762ecc3d265ea9f56cff8dd805e27ba299b\"}' > /root/.t3/tools/antigravity-acp/linux-x64/active.json",
-    "/opt/t3/t3 browser setup"
-   ],
-   {}
-  ],
-  [
-   "add_local_file",
-   [
-    "shared/t3-keybindings.json",
-    "/root/.t3/userdata/keybindings.json"
-   ],
-   {
-    "copy": true
-   }
-  ],
-  [
-   "add_local_file",
-   [
-    "shared/t3-wrapper.sh",
-    "/usr/local/bin/t3"
-   ],
-   {
-    "copy": true
-   }
-  ],
-  [
-   "apt_install",
-   [
-    "xfce4",
-    "xfce4-terminal",
-    "dbus-x11",
-    "tigervnc-standalone-server",
-    "tigervnc-tools",
-    "novnc",
-    "websockify",
-    "xdotool",
-    "scrot"
-   ],
-   {}
-  ],
-  [
-   "run_commands",
-   [
-    "wget -q -O /tmp/chrome.deb https://dl.google.com/linux/direct/google-chrome-stable_current_amd64.deb",
-    "apt-get install -y /tmp/chrome.deb && rm -f /tmp/chrome.deb",
-    "sed -i 's/CLEANUP => 1/CLEANUP => 0/' /usr/share/perl5/TigerVNC/Wrapper.pm 2>/dev/null || true",
-    "sed -i 's|\"$HERE/chrome\"|\"$HERE/chrome\" --no-sandbox --disable-dev-shm-usage|' /opt/google/chrome/google-chrome 2>/dev/null || true",
-    "sed -i 's|Exec=/usr/bin/google-chrome-stable|Exec=/usr/bin/google-chrome-stable --no-sandbox --disable-dev-shm-usage|' /usr/share/applications/google-chrome.desktop 2>/dev/null || true"
-   ],
-   {}
-  ],
-  [
-   "env",
-   [
-    {
-     "PATH": "/root/.opencode/bin:${PATH}"
-    }
-   ],
-   {}
-  ]
- ],
- "browser+react_native": [
-  [
-   "env",
-   [
-    {
-     "DEBIAN_FRONTEND": "noninteractive",
-     "ANDROID_HOME": "/opt/android-sdk",
-     "ANDROID_SDK_ROOT": "/opt/android-sdk",
-     "JAVA_HOME": "/usr/lib/jvm/java-17-openjdk-amd64"
-    }
-   ],
-   {}
-  ],
-  [
-   "apt_install",
-   [
-    "openjdk-17-jdk",
-    "watchman"
-   ],
-   {}
-  ],
-  [
-   "run_commands",
-   [
-    "npm install -g --ignore-scripts @expo/ngrok",
-    "mkdir -p /opt/android-sdk/cmdline-tools",
-    "curl -fsSL https://dl.google.com/android/repository/commandlinetools-linux-11076708_latest.zip -o /tmp/cmdline-tools.zip",
-    "unzip -q /tmp/cmdline-tools.zip -d /opt/android-sdk/cmdline-tools",
-    "mv /opt/android-sdk/cmdline-tools/cmdline-tools /opt/android-sdk/cmdline-tools/latest",
-    "rm -f /tmp/cmdline-tools.zip",
-    "yes | /opt/android-sdk/cmdline-tools/latest/bin/sdkmanager --licenses > /dev/null || true",
-    "/opt/android-sdk/cmdline-tools/latest/bin/sdkmanager 'platform-tools' 'platforms;android-34' 'build-tools;34.0.0' 'cmake;3.22.1' 'ndk;26.1.10909125'",
-    "mkdir -p /root/.gradle /run/user/0"
-   ],
-   {}
-  ],
-  [
-   "run_commands",
-   [
-    "uvx playwright install --with-deps chromium",
-    "chmod -R 777 /root/.cache/ms-playwright 2>/dev/null || true"
-   ],
-   {}
-  ],
-  [
-   "env",
-   [
-    {
-     "PATH": "/opt/android-sdk/cmdline-tools/latest/bin:/opt/android-sdk/platform-tools:${PATH}"
-    }
-   ],
-   {}
-  ]
- ],
- "browser+react_native+xfce": [
-  [
-   "env",
-   [
-    {
-     "DEBIAN_FRONTEND": "noninteractive",
-     "ANDROID_HOME": "/opt/android-sdk",
-     "ANDROID_SDK_ROOT": "/opt/android-sdk",
-     "JAVA_HOME": "/usr/lib/jvm/java-17-openjdk-amd64"
-    }
-   ],
-   {}
-  ],
-  [
-   "apt_install",
-   [
-    "openjdk-17-jdk",
-    "watchman"
-   ],
-   {}
-  ],
-  [
-   "run_commands",
-   [
-    "npm install -g --ignore-scripts @expo/ngrok",
-    "mkdir -p /opt/android-sdk/cmdline-tools",
-    "curl -fsSL https://dl.google.com/android/repository/commandlinetools-linux-11076708_latest.zip -o /tmp/cmdline-tools.zip",
-    "unzip -q /tmp/cmdline-tools.zip -d /opt/android-sdk/cmdline-tools",
-    "mv /opt/android-sdk/cmdline-tools/cmdline-tools /opt/android-sdk/cmdline-tools/latest",
-    "rm -f /tmp/cmdline-tools.zip",
-    "yes | /opt/android-sdk/cmdline-tools/latest/bin/sdkmanager --licenses > /dev/null || true",
-    "/opt/android-sdk/cmdline-tools/latest/bin/sdkmanager 'platform-tools' 'platforms;android-34' 'build-tools;34.0.0' 'cmake;3.22.1' 'ndk;26.1.10909125'",
-    "mkdir -p /root/.gradle /run/user/0"
-   ],
-   {}
-  ],
-  [
-   "run_commands",
-   [
-    "uvx playwright install --with-deps chromium",
-    "chmod -R 777 /root/.cache/ms-playwright 2>/dev/null || true"
-   ],
-   {}
-  ],
-  [
-   "apt_install",
-   [
-    "xfce4",
-    "xfce4-terminal",
-    "dbus-x11",
-    "tigervnc-standalone-server",
-    "tigervnc-tools",
-    "novnc",
-    "websockify",
-    "xdotool",
-    "scrot"
-   ],
-   {}
-  ],
-  [
-   "run_commands",
-   [
-    "wget -q -O /tmp/chrome.deb https://dl.google.com/linux/direct/google-chrome-stable_current_amd64.deb",
-    "apt-get install -y /tmp/chrome.deb && rm -f /tmp/chrome.deb",
-    "sed -i 's/CLEANUP => 1/CLEANUP => 0/' /usr/share/perl5/TigerVNC/Wrapper.pm 2>/dev/null || true",
-    "sed -i 's|\"$HERE/chrome\"|\"$HERE/chrome\" --no-sandbox --disable-dev-shm-usage|' /opt/google/chrome/google-chrome 2>/dev/null || true",
-    "sed -i 's|Exec=/usr/bin/google-chrome-stable|Exec=/usr/bin/google-chrome-stable --no-sandbox --disable-dev-shm-usage|' /usr/share/applications/google-chrome.desktop 2>/dev/null || true"
-   ],
-   {}
-  ],
-  [
-   "env",
-   [
-    {
-     "PATH": "/opt/android-sdk/cmdline-tools/latest/bin:/opt/android-sdk/platform-tools:${PATH}"
-    }
-   ],
-   {}
-  ]
- ],
- "browser+react_native+t3": [
-  [
-   "env",
-   [
-    {
-     "DEBIAN_FRONTEND": "noninteractive",
-     "ANDROID_HOME": "/opt/android-sdk",
-     "ANDROID_SDK_ROOT": "/opt/android-sdk",
-     "JAVA_HOME": "/usr/lib/jvm/java-17-openjdk-amd64"
-    }
-   ],
-   {}
-  ],
-  [
-   "apt_install",
-   [
-    "openjdk-17-jdk",
-    "watchman"
-   ],
-   {}
-  ],
-  [
-   "run_commands",
-   [
-    "npm install -g --ignore-scripts @expo/ngrok",
-    "mkdir -p /opt/android-sdk/cmdline-tools",
-    "curl -fsSL https://dl.google.com/android/repository/commandlinetools-linux-11076708_latest.zip -o /tmp/cmdline-tools.zip",
-    "unzip -q /tmp/cmdline-tools.zip -d /opt/android-sdk/cmdline-tools",
-    "mv /opt/android-sdk/cmdline-tools/cmdline-tools /opt/android-sdk/cmdline-tools/latest",
-    "rm -f /tmp/cmdline-tools.zip",
-    "yes | /opt/android-sdk/cmdline-tools/latest/bin/sdkmanager --licenses > /dev/null || true",
-    "/opt/android-sdk/cmdline-tools/latest/bin/sdkmanager 'platform-tools' 'platforms;android-34' 'build-tools;34.0.0' 'cmake;3.22.1' 'ndk;26.1.10909125'",
-    "mkdir -p /root/.gradle /run/user/0"
-   ],
-   {}
-  ],
-  [
-   "run_commands",
-   [
-    "curl -fsSL https://opencode.ai/v2/install | bash"
-   ],
-   {}
-  ],
-  [
-   "add_local_file",
-   [
-    "shared/opencode.json",
-    "/root/.config/opencode/opencode.json"
-   ],
-   {
-    "copy": true
-   }
-  ],
-  [
-   "add_local_file",
-   [
-    "scripts/codexprofile",
-    "/usr/local/bin/codexprofile"
-   ],
-   {
-    "copy": true
-   }
-  ],
-  [
-   "add_local_file",
-   [
-    "scripts/claudeprofile",
-    "/usr/local/bin/claudeprofile"
-   ],
-   {
-    "copy": true
-   }
-  ],
-  [
-   "run_commands",
-   [
-    "uvx playwright install --with-deps chromium",
-    "chmod -R 777 /root/.cache/ms-playwright 2>/dev/null || true"
-   ],
-   {}
-  ],
-  [
-   "run_commands",
-   [
-    "chmod 755 /usr/local/bin/codexprofile",
-    "chmod 755 /usr/local/bin/claudeprofile",
-    "npm install -g @openai/codex@0.171.0 @anthropic-ai/claude-code@2.1.332",
-    "mkdir -p /opt/t3",
-    "curl -fsSL https://github.com/pingdotgg/t3code/releases/download/v0.1.11/t3-0.1.11-linux-x64.tar.gz -o /tmp/t3.tar.gz",
-    "echo '2b691c07f5bcb5adea4a863d5324aae7db21bd6d82280cec7787836dcaa013e1  /tmp/t3.tar.gz' | sha256sum -c -",
-    "tar -xzf /tmp/t3.tar.gz -C /opt/t3 --strip-components=1",
-    "rm -f /tmp/t3.tar.gz",
-    "ln -sf /opt/t3/t3 /usr/local/bin/t3",
-    "python3 -c 'import base64; p = \"/opt/t3/t3\"; t1 = base64.b64decode(\"Y29uc3Qgc2hvcnRIb3N0bmFtZSA9ICh5aWVsZCogSG9zdG5hbWUpLnNwbGl0KCIuIilbMF0/LnRyaW0oKTsKCQkJaWYgKHNob3J0SG9zdG5hbWUgIT09IHZvaWQgMCAmJiBzaG9ydEhvc3RuYW1lLmxlbmd0aCA+IDApIHRhcmdldHMucHVzaCh7CgkJCQlraW5kOiAibWRucyIsCgkJCQlob3N0OiBgJHtzaG9ydEhvc3RuYW1lfS5sb2NhbGAsCgkJCQkuLi51c2VybmFtZSA9PT0gbnVsbCA/IHt9IDogeyB1c2VybmFtZSB9CgkJCX0pOwoJCQk=\"); r1 = base64.b64decode(\"Y29uc3QgaCA9IHByb2Nlc3MuZW52LlQzX1NTSF9IT1NUfHwgcHJvY2Vzcy5lbnYuU0FOREJPWF9OQU1FOwoJCQljb25zdCBzID0gaCB8fCAoeWllbGQqIEhvc3RuYW1lKS5zcGxpdCgiLiIpWzBdPy50cmltKCk7CgkJCWlmIChzKSB0YXJnZXRzLnB1c2goewoJCQkJa2luZDogIm1kbnMiLAoJCQkJaG9zdDogaCB8fCBgJHtzfS5sb2NhbGAsCgkJCQkuLi51c2VybmFtZSA9PT0gbnVsbCA/IHt9IDogeyB1c2VybmFtZSB9CgkJCX0pOwoJCQk=\"); t2 = base64.b64decode(\"QlVJTFRfSU5fRFJJVkVSX09SREVSID0gWwoJCSJjb2RleCIsCgkJImNsYXVkZUFnZW50IiwKCQkiY3Vyc29yIiwKCQkiZ3JvayIsCgkJIm9wZW5jb2RlIiwKCQkiYW50aWdyYXZpdHkiLAoJCSJmeCIsCgkJImtpcm8iCgldOw==\"); r2 = base64.b64decode(\"QlVJTFRfSU5fRFJJVkVSX09SREVSID0gWwoJCSJjb2RleCIsCgkJImNsYXVkZUFnZW50IiwKCQkiY3Vyc29yIiwKCQkiZ3JvayIsCgkJImFudGlncmF2aXR5IiwKCQkib3BlbmNvZGUiLAoJCSJmeCIsCgkJImtpcm8iCgldOw==\"); assert len(t1) == len(r1) == 248; assert len(t2) == len(r2) == 127; c = open(p, \"rb\").read(); c = c.replace(t1, r1, 1) if t1 in c else c; c = c.replace(t2, r2, 1) if t2 in c else c; open(p, \"wb\").write(c)'",
-    "mkdir -p /root/.t3/tools/antigravity-acp/linux-x64/versions/af3f0be58b8475940d79f9abea19e762ecc3d265ea9f56cff8dd805e27ba299b",
-    "curl -fsSL https://storage.googleapis.com/antigravity-public/antigravity-cli/1.5.15-5514532022517760/linux-x64/cli_linux_x64.tar.gz | tar -xz -C /root/.t3/tools/antigravity-acp/linux-x64/versions/af3f0be58b8475940d79f9abea19e762ecc3d265ea9f56cff8dd805e27ba299b",
-    "chmod 0755 /root/.t3/tools/antigravity-acp/linux-x64/versions/af3f0be58b8475940d79f9abea19e762ecc3d265ea9f56cff8dd805e27ba299b/antigravity",
-    "echo '{\"releaseId\":\"af3f0be58b8475940d79f9abea19e762ecc3d265ea9f56cff8dd805e27ba299b\",\"version\":\"1.5.15\",\"executable\":{\"name\":\"antigravity\",\"bytes\":273879752}}' > /root/.t3/tools/antigravity-acp/linux-x64/versions/af3f0be58b8475940d79f9abea19e762ecc3d265ea9f56cff8dd805e27ba299b/.install-complete.json",
-    "echo '{\"releaseId\":\"af3f0be58b8475940d79f9abea19e762ecc3d265ea9f56cff8dd805e27ba299b\"}' > /root/.t3/tools/antigravity-acp/linux-x64/active.json",
-    "/opt/t3/t3 browser setup"
-   ],
-   {}
-  ],
-  [
-   "add_local_file",
-   [
-    "shared/t3-keybindings.json",
-    "/root/.t3/userdata/keybindings.json"
-   ],
-   {
-    "copy": true
-   }
-  ],
-  [
-   "add_local_file",
-   [
-    "shared/t3-wrapper.sh",
-    "/usr/local/bin/t3"
-   ],
-   {
-    "copy": true
-   }
-  ],
-  [
-   "env",
-   [
-    {
-     "PATH": "/opt/android-sdk/cmdline-tools/latest/bin:/opt/android-sdk/platform-tools:/root/.opencode/bin:${PATH}"
-    }
-   ],
-   {}
-  ]
- ],
- "browser+react_native+t3+xfce": [
-  [
-   "env",
-   [
-    {
-     "DEBIAN_FRONTEND": "noninteractive",
-     "ANDROID_HOME": "/opt/android-sdk",
-     "ANDROID_SDK_ROOT": "/opt/android-sdk",
-     "JAVA_HOME": "/usr/lib/jvm/java-17-openjdk-amd64"
-    }
-   ],
-   {}
-  ],
-  [
-   "apt_install",
-   [
-    "openjdk-17-jdk",
-    "watchman"
-   ],
-   {}
-  ],
-  [
-   "run_commands",
-   [
-    "npm install -g --ignore-scripts @expo/ngrok",
-    "mkdir -p /opt/android-sdk/cmdline-tools",
-    "curl -fsSL https://dl.google.com/android/repository/commandlinetools-linux-11076708_latest.zip -o /tmp/cmdline-tools.zip",
-    "unzip -q /tmp/cmdline-tools.zip -d /opt/android-sdk/cmdline-tools",
-    "mv /opt/android-sdk/cmdline-tools/cmdline-tools /opt/android-sdk/cmdline-tools/latest",
-    "rm -f /tmp/cmdline-tools.zip",
-    "yes | /opt/android-sdk/cmdline-tools/latest/bin/sdkmanager --licenses > /dev/null || true",
-    "/opt/android-sdk/cmdline-tools/latest/bin/sdkmanager 'platform-tools' 'platforms;android-34' 'build-tools;34.0.0' 'cmake;3.22.1' 'ndk;26.1.10909125'",
-    "mkdir -p /root/.gradle /run/user/0"
-   ],
-   {}
-  ],
-  [
-   "run_commands",
-   [
-    "curl -fsSL https://opencode.ai/v2/install | bash"
-   ],
-   {}
-  ],
-  [
-   "add_local_file",
-   [
-    "shared/opencode.json",
-    "/root/.config/opencode/opencode.json"
-   ],
-   {
-    "copy": true
-   }
-  ],
-  [
-   "add_local_file",
-   [
-    "scripts/codexprofile",
-    "/usr/local/bin/codexprofile"
-   ],
-   {
-    "copy": true
-   }
-  ],
-  [
-   "add_local_file",
-   [
-    "scripts/claudeprofile",
-    "/usr/local/bin/claudeprofile"
-   ],
-   {
-    "copy": true
-   }
-  ],
-  [
-   "run_commands",
-   [
-    "uvx playwright install --with-deps chromium",
-    "chmod -R 777 /root/.cache/ms-playwright 2>/dev/null || true"
-   ],
-   {}
-  ],
-  [
-   "run_commands",
-   [
-    "chmod 755 /usr/local/bin/codexprofile",
-    "chmod 755 /usr/local/bin/claudeprofile",
-    "npm install -g @openai/codex@0.171.0 @anthropic-ai/claude-code@2.1.332",
-    "mkdir -p /opt/t3",
-    "curl -fsSL https://github.com/pingdotgg/t3code/releases/download/v0.1.11/t3-0.1.11-linux-x64.tar.gz -o /tmp/t3.tar.gz",
-    "echo '2b691c07f5bcb5adea4a863d5324aae7db21bd6d82280cec7787836dcaa013e1  /tmp/t3.tar.gz' | sha256sum -c -",
-    "tar -xzf /tmp/t3.tar.gz -C /opt/t3 --strip-components=1",
-    "rm -f /tmp/t3.tar.gz",
-    "ln -sf /opt/t3/t3 /usr/local/bin/t3",
-    "python3 -c 'import base64; p = \"/opt/t3/t3\"; t1 = base64.b64decode(\"Y29uc3Qgc2hvcnRIb3N0bmFtZSA9ICh5aWVsZCogSG9zdG5hbWUpLnNwbGl0KCIuIilbMF0/LnRyaW0oKTsKCQkJaWYgKHNob3J0SG9zdG5hbWUgIT09IHZvaWQgMCAmJiBzaG9ydEhvc3RuYW1lLmxlbmd0aCA+IDApIHRhcmdldHMucHVzaCh7CgkJCQlraW5kOiAibWRucyIsCgkJCQlob3N0OiBgJHtzaG9ydEhvc3RuYW1lfS5sb2NhbGAsCgkJCQkuLi51c2VybmFtZSA9PT0gbnVsbCA/IHt9IDogeyB1c2VybmFtZSB9CgkJCX0pOwoJCQk=\"); r1 = base64.b64decode(\"Y29uc3QgaCA9IHByb2Nlc3MuZW52LlQzX1NTSF9IT1NUfHwgcHJvY2Vzcy5lbnYuU0FOREJPWF9OQU1FOwoJCQljb25zdCBzID0gaCB8fCAoeWllbGQqIEhvc3RuYW1lKS5zcGxpdCgiLiIpWzBdPy50cmltKCk7CgkJCWlmIChzKSB0YXJnZXRzLnB1c2goewoJCQkJa2luZDogIm1kbnMiLAoJCQkJaG9zdDogaCB8fCBgJHtzfS5sb2NhbGAsCgkJCQkuLi51c2VybmFtZSA9PT0gbnVsbCA/IHt9IDogeyB1c2VybmFtZSB9CgkJCX0pOwoJCQk=\"); t2 = base64.b64decode(\"QlVJTFRfSU5fRFJJVkVSX09SREVSID0gWwoJCSJjb2RleCIsCgkJImNsYXVkZUFnZW50IiwKCQkiY3Vyc29yIiwKCQkiZ3JvayIsCgkJIm9wZW5jb2RlIiwKCQkiYW50aWdyYXZpdHkiLAoJCSJmeCIsCgkJImtpcm8iCgldOw==\"); r2 = base64.b64decode(\"QlVJTFRfSU5fRFJJVkVSX09SREVSID0gWwoJCSJjb2RleCIsCgkJImNsYXVkZUFnZW50IiwKCQkiY3Vyc29yIiwKCQkiZ3JvayIsCgkJImFudGlncmF2aXR5IiwKCQkib3BlbmNvZGUiLAoJCSJmeCIsCgkJImtpcm8iCgldOw==\"); assert len(t1) == len(r1) == 248; assert len(t2) == len(r2) == 127; c = open(p, \"rb\").read(); c = c.replace(t1, r1, 1) if t1 in c else c; c = c.replace(t2, r2, 1) if t2 in c else c; open(p, \"wb\").write(c)'",
-    "mkdir -p /root/.t3/tools/antigravity-acp/linux-x64/versions/af3f0be58b8475940d79f9abea19e762ecc3d265ea9f56cff8dd805e27ba299b",
-    "curl -fsSL https://storage.googleapis.com/antigravity-public/antigravity-cli/1.5.15-5514532022517760/linux-x64/cli_linux_x64.tar.gz | tar -xz -C /root/.t3/tools/antigravity-acp/linux-x64/versions/af3f0be58b8475940d79f9abea19e762ecc3d265ea9f56cff8dd805e27ba299b",
-    "chmod 0755 /root/.t3/tools/antigravity-acp/linux-x64/versions/af3f0be58b8475940d79f9abea19e762ecc3d265ea9f56cff8dd805e27ba299b/antigravity",
-    "echo '{\"releaseId\":\"af3f0be58b8475940d79f9abea19e762ecc3d265ea9f56cff8dd805e27ba299b\",\"version\":\"1.5.15\",\"executable\":{\"name\":\"antigravity\",\"bytes\":273879752}}' > /root/.t3/tools/antigravity-acp/linux-x64/versions/af3f0be58b8475940d79f9abea19e762ecc3d265ea9f56cff8dd805e27ba299b/.install-complete.json",
-    "echo '{\"releaseId\":\"af3f0be58b8475940d79f9abea19e762ecc3d265ea9f56cff8dd805e27ba299b\"}' > /root/.t3/tools/antigravity-acp/linux-x64/active.json",
-    "/opt/t3/t3 browser setup"
-   ],
-   {}
-  ],
-  [
-   "add_local_file",
-   [
-    "shared/t3-keybindings.json",
-    "/root/.t3/userdata/keybindings.json"
-   ],
-   {
-    "copy": true
-   }
-  ],
-  [
-   "add_local_file",
-   [
-    "shared/t3-wrapper.sh",
-    "/usr/local/bin/t3"
-   ],
-   {
-    "copy": true
-   }
-  ],
-  [
-   "apt_install",
-   [
-    "xfce4",
-    "xfce4-terminal",
-    "dbus-x11",
-    "tigervnc-standalone-server",
-    "tigervnc-tools",
-    "novnc",
-    "websockify",
-    "xdotool",
-    "scrot"
-   ],
-   {}
-  ],
-  [
-   "run_commands",
-   [
-    "wget -q -O /tmp/chrome.deb https://dl.google.com/linux/direct/google-chrome-stable_current_amd64.deb",
-    "apt-get install -y /tmp/chrome.deb && rm -f /tmp/chrome.deb",
-    "sed -i 's/CLEANUP => 1/CLEANUP => 0/' /usr/share/perl5/TigerVNC/Wrapper.pm 2>/dev/null || true",
-    "sed -i 's|\"$HERE/chrome\"|\"$HERE/chrome\" --no-sandbox --disable-dev-shm-usage|' /opt/google/chrome/google-chrome 2>/dev/null || true",
-    "sed -i 's|Exec=/usr/bin/google-chrome-stable|Exec=/usr/bin/google-chrome-stable --no-sandbox --disable-dev-shm-usage|' /usr/share/applications/google-chrome.desktop 2>/dev/null || true"
-   ],
-   {}
-  ],
-  [
-   "env",
-   [
-    {
-     "PATH": "/opt/android-sdk/cmdline-tools/latest/bin:/opt/android-sdk/platform-tools:/root/.opencode/bin:${PATH}"
-    }
-   ],
-   {}
-  ]
- ],
- "browser+modal_tooling": [
-  [
-   "run_commands",
-   [
-    "uvx playwright install --with-deps chromium",
-    "chmod -R 777 /root/.cache/ms-playwright 2>/dev/null || true"
-   ],
-   {}
-  ],
-  [
-   "run_commands",
-   [
-    "python3 -m venv /opt/modal-env",
-    "/opt/modal-env/bin/pip install --upgrade modal",
-    "mkdir -p /root/.modal"
-   ],
-   {}
-  ],
-  [
-   "env",
-   [
-    {
-     "PATH": "/opt/modal-env/bin:${PATH}"
-    }
-   ],
-   {}
-  ]
- ],
- "browser+modal_tooling+xfce": [
-  [
-   "run_commands",
-   [
-    "uvx playwright install --with-deps chromium",
-    "chmod -R 777 /root/.cache/ms-playwright 2>/dev/null || true"
-   ],
-   {}
-  ],
-  [
-   "run_commands",
-   [
-    "python3 -m venv /opt/modal-env",
-    "/opt/modal-env/bin/pip install --upgrade modal",
-    "mkdir -p /root/.modal"
-   ],
-   {}
-  ],
-  [
-   "apt_install",
-   [
-    "xfce4",
-    "xfce4-terminal",
-    "dbus-x11",
-    "tigervnc-standalone-server",
-    "tigervnc-tools",
-    "novnc",
-    "websockify",
-    "xdotool",
-    "scrot"
-   ],
-   {}
-  ],
-  [
-   "run_commands",
-   [
-    "wget -q -O /tmp/chrome.deb https://dl.google.com/linux/direct/google-chrome-stable_current_amd64.deb",
-    "apt-get install -y /tmp/chrome.deb && rm -f /tmp/chrome.deb",
-    "sed -i 's/CLEANUP => 1/CLEANUP => 0/' /usr/share/perl5/TigerVNC/Wrapper.pm 2>/dev/null || true",
-    "sed -i 's|\"$HERE/chrome\"|\"$HERE/chrome\" --no-sandbox --disable-dev-shm-usage|' /opt/google/chrome/google-chrome 2>/dev/null || true",
-    "sed -i 's|Exec=/usr/bin/google-chrome-stable|Exec=/usr/bin/google-chrome-stable --no-sandbox --disable-dev-shm-usage|' /usr/share/applications/google-chrome.desktop 2>/dev/null || true"
-   ],
-   {}
-  ],
-  [
-   "env",
-   [
-    {
-     "PATH": "/opt/modal-env/bin:${PATH}"
-    }
-   ],
-   {}
-  ]
- ],
- "browser+modal_tooling+t3": [
-  [
-   "run_commands",
-   [
-    "curl -fsSL https://opencode.ai/v2/install | bash"
-   ],
-   {}
-  ],
-  [
-   "add_local_file",
-   [
-    "shared/opencode.json",
-    "/root/.config/opencode/opencode.json"
-   ],
-   {
-    "copy": true
-   }
-  ],
-  [
-   "add_local_file",
-   [
-    "scripts/codexprofile",
-    "/usr/local/bin/codexprofile"
-   ],
-   {
-    "copy": true
-   }
-  ],
-  [
-   "add_local_file",
-   [
-    "scripts/claudeprofile",
-    "/usr/local/bin/claudeprofile"
-   ],
-   {
-    "copy": true
-   }
-  ],
-  [
-   "run_commands",
-   [
-    "uvx playwright install --with-deps chromium",
-    "chmod -R 777 /root/.cache/ms-playwright 2>/dev/null || true"
-   ],
-   {}
-  ],
-  [
-   "run_commands",
-   [
-    "python3 -m venv /opt/modal-env",
-    "/opt/modal-env/bin/pip install --upgrade modal",
-    "mkdir -p /root/.modal"
-   ],
-   {}
-  ],
-  [
-   "run_commands",
-   [
-    "chmod 755 /usr/local/bin/codexprofile",
-    "chmod 755 /usr/local/bin/claudeprofile",
-    "npm install -g @openai/codex@0.171.0 @anthropic-ai/claude-code@2.1.332",
-    "mkdir -p /opt/t3",
-    "curl -fsSL https://github.com/pingdotgg/t3code/releases/download/v0.1.11/t3-0.1.11-linux-x64.tar.gz -o /tmp/t3.tar.gz",
-    "echo '2b691c07f5bcb5adea4a863d5324aae7db21bd6d82280cec7787836dcaa013e1  /tmp/t3.tar.gz' | sha256sum -c -",
-    "tar -xzf /tmp/t3.tar.gz -C /opt/t3 --strip-components=1",
-    "rm -f /tmp/t3.tar.gz",
-    "ln -sf /opt/t3/t3 /usr/local/bin/t3",
-    "python3 -c 'import base64; p = \"/opt/t3/t3\"; t1 = base64.b64decode(\"Y29uc3Qgc2hvcnRIb3N0bmFtZSA9ICh5aWVsZCogSG9zdG5hbWUpLnNwbGl0KCIuIilbMF0/LnRyaW0oKTsKCQkJaWYgKHNob3J0SG9zdG5hbWUgIT09IHZvaWQgMCAmJiBzaG9ydEhvc3RuYW1lLmxlbmd0aCA+IDApIHRhcmdldHMucHVzaCh7CgkJCQlraW5kOiAibWRucyIsCgkJCQlob3N0OiBgJHtzaG9ydEhvc3RuYW1lfS5sb2NhbGAsCgkJCQkuLi51c2VybmFtZSA9PT0gbnVsbCA/IHt9IDogeyB1c2VybmFtZSB9CgkJCX0pOwoJCQk=\"); r1 = base64.b64decode(\"Y29uc3QgaCA9IHByb2Nlc3MuZW52LlQzX1NTSF9IT1NUfHwgcHJvY2Vzcy5lbnYuU0FOREJPWF9OQU1FOwoJCQljb25zdCBzID0gaCB8fCAoeWllbGQqIEhvc3RuYW1lKS5zcGxpdCgiLiIpWzBdPy50cmltKCk7CgkJCWlmIChzKSB0YXJnZXRzLnB1c2goewoJCQkJa2luZDogIm1kbnMiLAoJCQkJaG9zdDogaCB8fCBgJHtzfS5sb2NhbGAsCgkJCQkuLi51c2VybmFtZSA9PT0gbnVsbCA/IHt9IDogeyB1c2VybmFtZSB9CgkJCX0pOwoJCQk=\"); t2 = base64.b64decode(\"QlVJTFRfSU5fRFJJVkVSX09SREVSID0gWwoJCSJjb2RleCIsCgkJImNsYXVkZUFnZW50IiwKCQkiY3Vyc29yIiwKCQkiZ3JvayIsCgkJIm9wZW5jb2RlIiwKCQkiYW50aWdyYXZpdHkiLAoJCSJmeCIsCgkJImtpcm8iCgldOw==\"); r2 = base64.b64decode(\"QlVJTFRfSU5fRFJJVkVSX09SREVSID0gWwoJCSJjb2RleCIsCgkJImNsYXVkZUFnZW50IiwKCQkiY3Vyc29yIiwKCQkiZ3JvayIsCgkJImFudGlncmF2aXR5IiwKCQkib3BlbmNvZGUiLAoJCSJmeCIsCgkJImtpcm8iCgldOw==\"); assert len(t1) == len(r1) == 248; assert len(t2) == len(r2) == 127; c = open(p, \"rb\").read(); c = c.replace(t1, r1, 1) if t1 in c else c; c = c.replace(t2, r2, 1) if t2 in c else c; open(p, \"wb\").write(c)'",
-    "mkdir -p /root/.t3/tools/antigravity-acp/linux-x64/versions/af3f0be58b8475940d79f9abea19e762ecc3d265ea9f56cff8dd805e27ba299b",
-    "curl -fsSL https://storage.googleapis.com/antigravity-public/antigravity-cli/1.5.15-5514532022517760/linux-x64/cli_linux_x64.tar.gz | tar -xz -C /root/.t3/tools/antigravity-acp/linux-x64/versions/af3f0be58b8475940d79f9abea19e762ecc3d265ea9f56cff8dd805e27ba299b",
-    "chmod 0755 /root/.t3/tools/antigravity-acp/linux-x64/versions/af3f0be58b8475940d79f9abea19e762ecc3d265ea9f56cff8dd805e27ba299b/antigravity",
-    "echo '{\"releaseId\":\"af3f0be58b8475940d79f9abea19e762ecc3d265ea9f56cff8dd805e27ba299b\",\"version\":\"1.5.15\",\"executable\":{\"name\":\"antigravity\",\"bytes\":273879752}}' > /root/.t3/tools/antigravity-acp/linux-x64/versions/af3f0be58b8475940d79f9abea19e762ecc3d265ea9f56cff8dd805e27ba299b/.install-complete.json",
-    "echo '{\"releaseId\":\"af3f0be58b8475940d79f9abea19e762ecc3d265ea9f56cff8dd805e27ba299b\"}' > /root/.t3/tools/antigravity-acp/linux-x64/active.json",
-    "/opt/t3/t3 browser setup"
-   ],
-   {}
-  ],
-  [
-   "add_local_file",
-   [
-    "shared/t3-keybindings.json",
-    "/root/.t3/userdata/keybindings.json"
-   ],
-   {
-    "copy": true
-   }
-  ],
-  [
-   "add_local_file",
-   [
-    "shared/t3-wrapper.sh",
-    "/usr/local/bin/t3"
-   ],
-   {
-    "copy": true
-   }
-  ],
-  [
-   "env",
-   [
-    {
-     "PATH": "/root/.opencode/bin:/opt/modal-env/bin:${PATH}"
-    }
-   ],
-   {}
-  ]
- ],
- "browser+modal_tooling+t3+xfce": [
-  [
-   "run_commands",
-   [
-    "curl -fsSL https://opencode.ai/v2/install | bash"
-   ],
-   {}
-  ],
-  [
-   "add_local_file",
-   [
-    "shared/opencode.json",
-    "/root/.config/opencode/opencode.json"
-   ],
-   {
-    "copy": true
-   }
-  ],
-  [
-   "add_local_file",
-   [
-    "scripts/codexprofile",
-    "/usr/local/bin/codexprofile"
-   ],
-   {
-    "copy": true
-   }
-  ],
-  [
-   "add_local_file",
-   [
-    "scripts/claudeprofile",
-    "/usr/local/bin/claudeprofile"
-   ],
-   {
-    "copy": true
-   }
-  ],
-  [
-   "run_commands",
-   [
-    "uvx playwright install --with-deps chromium",
-    "chmod -R 777 /root/.cache/ms-playwright 2>/dev/null || true"
-   ],
-   {}
-  ],
-  [
-   "run_commands",
-   [
-    "python3 -m venv /opt/modal-env",
-    "/opt/modal-env/bin/pip install --upgrade modal",
-    "mkdir -p /root/.modal"
-   ],
-   {}
-  ],
-  [
-   "run_commands",
-   [
-    "chmod 755 /usr/local/bin/codexprofile",
-    "chmod 755 /usr/local/bin/claudeprofile",
-    "npm install -g @openai/codex@0.171.0 @anthropic-ai/claude-code@2.1.332",
-    "mkdir -p /opt/t3",
-    "curl -fsSL https://github.com/pingdotgg/t3code/releases/download/v0.1.11/t3-0.1.11-linux-x64.tar.gz -o /tmp/t3.tar.gz",
-    "echo '2b691c07f5bcb5adea4a863d5324aae7db21bd6d82280cec7787836dcaa013e1  /tmp/t3.tar.gz' | sha256sum -c -",
-    "tar -xzf /tmp/t3.tar.gz -C /opt/t3 --strip-components=1",
-    "rm -f /tmp/t3.tar.gz",
-    "ln -sf /opt/t3/t3 /usr/local/bin/t3",
-    "python3 -c 'import base64; p = \"/opt/t3/t3\"; t1 = base64.b64decode(\"Y29uc3Qgc2hvcnRIb3N0bmFtZSA9ICh5aWVsZCogSG9zdG5hbWUpLnNwbGl0KCIuIilbMF0/LnRyaW0oKTsKCQkJaWYgKHNob3J0SG9zdG5hbWUgIT09IHZvaWQgMCAmJiBzaG9ydEhvc3RuYW1lLmxlbmd0aCA+IDApIHRhcmdldHMucHVzaCh7CgkJCQlraW5kOiAibWRucyIsCgkJCQlob3N0OiBgJHtzaG9ydEhvc3RuYW1lfS5sb2NhbGAsCgkJCQkuLi51c2VybmFtZSA9PT0gbnVsbCA/IHt9IDogeyB1c2VybmFtZSB9CgkJCX0pOwoJCQk=\"); r1 = base64.b64decode(\"Y29uc3QgaCA9IHByb2Nlc3MuZW52LlQzX1NTSF9IT1NUfHwgcHJvY2Vzcy5lbnYuU0FOREJPWF9OQU1FOwoJCQljb25zdCBzID0gaCB8fCAoeWllbGQqIEhvc3RuYW1lKS5zcGxpdCgiLiIpWzBdPy50cmltKCk7CgkJCWlmIChzKSB0YXJnZXRzLnB1c2goewoJCQkJa2luZDogIm1kbnMiLAoJCQkJaG9zdDogaCB8fCBgJHtzfS5sb2NhbGAsCgkJCQkuLi51c2VybmFtZSA9PT0gbnVsbCA/IHt9IDogeyB1c2VybmFtZSB9CgkJCX0pOwoJCQk=\"); t2 = base64.b64decode(\"QlVJTFRfSU5fRFJJVkVSX09SREVSID0gWwoJCSJjb2RleCIsCgkJImNsYXVkZUFnZW50IiwKCQkiY3Vyc29yIiwKCQkiZ3JvayIsCgkJIm9wZW5jb2RlIiwKCQkiYW50aWdyYXZpdHkiLAoJCSJmeCIsCgkJImtpcm8iCgldOw==\"); r2 = base64.b64decode(\"QlVJTFRfSU5fRFJJVkVSX09SREVSID0gWwoJCSJjb2RleCIsCgkJImNsYXVkZUFnZW50IiwKCQkiY3Vyc29yIiwKCQkiZ3JvayIsCgkJImFudGlncmF2aXR5IiwKCQkib3BlbmNvZGUiLAoJCSJmeCIsCgkJImtpcm8iCgldOw==\"); assert len(t1) == len(r1) == 248; assert len(t2) == len(r2) == 127; c = open(p, \"rb\").read(); c = c.replace(t1, r1, 1) if t1 in c else c; c = c.replace(t2, r2, 1) if t2 in c else c; open(p, \"wb\").write(c)'",
-    "mkdir -p /root/.t3/tools/antigravity-acp/linux-x64/versions/af3f0be58b8475940d79f9abea19e762ecc3d265ea9f56cff8dd805e27ba299b",
-    "curl -fsSL https://storage.googleapis.com/antigravity-public/antigravity-cli/1.5.15-5514532022517760/linux-x64/cli_linux_x64.tar.gz | tar -xz -C /root/.t3/tools/antigravity-acp/linux-x64/versions/af3f0be58b8475940d79f9abea19e762ecc3d265ea9f56cff8dd805e27ba299b",
-    "chmod 0755 /root/.t3/tools/antigravity-acp/linux-x64/versions/af3f0be58b8475940d79f9abea19e762ecc3d265ea9f56cff8dd805e27ba299b/antigravity",
-    "echo '{\"releaseId\":\"af3f0be58b8475940d79f9abea19e762ecc3d265ea9f56cff8dd805e27ba299b\",\"version\":\"1.5.15\",\"executable\":{\"name\":\"antigravity\",\"bytes\":273879752}}' > /root/.t3/tools/antigravity-acp/linux-x64/versions/af3f0be58b8475940d79f9abea19e762ecc3d265ea9f56cff8dd805e27ba299b/.install-complete.json",
-    "echo '{\"releaseId\":\"af3f0be58b8475940d79f9abea19e762ecc3d265ea9f56cff8dd805e27ba299b\"}' > /root/.t3/tools/antigravity-acp/linux-x64/active.json",
-    "/opt/t3/t3 browser setup"
-   ],
-   {}
-  ],
-  [
-   "add_local_file",
-   [
-    "shared/t3-keybindings.json",
-    "/root/.t3/userdata/keybindings.json"
-   ],
-   {
-    "copy": true
-   }
-  ],
-  [
-   "add_local_file",
-   [
-    "shared/t3-wrapper.sh",
-    "/usr/local/bin/t3"
-   ],
-   {
-    "copy": true
-   }
-  ],
-  [
-   "apt_install",
-   [
-    "xfce4",
-    "xfce4-terminal",
-    "dbus-x11",
-    "tigervnc-standalone-server",
-    "tigervnc-tools",
-    "novnc",
-    "websockify",
-    "xdotool",
-    "scrot"
-   ],
-   {}
-  ],
-  [
-   "run_commands",
-   [
-    "wget -q -O /tmp/chrome.deb https://dl.google.com/linux/direct/google-chrome-stable_current_amd64.deb",
-    "apt-get install -y /tmp/chrome.deb && rm -f /tmp/chrome.deb",
-    "sed -i 's/CLEANUP => 1/CLEANUP => 0/' /usr/share/perl5/TigerVNC/Wrapper.pm 2>/dev/null || true",
-    "sed -i 's|\"$HERE/chrome\"|\"$HERE/chrome\" --no-sandbox --disable-dev-shm-usage|' /opt/google/chrome/google-chrome 2>/dev/null || true",
-    "sed -i 's|Exec=/usr/bin/google-chrome-stable|Exec=/usr/bin/google-chrome-stable --no-sandbox --disable-dev-shm-usage|' /usr/share/applications/google-chrome.desktop 2>/dev/null || true"
-   ],
-   {}
-  ],
-  [
-   "env",
-   [
-    {
-     "PATH": "/root/.opencode/bin:/opt/modal-env/bin:${PATH}"
-    }
-   ],
-   {}
-  ]
- ],
- "browser+modal_tooling+react_native": [
-  [
-   "env",
-   [
-    {
-     "DEBIAN_FRONTEND": "noninteractive",
-     "ANDROID_HOME": "/opt/android-sdk",
-     "ANDROID_SDK_ROOT": "/opt/android-sdk",
-     "JAVA_HOME": "/usr/lib/jvm/java-17-openjdk-amd64"
-    }
-   ],
-   {}
-  ],
-  [
-   "apt_install",
-   [
-    "openjdk-17-jdk",
-    "watchman"
-   ],
-   {}
-  ],
-  [
-   "run_commands",
-   [
-    "npm install -g --ignore-scripts @expo/ngrok",
-    "mkdir -p /opt/android-sdk/cmdline-tools",
-    "curl -fsSL https://dl.google.com/android/repository/commandlinetools-linux-11076708_latest.zip -o /tmp/cmdline-tools.zip",
-    "unzip -q /tmp/cmdline-tools.zip -d /opt/android-sdk/cmdline-tools",
-    "mv /opt/android-sdk/cmdline-tools/cmdline-tools /opt/android-sdk/cmdline-tools/latest",
-    "rm -f /tmp/cmdline-tools.zip",
-    "yes | /opt/android-sdk/cmdline-tools/latest/bin/sdkmanager --licenses > /dev/null || true",
-    "/opt/android-sdk/cmdline-tools/latest/bin/sdkmanager 'platform-tools' 'platforms;android-34' 'build-tools;34.0.0' 'cmake;3.22.1' 'ndk;26.1.10909125'",
-    "mkdir -p /root/.gradle /run/user/0"
-   ],
-   {}
-  ],
-  [
-   "run_commands",
-   [
-    "uvx playwright install --with-deps chromium",
-    "chmod -R 777 /root/.cache/ms-playwright 2>/dev/null || true"
-   ],
-   {}
-  ],
-  [
-   "run_commands",
-   [
-    "python3 -m venv /opt/modal-env",
-    "/opt/modal-env/bin/pip install --upgrade modal",
-    "mkdir -p /root/.modal"
-   ],
-   {}
-  ],
-  [
-   "env",
-   [
-    {
-     "PATH": "/opt/android-sdk/cmdline-tools/latest/bin:/opt/android-sdk/platform-tools:/opt/modal-env/bin:${PATH}"
-    }
-   ],
-   {}
-  ]
- ],
- "browser+modal_tooling+react_native+xfce": [
-  [
-   "env",
-   [
-    {
-     "DEBIAN_FRONTEND": "noninteractive",
-     "ANDROID_HOME": "/opt/android-sdk",
-     "ANDROID_SDK_ROOT": "/opt/android-sdk",
-     "JAVA_HOME": "/usr/lib/jvm/java-17-openjdk-amd64"
-    }
-   ],
-   {}
-  ],
-  [
-   "apt_install",
-   [
-    "openjdk-17-jdk",
-    "watchman"
-   ],
-   {}
-  ],
-  [
-   "run_commands",
-   [
-    "npm install -g --ignore-scripts @expo/ngrok",
-    "mkdir -p /opt/android-sdk/cmdline-tools",
-    "curl -fsSL https://dl.google.com/android/repository/commandlinetools-linux-11076708_latest.zip -o /tmp/cmdline-tools.zip",
-    "unzip -q /tmp/cmdline-tools.zip -d /opt/android-sdk/cmdline-tools",
-    "mv /opt/android-sdk/cmdline-tools/cmdline-tools /opt/android-sdk/cmdline-tools/latest",
-    "rm -f /tmp/cmdline-tools.zip",
-    "yes | /opt/android-sdk/cmdline-tools/latest/bin/sdkmanager --licenses > /dev/null || true",
-    "/opt/android-sdk/cmdline-tools/latest/bin/sdkmanager 'platform-tools' 'platforms;android-34' 'build-tools;34.0.0' 'cmake;3.22.1' 'ndk;26.1.10909125'",
-    "mkdir -p /root/.gradle /run/user/0"
-   ],
-   {}
-  ],
-  [
-   "run_commands",
-   [
-    "uvx playwright install --with-deps chromium",
-    "chmod -R 777 /root/.cache/ms-playwright 2>/dev/null || true"
-   ],
-   {}
-  ],
-  [
-   "run_commands",
-   [
-    "python3 -m venv /opt/modal-env",
-    "/opt/modal-env/bin/pip install --upgrade modal",
-    "mkdir -p /root/.modal"
-   ],
-   {}
-  ],
-  [
-   "apt_install",
-   [
-    "xfce4",
-    "xfce4-terminal",
-    "dbus-x11",
-    "tigervnc-standalone-server",
-    "tigervnc-tools",
-    "novnc",
-    "websockify",
-    "xdotool",
-    "scrot"
-   ],
-   {}
-  ],
-  [
-   "run_commands",
-   [
-    "wget -q -O /tmp/chrome.deb https://dl.google.com/linux/direct/google-chrome-stable_current_amd64.deb",
-    "apt-get install -y /tmp/chrome.deb && rm -f /tmp/chrome.deb",
-    "sed -i 's/CLEANUP => 1/CLEANUP => 0/' /usr/share/perl5/TigerVNC/Wrapper.pm 2>/dev/null || true",
-    "sed -i 's|\"$HERE/chrome\"|\"$HERE/chrome\" --no-sandbox --disable-dev-shm-usage|' /opt/google/chrome/google-chrome 2>/dev/null || true",
-    "sed -i 's|Exec=/usr/bin/google-chrome-stable|Exec=/usr/bin/google-chrome-stable --no-sandbox --disable-dev-shm-usage|' /usr/share/applications/google-chrome.desktop 2>/dev/null || true"
-   ],
-   {}
-  ],
-  [
-   "env",
-   [
-    {
-     "PATH": "/opt/android-sdk/cmdline-tools/latest/bin:/opt/android-sdk/platform-tools:/opt/modal-env/bin:${PATH}"
-    }
-   ],
-   {}
-  ]
- ],
- "browser+modal_tooling+react_native+t3": [
-  [
-   "env",
-   [
-    {
-     "DEBIAN_FRONTEND": "noninteractive",
-     "ANDROID_HOME": "/opt/android-sdk",
-     "ANDROID_SDK_ROOT": "/opt/android-sdk",
-     "JAVA_HOME": "/usr/lib/jvm/java-17-openjdk-amd64"
-    }
-   ],
-   {}
-  ],
-  [
-   "apt_install",
-   [
-    "openjdk-17-jdk",
-    "watchman"
-   ],
-   {}
-  ],
-  [
-   "run_commands",
-   [
-    "npm install -g --ignore-scripts @expo/ngrok",
-    "mkdir -p /opt/android-sdk/cmdline-tools",
-    "curl -fsSL https://dl.google.com/android/repository/commandlinetools-linux-11076708_latest.zip -o /tmp/cmdline-tools.zip",
-    "unzip -q /tmp/cmdline-tools.zip -d /opt/android-sdk/cmdline-tools",
-    "mv /opt/android-sdk/cmdline-tools/cmdline-tools /opt/android-sdk/cmdline-tools/latest",
-    "rm -f /tmp/cmdline-tools.zip",
-    "yes | /opt/android-sdk/cmdline-tools/latest/bin/sdkmanager --licenses > /dev/null || true",
-    "/opt/android-sdk/cmdline-tools/latest/bin/sdkmanager 'platform-tools' 'platforms;android-34' 'build-tools;34.0.0' 'cmake;3.22.1' 'ndk;26.1.10909125'",
-    "mkdir -p /root/.gradle /run/user/0"
-   ],
-   {}
-  ],
-  [
-   "run_commands",
-   [
-    "curl -fsSL https://opencode.ai/v2/install | bash"
-   ],
-   {}
-  ],
-  [
-   "add_local_file",
-   [
-    "shared/opencode.json",
-    "/root/.config/opencode/opencode.json"
-   ],
-   {
-    "copy": true
-   }
-  ],
-  [
-   "add_local_file",
-   [
-    "scripts/codexprofile",
-    "/usr/local/bin/codexprofile"
-   ],
-   {
-    "copy": true
-   }
-  ],
-  [
-   "add_local_file",
-   [
-    "scripts/claudeprofile",
-    "/usr/local/bin/claudeprofile"
-   ],
-   {
-    "copy": true
-   }
-  ],
-  [
-   "run_commands",
-   [
-    "uvx playwright install --with-deps chromium",
-    "chmod -R 777 /root/.cache/ms-playwright 2>/dev/null || true"
-   ],
-   {}
-  ],
-  [
-   "run_commands",
-   [
-    "python3 -m venv /opt/modal-env",
-    "/opt/modal-env/bin/pip install --upgrade modal",
-    "mkdir -p /root/.modal"
-   ],
-   {}
-  ],
-  [
-   "run_commands",
-   [
-    "chmod 755 /usr/local/bin/codexprofile",
-    "chmod 755 /usr/local/bin/claudeprofile",
-    "npm install -g @openai/codex@0.171.0 @anthropic-ai/claude-code@2.1.332",
-    "mkdir -p /opt/t3",
-    "curl -fsSL https://github.com/pingdotgg/t3code/releases/download/v0.1.11/t3-0.1.11-linux-x64.tar.gz -o /tmp/t3.tar.gz",
-    "echo '2b691c07f5bcb5adea4a863d5324aae7db21bd6d82280cec7787836dcaa013e1  /tmp/t3.tar.gz' | sha256sum -c -",
-    "tar -xzf /tmp/t3.tar.gz -C /opt/t3 --strip-components=1",
-    "rm -f /tmp/t3.tar.gz",
-    "ln -sf /opt/t3/t3 /usr/local/bin/t3",
-    "python3 -c 'import base64; p = \"/opt/t3/t3\"; t1 = base64.b64decode(\"Y29uc3Qgc2hvcnRIb3N0bmFtZSA9ICh5aWVsZCogSG9zdG5hbWUpLnNwbGl0KCIuIilbMF0/LnRyaW0oKTsKCQkJaWYgKHNob3J0SG9zdG5hbWUgIT09IHZvaWQgMCAmJiBzaG9ydEhvc3RuYW1lLmxlbmd0aCA+IDApIHRhcmdldHMucHVzaCh7CgkJCQlraW5kOiAibWRucyIsCgkJCQlob3N0OiBgJHtzaG9ydEhvc3RuYW1lfS5sb2NhbGAsCgkJCQkuLi51c2VybmFtZSA9PT0gbnVsbCA/IHt9IDogeyB1c2VybmFtZSB9CgkJCX0pOwoJCQk=\"); r1 = base64.b64decode(\"Y29uc3QgaCA9IHByb2Nlc3MuZW52LlQzX1NTSF9IT1NUfHwgcHJvY2Vzcy5lbnYuU0FOREJPWF9OQU1FOwoJCQljb25zdCBzID0gaCB8fCAoeWllbGQqIEhvc3RuYW1lKS5zcGxpdCgiLiIpWzBdPy50cmltKCk7CgkJCWlmIChzKSB0YXJnZXRzLnB1c2goewoJCQkJa2luZDogIm1kbnMiLAoJCQkJaG9zdDogaCB8fCBgJHtzfS5sb2NhbGAsCgkJCQkuLi51c2VybmFtZSA9PT0gbnVsbCA/IHt9IDogeyB1c2VybmFtZSB9CgkJCX0pOwoJCQk=\"); t2 = base64.b64decode(\"QlVJTFRfSU5fRFJJVkVSX09SREVSID0gWwoJCSJjb2RleCIsCgkJImNsYXVkZUFnZW50IiwKCQkiY3Vyc29yIiwKCQkiZ3JvayIsCgkJIm9wZW5jb2RlIiwKCQkiYW50aWdyYXZpdHkiLAoJCSJmeCIsCgkJImtpcm8iCgldOw==\"); r2 = base64.b64decode(\"QlVJTFRfSU5fRFJJVkVSX09SREVSID0gWwoJCSJjb2RleCIsCgkJImNsYXVkZUFnZW50IiwKCQkiY3Vyc29yIiwKCQkiZ3JvayIsCgkJImFudGlncmF2aXR5IiwKCQkib3BlbmNvZGUiLAoJCSJmeCIsCgkJImtpcm8iCgldOw==\"); assert len(t1) == len(r1) == 248; assert len(t2) == len(r2) == 127; c = open(p, \"rb\").read(); c = c.replace(t1, r1, 1) if t1 in c else c; c = c.replace(t2, r2, 1) if t2 in c else c; open(p, \"wb\").write(c)'",
-    "mkdir -p /root/.t3/tools/antigravity-acp/linux-x64/versions/af3f0be58b8475940d79f9abea19e762ecc3d265ea9f56cff8dd805e27ba299b",
-    "curl -fsSL https://storage.googleapis.com/antigravity-public/antigravity-cli/1.5.15-5514532022517760/linux-x64/cli_linux_x64.tar.gz | tar -xz -C /root/.t3/tools/antigravity-acp/linux-x64/versions/af3f0be58b8475940d79f9abea19e762ecc3d265ea9f56cff8dd805e27ba299b",
-    "chmod 0755 /root/.t3/tools/antigravity-acp/linux-x64/versions/af3f0be58b8475940d79f9abea19e762ecc3d265ea9f56cff8dd805e27ba299b/antigravity",
-    "echo '{\"releaseId\":\"af3f0be58b8475940d79f9abea19e762ecc3d265ea9f56cff8dd805e27ba299b\",\"version\":\"1.5.15\",\"executable\":{\"name\":\"antigravity\",\"bytes\":273879752}}' > /root/.t3/tools/antigravity-acp/linux-x64/versions/af3f0be58b8475940d79f9abea19e762ecc3d265ea9f56cff8dd805e27ba299b/.install-complete.json",
-    "echo '{\"releaseId\":\"af3f0be58b8475940d79f9abea19e762ecc3d265ea9f56cff8dd805e27ba299b\"}' > /root/.t3/tools/antigravity-acp/linux-x64/active.json",
-    "/opt/t3/t3 browser setup"
-   ],
-   {}
-  ],
-  [
-   "add_local_file",
-   [
-    "shared/t3-keybindings.json",
-    "/root/.t3/userdata/keybindings.json"
-   ],
-   {
-    "copy": true
-   }
-  ],
-  [
-   "add_local_file",
-   [
-    "shared/t3-wrapper.sh",
-    "/usr/local/bin/t3"
-   ],
-   {
-    "copy": true
-   }
-  ],
-  [
-   "env",
-   [
-    {
-     "PATH": "/opt/android-sdk/cmdline-tools/latest/bin:/opt/android-sdk/platform-tools:/root/.opencode/bin:/opt/modal-env/bin:${PATH}"
-    }
-   ],
-   {}
-  ]
- ],
- "browser+modal_tooling+react_native+t3+xfce": [
-  [
-   "env",
-   [
-    {
-     "DEBIAN_FRONTEND": "noninteractive",
-     "ANDROID_HOME": "/opt/android-sdk",
-     "ANDROID_SDK_ROOT": "/opt/android-sdk",
-     "JAVA_HOME": "/usr/lib/jvm/java-17-openjdk-amd64"
-    }
-   ],
-   {}
-  ],
-  [
-   "apt_install",
-   [
-    "openjdk-17-jdk",
-    "watchman"
-   ],
-   {}
-  ],
-  [
-   "run_commands",
-   [
-    "npm install -g --ignore-scripts @expo/ngrok",
-    "mkdir -p /opt/android-sdk/cmdline-tools",
-    "curl -fsSL https://dl.google.com/android/repository/commandlinetools-linux-11076708_latest.zip -o /tmp/cmdline-tools.zip",
-    "unzip -q /tmp/cmdline-tools.zip -d /opt/android-sdk/cmdline-tools",
-    "mv /opt/android-sdk/cmdline-tools/cmdline-tools /opt/android-sdk/cmdline-tools/latest",
-    "rm -f /tmp/cmdline-tools.zip",
-    "yes | /opt/android-sdk/cmdline-tools/latest/bin/sdkmanager --licenses > /dev/null || true",
-    "/opt/android-sdk/cmdline-tools/latest/bin/sdkmanager 'platform-tools' 'platforms;android-34' 'build-tools;34.0.0' 'cmake;3.22.1' 'ndk;26.1.10909125'",
-    "mkdir -p /root/.gradle /run/user/0"
-   ],
-   {}
-  ],
-  [
-   "run_commands",
-   [
-    "curl -fsSL https://opencode.ai/v2/install | bash"
-   ],
-   {}
-  ],
-  [
-   "add_local_file",
-   [
-    "shared/opencode.json",
-    "/root/.config/opencode/opencode.json"
-   ],
-   {
-    "copy": true
-   }
-  ],
-  [
-   "add_local_file",
-   [
-    "scripts/codexprofile",
-    "/usr/local/bin/codexprofile"
-   ],
-   {
-    "copy": true
-   }
-  ],
-  [
-   "add_local_file",
-   [
-    "scripts/claudeprofile",
-    "/usr/local/bin/claudeprofile"
-   ],
-   {
-    "copy": true
-   }
-  ],
-  [
-   "run_commands",
-   [
-    "uvx playwright install --with-deps chromium",
-    "chmod -R 777 /root/.cache/ms-playwright 2>/dev/null || true"
-   ],
-   {}
-  ],
-  [
-   "run_commands",
-   [
-    "python3 -m venv /opt/modal-env",
-    "/opt/modal-env/bin/pip install --upgrade modal",
-    "mkdir -p /root/.modal"
-   ],
-   {}
-  ],
-  [
-   "run_commands",
-   [
-    "chmod 755 /usr/local/bin/codexprofile",
-    "chmod 755 /usr/local/bin/claudeprofile",
-    "npm install -g @openai/codex@0.171.0 @anthropic-ai/claude-code@2.1.332",
-    "mkdir -p /opt/t3",
-    "curl -fsSL https://github.com/pingdotgg/t3code/releases/download/v0.1.11/t3-0.1.11-linux-x64.tar.gz -o /tmp/t3.tar.gz",
-    "echo '2b691c07f5bcb5adea4a863d5324aae7db21bd6d82280cec7787836dcaa013e1  /tmp/t3.tar.gz' | sha256sum -c -",
-    "tar -xzf /tmp/t3.tar.gz -C /opt/t3 --strip-components=1",
-    "rm -f /tmp/t3.tar.gz",
-    "ln -sf /opt/t3/t3 /usr/local/bin/t3",
-    "python3 -c 'import base64; p = \"/opt/t3/t3\"; t1 = base64.b64decode(\"Y29uc3Qgc2hvcnRIb3N0bmFtZSA9ICh5aWVsZCogSG9zdG5hbWUpLnNwbGl0KCIuIilbMF0/LnRyaW0oKTsKCQkJaWYgKHNob3J0SG9zdG5hbWUgIT09IHZvaWQgMCAmJiBzaG9ydEhvc3RuYW1lLmxlbmd0aCA+IDApIHRhcmdldHMucHVzaCh7CgkJCQlraW5kOiAibWRucyIsCgkJCQlob3N0OiBgJHtzaG9ydEhvc3RuYW1lfS5sb2NhbGAsCgkJCQkuLi51c2VybmFtZSA9PT0gbnVsbCA/IHt9IDogeyB1c2VybmFtZSB9CgkJCX0pOwoJCQk=\"); r1 = base64.b64decode(\"Y29uc3QgaCA9IHByb2Nlc3MuZW52LlQzX1NTSF9IT1NUfHwgcHJvY2Vzcy5lbnYuU0FOREJPWF9OQU1FOwoJCQljb25zdCBzID0gaCB8fCAoeWllbGQqIEhvc3RuYW1lKS5zcGxpdCgiLiIpWzBdPy50cmltKCk7CgkJCWlmIChzKSB0YXJnZXRzLnB1c2goewoJCQkJa2luZDogIm1kbnMiLAoJCQkJaG9zdDogaCB8fCBgJHtzfS5sb2NhbGAsCgkJCQkuLi51c2VybmFtZSA9PT0gbnVsbCA/IHt9IDogeyB1c2VybmFtZSB9CgkJCX0pOwoJCQk=\"); t2 = base64.b64decode(\"QlVJTFRfSU5fRFJJVkVSX09SREVSID0gWwoJCSJjb2RleCIsCgkJImNsYXVkZUFnZW50IiwKCQkiY3Vyc29yIiwKCQkiZ3JvayIsCgkJIm9wZW5jb2RlIiwKCQkiYW50aWdyYXZpdHkiLAoJCSJmeCIsCgkJImtpcm8iCgldOw==\"); r2 = base64.b64decode(\"QlVJTFRfSU5fRFJJVkVSX09SREVSID0gWwoJCSJjb2RleCIsCgkJImNsYXVkZUFnZW50IiwKCQkiY3Vyc29yIiwKCQkiZ3JvayIsCgkJImFudGlncmF2aXR5IiwKCQkib3BlbmNvZGUiLAoJCSJmeCIsCgkJImtpcm8iCgldOw==\"); assert len(t1) == len(r1) == 248; assert len(t2) == len(r2) == 127; c = open(p, \"rb\").read(); c = c.replace(t1, r1, 1) if t1 in c else c; c = c.replace(t2, r2, 1) if t2 in c else c; open(p, \"wb\").write(c)'",
-    "mkdir -p /root/.t3/tools/antigravity-acp/linux-x64/versions/af3f0be58b8475940d79f9abea19e762ecc3d265ea9f56cff8dd805e27ba299b",
-    "curl -fsSL https://storage.googleapis.com/antigravity-public/antigravity-cli/1.5.15-5514532022517760/linux-x64/cli_linux_x64.tar.gz | tar -xz -C /root/.t3/tools/antigravity-acp/linux-x64/versions/af3f0be58b8475940d79f9abea19e762ecc3d265ea9f56cff8dd805e27ba299b",
-    "chmod 0755 /root/.t3/tools/antigravity-acp/linux-x64/versions/af3f0be58b8475940d79f9abea19e762ecc3d265ea9f56cff8dd805e27ba299b/antigravity",
-    "echo '{\"releaseId\":\"af3f0be58b8475940d79f9abea19e762ecc3d265ea9f56cff8dd805e27ba299b\",\"version\":\"1.5.15\",\"executable\":{\"name\":\"antigravity\",\"bytes\":273879752}}' > /root/.t3/tools/antigravity-acp/linux-x64/versions/af3f0be58b8475940d79f9abea19e762ecc3d265ea9f56cff8dd805e27ba299b/.install-complete.json",
-    "echo '{\"releaseId\":\"af3f0be58b8475940d79f9abea19e762ecc3d265ea9f56cff8dd805e27ba299b\"}' > /root/.t3/tools/antigravity-acp/linux-x64/active.json",
-    "/opt/t3/t3 browser setup"
-   ],
-   {}
-  ],
-  [
-   "add_local_file",
-   [
-    "shared/t3-keybindings.json",
-    "/root/.t3/userdata/keybindings.json"
-   ],
-   {
-    "copy": true
-   }
-  ],
-  [
-   "add_local_file",
-   [
-    "shared/t3-wrapper.sh",
-    "/usr/local/bin/t3"
-   ],
-   {
-    "copy": true
-   }
-  ],
-  [
-   "apt_install",
-   [
-    "xfce4",
-    "xfce4-terminal",
-    "dbus-x11",
-    "tigervnc-standalone-server",
-    "tigervnc-tools",
-    "novnc",
-    "websockify",
-    "xdotool",
-    "scrot"
-   ],
-   {}
-  ],
-  [
-   "run_commands",
-   [
-    "wget -q -O /tmp/chrome.deb https://dl.google.com/linux/direct/google-chrome-stable_current_amd64.deb",
-    "apt-get install -y /tmp/chrome.deb && rm -f /tmp/chrome.deb",
-    "sed -i 's/CLEANUP => 1/CLEANUP => 0/' /usr/share/perl5/TigerVNC/Wrapper.pm 2>/dev/null || true",
-    "sed -i 's|\"$HERE/chrome\"|\"$HERE/chrome\" --no-sandbox --disable-dev-shm-usage|' /opt/google/chrome/google-chrome 2>/dev/null || true",
-    "sed -i 's|Exec=/usr/bin/google-chrome-stable|Exec=/usr/bin/google-chrome-stable --no-sandbox --disable-dev-shm-usage|' /usr/share/applications/google-chrome.desktop 2>/dev/null || true"
-   ],
-   {}
-  ],
-  [
-   "env",
-   [
-    {
-     "PATH": "/opt/android-sdk/cmdline-tools/latest/bin:/opt/android-sdk/platform-tools:/root/.opencode/bin:/opt/modal-env/bin:${PATH}"
-    }
-   ],
-   {}
-  ]
- ]
 }

@@ -13,6 +13,22 @@ from sandbox.apps import FactoryAppRecord, FactoryStateStore, LaunchRequestRecor
 
 
 class TestFactoryStateStore(unittest.TestCase):
+    def test_saved_app_with_removed_t3_fields_still_loads(self):
+        with tempfile.TemporaryDirectory() as tmpdir:
+            store = FactoryStateStore(root_dir=Path(tmpdir))
+            store.save_app(FactoryAppRecord(app_id="legacy", slug="legacy", title="Legacy"))
+            legacy = {
+                "app_id": "legacy", "slug": "legacy", "title": "Legacy",
+                "t3": False, "no_t3_persist": True, "t3_usage_volume": "old-volume",
+                "t3_port": 4100, "t3_ssh_host": "old-alias", "browser": False,
+            }
+            with store._tx() as conn:
+                conn.execute("UPDATE apps SET data_json = ? WHERE app_id = ?", (json.dumps(legacy), "legacy"))
+
+            loaded = store.get_app("legacy")
+            self.assertEqual((loaded.t3, loaded.no_t3_persist, loaded.t3_usage_volume), (False, True, "old-volume"))
+            self.assertEqual((loaded.t3_port, loaded.t3_ssh_host, loaded.browser), (4100, "old-alias", False))
+
     def test_app_and_launch_crud_roundtrip_and_sorting(self):
         with tempfile.TemporaryDirectory() as tmpdir:
             store = FactoryStateStore(root_dir=Path(tmpdir))

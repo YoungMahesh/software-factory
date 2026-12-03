@@ -27,7 +27,7 @@ from sandbox.env_store import (
 from sandbox import host_config
 from sandbox.provenance import resolve_host_git_identity, resolve_host_software_factory_provenance
 from sandbox.config import (
-    CLAUDE_SUBAGENT_MODEL, DEFAULT_WEB_PORT,
+    CLAUDE_SUBAGENT_MODEL, DEFAULT_T3_PORT, DEFAULT_WEB_PORT,
     IDLE_TIMEOUT_SECS, TEST_BASELINE_REPO, TIMEOUT_SECS, resolve_factory_credentials, resolve_factory_root, resolve_timezone,
 )
 from sandbox.profile_pool import sandbox_claims
@@ -37,6 +37,15 @@ from sandbox._sandbox_startup import STARTUP_READY_CHECK, sandbox_startup_args, 
 from sandbox.formatting import append_ssh_config, generate_ssh_config_snippet
 from sandbox.t3 import setup_t3 as _setup_t3
 from shared.image import REMOTE_STARTUP_SCRIPT, build_sandbox_image, load_ssh_pub_key
+
+
+def _sandbox_has_t3(sandbox: Any) -> bool:
+    """Checks a restored image before attempting T3 pairing setup."""
+    try:
+        process = sandbox.exec("sh", "-c", "test -x /opt/t3/t3 || command -v t3 >/dev/null", timeout=10)
+        return process.wait() == 0
+    except Exception:
+        return False
 
 
 @dataclass
@@ -188,6 +197,13 @@ class SandboxLauncher:
         sandbox_name = f"{app_name}-{random_id}"
         self._emit_log(f"🔑 Resolving App '{app_name}' and sandbox instance '{sandbox_name}'...")
 
+        snapshot_t3: bool | None = None
+        if req.from_snapshot:
+            snapshot_t3 = req.snapshot_has_t3
+            if snapshot_t3 is None:
+                from sandbox.snapshots import snapshot_has_t3 as read_snapshot_t3
+                snapshot_t3 = read_snapshot_t3(req.from_snapshot)
+
         pubkey_content = self.load_pubkey_fn()
         target_client = self.client
         if target_client is None and req.profile:
@@ -200,9 +216,10 @@ class SandboxLauncher:
             else modal.App.lookup(app_name, create_if_missing=True)
         )
 
-        t3_ssh_alias = req.t3_ssh_host or sandbox_name
-        effects = apply_launch_options({**launch_values(req), "t3_ssh_host": t3_ssh_alias})
-        browser_active = "browser" in effects.active
+        effects = apply_launch_options({
+            **launch_values(req), "testing": req.testing or snapshot_t3 is False, "instance_name": sandbox_name,
+        })
+        browser_active = True
 
         if req.from_snapshot:
             self._emit_log(f"🏗️ Loading container image from snapshot {req.from_snapshot}...")
@@ -210,10 +227,8 @@ class SandboxLauncher:
         else:
             self._emit_log("🏗️ Resolving container base image and tooling layers...")
             image = self.build_image_fn(
-                browser=browser_active,
                 modal_tooling=req.modal,
                 react_native=req.react_native,
-                t3=req.t3,
                 xfce=req.xfce,
             )
 
@@ -222,7 +237,7 @@ class SandboxLauncher:
 
         on_host = os.environ.get("FACTORY_BACKEND_LOCAL") == "1"
         secret_options = {"host_config": True, "log_cb": self._emit_log} if on_host else {}
-        if on_host and req.t3 and not req.from_snapshot:
+        if on_host and not req.from_snapshot:
             secret_options.update(host_antigravity=True, host_opencode=True)
         sandbox_secrets = build_sandbox_secrets(dotenv_file, **secret_options)
 
@@ -297,7 +312,7 @@ class SandboxLauncher:
 
         feature_flags = [
             (not req.no_cloudflare, "Cloudflare Tunnel"), (req.full_clone, "Full Git Clone"),
-            (req.react_native, "React Native"), (req.t3, "T3 Code"),
+            (req.react_native, "React Native"), (snapshot_t3 is not False, "T3 Code"),
             (t3_persist_enabled, "T3 Usage Persistence"), (req.modal, "Modal"),
             (req.sops, "SOPS"), (browser_active, "Browser"),
             (req.xfce, "XFCE Desktop"),
@@ -325,7 +340,7 @@ class SandboxLauncher:
         if target_client is not None:
             sandbox_kwargs["client"] = target_client
 
-        enabled = bool(req.t3)
+        enabled = snapshot_t3 is not False
         config = {**os.environ, **creds.extra_env} if enabled else {}
         with self.sandbox_claims_fn(config, req, target_client, env, volumes, tags, self._emit_log, enabled=enabled) as claims:
             self._emit_log("🚀 Instantiating Modal Sandbox container...")
@@ -342,13 +357,18 @@ class SandboxLauncher:
         self._emit_log(f"📦 Modal Sandbox container created: {sandbox.object_id}")
         wait_for_startup(sandbox, self._emit_log)
 
+        has_t3 = _sandbox_has_t3(sandbox)
+        if not has_t3:
+            self._emit_log("ℹ️ T3 Code is absent in this snapshot; restored without T3 services.")
+            t3_persist_enabled = False
+
         self._emit_log("🌐 Resolving network tunnels and connection endpoints...")
         ssh_info, metro_url, t3_url, xfce_url = None, None, None, None
         try:
             tunnels = sandbox.tunnels()
             if 22 in tunnels: ssh_info = tunnels[22].tcp_socket
             if req.react_native and req.metro_port in tunnels: metro_url = tunnels[req.metro_port].url
-            if req.t3 and req.t3_port in tunnels: t3_url = tunnels[req.t3_port].url
+            if has_t3 and DEFAULT_T3_PORT in tunnels: t3_url = tunnels[DEFAULT_T3_PORT].url
             if req.xfce:
                 if req.xfce_port != DEFAULT_WEB_PORT and req.xfce_port in tunnels:
                     xfce_url = tunnels[req.xfce_port].url
@@ -365,9 +385,9 @@ class SandboxLauncher:
             self._emit_log(f"⚠️ Failed resolving tunnel URLs: {exc}")
 
         t3_pair_url, t3_qr_code = None, None
-        if req.t3 and t3_url:
+        if has_t3 and t3_url:
             self._emit_log("⚡ Initializing T3 Code server and pairing credentials...")
-            t3_pair_url, t3_qr_code = _setup_t3(sandbox, t3_url, t3_ssh_alias)
+            t3_pair_url, t3_qr_code = _setup_t3(sandbox, t3_url, sandbox_name)
             if t3_pair_url:
                 self._emit_log(f"✓ T3 Code server ready: {t3_pair_url}")
             from sandbox.writing_model import apply_on_launch
@@ -385,7 +405,7 @@ class SandboxLauncher:
             from sandbox.lifecycle import record_sandbox_connection_info
             record_sandbox_connection_info(
                 sandbox.object_id, ssh_command=ssh_cmd, ssh_config=ssh_config_snippet,
-                t3_pair_url=t3_pair_url, has_t3=bool(req.t3),
+                t3_pair_url=t3_pair_url, has_t3=has_t3,
                 created_at=created_at_iso, timeout_secs=TIMEOUT_SECS,
             )
         except Exception:
@@ -406,12 +426,11 @@ class SandboxLauncher:
             sandbox_id=sandbox.object_id, app_name=app_name, sandbox_name=sandbox_name,
             ssh_info=ssh_info, ssh_command=ssh_cmd, ssh_config=ssh_config_snippet,
             metro_url=metro_url, metro_port=req.metro_port if req.react_native else None,
-            t3_url=t3_url, t3_port=req.t3_port if req.t3 else None,
-            t3_pair_url=t3_pair_url, t3_qr_code=t3_qr_code, t3_ssh_host=t3_ssh_alias,
+            t3_url=t3_url, t3_port=DEFAULT_T3_PORT if has_t3 else None,
+            t3_pair_url=t3_pair_url, t3_qr_code=t3_qr_code,
             codex_profile=claims.label("codex"),
             claude_profile=claims.label("claude"),
             t3_persist=t3_persist_enabled,
-            t3_usage_volume=req.t3_usage_volume if t3_persist_enabled else None,
             xfce_url=xfce_url, xfce_port=req.xfce_port if req.xfce else None,
             xfce_password=req.xfce_password if req.xfce else None,
             memory_gb=memory_gb,

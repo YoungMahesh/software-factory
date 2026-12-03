@@ -8,7 +8,7 @@ from pathlib import Path
 from shared.image import OPTIONAL_LAYER_IDS
 
 from ._hooks import HOOKS
-from ._option import LaunchOption
+from ._option import LaunchOption, UnconditionalEffect
 from ._stages import STAGE_NAME, STARTUP_PHASES
 
 
@@ -20,15 +20,20 @@ def _unique(label: str, values: Sequence) -> None:
         seen.add(value)
 
 
-def validate_options(options: Sequence[LaunchOption]) -> None:
+def validate_options(
+    options: Sequence[LaunchOption], unconditional: Sequence[UnconditionalEffect] | None = None,
+) -> None:
     """Raises ValueError when names, flags or ranks repeat, or a referenced option, hook, phase or layer does not exist."""
+    if unconditional is None:
+        from ._table import UNCONDITIONAL_EFFECTS
+        unconditional = UNCONDITIONAL_EFFECTS
     names = {option.name for option in options}
     _unique("name", [option.name for option in options])
     _unique("flag", [flag for option in options for flag in option.flags])
     _unique("match_rank", [option.match_rank for option in options if option.matched])
     _unique("tunnel rank", [option.tunnel.rank for option in options if option.tunnel])
-    _validate_stages(options)
-    _validate_image_layers(options)
+    _validate_stages((*options, *unconditional))
+    _validate_image_layers((*options, *unconditional))
     for option in options:
         if option.kind not in ("switch", "value"):
             raise ValueError(f"launch option {option.name!r}: kind must be 'switch' or 'value'")
@@ -46,15 +51,21 @@ def validate_options(options: Sequence[LaunchOption]) -> None:
             if reference not in names:
                 raise ValueError(f"launch option {option.name!r} refers to unknown option {reference!r}")
         for var in option.env:
-            if (var.value is None) == (var.option is None):
-                raise ValueError(f"launch option {option.name!r}: env {var.name} needs a value or an option, not both")
+            if sum((var.value is not None, var.option is not None, var.instance_name)) != 1:
+                raise ValueError(f"launch option {option.name!r}: env {var.name} needs exactly one source")
         if option.hook is not None and option.hook not in HOOKS:
             raise ValueError(f"launch option {option.name!r} names unknown hook {option.hook!r}")
         if option.requires_error and not option.requires:
             raise ValueError(f"launch option {option.name!r}: requires_error without requires")
+    for effect in unconditional:
+        for var in effect.env:
+            if sum((var.value is not None, var.option is not None, var.instance_name)) != 1:
+                raise ValueError(f"unconditional effect {effect.name!r}: env {var.name} needs exactly one source")
+        if effect.hook is not None and effect.hook not in HOOKS:
+            raise ValueError(f"unconditional effect {effect.name!r} names unknown hook {effect.hook!r}")
 
 
-def _validate_stages(options: Sequence[LaunchOption]) -> None:
+def _validate_stages(options: Sequence[LaunchOption | UnconditionalEffect]) -> None:
     phases = [phase.name for phase in STARTUP_PHASES]
     _unique("startup phase", phases)
     stages = [(option, stage) for option in options for stage in option.stage]
@@ -70,7 +81,7 @@ def _validate_stages(options: Sequence[LaunchOption]) -> None:
             raise ValueError(f"startup phase {phase!r} has no stage")
 
 
-def _validate_image_layers(options: Sequence[LaunchOption]) -> None:
+def _validate_image_layers(options: Sequence[LaunchOption | UnconditionalEffect]) -> None:
     claimed = [layer for option in options for layer in option.image_layers]
     for layer in claimed:
         if layer not in OPTIONAL_LAYER_IDS:
@@ -81,7 +92,7 @@ def _validate_image_layers(options: Sequence[LaunchOption]) -> None:
             raise ValueError(f"launch options: image layer {layer!r} belongs to no option")
 
 
-def validate_stage_files(options: Sequence[LaunchOption], stages_dir: Path) -> None:
+def validate_stage_files(options: Sequence[LaunchOption | UnconditionalEffect], stages_dir: Path) -> None:
     """Raises ValueError unless ``stages_dir`` holds exactly the stage scripts the options declare."""
     declared = {stage.path for option in options for stage in option.stage}
     for path in sorted(declared):

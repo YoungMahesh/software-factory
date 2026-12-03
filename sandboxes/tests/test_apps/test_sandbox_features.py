@@ -86,7 +86,7 @@ class TestBuilderMatchingRule(unittest.TestCase):
         self.assertTrue(satisfies(required, _features(browser=True, react_native=True, vm=True)))
 
     def test_a_missing_required_feature_does_not_match(self):
-        for flag in ("vm", "react_native", "browser", "xfce", "modal", "sops", "t3_persist"):
+        for flag in ("vm", "react_native", "xfce", "modal", "sops"):
             with self.subTest(flag=flag):
                 required = FeatureRequirements(profile="alpha", **{flag: True})
                 self.assertFalse(satisfies(required, _features()))

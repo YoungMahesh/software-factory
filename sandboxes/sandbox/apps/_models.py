@@ -81,15 +81,9 @@ class CreateAppPayload(BaseModel):
     memory: int | None = 1
     testing: bool = False
     full_clone: bool = False
-    t3: bool = True
-    no_t3_persist: bool = False
-    t3_usage_volume: str = DEFAULT_T3_USAGE_VOLUME
-    t3_port: int = DEFAULT_T3_PORT
-    t3_ssh_host: str | None = None
     metro_port: int = DEFAULT_METRO_PORT
     modal: bool = True
     sops: bool = True
-    browser: bool = False
     react_native: bool = False
     no_cloudflare: bool = True
     xfce: bool = False
@@ -109,13 +103,9 @@ class CreateAppPayload(BaseModel):
         self.branch = self.branch.strip() if self.branch and self.branch.strip() else None
         self.name = self.name.strip() if self.name and self.name.strip() else None
         self.sandbox_id = self.sandbox_id.strip() if self.sandbox_id and self.sandbox_id.strip() else None
-        self.t3_ssh_host = self.t3_ssh_host.strip() if self.t3_ssh_host and self.t3_ssh_host.strip() else None
         self.xfce_password = self.xfce_password.strip() if self.xfce_password and self.xfce_password.strip() else None
-        self.t3_usage_volume = (self.t3_usage_volume or DEFAULT_T3_USAGE_VOLUME).strip() or DEFAULT_T3_USAGE_VOLUME
         if self.repo is None and not self.prompt:
             raise ValueError("Prompt must not be empty.")
-        if not self.t3:
-            raise ValueError("T3 Code Server must remain enabled for Builder.")
         if self.xfce:
             self.vm = True
         if not self.vm:
@@ -374,15 +364,9 @@ def build_factory_app_record(
         memory=effective_memory,
         testing=payload.testing,
         full_clone=payload.full_clone,
-        t3=payload.t3,
-        no_t3_persist=payload.no_t3_persist,
-        t3_usage_volume=payload.t3_usage_volume,
-        t3_port=payload.t3_port,
-        t3_ssh_host=payload.t3_ssh_host,
         metro_port=payload.metro_port,
         modal=payload.modal,
         sops=payload.sops,
-        browser=payload.browser,
         react_native=effective_rn,
         no_cloudflare=payload.no_cloudflare,
         xfce=payload.xfce,

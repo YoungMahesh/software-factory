@@ -42,15 +42,7 @@ class TestT3CodeImage(unittest.TestCase):
         self.assertFalse(hasattr(image, "LOCAL_MODAL_SECRET"))
         self.assertFalse(hasattr(image, "LOCAL_CLOUDFLARE_SECRET"))
 
-    def test_browser_enabled_helper(self):
-        from shared.image import browser_enabled
-
-        self.assertFalse(browser_enabled())
-        self.assertTrue(browser_enabled(browser=True))
-        self.assertTrue(browser_enabled(t3=True))
-        self.assertTrue(browser_enabled(browser=False, t3=True))
-
-    def test_build_sandbox_image_layers_t3(self):
+    def test_build_sandbox_image_always_includes_t3_and_browser_layers(self):
         from shared.image import (
             build_sandbox_image,
             T3_TAR_URL,
@@ -88,7 +80,7 @@ class TestT3CodeImage(unittest.TestCase):
             mock_img2.run_commands.return_value = mock_img3
             mock_img3.env.return_value = mock_img4
 
-            result = build_sandbox_image(t3=True)
+            result = build_sandbox_image()
 
             mock_base.run_commands.assert_called_once_with(
                 "curl -fsSL https://opencode.ai/v2/install | bash"

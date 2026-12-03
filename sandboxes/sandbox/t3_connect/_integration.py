@@ -14,10 +14,10 @@ from ._service import request_cleanup, request_link, status
 logger = logging.getLogger(__name__)
 
 
-def auto_link_launch(response: Any, *, enabled: bool, t3: bool,
+def auto_link_launch(response: Any, *, enabled: bool,
                      profile: str | None, log_cb: Callable[[str], None] | None = None) -> Any:
     """Enqueue only Sandboxes-section launches; Connect never rolls back a launch."""
-    if not enabled or not t3:
+    if not enabled:
         return response
     try:
         store = get_default_store()

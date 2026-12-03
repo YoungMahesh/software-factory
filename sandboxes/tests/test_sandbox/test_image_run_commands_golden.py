@@ -151,30 +151,27 @@ class TestBaseRunCommandsAreUnchanged(unittest.TestCase):
 
 
 class TestFeatureRunCommandsAreUnchanged(unittest.TestCase):
-    def _assert_feature(self, feature, flags):
-        commands = _feature_run_commands(**flags)
-        golden = GOLDEN_FEATURE_RUN_COMMANDS[feature]
-        if "<T3_PATCH_SCRIPT>" in golden:
+    def _assert_commands(self, commands, expected):
+        if "<T3_PATCH_SCRIPT>" in expected:
             # The patch script is one long string. Check its digest, then compare the rest.
             digest_hits = [c for c in commands if hashlib.sha256(c.encode()).hexdigest() == T3_PATCH_SCRIPT_SHA256]
             self.assertEqual(len(digest_hits), 1, "the T3 patch script text changed")
             commands = [("<T3_PATCH_SCRIPT>" if c in digest_hits else c) for c in commands]
-        self.assertEqual(commands, golden)
+        self.assertEqual(commands, expected)
 
     def test_react_native_layer(self):
-        self._assert_feature("react_native", {"react_native": True})
+        self._assert_commands(_feature_run_commands(react_native=True), GOLDEN_FEATURE_RUN_COMMANDS["react_native"] + GOLDEN_FEATURE_RUN_COMMANDS["t3"])
 
-    def test_browser_layer(self):
-        self._assert_feature("browser", {"browser": True})
+    def test_t3_and_browser_layers_are_unconditional(self):
+        self._assert_commands(_feature_run_commands(), GOLDEN_FEATURE_RUN_COMMANDS["t3"])
 
     def test_modal_tooling_layer(self):
-        self._assert_feature("modal_tooling", {"modal_tooling": True})
-
-    def test_t3_layer_including_its_browser_pair(self):
-        self._assert_feature("t3", {"t3": True})
+        t3 = GOLDEN_FEATURE_RUN_COMMANDS["t3"]
+        expected = t3[:3] + GOLDEN_FEATURE_RUN_COMMANDS["modal_tooling"] + t3[3:]
+        self._assert_commands(_feature_run_commands(modal_tooling=True), expected)
 
     def test_xfce_layer(self):
-        self._assert_feature("xfce", {"xfce": True})
+        self._assert_commands(_feature_run_commands(xfce=True), GOLDEN_FEATURE_RUN_COMMANDS["t3"] + GOLDEN_FEATURE_RUN_COMMANDS["xfce"])
 
 
 if __name__ == "__main__":

@@ -159,7 +159,6 @@ def _boot_new(
     launch: LaunchRequestRecord,
     launch_fn: Callable[..., Any],
     terminate_quietly: Callable[..., None],
-    no_t3_persist: bool,
     log_cb: Callable[[str], None] | None,
     record_progress: Callable[[LaunchStatus, str, str | None], None],
 ) -> AcquiredSandbox:
@@ -177,9 +176,8 @@ def _boot_new(
         req = LaunchRequest(
             repo=None, testing=app.testing, full_clone=app.full_clone, name=BUILDER_APP_NAME,
             vm=effective_vm, memory=app.memory if effective_vm else None, no_cloudflare=app.no_cloudflare,
-            t3=app.t3, t3_port=app.t3_port, t3_ssh_host=app.t3_ssh_host, t3_usage_volume=app.t3_usage_volume,
-            no_t3_persist=no_t3_persist or app.no_t3_persist, react_native=effective_rn, metro_port=app.metro_port,
-            modal=app.modal, profile=app.profile, sops=app.sops, browser=app.browser,
+            react_native=effective_rn, metro_port=app.metro_port,
+            modal=app.modal, profile=app.profile, sops=app.sops,
             xfce=app.xfce, xfce_port=app.xfce_port, xfce_password=app.xfce_password,
         )
         running = launch_fn(req, log_cb=log_cb)
@@ -209,7 +207,6 @@ def acquire_sandbox_for_app(
     get_running_sandbox: Callable[[str | None, str | None], Any | None],
     launch_fn: Callable[..., Any],
     terminate_quietly: Callable[..., None],
-    no_t3_persist: bool,
     log_cb: Callable[[str], None] | None = None,
     record_progress: Callable[[LaunchStatus, str, str | None], None],
     assert_active: Callable[[], None],
@@ -234,7 +231,7 @@ def acquire_sandbox_for_app(
     if target is None:
         return _boot_new(
             store=store, app=app, launch=launch, launch_fn=launch_fn, terminate_quietly=terminate_quietly,
-            no_t3_persist=no_t3_persist, log_cb=log_cb, record_progress=record_progress,
+            log_cb=log_cb, record_progress=record_progress,
         )
     target = _wait_for_booting(
         store, app, target, record_progress=record_progress, assert_active=assert_active,

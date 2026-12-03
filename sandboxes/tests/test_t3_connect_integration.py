@@ -25,7 +25,7 @@ def response():
 def test_auto_link_enqueues_the_owning_profile_without_rolling_back_the_launch(signed_in_store):
     launch = response()
     with patch("sandbox.t3_connect._integration.get_default_store", return_value=signed_in_store):
-        result = auto_link_launch(launch, enabled=True, t3=True, profile="team-a")
+        result = auto_link_launch(launch, enabled=True, profile="team-a")
     assert result is launch
     assert launch.t3_connect["status"] == "linking"
     assert launch.t3_connect["profile"] == "team-a"
@@ -36,28 +36,27 @@ def test_default_profile_auto_link_can_be_unlinked_from_the_sandbox_listing(sign
     from sandbox.t3_connect import request_link
     with patch("sandbox.t3_connect._integration.get_default_store", return_value=signed_in_store), \
          patch("sandbox.t3_connect._integration.get_active_profile_name", return_value=None):
-        launch = auto_link_launch(response(), enabled=True, t3=True, profile=None)
+        launch = auto_link_launch(response(), enabled=True, profile=None)
     assert launch.t3_connect["profile"] == "default"
     assert request_link(signed_in_store, "sb-1", "default", False)["desired"] is False
 
 
-@pytest.mark.parametrize("enabled,t3", [(False, True), (True, False)])
-def test_opt_out_or_no_t3_never_requests_linking(enabled, t3):
+def test_opt_out_never_requests_linking():
     with patch("sandbox.t3_connect._integration.get_default_store") as get_store:
-        assert auto_link_launch(response(), enabled=enabled, t3=t3, profile=None).t3_connect is None
+        assert auto_link_launch(response(), enabled=False, profile=None).t3_connect is None
     get_store.assert_not_called()
 
 
 def test_signed_out_does_not_enqueue(tmp_path):
     store = FactoryStateStore(db_path=tmp_path / "factory.db")
     with patch("sandbox.t3_connect._integration.get_default_store", return_value=store):
-        assert auto_link_launch(response(), enabled=True, t3=True, profile=None).t3_connect is None
+        assert auto_link_launch(response(), enabled=True, profile=None).t3_connect is None
     assert not _state.read(store).links
 
 
 def test_connect_enqueue_failure_still_returns_successful_connection_details():
     with patch("sandbox.t3_connect._integration.get_default_store", side_effect=RuntimeError("PRIVATE_SECRET")):
-        result = auto_link_launch(response(), enabled=True, t3=True, profile="team")
+        result = auto_link_launch(response(), enabled=True, profile="team")
     assert result.sandbox_id == "sb-1"
     assert result.t3_pair_url.endswith("PAIRING")
     assert result.t3_connect["error_code"] == "enqueue_failed"

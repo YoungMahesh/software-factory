@@ -26,11 +26,9 @@ BASE_ENV_KEYS = frozenset({
 
 CASES: dict[str, dict] = {
     "none": {},
+    "testing": {"testing": True},
     "vm": {"vm": True},
     "vm_memory": {"vm": True, "memory": 4},
-    "t3": {"t3": True},
-    "t3_no_persist": {"t3": True, "no_t3_persist": True},
-    "t3_custom": {"t3": True, "t3_port": 4000, "t3_ssh_host": "my-alias", "t3_usage_volume": "my-volume"},
     "xfce": {"xfce": True},
     "xfce_custom": {"xfce": True, "xfce_port": 6080, "xfce_password": "pw"},
     "xfce_web_port_password": {"xfce": True, "xfce_password": "pw"},
@@ -38,15 +36,14 @@ CASES: dict[str, dict] = {
     "react_native_port": {"react_native": True, "metro_port": 9000},
     "modal": {"modal": True},
     "sops": {"sops": True},
-    "browser": {"browser": True},
-    "modal_sops_browser": {"modal": True, "sops": True, "browser": True},
+    "modal_sops": {"modal": True, "sops": True},
     "no_cloudflare": {"no_cloudflare": True},
     "profile": {"profile": "work"},
     "snapshot": {"from_snapshot": "im-123"},
     "repo_full_clone": {"name": None, "repo": "owner/repo", "full_clone": True},
     "everything": {
-        "t3": True, "react_native": True, "xfce": True, "xfce_port": 6080, "modal": True,
-        "sops": True, "browser": True, "vm": True, "memory": 2, "no_cloudflare": True,
+        "react_native": True, "xfce": True, "xfce_port": 6080, "modal": True,
+        "sops": True, "vm": True, "memory": 2, "no_cloudflare": True,
     },
 }
 
@@ -58,6 +55,7 @@ def run_case(kwargs: dict) -> dict:
     sandbox.object_id = "sb-pin"
     sandbox.poll.return_value = None
     sandbox.tunnels.return_value = {}
+    sandbox.exec.return_value.wait.return_value = 0
     build_image = MagicMock(return_value=MagicMock())
     with (
         patch.dict(os.environ, {"GH_TOKEN": "t", "GH_ORG_NAME": "owner"}, clear=True),
@@ -108,9 +106,8 @@ def test_the_pinned_matrix_covers_exactly_the_cases_listed_here():
 
 LAUNCH_ARGV = [
     ["--name", "box"],
-    ["--name", "box", "--vm", "--memory", "3", "--no-cloudflare", "--sops", "--browser", "--modal", "--profile", "p"],
-    ["--name", "box", "--t3code", "--t3-port", "4000", "--t3-ssh-host", "h", "--t3-usage-volume", "v"],
-    ["--name", "box", "--t3", "--no-t3-persist"],
+    ["--name", "box", "--vm", "--memory", "3", "--no-cloudflare", "--sops", "--modal", "--profile", "p"],
+    ["--name", "box", "--testing"],
     ["--name", "box", "--react-native", "--metro-port", "9000"],
     ["--name", "box", "--xfce", "--xfce-port", "6080", "--xfce-password", "pw", "--no-ssh-config"],
     ["-r", "o/r", "-b", "dev", "--full-clone", "--test", "--remote", "--endpoint-url", "https://x"],
@@ -160,27 +157,14 @@ def _command_line_error(argv: list[str], capsys) -> str | None:
 
 
 MEMORY = "--memory must be positive GB and can only be used with --vm."
-T3_ONLY_SSH = "--t3-ssh-host can only be used with --t3."
-T3_ONLY_PERSIST = "--no-t3-persist can only be used with --t3."
-T3_ONLY_VOLUME = "--t3-usage-volume can only be used with --t3."
-CONFLICT = "--no-t3-persist and --t3-usage-volume cannot be used together."
 
 REQUEST_ERRORS = [
-    ({"t3_ssh_host": ""}, None),  # empty is not set
-    ({"t3_ssh_host": "h"}, T3_ONLY_SSH),
-    ({"t3_usage_volume": ""}, T3_ONLY_VOLUME),  # differs from the default, so it is set
-    ({"t3_usage_volume": "v"}, T3_ONLY_VOLUME),
-    ({"no_t3_persist": True}, T3_ONLY_PERSIST),
-    ({"no_t3_persist": True, "t3_usage_volume": "v"}, T3_ONLY_PERSIST),  # the persist check comes first
-    ({"t3": True, "no_t3_persist": True, "t3_usage_volume": "v"}, CONFLICT),
-    ({"t3": True, "t3_usage_volume": "v"}, None),
     ({"memory": 0, "vm": True}, MEMORY),
     ({"memory": 0}, MEMORY),
     ({"memory": 2}, MEMORY),
     ({"memory": 2, "vm": True}, None),
     ({"memory": 2, "xfce": True}, None),
-    ({"memory": 2, "t3_ssh_host": "h"}, MEMORY),  # memory is checked before the T3 options
-    ({"t3_ssh_host": "h", "no_t3_persist": True}, T3_ONLY_SSH),
+    ({"memory": 2, "metro_port": 3775}, MEMORY),
 ]
 
 
@@ -190,16 +174,25 @@ def test_launch_request_checks_report_the_pinned_first_error(kwargs, expected):
 
 
 COMMAND_LINE_ERRORS = [
-    (["--t3-ssh-host", ""], None),
-    (["--t3-ssh-host", "h"], T3_ONLY_SSH),
-    (["--t3-usage-volume", ""], T3_ONLY_VOLUME),
-    (["--no-t3-persist", "--t3-usage-volume", "v"], T3_ONLY_PERSIST),
-    (["--t3", "--no-t3-persist", "--t3-usage-volume", "v"], CONFLICT),
     (["--memory", "2"], None),  # the launch request check owns this message
-    (["--t3-ssh-host", "h", "--no-t3-persist"], T3_ONLY_SSH),
 ]
 
 
 @pytest.mark.parametrize(("argv", "expected"), COMMAND_LINE_ERRORS, ids=[" ".join(a) for a, _ in COMMAND_LINE_ERRORS])
 def test_command_line_checks_report_the_pinned_first_error(argv, expected, capsys):
     assert _command_line_error(argv, capsys) == expected
+
+
+@pytest.mark.parametrize("flag", ["--t3", "--t3code", "--t3-port", "--t3-ssh-host", "--t3-usage-volume", "--no-t3-persist", "--browser"])
+def test_removed_launch_options_are_unknown(flag):
+    with pytest.raises(SystemExit):
+        create_parser().parse_args(["--name", "n", flag])
+
+
+def test_testing_launch_skips_history_volume_while_normal_launch_mounts_it():
+    normal = run_case({})
+    testing = run_case({"testing": True})
+    assert normal["volumes"]["/root/.t3-storage"] == "volume:t3code-usage-v1"
+    assert "/root/.t3-storage" not in testing["volumes"]
+    assert normal["env"]["ENABLE_T3_PERSISTENCE"] == "1"
+    assert "ENABLE_T3_PERSISTENCE" not in testing["env"]

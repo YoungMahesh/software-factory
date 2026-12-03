@@ -16,7 +16,6 @@ sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
 from shared.image import (
     REMOTE_STARTUP_SCRIPT,
-    browser_enabled,
     build_sandbox_image,
     get_gradle_volumes,
     load_ssh_pub_key,
@@ -24,7 +23,6 @@ from shared.image import (
 from sandbox.config import (
     DEFAULT_METRO_PORT,
     DEFAULT_SNAPSHOT_TIMEOUT,
-    DEFAULT_T3_PORT,
     DEFAULT_WEB_PORT,
     IDLE_TIMEOUT_SECS,
     TIMEOUT_SECS,

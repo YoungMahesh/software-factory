@@ -5,7 +5,6 @@ from pathlib import Path
 
 import modal
 
-from shared.image import DEFAULT_T3_USAGE_VOLUME
 from .config import DEFAULT_SNAPSHOT_TIMEOUT
 from .formatting import (
     append_ssh_config,
@@ -169,11 +168,6 @@ def validate_args(parser: argparse.ArgumentParser, args: argparse.Namespace) -> 
             or args.modal
             or getattr(args, "profile", None)
             or args.sops
-            or args.browser
-            or args.t3
-            or args.t3_ssh_host
-            or getattr(args, "no_t3_persist", False)
-            or getattr(args, "t3_usage_volume", DEFAULT_T3_USAGE_VOLUME) != DEFAULT_T3_USAGE_VOLUME
             or getattr(args, "xfce", False)
             or args.full_clone
             or getattr(args, "no_ssh_config", False)

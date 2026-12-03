@@ -82,7 +82,6 @@ class LaunchCoordinator:
         client_for_profile_fn: Callable[[str], Any] | None = None,
         sandbox_from_id_fn: Callable[..., Any] | None = None,
         env: dict[str, str] | None = None,
-        no_t3_persist: bool = False,
         sandbox_wait_timeout_secs: float = 300.0,
         sandbox_poll_interval_secs: float = 1.0,
         resolve_bundle_fn: Callable[..., Any] | None = None,
@@ -96,7 +95,6 @@ class LaunchCoordinator:
         self.client_for_profile_fn = client_for_profile_fn or get_client_for_profile
         self.sandbox_from_id_fn = sandbox_from_id_fn or modal.Sandbox.from_id
         self.env = env
-        self.no_t3_persist = no_t3_persist
         self.sandbox_wait_timeout_secs = sandbox_wait_timeout_secs
         self.sandbox_poll_interval_secs = sandbox_poll_interval_secs
         self.resolve_bundle_fn = resolve_bundle_fn
@@ -275,7 +273,6 @@ class LaunchCoordinator:
             terminate_quietly=self._terminate_quietly,
             get_running_sandbox=self._get_running_sandbox,
             effective_env=self._effective_env,
-            no_t3_persist=self.no_t3_persist,
             sandbox_wait_timeout_secs=self.sandbox_wait_timeout_secs,
             sandbox_poll_interval_secs=self.sandbox_poll_interval_secs,
             resolve_bundle_fn=self.resolve_bundle_fn,

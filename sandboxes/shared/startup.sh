@@ -598,7 +598,7 @@ fi
 echo "🏝️  Sandbox Ready!"
 run_startup_phase services
 cleanup_t3() {
-    if [ -x "/usr/local/bin/t3-usage-sync" ] && [ -d "/root/.t3-storage" ]; then
+    if [ "${ENABLE_T3_PERSISTENCE:-0}" = "1" ] && [ -x "/usr/local/bin/t3-usage-sync" ] && [ -d "/root/.t3-storage" ]; then
         /usr/local/bin/t3-usage-sync sync 2>/dev/null || true
     fi
 }

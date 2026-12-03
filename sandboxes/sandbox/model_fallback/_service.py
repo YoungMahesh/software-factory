@@ -57,7 +57,7 @@ class Service:
             sandbox_name=features.sandbox_name, requested_sandbox_id=sandbox_id, profile=features.profile,
             testing=features.testing, vm=features.vm, memory=features.memory, modal=features.modal,
             sops=features.sops, browser=features.browser, react_native=features.react_native,
-            no_t3_persist=not features.t3_persist, environment_id=data["environment_id"],
+            environment_id=data["environment_id"],
             project_id=thread["projectId"], thread_id=thread_id, t3_url=features.t3_url,
             chat_url=build_direct_chat_url(features.t3_url, data["environment_id"], thread_id),
             workspace_path=thread.get("worktreePath") or project["workspaceRoot"],
