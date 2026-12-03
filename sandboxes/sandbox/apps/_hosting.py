@@ -23,6 +23,7 @@ from ._features import (
     unmet,
 )
 from ._models import FactoryAppRecord, LaunchRequestRecord, LaunchStatus
+from ._stages import stage
 from ._sandbox_t3 import probe_t3_ready
 from ._store import FactoryStateStore
 
@@ -168,7 +169,7 @@ def _boot_new(
             raise ValueError("Antigravity sign-in is required. Add an account in Antigravity Profiles, then retry Builder.")
 
     store.begin_booting_sandbox(launch.request_id, features_for_app(app))
-    record_progress("launching_sandbox", "Launching new sandbox", "Starting a fresh Modal sandbox...")
+    record_progress("launching_sandbox", stage("launching_sandbox").progress_label, "Starting a fresh Modal sandbox...")
     launch_resp = None
     try:
         effective_vm = bool(app.vm or app.xfce)
@@ -224,7 +225,7 @@ def acquire_sandbox_for_app(
                 sandbox_id=app.sandbox_id, app_name=app.slug, sandbox_name=app.sandbox_name or app.slug, t3_url=app.t3_url,
             )
             record_progress(
-                resume_step, "Resuming on active sandbox",
+                resume_step, stage(resume_step).resume_label,
                 f"Reusing active sandbox {app.sandbox_id}; resuming from {resume_step}...",
             )
             return AcquiredSandbox(sandbox=existing_sb, response=resp, resume_step=resume_step, reused_app_sandbox=True)

@@ -17,7 +17,7 @@ from ._prompts import (  # noqa: F401
     derive_app_title,
     derive_worktree_branch,
 )
-from ._stages import resumable_statuses
+from ._stages import STAGES, resumable_statuses
 from ._workspace import shared_repo_base_dir
 from sandbox.config import DEFAULT_METRO_PORT, DEFAULT_T3_PORT, DEFAULT_XFCE_PORT
 from shared.image import DEFAULT_T3_USAGE_VOLUME
@@ -276,11 +276,9 @@ class OpenAppResponse(BaseModel):
     chat_url: str
 
 
-STEP_DEFINITIONS: tuple[tuple[LaunchStatus, str], ...] = (
-    ("launching_sandbox", "Provisioning Modal sandbox"),
-    ("scaffolding_workspace", "Preparing Git workspace"),
-    ("waiting_t3", "Waiting for T3 Code Server"),
-    ("starting_thread", "Starting agent thread"),
+STEP_DEFINITIONS: tuple[tuple[LaunchStatus, str], ...] = cast(
+    tuple[tuple[LaunchStatus, str], ...],
+    tuple((entry.status, entry.step_label) for entry in STAGES),
 )
 
 DEFAULT_ANTIGRAVITY_MODELS: list[ModelChoice] = [

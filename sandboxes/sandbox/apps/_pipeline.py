@@ -28,7 +28,7 @@ from ._sandbox_t3 import (
 )
 from ._workspace import shared_repo_base_dir
 from ._store import FactoryStateStore
-from ._stages import stage
+from ._stages import stage, stage_follows
 
 logger = logging.getLogger(__name__)
 
@@ -174,14 +174,14 @@ def run_launch_pipeline(
 
         workspace_ready = app.workspace_ready if reused else False
         db_name = app.database_name if reused else None
-        if not (reused and effective_resume in ("waiting_t3", "starting_thread") and workspace_ready):
+        if not (reused and stage_follows(effective_resume, _SCAFFOLD.status) and workspace_ready):
             current_step = _SCAFFOLD.status
             port_note = f" (port {dev_port})" if dev_port is not None else ""
             _record_progress(
                 deps.store,
                 request_id,
                 _SCAFFOLD.status,
-                _SCAFFOLD.label_for(app.repo),
+                _SCAFFOLD.progress_label_for(app.repo),
                 f"Sandbox {sandbox_id} online; preparing {app_dir}{port_note}...",
             )
             prepare_app_workspace(
@@ -203,7 +203,7 @@ def run_launch_pipeline(
                 app.app_id, request_id, workspace_ready=True, database_name=db_name
             )
 
-        if reused and effective_resume == "starting_thread" and app.environment_id and app.provider_instance_id:
+        if reused and effective_resume == _THREAD.status and app.environment_id and app.provider_instance_id:
             environment_id = app.environment_id
             instance_id = app.provider_instance_id
             chosen_model = app.model
@@ -211,7 +211,7 @@ def run_launch_pipeline(
         else:
             current_step = _WAIT_T3.status
             _record_progress(
-                deps.store, request_id, _WAIT_T3.status, _WAIT_T3.label, "Checking T3 server & model readiness..."
+                deps.store, request_id, _WAIT_T3.status, _WAIT_T3.progress_label, "Checking T3 server & model readiness..."
             )
             t3_meta = acquired.t3_meta or wait_for_t3_ready(sb)
             environment_id = t3_meta["environment_id"]
@@ -230,7 +230,7 @@ def run_launch_pipeline(
             deps.store,
             request_id,
             _THREAD.status,
-            _THREAD.label,
+            _THREAD.progress_label,
             f"Registering workspace and opening thread ({instance_id}/{chosen_model}{port_desc})...",
         )
         thread_id, project_id, workspace_path, worktree_branch = ensure_worktree_or_app_thread(

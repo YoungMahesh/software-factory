@@ -1,8 +1,16 @@
-"""The Launch Request stage table: each stage's status, operator label and resume point.
+"""The Launch Request stage table: each stage's status, its labels and its resume point.
 
-`_pipeline.py` interprets this table, and `_models.py` derives `RESUMABLE_STEPS`
-from it. `LaunchStatus` stays an explicit Literal in `_models.py`; the agreement
-tests in `tests/test_apps/test_stages.py` pin the two to each other.
+`_pipeline.py` and `_hosting.py` interpret this table, and `_models.py` derives
+`STEP_DEFINITIONS` and `RESUMABLE_STEPS` from it. `LaunchStatus` stays an explicit
+Literal in `_models.py`; the agreement tests in `tests/test_apps/test_stages.py`
+pin the two to each other.
+
+A stage carries three kinds of label, because the operator sees each one in a
+different place:
+- `step_label`: the checklist entry of the Launch Request (`STEP_DEFINITIONS`).
+- `progress_label`: the label recorded when the stage starts (`repo_progress_label`
+  replaces it, with `{repo}`, for a repository-backed app).
+- `resume_label`: the label recorded when a failed Launch Request resumes at the stage.
 """
 
 from __future__ import annotations
@@ -16,38 +24,51 @@ if TYPE_CHECKING:
 
 @dataclass(frozen=True)
 class Stage:
-    """One pipeline stage. `repo_label` (with `{repo}`) replaces `label` when the app is backed by a repository."""
-
     status: LaunchStatus
-    label: str
+    step_label: str
+    progress_label: str
     resumable: bool
-    repo_label: str | None = None
+    repo_progress_label: str | None = None
+    resume_label: str | None = None
 
-    def label_for(self, repo: str | None) -> str:
-        if repo and self.repo_label is not None:
-            return self.repo_label.format(repo=repo)
-        return self.label
+    def progress_label_for(self, repo: str | None) -> str:
+        if repo and self.repo_progress_label is not None:
+            return self.repo_progress_label.format(repo=repo)
+        return self.progress_label
 
 
 STAGES: tuple[Stage, ...] = (
-    Stage("launching_sandbox", "Provisioning Modal sandbox", resumable=False),
-    Stage("scaffolding_workspace", "Preparing local Git workspace", resumable=True, repo_label="Cloning {repo}"),
-    Stage("waiting_t3", "Waiting for T3 Code Server", resumable=True),
-    Stage("starting_thread", "Starting agent thread", resumable=True),
+    Stage(
+        "launching_sandbox", "Provisioning Modal sandbox", "Launching new sandbox", resumable=False,
+    ),
+    Stage(
+        "scaffolding_workspace", "Preparing Git workspace", "Preparing local Git workspace", resumable=True,
+        repo_progress_label="Cloning {repo}", resume_label="Resuming on active sandbox",
+    ),
+    Stage(
+        "waiting_t3", "Waiting for T3 Code Server", "Waiting for T3 Code Server", resumable=True,
+        resume_label="Resuming on active sandbox",
+    ),
+    Stage(
+        "starting_thread", "Starting agent thread", "Starting agent thread", resumable=True,
+        resume_label="Resuming on active sandbox",
+    ),
 )
 
 
 def validate_stages(stages: tuple[Stage, ...]) -> None:
-    """Raises ValueError for a duplicate status, a blank label or a repository label without `{repo}`."""
+    """Raises ValueError for a duplicate status, a blank label, a missing or stray resume label, or a repo label without `{repo}`."""
     seen: set[str] = set()
     for entry in stages:
         if entry.status in seen:
             raise ValueError(f"duplicate launch stage status: {entry.status}")
         seen.add(entry.status)
-        if not entry.label.strip():
-            raise ValueError(f"launch stage {entry.status} has no label")
-        if entry.repo_label is not None and "{repo}" not in entry.repo_label:
-            raise ValueError(f"launch stage {entry.status} repo_label has no {{repo}} placeholder")
+        if not entry.step_label.strip() or not entry.progress_label.strip():
+            raise ValueError(f"launch stage {entry.status} has a blank label")
+        if entry.resumable != (entry.resume_label is not None):
+            raise ValueError(f"launch stage {entry.status} needs a resume_label exactly when it is resumable")
+        if entry.repo_progress_label is not None and "{repo}" not in entry.repo_progress_label:
+            raise ValueError(f"launch stage {entry.status} repo_progress_label has no {{repo}} placeholder")
 
 
 def stage(status: str) -> Stage:
@@ -61,6 +82,14 @@ def stage(status: str) -> Stage:
 def resumable_statuses() -> tuple[str, ...]:
     """Returns the statuses a failed Launch Request can resume from, in pipeline order."""
     return tuple(entry.status for entry in STAGES if entry.resumable)
+
+
+def stage_follows(status: str | None, anchor: str) -> bool:
+    """True when `status` is a pipeline stage declared after `anchor`; None and unknown statuses are False."""
+    order = [entry.status for entry in STAGES]
+    if status not in order or anchor not in order:
+        return False
+    return order.index(status) > order.index(anchor)
 
 
 validate_stages(STAGES)
