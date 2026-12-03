@@ -90,7 +90,7 @@ export function IssueDraftForm({ draft, fields, repos, busy, saving, dirty, conf
         <button className={`${button} ml-auto`} disabled={locked || !!busy || conflict} onClick={() => onAct("discard")}>Discard draft</button>
       </div>
       <p className="text-xs text-muted">
-        Improve follows the <Link className="underline" href="/settings#settings-issue-improvement">improvement prompt in Factory Settings</Link>.
+        Improve follows the <Link className="underline" href="/settings?section=prompts#settings-issue-improvement">improvement prompt in Factory Settings</Link>.
       </p>
       {!ready && draft.status === "draft" && <p className="text-xs text-muted">Improve and review this request for the selected repository and type before creating it.</p>}
       {draft.model && <p className="text-xs text-muted break-all">{draft.model} · {draft.template}</p>}
