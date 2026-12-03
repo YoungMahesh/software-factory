@@ -49,6 +49,17 @@ const required = (patch: Partial<BuilderDraftState> = {}, selected = "all") =>
 afterEach(() => vi.unstubAllGlobals());
 
 describe("what the Builder requires of a sandbox", () => {
+  it("currently sends the selectable T3 settings in the launch request", () => {
+    expect(launchRequestBody(draftWith({}), "all")).toMatchObject({
+      t3: true,
+      no_t3_persist: false,
+      t3_usage_volume: "t3code-usage-v1",
+      t3_port: 3775,
+      t3_ssh_host: null,
+      browser: false,
+    });
+  });
+
   it("is the default selection: a VM with Modal, SOPS and T3 usage persistence", () => {
     expect(required()).toEqual({
       profile: null, testing: false, vm: true, react_native: false, browser: false, xfce: false,
