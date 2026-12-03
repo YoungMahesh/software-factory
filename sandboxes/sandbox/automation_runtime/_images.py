@@ -9,13 +9,15 @@ import uuid
 from pathlib import Path, PurePosixPath
 from typing import Any, Callable
 
+from sandbox.providers import with_automation
+
 _SLUG = re.compile(r"^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?$")
 _DIGEST = re.compile(r"^sha256:[0-9a-f]{64}$")
 _MAX_FILE = 256 * 1024
 _MAX_CONTEXT = 1024 * 1024
 _MAX_FILES = 100
 _OUTPUT_LIMIT = 1200
-_PROVIDERS = {"codex": "codex", "claude": "claude", "antigravity": "antigravity"}
+_PROVIDERS = {row.id: row.automation.binary for row in with_automation()}
 
 
 class ImageChecker:

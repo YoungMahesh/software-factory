@@ -10,6 +10,8 @@ import uuid
 from contextlib import contextmanager
 from pathlib import Path
 
+from sandbox.providers import host_signin_files
+
 
 @contextmanager
 def _connect(path: str):
@@ -50,7 +52,7 @@ class HostSignInStore:
                 db.execute("ALTER TABLE host_signins ADD COLUMN reservation_owner TEXT")
 
     def create(self, provider: str, name: str) -> dict:
-        if provider not in {"codex", "claude"}:
+        if provider not in host_signin_files():
             raise ValueError("Unsupported host sign-in provider")
         name = name.strip()
         if not name or len(name) > 80:

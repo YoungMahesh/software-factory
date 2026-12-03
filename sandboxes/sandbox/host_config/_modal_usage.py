@@ -2,7 +2,6 @@
 
 from typing import Any, Protocol
 
-CLAIM_PROVIDERS = ("codex", "claude")
 _HELD_STATES = frozenset({"in use", "reserving", "unknown"})
 
 
@@ -29,15 +28,14 @@ class ModalProbe:
         return sum(1 for _ in modal.Sandbox.list(client=client, **options))
 
     def held_claims(self, store: Any, name: str) -> list[str]:
-        from importlib import import_module
-
         from sandbox.profile_pool import ModalBackend, inspect_profiles
         from sandbox.profiles import get_client_for_profile, load_profiles_config
+        from sandbox.providers import with_pool
 
         environment = load_profiles_config().get(name, {}).get("environment") or "main"
         held: list[str] = []
-        for provider in CLAIM_PROVIDERS:
-            adapter = import_module(f"sandbox.{provider}_profiles").ADAPTER
+        for entry in with_pool():
+            adapter = entry.pool
             # Resolved through the Host Configuration, so the default applies and a fresh install is still protected.
             prefix = adapter.prefix()
             if not prefix:

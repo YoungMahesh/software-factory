@@ -5,6 +5,8 @@ from __future__ import annotations
 from contextlib import contextmanager
 from dataclasses import dataclass
 
+from sandbox.providers import host_signin_files
+
 
 class HostSignIns:
     def __init__(self, store):
@@ -51,7 +53,7 @@ class _Lease:
     release_allowed: bool = True
 
     def save(self, files):
-        expected = {"codex": {"auth.json"}, "claude": {".credentials.json", ".claude.json"}}[self.provider]
+        expected = host_signin_files()[self.provider]
         if set(files) != expected or not all(isinstance(value, bytes) for value in files.values()):
             raise ValueError("Credential files do not match provider")
         self.store.save_reserved(self.sign_in_id, self.token, files, self.ttl_seconds)

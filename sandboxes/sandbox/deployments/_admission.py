@@ -163,6 +163,7 @@ _READ_ONLY_EXACT_PATHS = frozenset({
     "/health",
     "/api/version",
     "/api/profiles",
+    "/api/providers",
     "/api/models",
     "/api/sandboxes",
     "/api/t3-connect",

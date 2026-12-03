@@ -155,3 +155,18 @@ def test_read_only_routes_bypass_maintenance_tracking_while_writes_stay_gated(tr
     assert client.get("/api/codex-admin").status_code == 200
     assert client.get("/api/scratchpad/notes/idea.md").status_code == 503
     assert client.post("/api/apps").status_code == 503
+
+
+def test_provider_manifest_stays_readable_during_maintenance(tracked):
+    app = FastAPI()
+    app.add_middleware(_admission.MaintenanceMiddleware)
+
+    @app.get("/api/providers")
+    def providers():
+        return {"active": len(tracked.admission_status()["active"])}
+
+    client = TestClient(app)
+    assert client.get("/api/providers").json()["active"] == 0
+
+    tracked.close_admission("release")
+    assert client.get("/api/providers").status_code == 200
