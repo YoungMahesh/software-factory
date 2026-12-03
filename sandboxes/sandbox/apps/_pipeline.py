@@ -28,8 +28,13 @@ from ._sandbox_t3 import (
 )
 from ._workspace import shared_repo_base_dir
 from ._store import FactoryStateStore
+from ._stages import stage
 
 logger = logging.getLogger(__name__)
+
+_SCAFFOLD = stage("scaffolding_workspace")
+_WAIT_T3 = stage("waiting_t3")
+_THREAD = stage("starting_thread")
 
 class _BufferedLogFlusher:
     """Coalesces launcher log callbacks so SQLite writes happen at most every interval_secs."""
@@ -170,14 +175,13 @@ def run_launch_pipeline(
         workspace_ready = app.workspace_ready if reused else False
         db_name = app.database_name if reused else None
         if not (reused and effective_resume in ("waiting_t3", "starting_thread") and workspace_ready):
-            current_step = "scaffolding_workspace"
-            ws_label = f"Cloning {app.repo}" if app.repo else "Preparing local Git workspace"
+            current_step = _SCAFFOLD.status
             port_note = f" (port {dev_port})" if dev_port is not None else ""
             _record_progress(
                 deps.store,
                 request_id,
-                "scaffolding_workspace",
-                ws_label,
+                _SCAFFOLD.status,
+                _SCAFFOLD.label_for(app.repo),
                 f"Sandbox {sandbox_id} online; preparing {app_dir}{port_note}...",
             )
             prepare_app_workspace(
@@ -205,9 +209,9 @@ def run_launch_pipeline(
             chosen_model = app.model
             thought_level = app.thought_level
         else:
-            current_step = "waiting_t3"
+            current_step = _WAIT_T3.status
             _record_progress(
-                deps.store, request_id, "waiting_t3", "Waiting for T3 Code Server", "Checking T3 server & model readiness..."
+                deps.store, request_id, _WAIT_T3.status, _WAIT_T3.label, "Checking T3 server & model readiness..."
             )
             t3_meta = acquired.t3_meta or wait_for_t3_ready(sb)
             environment_id = t3_meta["environment_id"]
@@ -220,13 +224,13 @@ def run_launch_pipeline(
                 app.app_id, request_id, environment_id=environment_id, provider_instance_id=instance_id, model=chosen_model
             )
 
-        current_step = "starting_thread"
+        current_step = _THREAD.status
         port_desc = f", port {dev_port}" if dev_port is not None else ""
         _record_progress(
             deps.store,
             request_id,
-            "starting_thread",
-            "Starting agent thread",
+            _THREAD.status,
+            _THREAD.label,
             f"Registering workspace and opening thread ({instance_id}/{chosen_model}{port_desc})...",
         )
         thread_id, project_id, workspace_path, worktree_branch = ensure_worktree_or_app_thread(
