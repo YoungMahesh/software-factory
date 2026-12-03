@@ -134,3 +134,72 @@ def test_help_text_is_pinned(monkeypatch):
     parser = create_parser()
     parser.prog = "modal-sandbox"  # argv[0] differs by how pytest is invoked
     assert parser.format_help() == (FIXTURES / "launch_help.txt").read_text()
+
+
+# --- request and command line checks: which option counts as "set" and which error comes first ---
+
+def _request_error(**kwargs) -> str | None:
+    from sandbox.core import validate_launch_request
+
+    try:
+        validate_launch_request(LaunchRequest(name="n", **kwargs))
+    except ValueError as exc:
+        return str(exc)
+    return None
+
+
+def _command_line_error(argv: list[str], capsys) -> str | None:
+    from sandbox.cli import validate_args
+
+    parser = create_parser()
+    try:
+        validate_args(parser, parser.parse_args(["--name", "n", *argv]))
+    except SystemExit:
+        return capsys.readouterr().err.strip().splitlines()[-1].split("error: ", 1)[1]
+    return None
+
+
+MEMORY = "--memory must be positive GB and can only be used with --vm."
+T3_ONLY_SSH = "--t3-ssh-host can only be used with --t3."
+T3_ONLY_PERSIST = "--no-t3-persist can only be used with --t3."
+T3_ONLY_VOLUME = "--t3-usage-volume can only be used with --t3."
+CONFLICT = "--no-t3-persist and --t3-usage-volume cannot be used together."
+
+REQUEST_ERRORS = [
+    ({"t3_ssh_host": ""}, None),  # empty is not set
+    ({"t3_ssh_host": "h"}, T3_ONLY_SSH),
+    ({"t3_usage_volume": ""}, T3_ONLY_VOLUME),  # differs from the default, so it is set
+    ({"t3_usage_volume": "v"}, T3_ONLY_VOLUME),
+    ({"no_t3_persist": True}, T3_ONLY_PERSIST),
+    ({"no_t3_persist": True, "t3_usage_volume": "v"}, T3_ONLY_PERSIST),  # the persist check comes first
+    ({"t3": True, "no_t3_persist": True, "t3_usage_volume": "v"}, CONFLICT),
+    ({"t3": True, "t3_usage_volume": "v"}, None),
+    ({"memory": 0, "vm": True}, MEMORY),
+    ({"memory": 0}, MEMORY),
+    ({"memory": 2}, MEMORY),
+    ({"memory": 2, "vm": True}, None),
+    ({"memory": 2, "xfce": True}, None),
+    ({"memory": 2, "t3_ssh_host": "h"}, MEMORY),  # memory is checked before the T3 options
+    ({"t3_ssh_host": "h", "no_t3_persist": True}, T3_ONLY_SSH),
+]
+
+
+@pytest.mark.parametrize(("kwargs", "expected"), REQUEST_ERRORS, ids=[str(k) for k, _ in REQUEST_ERRORS])
+def test_launch_request_checks_report_the_pinned_first_error(kwargs, expected):
+    assert _request_error(**kwargs) == expected
+
+
+COMMAND_LINE_ERRORS = [
+    (["--t3-ssh-host", ""], None),
+    (["--t3-ssh-host", "h"], T3_ONLY_SSH),
+    (["--t3-usage-volume", ""], T3_ONLY_VOLUME),
+    (["--no-t3-persist", "--t3-usage-volume", "v"], T3_ONLY_PERSIST),
+    (["--t3", "--no-t3-persist", "--t3-usage-volume", "v"], CONFLICT),
+    (["--memory", "2"], None),  # the launch request check owns this message
+    (["--t3-ssh-host", "h", "--no-t3-persist"], T3_ONLY_SSH),
+]
+
+
+@pytest.mark.parametrize(("argv", "expected"), COMMAND_LINE_ERRORS, ids=[" ".join(a) for a, _ in COMMAND_LINE_ERRORS])
+def test_command_line_checks_report_the_pinned_first_error(argv, expected, capsys):
+    assert _command_line_error(argv, capsys) == expected

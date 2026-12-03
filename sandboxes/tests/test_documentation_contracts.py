@@ -12,7 +12,6 @@ import yaml
 
 from sandbox.app_deploy._cli import build_deploy_app_parser
 from sandbox.caddy_deploy import build_caddy_parser
-from sandbox.cli import create_parser as launch_parser
 from sandbox.dashboard_deploy import (
     build_dashboard_deploy_parser,
     build_deployer_deploy_parser,
@@ -35,7 +34,6 @@ COMPARISON_REPORT_REFERENCE = ROOT / "sandboxes/shared/skills/connect-project/co
 @pytest.mark.parametrize(
     ("parser_factory", "start", "end"),
     [
-        (launch_parser, "## Command Options", "## Common Usage Examples"),
         (infra_parser, "## Resource Plane & VPS", "## Database & Storage"),
         (build_dashboard_deploy_parser, "### `modal-sandbox infra dashboard`", "### `modal-sandbox infra deployer`"),
         (build_deployer_deploy_parser, "### `modal-sandbox infra deployer`", "## Database & Storage"),

@@ -62,7 +62,8 @@ def test_the_shipped_table_is_valid():
         (_with("modal", aliases=("--sops",)), "duplicate flag"),
         (_with("sops", match_rank=1), "duplicate match_rank"),
         (_with("xfce", tunnel=Tunnel("xfce_port", 1)), "duplicate tunnel rank"),
-        (_with("vm", help=""), "help text is required"),
+        (_with("vm", help=""), "help text and doc are required"),
+        (_with("vm", doc=""), "help text and doc are required"),
         (_with("vm", kind="flag"), "kind must be"),
     ],
 )
@@ -180,9 +181,23 @@ def test_launch_values_read_defaults_for_missing_attributes():
     assert values["t3"] is True and values["t3_port"] == 3775 and set(values) == set(BY_NAME)
 
 
-def test_the_docs_table_lists_every_flag_default_and_help_text():
-    table = render_launch_options_table()
-    for option in LAUNCH_OPTIONS:
-        assert all(f"`{flag}`" in table for flag in option.flags)
-        assert option.help in table
-    assert "| `--t3-port` | `3775` |" in table
+def test_the_docs_table_keeps_the_reference_columns_and_wording():
+    table = render_launch_options_table().splitlines()
+    assert table[0] == "| Flag | Type | Default | Description |"
+    assert "| `--t3-port` | integer | `3775` | T3 server port, used with `--t3`. |" in table
+    assert "| `--t3-ssh-host` | string | Instance name | Override SSH alias used by T3 and CLI connection registration; requires `--t3`. |" in table
+    assert "| `--vm` | flag | `False` | Provision a Linux VM Sandbox with Docker daemon instead of standard container. |" in table
+    assert len(table) == 2 + len(LAUNCH_OPTIONS)
+
+
+def test_a_value_option_is_active_only_when_it_differs_from_its_default():
+    assert active_options(_values()) == frozenset()
+    assert active_options(_values(t3_port=4000, t3_ssh_host="", xfce_password="")) == {"t3_port"}
+    assert active_options(_values(t3_usage_volume="v", memory=0)) == {"t3_usage_volume"}
+    assert active_options(_values(xfce=True, t3_ssh_host="h")) == {"xfce", "vm", "t3_ssh_host"}
+    assert active_options(_values(t3=True)) == {"t3", "browser"}
+
+
+def test_volumes_are_listed_by_mount_path_gradle_before_t3_code():
+    effects = apply_launch_options(_values(t3=True, react_native=True))
+    assert list(effects.volumes) == ["/root/.gradle/caches", "/root/.gradle/wrapper", "/root/.t3-storage"]

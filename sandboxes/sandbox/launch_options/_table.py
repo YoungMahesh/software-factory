@@ -19,11 +19,13 @@ LAUNCH_OPTIONS: tuple[LaunchOption, ...] = (
         "full_clone", "--full-clone", "switch", False,
         "Clone complete Git commit history instead of default shallow clone (--depth 50).",
         env=(EnvVar("FULL_CLONE", _ON),),
+        doc='Perform a full Git clone (default is shallow clone with depth 50).',
     ),
     LaunchOption(
         "browser", "--browser", "switch", False,
         "Also pre-bake a headless Google Chrome shared by the Playwright and Chrome DevTools MCP servers. Implied by --t3.",
         env=(EnvVar("ENABLE_BROWSER", _ON),), match_rank=3,
+        doc='Pre-bake headless Playwright Chromium for browser automation (implied by `--t3`).',
     ),
     LaunchOption(
         "t3", "--t3", "switch", False,
@@ -34,51 +36,63 @@ LAUNCH_OPTIONS: tuple[LaunchOption, ...] = (
             EnvVar("FLAGS_enforce_kernel_ipv6_support", "false"), EnvVar("T3_SSH_HOST", option="t3_ssh_host"),
         ),
         tunnel=Tunnel("t3_port", rank=1), hook="t3_persistence", implies=("browser",),
+        doc='Launch T3 Code server with encrypted pairing URL and ASCII QR code.',
     ),
     LaunchOption(
         "t3_port", "--t3-port", "value", DEFAULT_T3_PORT,
         f"Port for the T3 Code server, only used with --t3 (default: {DEFAULT_T3_PORT})", type=int,
+        doc='T3 server port, used with `--t3`.',
     ),
     LaunchOption(
         "t3_ssh_host", "--t3-ssh-host", "value", None,
         "SSH host alias to use in T3 Code for 'Open in VS Code' links (defaults to sandbox instance name).",
         requires=("t3",),
+        doc='Override SSH alias used by T3 and CLI connection registration; requires `--t3`.',
+        doc_default="Instance name",
     ),
     LaunchOption(
         "t3_usage_volume", "--t3-usage-volume", "value", DEFAULT_T3_USAGE_VOLUME,
         f"Modal Volume name used to persist T3 Code usage and transcripts (default: {DEFAULT_T3_USAGE_VOLUME}).",
         requires=("t3",),
+        check_rank=1,
+        doc='History/transcript volume; requires `--t3`, incompatible with `--no-t3-persist`.',
     ),
     LaunchOption(
         "no_t3_persist", "--no-t3-persist", "switch", False,
         "Disable persistent T3 Code usage and transcript volume synchronization across sandboxes.",
         requires=("t3",), conflicts=("t3_usage_volume",), match_rank=7, feature="t3_persist",
+        doc='Disable T3 history/transcript synchronization; requires `--t3`.',
     ),
     LaunchOption(
         "react_native", "--react-native", "switch", False,
         "Also configure Android SDK, NDK, OpenJDK 17, Gradle cache volumes, and Metro bundler port forwarding for React Native.",
         env=(EnvVar("ENABLE_REACT_NATIVE", _ON), EnvVar("METRO_PORT", option="metro_port")),
         tunnel=Tunnel("metro_port", rank=3), hook="gradle_volumes", match_rank=2,
+        doc='Install Android SDK/NDK, OpenJDK 17, Watchman, and Metro bundler tunnel.',
     ),
     LaunchOption(
         "modal", "--modal", "switch", False,
         "Also configure Python 3, virtual environment, Modal SDK, and decrypt Modal client credentials.",
         env=(EnvVar("ENABLE_MODAL", _ON),), match_rank=5,
+        doc='Create the sandbox virtualenv, install Modal and requirements.txt, and configure Modal Profiles from required `MODAL_TOKENS`.',
     ),
     LaunchOption(
         "profile", "--profile", "value", None,
         "Modal workspace profile to launch the sandbox in and set as active in the sandbox.",
         env=(EnvVar("MODAL_PROFILE", option="profile"),),
+        doc='Modal Profile for launch and in-sandbox tooling.',
     ),
     LaunchOption(
         "metro_port", "--metro-port", "value", DEFAULT_METRO_PORT,
         f"Port for the React Native Metro bundler, only used with --react-native (default: {DEFAULT_METRO_PORT})",
         type=int,
+        doc='Metro port, used with `--react-native`.',
     ),
     LaunchOption(
         "vm", "--vm", "switch", False,
         "Launch as a full Linux VM Sandbox (virtualization, Docker daemon, custom kernel privileges, swapfile allocation).",
         env=(EnvVar("ENABLE_DOCKER", _ON),), hook="vm_swap", match_rank=1,
+        doc='Provision a Linux VM Sandbox with Docker daemon instead of standard container.',
     ),
     LaunchOption(
         "memory", "--memory", "value", None,
@@ -86,16 +100,20 @@ LAUNCH_OPTIONS: tuple[LaunchOption, ...] = (
         "If provided with --vm, sizes swapfile to 2 * N GB.",
         metavar="GB", type=int, requires=("vm",),
         requires_error=MEMORY_ERROR,
+        check_rank=-1,
+        doc='Deprecated: with `--vm`, sets swap to twice this value in GB; does not set VM RAM.',
     ),
     LaunchOption(
         "no_cloudflare", "--no-cloudflare", "switch", False,
         "Disable the default Cloudflare Tunnel for this sandbox.",
         env=(EnvVar("ENABLE_CLOUDFLARE", "0"),),
+        doc='Disable Cloudflare application ingress; without a tunnel token startup also skips initialization.',
     ),
     LaunchOption(
         "sops", "--sops", "switch", False,
         "Retain SOPS age private key and credentials in ~/.config/sops for interactive debugging.",
         env=(EnvVar("ENABLE_SOPS", _ON),), match_rank=6,
+        doc='Retain Age private key in `~/.config/sops` for interactive debugging.',
     ),
     LaunchOption(
         "xfce", "--xfce", "switch", False,
@@ -105,14 +123,17 @@ LAUNCH_OPTIONS: tuple[LaunchOption, ...] = (
             EnvVar("XFCE_PASSWORD", option="xfce_password"),
         ),
         tunnel=Tunnel("xfce_port", rank=2, skip_port=DEFAULT_WEB_PORT), implies=("vm",), match_rank=4,
+        doc='Provision an interactive XFCE 4 desktop and Google Chrome (automatically enforces `--vm`).',
     ),
     LaunchOption(
         "xfce_port", "--xfce-port", "value", DEFAULT_XFCE_PORT,
         f"Port for the noVNC web server, only used with --xfce (default: {DEFAULT_XFCE_PORT})", type=int,
+        doc='Port for the noVNC websockify desktop bridge.',
     ),
     LaunchOption(
         "xfce_password", "--xfce-password", "value", None,
         "Optional password for VNC / noVNC authentication (defaults to passwordless with auto-connect).",
+        doc='Optional password for VNC session authentication (defaults to passwordless).',
     ),
 )
 

@@ -30,8 +30,8 @@ def validate_options(options: Sequence[LaunchOption]) -> None:
             raise ValueError(f"launch option {option.name!r}: flags must start with '--'")
         if option.flag != "--" + option.name.replace("_", "-"):
             raise ValueError(f"launch option {option.name!r}: flag {option.flag!r} does not match its name")
-        if not option.help:
-            raise ValueError(f"launch option {option.name!r}: help text is required")
+        if not option.help or not option.doc:
+            raise ValueError(f"launch option {option.name!r}: help text and doc are required")
         references = [
             *option.requires, *option.conflicts, *option.implies,
             *(var.option for var in option.env if var.option), *([option.tunnel.option] if option.tunnel else []),

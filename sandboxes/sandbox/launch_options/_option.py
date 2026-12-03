@@ -41,6 +41,9 @@ class LaunchOption:
     ``requires`` lists options this one is an error without; ``conflicts`` lists options it cannot be combined
     with; ``implies`` lists options it turns on. ``match_rank`` marks a Sandbox Feature the Builder matches on
     and orders the names in its "does not provide" message; ``feature`` is its name when it is not ``name``.
+    ``check_rank`` orders requirement errors when several apply (the lowest is reported first; the table order
+    breaks ties). ``doc`` is the wording of the CLI reference and ``doc_default`` its Default cell when that is
+    not the plain default.
     """
 
     name: str
@@ -60,6 +63,9 @@ class LaunchOption:
     implies: tuple[str, ...] = ()
     match_rank: int | None = None
     feature: str | None = None
+    check_rank: int = 0
+    doc: str = ""
+    doc_default: str | None = None
 
     @property
     def flags(self) -> tuple[str, ...]:
@@ -68,6 +74,10 @@ class LaunchOption:
     @property
     def feature_name(self) -> str:
         return self.feature or self.name
+
+    @property
+    def doc_type(self) -> str:
+        return "flag" if self.kind == "switch" else "integer" if self.type is int else "string"
 
     @property
     def matched(self) -> bool:

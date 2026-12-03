@@ -5,16 +5,27 @@ from __future__ import annotations
 from collections.abc import Mapping
 from typing import Any
 
+from ._option import LaunchOption
 from ._table import LAUNCH_OPTIONS
+
+_BY_NAME = {option.name: option for option in LAUNCH_OPTIONS}
+
+
+def is_set(option: LaunchOption, values: Mapping[str, Any]) -> bool:
+    """Whether a value turns the option on: a switch or an option with no default needs a truthy value
+    (an empty ``--t3-ssh-host`` is not set), and an option with a default must differ from it."""
+    value = values.get(option.name, option.default)
+    if option.default is None or option.default is False:
+        return bool(value)
+    return value != option.default
 
 
 def active_options(values: Mapping[str, Any]) -> frozenset[str]:
-    """The options that are on: those with a truthy value, plus everything they imply."""
-    by_name = {option.name: option for option in LAUNCH_OPTIONS}
-    active = {name for name in by_name if values.get(name)}
+    """The options that are on (set), plus everything they imply."""
+    active = {option.name for option in LAUNCH_OPTIONS if is_set(option, values)}
     pending = list(active)
     while pending:
-        for implied in by_name[pending.pop()].implies:
+        for implied in _BY_NAME[pending.pop()].implies:
             if implied not in active:
                 active.add(implied)
                 pending.append(implied)
@@ -24,24 +35,20 @@ def active_options(values: Mapping[str, Any]) -> frozenset[str]:
 def option_error(values: Mapping[str, Any], *, command_line: bool = False) -> str | None:
     """The first error in a combination of options, or None.
 
-    An option that differs from its default needs every option it ``requires``, and two that ``conflict``
-    cannot both differ. On the command line an option with its own ``requires_error`` is left to the launch
-    request's check, which raises that message.
+    A set option needs every option it ``requires``, and two that ``conflict`` cannot both be set. Errors are
+    reported by ``check_rank`` then table order. On the command line an option with its own ``requires_error``
+    is left to the launch request's check, which raises that message.
     """
-    by_name = {option.name: option for option in LAUNCH_OPTIONS}
     active = active_options(values)
-
-    def is_set(name: str) -> bool:
-        return values.get(name, by_name[name].default) != by_name[name].default
-
-    for option in LAUNCH_OPTIONS:
-        if not is_set(option.name) or (command_line and option.requires_error):
+    ordered = sorted(LAUNCH_OPTIONS, key=lambda option: option.check_rank)
+    for option in ordered:
+        if not is_set(option, values) or (command_line and option.requires_error):
             continue
         for needed in option.requires:
             if needed not in active:
-                return option.requires_error or f"{option.flag} can only be used with {by_name[needed].flag}."
-    for option in LAUNCH_OPTIONS:
+                return option.requires_error or f"{option.flag} can only be used with {_BY_NAME[needed].flag}."
+    for option in ordered:
         for other in option.conflicts:
-            if is_set(option.name) and is_set(other):
-                return f"{option.flag} and {by_name[other].flag} cannot be used together."
+            if is_set(option, values) and is_set(_BY_NAME[other], values):
+                return f"{option.flag} and {_BY_NAME[other].flag} cannot be used together."
     return None

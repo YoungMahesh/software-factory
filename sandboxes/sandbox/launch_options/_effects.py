@@ -39,4 +39,5 @@ def apply_launch_options(values: Mapping[str, Any]) -> LaunchEffects:
         if option.hook:
             HOOKS[option.hook](values, effects)
     effects.encrypted_ports = [port for _, port in sorted(ports)]
+    effects.volumes = dict(sorted(effects.volumes.items()))  # by mount path: the Gradle volumes, then T3 Code's
     return effects

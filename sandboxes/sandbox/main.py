@@ -15,7 +15,6 @@ import modal
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
 from shared.image import (
-    DEFAULT_T3_USAGE_VOLUME,
     REMOTE_STARTUP_SCRIPT,
     browser_enabled,
     build_sandbox_image,
@@ -27,7 +26,6 @@ from sandbox.config import (
     DEFAULT_SNAPSHOT_TIMEOUT,
     DEFAULT_T3_PORT,
     DEFAULT_WEB_PORT,
-    DEFAULT_XFCE_PORT,
     IDLE_TIMEOUT_SECS,
     TIMEOUT_SECS,
     parse_env_file,

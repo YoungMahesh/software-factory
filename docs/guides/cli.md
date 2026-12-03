@@ -32,26 +32,26 @@ These flags choose the target, the run mode and snapshots. The launch options th
 ### Launch options
 
 <!-- generated:launch-options - edit the registry, then run python -m sandbox.docgen -->
-| Flag | Default | Description |
-| :--- | :--- | :--- |
-| `--full-clone` | `False` | Clone complete Git commit history instead of default shallow clone (--depth 50). |
-| `--browser` | `False` | Also pre-bake a headless Google Chrome shared by the Playwright and Chrome DevTools MCP servers. Implied by --t3. |
-| `--t3`, `--t3code` | `False` | Also run a T3 Code server in the sandbox and expose its WebUI over public HTTPS URL. |
-| `--t3-port` | `3775` | Port for the T3 Code server, only used with --t3 (default: 3775) |
-| `--t3-ssh-host` | `None` | SSH host alias to use in T3 Code for 'Open in VS Code' links (defaults to sandbox instance name). |
-| `--t3-usage-volume` | `t3code-usage-v1` | Modal Volume name used to persist T3 Code usage and transcripts (default: t3code-usage-v1). |
-| `--no-t3-persist` | `False` | Disable persistent T3 Code usage and transcript volume synchronization across sandboxes. |
-| `--react-native` | `False` | Also configure Android SDK, NDK, OpenJDK 17, Gradle cache volumes, and Metro bundler port forwarding for React Native. |
-| `--modal` | `False` | Also configure Python 3, virtual environment, Modal SDK, and decrypt Modal client credentials. |
-| `--profile` | `None` | Modal workspace profile to launch the sandbox in and set as active in the sandbox. |
-| `--metro-port` | `8081` | Port for the React Native Metro bundler, only used with --react-native (default: 8081) |
-| `--vm` | `False` | Launch as a full Linux VM Sandbox (virtualization, Docker daemon, custom kernel privileges, swapfile allocation). |
-| `--memory` | `None` | (Deprecated) Formerly set static VM RAM; VM sandboxes now use burstable RAM (128, 16384) MiB. If provided with --vm, sizes swapfile to 2 * N GB. |
-| `--no-cloudflare` | `False` | Disable the default Cloudflare Tunnel for this sandbox. |
-| `--sops` | `False` | Retain SOPS age private key and credentials in ~/.config/sops for interactive debugging. |
-| `--xfce` | `False` | Also run an XFCE 4 desktop with TigerVNC, noVNC, and Google Chrome exposed over Cloudflare Tunnel (implies --vm). |
-| `--xfce-port` | `3000` | Port for the noVNC web server, only used with --xfce (default: 3000) |
-| `--xfce-password` | `None` | Optional password for VNC / noVNC authentication (defaults to passwordless with auto-connect). |
+| Flag | Type | Default | Description |
+| :--- | :--- | :--- | :--- |
+| `--full-clone` | flag | `False` | Perform a full Git clone (default is shallow clone with depth 50). |
+| `--browser` | flag | `False` | Pre-bake headless Playwright Chromium for browser automation (implied by `--t3`). |
+| `--t3` | flag | `False` | Launch T3 Code server with encrypted pairing URL and ASCII QR code. |
+| `--t3-port` | integer | `3775` | T3 server port, used with `--t3`. |
+| `--t3-ssh-host` | string | Instance name | Override SSH alias used by T3 and CLI connection registration; requires `--t3`. |
+| `--t3-usage-volume` | string | `t3code-usage-v1` | History/transcript volume; requires `--t3`, incompatible with `--no-t3-persist`. |
+| `--no-t3-persist` | flag | `False` | Disable T3 history/transcript synchronization; requires `--t3`. |
+| `--react-native` | flag | `False` | Install Android SDK/NDK, OpenJDK 17, Watchman, and Metro bundler tunnel. |
+| `--modal` | flag | `False` | Create the sandbox virtualenv, install Modal and requirements.txt, and configure Modal Profiles from required `MODAL_TOKENS`. |
+| `--profile` | string | `None` | Modal Profile for launch and in-sandbox tooling. |
+| `--metro-port` | integer | `8081` | Metro port, used with `--react-native`. |
+| `--vm` | flag | `False` | Provision a Linux VM Sandbox with Docker daemon instead of standard container. |
+| `--memory` | integer | `None` | Deprecated: with `--vm`, sets swap to twice this value in GB; does not set VM RAM. |
+| `--no-cloudflare` | flag | `False` | Disable Cloudflare application ingress; without a tunnel token startup also skips initialization. |
+| `--sops` | flag | `False` | Retain Age private key in `~/.config/sops` for interactive debugging. |
+| `--xfce` | flag | `False` | Provision an interactive XFCE 4 desktop and Google Chrome (automatically enforces `--vm`). |
+| `--xfce-port` | integer | `3000` | Port for the noVNC websockify desktop bridge. |
+| `--xfce-password` | string | `None` | Optional password for VNC session authentication (defaults to passwordless). |
 <!-- /generated:launch-options -->
 
 `--testing` also accepts `--test`, and `--t3` accepts `--t3code`. `--t3` implies browser tooling. Capture-only flags cannot be combined with launch configuration. `--name` and `--repo` are mutually exclusive; restoring without `--repo` requires `--name`. See [setup](../getting-started/prerequisites.md) for SSH keys and [ingress](../architecture/ingress.md) for tunnel prerequisites.
