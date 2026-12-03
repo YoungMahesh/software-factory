@@ -39,6 +39,7 @@ from sandbox.core import (
     LaunchResponse,
     SnapshotResponse,
 )
+from sandbox.launch_options import launch_values
 from sandbox.profile_pool import SandboxProfilesPreview, Scope
 from sandbox.lifecycle import get_sandboxes, terminate_sandbox
 from sandbox.profiles import get_available_profiles, get_client_for_profile
@@ -239,23 +240,12 @@ def _build_fresh_launch_request(payload: FreshSandboxLaunchPayload) -> LaunchReq
         else payload.memory
     )
     return LaunchRequest(
+        **{**launch_values(payload), "memory": resolved_memory},
         profile_preview=payload.profile_preview,
-        profile=payload.profile,
         repo=payload.repo.strip() if payload.repo else None,
         testing=payload.testing,
         github_branch=payload.github_branch or "main",
-        full_clone=payload.full_clone,
         name=payload.name.strip() if payload.name else None,
-        vm=payload.vm,
-        memory=resolved_memory,
-        no_cloudflare=payload.no_cloudflare,
-        t3=payload.t3,
-        t3_usage_volume=payload.t3_usage_volume,
-        no_t3_persist=payload.no_t3_persist,
-        modal=payload.modal,
-        sops=payload.sops,
-        browser=payload.browser,
-        react_native=payload.react_native,
     )
 
 
@@ -382,19 +372,7 @@ def api_launch_from_snapshot(image_id: str, payload: SnapshotLaunchPayload) -> L
     409 for an existing sandbox, or 500 for missing control plane credentials
     or other launch failures.
     """
-    req = LaunchRequest(
-        name=payload.name,
-        from_snapshot=image_id,
-        profile=payload.profile,
-        vm=payload.vm,
-        memory=payload.memory,
-        no_cloudflare=payload.no_cloudflare,
-        t3=payload.t3,
-        t3_usage_volume=payload.t3_usage_volume,
-        no_t3_persist=payload.no_t3_persist,
-        modal=payload.modal,
-        sops=payload.sops,
-    )
+    req = LaunchRequest(name=payload.name, from_snapshot=image_id, **launch_values(payload))
     return _outcomes.launch(req, profile=payload.profile, origin="snapshot")
 
 

@@ -34,6 +34,7 @@ from sandbox.config import (
     resolve_factory_root,
     resolve_web_ui_credentials,
 )
+from sandbox.launch_options import launch_values
 from sandbox.cli import (
     SnapshotTTLAction,
     append_ssh_config,
@@ -120,26 +121,9 @@ def run_remote_launch(args: argparse.Namespace, parser: argparse.ArgumentParser 
         "repo": args.repo,
         "testing": args.testing,
         "github_branch": args.github_branch,
-        "full_clone": args.full_clone,
         "name": args.name,
         "from_snapshot": args.from_snapshot,
-        "vm": args.vm,
-        "memory": args.memory,
-        "no_cloudflare": args.no_cloudflare,
-        "t3": args.t3,
-        "t3_port": args.t3_port,
-        "t3_ssh_host": args.t3_ssh_host,
-        "t3_usage_volume": getattr(args, "t3_usage_volume", DEFAULT_T3_USAGE_VOLUME),
-        "no_t3_persist": getattr(args, "no_t3_persist", False),
-        "react_native": args.react_native,
-        "metro_port": args.metro_port,
-        "modal": args.modal,
-        "profile": getattr(args, "profile", None),
-        "sops": args.sops,
-        "browser": args.browser,
-        "xfce": getattr(args, "xfce", False),
-        "xfce_port": getattr(args, "xfce_port", DEFAULT_XFCE_PORT),
-        "xfce_password": getattr(args, "xfce_password", None),
+        **launch_values(args),
     }
     data = run_remote_request(endpoint_url, "/launch", payload)
     display_launch_summary(data, register_ssh=not getattr(args, "no_ssh_config", False))
@@ -169,26 +153,9 @@ def run_sandbox_launch(
         repo=args.repo,
         testing=args.testing,
         github_branch=args.github_branch,
-        full_clone=args.full_clone,
         name=args.name,
         from_snapshot=args.from_snapshot,
-        vm=args.vm,
-        memory=args.memory,
-        no_cloudflare=args.no_cloudflare,
-        t3=args.t3,
-        t3_port=args.t3_port,
-        t3_ssh_host=getattr(args, "t3_ssh_host", None),
-        t3_usage_volume=getattr(args, "t3_usage_volume", DEFAULT_T3_USAGE_VOLUME),
-        no_t3_persist=getattr(args, "no_t3_persist", False),
-        react_native=args.react_native,
-        metro_port=args.metro_port,
-        modal=args.modal,
-        profile=getattr(args, "profile", None),
-        sops=args.sops,
-        browser=args.browser,
-        xfce=getattr(args, "xfce", False),
-        xfce_port=getattr(args, "xfce_port", DEFAULT_XFCE_PORT),
-        xfce_password=getattr(args, "xfce_password", None),
+        **launch_values(args),
     )
 
     try:

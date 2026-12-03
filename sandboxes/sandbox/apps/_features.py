@@ -7,16 +7,19 @@ from typing import Any, Literal
 from pydantic import BaseModel, Field
 
 from sandbox.core import LaunchRequest, LaunchResponse
+from sandbox.launch_options import LAUNCH_OPTIONS, active_options, launch_values
 
 from ._models import utc_now_iso
 
 BUILDER_APP_NAME = "builder-sandbox"
 BOOTING_PREFIX = "booting-"
 
-# Features match as "at least these". Modal Profile and testing mode match exactly and a
-# T3 Code Server is always required. Settings (memory, ports, volume, SSH host, passwords,
-# full clone, Cloudflare) are never matched.
-FEATURE_FLAGS = ("vm", "react_native", "browser", "xfce", "modal", "sops", "t3_persist")
+# Features match as "at least these": the Launch Options marked `match_rank` (ADR 0150), listed in that
+# order. Modal Profile and testing mode match exactly and a T3 Code Server is always required. Settings
+# (memory, ports, volume, SSH host, passwords, full clone, Cloudflare) are never matched.
+FEATURE_FLAGS = tuple(
+    option.feature_name for option in sorted((o for o in LAUNCH_OPTIONS if o.matched), key=lambda o: o.match_rank)
+)
 
 FeaturesOrigin = Literal["builder", "sandboxes", "snapshot", "cli"]
 FeaturesStatus = Literal["booting", "ready"]
@@ -65,7 +68,7 @@ class FeatureRequirements(BaseModel):
         return cls(
             profile=getattr(app, "profile", None) or None,
             testing=bool(getattr(app, "testing", False)),
-            vm=bool(getattr(app, "vm", False) or getattr(app, "xfce", False)),
+            vm="vm" in active_options({"vm": getattr(app, "vm", False), "xfce": getattr(app, "xfce", False)}),
             react_native=bool(getattr(app, "react_native", False) or getattr(app, "mobile_app", False)),
             browser=bool(getattr(app, "browser", False)),
             xfce=bool(getattr(app, "xfce", False)),
@@ -110,6 +113,7 @@ def features_from_launch(
 ) -> SandboxFeatures:
     """Builds the record for a sandbox the backend just launched."""
     t3 = bool(req.t3)
+    active = active_options(launch_values(req))  # --xfce implies --vm, --t3 implies browser tooling
     return SandboxFeatures(
         sandbox_id=response.sandbox_id,
         sandbox_name=response.sandbox_name,
@@ -119,10 +123,10 @@ def features_from_launch(
         origin=origin,
         t3=t3,
         t3_url=response.t3_url,
-        vm=bool(req.vm or req.xfce),
-        memory=req.memory if (req.vm or req.xfce) else None,
+        vm="vm" in active,
+        memory=req.memory if "vm" in active else None,
         react_native=bool(req.react_native),
-        browser=bool(req.browser or t3),  # a T3 Code Server implies browser tooling (shared.image.browser_enabled)
+        browser="browser" in active,
         xfce=bool(req.xfce),
         modal=bool(req.modal),
         sops=bool(req.sops),
