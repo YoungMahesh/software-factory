@@ -76,13 +76,13 @@ def create_parser() -> argparse.ArgumentParser:
     parser.add_argument(
         "--remote",
         action="store_true",
-        help="Delegate execution to the hosted Modal control plane function.",
+        help="Delegate execution to the Factory Backend.",
     )
     parser.add_argument(
         "--endpoint-url",
         default=None,
         metavar="URL",
-        help="Override endpoint URL for --remote (defaults to https://<APPS_BASE_DOMAIN>; contributor MODAL_SANDBOX_ENDPOINT_URL overrides it).",
+        help="Factory Backend endpoint for --remote (default https://<APPS_BASE_DOMAIN>; MODAL_SANDBOX_ENDPOINT_URL overrides it).",
     )
 
     # Filesystem Snapshot capture flags

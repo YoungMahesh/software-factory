@@ -78,11 +78,11 @@ Builder Workspace, Launch Request, Repository Catalog, Scratchpad Catalog, Issue
 Each instance has a generated suffix, such as `dev-box-a1b2c3d4`, even when its Modal App is named `dev-box`. Use the displayed SSH host, port, and generated alias. Dashboard launch does not write to the browser user's local `~/.ssh/config`. The remote CLI can register those details locally:
 
 ```bash
-modal-sandbox --remote --endpoint-url https://<control-plane-url> \
+modal-sandbox --remote --endpoint-url https://<factory-backend-url> \
   --name dev-box --no-cloudflare
 ```
 
-With `APPS_BASE_DOMAIN` configured, `--remote` derives `https://<APPS_BASE_DOMAIN>`. Contributor CLI callers may set `MODAL_SANDBOX_ENDPOINT_URL` or pass `--endpoint-url` to override it. The remote CLI authenticates with the same `WEB_UI_USERNAME` / `WEB_UI_PASSWORD` as the dashboard.
+With `APPS_BASE_DOMAIN` configured, `--remote` uses the Factory Backend endpoint `https://<APPS_BASE_DOMAIN>`. Contributor CLI callers can override it with `MODAL_SANDBOX_ENDPOINT_URL`; `--endpoint-url` takes precedence. The remote CLI authenticates with the same `WEB_UI_USERNAME` / `WEB_UI_PASSWORD` as the dashboard.
 
 Cloudflare application ingress requires a configured tunnel token. The enabled flag or displayed hostname alone does not mean that a tunnel was initialized. T3 has its own Modal HTTPS endpoint; see [ingress](../architecture/ingress.md).
 

@@ -50,7 +50,7 @@ from sandbox.launcher import launch_sandbox
 
 
 def run_remote_request(endpoint_url: str, path: str, payload: dict) -> dict:
-    """Sends a synchronous JSON POST request to the remote Modal control plane."""
+    """Sends a synchronous JSON POST request to the Factory Backend."""
     target_url = endpoint_url.rstrip("/") + path
     data = json.dumps(payload).encode("utf-8")
     headers = {
@@ -62,7 +62,7 @@ def run_remote_request(endpoint_url: str, path: str, payload: dict) -> dict:
     passwd = creds_dict.get("WEB_UI_PASSWORD")
     if not user or not passwd:
         raise ValueError(
-            "Remote control plane invocation requires WEB_UI_USERNAME and WEB_UI_PASSWORD to be set in environment or .env."
+            "Factory Backend requests require WEB_UI_USERNAME and WEB_UI_PASSWORD to be set in environment or .env."
         )
 
     creds = base64.b64encode(f"{user}:{passwd}".encode("utf-8")).decode("utf-8")
@@ -79,13 +79,13 @@ def run_remote_request(endpoint_url: str, path: str, payload: dict) -> dict:
             detail = json.loads(err_body).get("detail", err_body)
         except Exception:
             detail = err_body
-        raise RuntimeError(f"Remote control plane error ({exc.code}): {detail}") from exc
+        raise RuntimeError(f"Factory Backend error ({exc.code}): {detail}") from exc
     except Exception as exc:
-        raise RuntimeError(f"Failed to communicate with remote control plane: {exc}") from exc
+        raise RuntimeError(f"Failed to communicate with Factory Backend: {exc}") from exc
 
 
 def run_remote_launch(args: argparse.Namespace, parser: argparse.ArgumentParser | None = None) -> None:
-    """Delegates sandbox launch or snapshot capture to the hosted Modal control plane."""
+    """Delegates sandbox launch or snapshot capture to the Factory Backend."""
     from sandbox.config import resolve_factory_endpoint
     endpoint_url = args.endpoint_url or resolve_factory_endpoint(parse_env_file(resolve_factory_root() / ".env"))
     if not endpoint_url:
