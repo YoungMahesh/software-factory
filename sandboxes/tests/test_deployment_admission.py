@@ -74,16 +74,16 @@ def test_admission_failure_is_closed_not_an_untracked_http_request(monkeypatch):
 
 
 def test_service_upgrade_requires_idle_jobs_and_keeps_gate_closed_across_restart(tracked):
-    record = tracked.create_dashboard_deploy()
+    record = tracked.jobs("dashboard").create()
     with pytest.raises(RuntimeError):
         tracked.begin_upgrade()
-    tracked.update_dashboard_deploy(record.deploy_id, status="failed")
+    tracked.jobs("dashboard").update(record.deploy_id, status="failed")
     tracked.begin_upgrade()
     restarted = DeploymentState(root_dir=tracked.root_dir)
     with pytest.raises(RuntimeError):
         restarted.admit("new", "HTTP")
     with pytest.raises(Exception, match="upgraded"):
-        restarted.create_docs_deploy()
+        restarted.jobs("docs").create()
     restarted.open_admission("deployment-backend-upgrade")
     restarted.admit("new", "HTTP")
 

@@ -95,33 +95,33 @@ _TIMESTAMPS = {"created_at", "updated_at"}
 
 def _create(store: DeploymentState, kind: str):
     return {
-        "dashboard": store.create_dashboard_deploy,
-        "docs": store.create_docs_deploy,
-        "resources": store.create_resources_deploy,
+        "dashboard": store.jobs("dashboard").create,
+        "docs": store.jobs("docs").create,
+        "resources": store.jobs("resources").create,
     }[kind]()
 
 
 def _get(store: DeploymentState, kind: str, deploy_id: str):
     return {
-        "dashboard": store.get_dashboard_deploy,
-        "docs": store.get_docs_deploy,
-        "resources": store.get_resources_deploy,
+        "dashboard": store.jobs("dashboard").get,
+        "docs": store.jobs("docs").get,
+        "resources": store.jobs("resources").get,
     }[kind](deploy_id)
 
 
 def _update(store: DeploymentState, kind: str, deploy_id: str, **fields):
     return {
-        "dashboard": store.update_dashboard_deploy,
-        "docs": store.update_docs_deploy,
-        "resources": store.update_resources_deploy,
+        "dashboard": store.jobs("dashboard").update,
+        "docs": store.jobs("docs").update,
+        "resources": store.jobs("resources").update,
     }[kind](deploy_id, **fields)
 
 
 def _claim(store: DeploymentState, kind: str, deploy_id: str, owner: str) -> bool:
     return {
-        "dashboard": store.claim_deployment,
-        "docs": store.claim_docs_deployment,
-        "resources": store.claim_resources_deployment,
+        "dashboard": store.jobs("dashboard").claim,
+        "docs": store.jobs("docs").claim,
+        "resources": store.jobs("resources").claim,
     }[kind](deploy_id, owner)
 
 
@@ -181,7 +181,7 @@ def test_claim_refuses_missing_and_non_queued_records(store, kind):
 
 @pytest.mark.parametrize("kind", ["dashboard", "resources"])
 def test_fail_dispatch_fails_only_a_queued_unclaimed_record(store, kind):
-    fail = store.fail_dispatch if kind == "dashboard" else store.fail_resources_dispatch
+    fail = store.jobs("dashboard").fail_dispatch if kind == "dashboard" else store.jobs("resources").fail_dispatch
 
     queued = _create(store, kind)
     failed = fail(queued.deploy_id)

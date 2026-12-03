@@ -35,8 +35,8 @@ def store(tmp_path, monkeypatch):
 
 
 def _create_job(store: DeploymentState, commit: str = COMMIT) -> ResourcesDeployRecord:
-    rec = store.create_resources_deploy()
-    return store.update_resources_deploy(rec.deploy_id, commit=commit, commit_short=commit[:7])
+    rec = store.jobs("resources").create()
+    return store.jobs("resources").update(rec.deploy_id, commit=commit, commit_short=commit[:7])
 
 
 def _valid_config() -> dict[str, str]:
@@ -65,14 +65,14 @@ def test_resources_deploy_stale_timeout_and_mutual_exclusion(store):
     assert res.deploy_id.startswith("res-")
 
     with pytest.raises(ResourcesDeployConflictError):
-        store.create_resources_deploy()
+        store.jobs("resources").create()
     with pytest.raises(DashboardDeployConflictError):
-        store.create_dashboard_deploy()
+        store.jobs("dashboard").create()
 
     # Factory Docs deployments stay independent of Resources Dashboard deployments.
-    docs = store.create_docs_deploy()
+    docs = store.jobs("docs").create()
     assert docs.deploy_id.startswith("docs-")
-    store.update_docs_deploy(docs.deploy_id, status="ready")
+    store.jobs("docs").update(docs.deploy_id, status="ready")
 
     # Active non-stale resources deploy blocks upgrade.
     with pytest.raises(RuntimeError, match="Wait for deployment"):
@@ -80,23 +80,23 @@ def test_resources_deploy_stale_timeout_and_mutual_exclusion(store):
 
     # Stale resources deploy (>20 minutes old) unblocks new resources and dashboard deploys.
     stale_ts = (datetime.now(timezone.utc) - timedelta(minutes=25)).isoformat()
-    store.update_resources_deploy(res.deploy_id, status="building", updated_at=stale_ts)
-    dash = store.create_dashboard_deploy()
+    store.jobs("resources").update(res.deploy_id, status="building", updated_at=stale_ts)
+    dash = store.jobs("dashboard").create()
     assert dash.deploy_id.startswith("dash-")
 
     # Active dashboard deploy blocks resources deploy until terminal.
     with pytest.raises(ResourcesDeployConflictError, match="Factory Dashboard"):
-        store.create_resources_deploy()
-    store.update_dashboard_deploy(dash.deploy_id, status="ready")
+        store.jobs("resources").create()
+    store.jobs("dashboard").update(dash.deploy_id, status="ready")
 
-    res2 = store.create_resources_deploy()
+    res2 = store.jobs("resources").create()
     assert res2.deploy_id != res.deploy_id
 
 
 def test_upgrade_gate_blocks_resources_deploy(store):
     store.begin_upgrade()
     with pytest.raises(ResourcesDeployConflictError, match="upgraded"):
-        store.create_resources_deploy()
+        store.jobs("resources").create()
 
 
 def test_redact_deploy_log_line_masks_secrets_and_banner():
@@ -197,7 +197,7 @@ def test_execute_resources_deploy_requires_bootstrap_env_and_surfaces_logs_on_fa
 
 def test_duplicate_worker_claim_does_not_reexecute(store):
     rec = _create_job(store)
-    assert store.claim_resources_deployment(rec.deploy_id, "first")
+    assert store.jobs("resources").claim(rec.deploy_id, "first")
     cfg_mock = Mock()
     result = execute_resources_deploy(rec.deploy_id, store, config_fn=cfg_mock)
     cfg_mock.assert_not_called()

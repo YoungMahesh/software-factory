@@ -89,7 +89,7 @@ def test_fenced_export_imports_into_disabled_host_controller(tmp_path):
     store = DeploymentStore(tmp_path / "host-state")
     snapshots = SnapshotStore(tmp_path / "host-snapshots")
     assert import_archive(store, snapshots, archive) == 1
-    assert store.get_dashboard_deploy("dash-example").status == "failed"
+    assert store.jobs("dashboard").get("dash-example").status == "failed"
     assert snapshots.get(snapshot(values)) == values
     assert store.control_status() == {"enabled": False, "submissions": False,
                                       "active_config": None, "maintenance_owner": None}
