@@ -4,7 +4,6 @@ import hashlib
 import json
 import os
 from pathlib import Path
-import re
 
 from sandbox.bootstrap_config import deployment_values
 
