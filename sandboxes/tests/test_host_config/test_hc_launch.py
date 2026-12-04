@@ -159,6 +159,21 @@ def test_snapshot_launch_without_a_repository_fails_closed(monkeypatch, tmp_path
     assert options["target_repository_name"] is None
 
 
+@pytest.mark.parametrize("repository, expected", [
+    ("software-factory", "software-factory"),
+    ("another-project", "another-project"),
+    (None, None),
+])
+def test_snapshot_launch_scope_uses_saved_repository_or_fails_closed(
+    monkeypatch, tmp_path, repository, expected,
+):
+    monkeypatch.setattr("sandbox.launcher._snapshot_repository", lambda _: repository)
+
+    options = launch_options(monkeypatch, tmp_path, on_host=True, from_snapshot="im-snapshot")
+
+    assert options["target_repository_name"] == expected
+
+
 def test_factory_repository_launch_gets_the_saved_resource_plane_token(host, dotenv):
     host.save("resource_plane_admin_token", SECRET)
 

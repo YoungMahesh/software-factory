@@ -104,6 +104,7 @@ def record_snapshot(
     rootfs_bytes: int | None = None,
     source_sandbox_name: str | None = None,
     has_t3: bool | None = None,
+    repository: str | None = None,
 ) -> dict[str, Any]:
     """Records metadata for a captured snapshot in the registry."""
     now_iso = datetime.now(timezone.utc).isoformat()
@@ -122,6 +123,7 @@ def record_snapshot(
         "image_id": image_id,
         "sandbox_id": sandbox_id,
         "source_sandbox_name": source_sandbox_name,
+        **({"repository": repository} if repository else {}),
         "name": name.strip() if name else f"snapshot-{image_id[:10]}",
         "created_at": now_iso,
         "ttl_days": ttl_days,
@@ -198,6 +200,29 @@ def snapshot_has_t3(image_id: str) -> bool | None:
     if not record or not isinstance(record.get("has_t3"), bool):
         return None
     return record["has_t3"]
+
+
+def snapshot_repository(image_id: str) -> str | None:
+    """Returns the source repository recorded for a snapshot, or None for legacy records."""
+    record = get_snapshot(image_id)
+    repository = record.get("repository") if record else None
+    if not isinstance(repository, str):
+        return None
+    repository = repository.strip().rstrip("/").rsplit("/", 1)[-1]
+    return repository or None
+
+
+def _source_repository(sandbox: modal.Sandbox) -> str | None:
+    """Reads the launch repository from the running sandbox's non-secret GH_REPO metadata."""
+    try:
+        proc = sandbox.exec("printenv", "GH_REPO")
+        if proc.wait() == 0:
+            value = (proc.stdout.read() or "").strip()
+            if value:
+                return value.rstrip("/").rsplit("/", 1)[-1] or None
+    except Exception:
+        logger.debug("Could not resolve source repository from sandbox environment")
+    return None
 
 
 def delete_snapshot(image_id: str, store_name: str = SNAPSHOT_DICT_NAME) -> bool:
@@ -307,6 +332,7 @@ def capture_sandbox_snapshot(
         source_sandbox_name = resolve_instance_name(sandbox)
     except Exception as exc:
         logger.warning("Failed to resolve source sandbox name for %s: %s", sandbox_id, exc)
+    repository = _source_repository(sandbox)
 
     sync_proc = sandbox.exec("sync")
     sync_proc.wait()
@@ -340,6 +366,7 @@ def capture_sandbox_snapshot(
             "image_id": image_id,
             "sandbox_id": sandbox_id,
             "source_sandbox_name": source_sandbox_name,
+            "repository": repository,
             "name": name,
             "ttl_days": ttl_days,
             "is_vm": is_vm,

@@ -40,6 +40,13 @@ from sandbox.t3 import setup_t3 as _setup_t3
 from shared.image import REMOTE_STARTUP_SCRIPT, build_sandbox_image, load_ssh_pub_key
 
 
+def _snapshot_repository(image_id: str) -> str | None:
+    """Returns a snapshot's recorded source repository for launch-scope evaluation."""
+    from sandbox.snapshots import snapshot_repository
+
+    return snapshot_repository(image_id)
+
+
 @dataclass
 class RunningSandbox:
     """Encapsulated running Modal sandbox instance and its connection metadata."""
@@ -236,7 +243,11 @@ class SandboxLauncher:
         if on_host and not req.from_snapshot:
             secret_options.update(host_antigravity=True, host_opencode=True)
         sandbox_secrets = build_sandbox_secrets(
-            dotenv_file, target_repository_name=bare_repo, **secret_options,
+            dotenv_file,
+            target_repository_name=(
+                _snapshot_repository(req.from_snapshot) if req.from_snapshot else bare_repo
+            ),
+            **secret_options,
         )
 
         target_tz = host_config.timezone(lambda: resolve_timezone(repo_root))
