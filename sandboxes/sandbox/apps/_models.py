@@ -26,10 +26,17 @@ from sandbox.model_fallback import Choice, EnrollmentRequest
 DEFAULT_APP_BASE_PORT = 3001
 
 
-def _default_builder_entry() -> dict:
+def _default_builder_entry_for(catalog: list[dict]) -> dict:
+    """Returns the marked builder default, or the first catalog entry as a fallback."""
+    return next((row for row in catalog if row.get("is_default")), catalog[0])
+
+
+def _default_builder_entry(catalog: list[dict] | None = None) -> dict:
+    """Returns a builder default from a catalog or the Built-in Default."""
     from sandbox.agent_config._core import load_default
 
-    return next(row for row in load_default()["models"]["builder"] if row["is_default"])
+    selected_catalog = catalog or load_default()["models"]["builder"]
+    return _default_builder_entry_for(selected_catalog)
 
 MAX_LAUNCH_LOG_LINES = 80
 
@@ -313,6 +320,12 @@ def build_factory_app_record(
     effective_rn = bool(payload.react_native or mobile_app)
     effective_memory = payload.memory if effective_vm else None
     provider, model = payload.provider, payload.model
+    if builder_catalog is not None:
+        default_entry = _default_builder_entry(builder_catalog)
+        if "provider" not in payload.model_fields_set:
+            provider = default_entry["provider"]
+        if "model" not in payload.model_fields_set:
+            model = default_entry["model"]
     thought_level = resolve_default_thought_level(provider, model, payload.thought_level, builder_catalog)
     repo_base_path = shared_repo_base_dir(repo_full) if repo_full else None
     worktree_branch = derive_worktree_branch(slug, app_id) if repo_full else None
