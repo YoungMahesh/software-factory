@@ -6,7 +6,7 @@ from types import SimpleNamespace
 import pytest
 
 from sandbox.automation_runtime import RuntimeExecutor
-from sandbox.automation_runtime._credentials import OrchestrationSpecUnavailable
+from sandbox.automation_runtime._credentials import RuntimeCredentials
 from sandbox.automation_runtime._execute import _Stopped
 from sandbox.automations._models import ModelSelection, Readiness, Run, Task
 
@@ -306,13 +306,6 @@ def test_unavailable_effective_spec_stops_run_with_needs_decision(tmp_path, monk
         def eligible_issues(self, _):
             return None
 
-    class CredentialsUnavailable:
-        def __init__(self, *_):
-            pass
-
-        def __enter__(self):
-            raise OrchestrationSpecUnavailable("Orchestration Spec unavailable")
-
     class Checker:
         def __init__(self, *_):
             pass
@@ -320,9 +313,14 @@ def test_unavailable_effective_spec_stops_run_with_needs_decision(tmp_path, monk
         def preflight(self, *_):
             return {"readiness": {"ready": True}}
 
+    def unavailable_spec():
+        raise OSError("backend unavailable")
+
     store = Store()
-    runtime = RuntimeExecutor(SimpleNamespace(root_dir=tmp_path), store, docker_factory=RunContainer,
-                              github_factory=RuntimeGithub, credentials_factory=CredentialsUnavailable,
+    factory_store = SimpleNamespace(root_dir=tmp_path, db_path=tmp_path / "factory.db",
+                                    get_agent_config=unavailable_spec)
+    runtime = RuntimeExecutor(factory_store, store, docker_factory=RunContainer,
+                              github_factory=RuntimeGithub, credentials_factory=RuntimeCredentials,
                               checker_factory=Checker)
     runtime._check = lambda *_: None
     runtime._persist = lambda *_args, **_kwargs: None
