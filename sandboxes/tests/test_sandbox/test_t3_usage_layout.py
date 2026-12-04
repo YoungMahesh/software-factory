@@ -95,7 +95,6 @@ class TestT3UsageLayout(unittest.TestCase):
             storage or self.storage,
             self.root / label / "userdata",
             home_dir=self.root / label / "home",
-            claude_config_dir=self.root / label / "home" / ".claude",
         )
 
     def test_two_sandboxes_merge_interned_cache_sources_and_opencode_files(self):
@@ -314,14 +313,14 @@ class TestT3UsageLayout(unittest.TestCase):
         self.assertEqual(delta["version"], 18)
         self.assertEqual(set(delta["files"]), {"/n.jsonl"})
 
-    def test_marker_volume_syncs_usage_only_while_legacy_path_is_unchanged(self):
+    def test_marker_volume_syncs_usage_records_only(self):
         syncer = T3UsageSync(
             self.storage,
             self.root / "one/userdata",
             home_dir=self.root / "one/home",
-            claude_config_dir=self.root / "one/home/.claude-profile",
         )
-        # Existing legacy payloads remain in place, but the marker path neither
+        claude_projects = syncer.home_dir / ".claude-profile/projects"
+        # Payloads an earlier layout left on the volume stay in place: the sync neither
         # restores them nor copies any provider history back to the volume.
         legacy_files = {
             self.storage / "conversations" / "old.db": "antigravity",
@@ -340,7 +339,7 @@ class TestT3UsageLayout(unittest.TestCase):
         with patch.dict(os.environ, {"SANDBOX_NAME": "one"}):
             hydrated = syncer.hydrate()
             self.assertFalse((syncer.home_dir / ".gemini/antigravity-acp/conversations").exists())
-            self.assertFalse(syncer.claude_projects.exists())
+            self.assertFalse(claude_projects.exists())
             self.assertFalse((syncer.home_dir / ".codex/sessions").exists())
             self.assertFalse((syncer.home_dir / ".local/share/opencode").exists())
 
@@ -351,7 +350,7 @@ class TestT3UsageLayout(unittest.TestCase):
                 db.execute("create table unused_blob (data blob)")
                 db.execute("insert into steps values (0, X'0102', ?)", (b"p" * 2048,))
                 db.execute("insert into unused_blob values (?)", (b"u" * 4096,))
-            live_claude = syncer.claude_projects / "proj" / "chat.jsonl"
+            live_claude = claude_projects / "proj" / "chat.jsonl"
             live_claude.parent.mkdir(parents=True)
             live_claude.write_text("live claude")
             (live_claude.parent / "tool-results").mkdir()
@@ -385,7 +384,7 @@ class TestT3UsageLayout(unittest.TestCase):
             self.assertEqual(tables, {"steps"})
             self.assertEqual(db.execute("select idx, metadata from steps").fetchall(), [(0, b"\x01\x02")])
         self.assertFalse((syncer.userdata_dir / "old.db").exists())
-        self.assertEqual((syncer.claude_projects / "proj/chat.jsonl").read_text(), "live claude")
+        self.assertEqual((claude_projects / "proj/chat.jsonl").read_text(), "live claude")
         self.assertFalse((syncer.home_dir / ".codex/sessions/session.jsonl").exists())
         self.assertEqual(live_codex.read_text(), "live codex")
         self.assertEqual((syncer.home_dir / ".claude-profile/memory/MEMORY.md").read_text(), "live memory")
@@ -434,12 +433,12 @@ class TestT3UsageLayout(unittest.TestCase):
 
         (self.storage / ".usage-layout").unlink()
         (self.storage / "opencode/opencode-one.db").unlink()
-        legacy = self.syncer("legacy")
-        legacy.hydrate()
-        legacy.sync()
+        unmarked = self.syncer("unmarked")
+        unmarked.hydrate()
+        unmarked.sync()
         self.assertEqual(list((self.cache / "deltas").glob("*.json")), [])
         self.assertFalse(list((self.storage / "opencode").glob("opencode-*.db")))
-        self.assertEqual(legacy.status()["layout"], "legacy")
+        self.assertEqual(unmarked.status()["layout"], "none")
 
     def test_opencode_data_dir_is_gated_by_marker_not_set_in_launch_hook(self):
         effects = LaunchEffects(active=frozenset())
