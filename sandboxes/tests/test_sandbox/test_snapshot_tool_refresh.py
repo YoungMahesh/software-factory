@@ -1,0 +1,103 @@
+"""A launch from a Filesystem Snapshot reinstalls the usage-sync tools (ADR 0156, issue #382).
+
+A snapshot keeps the image it was captured from. One captured before the layout marker existed holds a
+sync that writes transcripts and write-ahead logs into a marker volume, so the launcher reinstalls the
+current tools before any service starts."""
+
+import json
+import os
+from pathlib import Path
+import subprocess
+import sys
+
+import pytest
+
+from sandbox._sandbox_startup import INSTALL_DEFAULTS, sandbox_startup_args
+from shared.image import (
+    REMOTE_T3_USAGE_LAYOUT, REMOTE_T3_USAGE_SLIM, REMOTE_T3_USAGE_SYNC, SHARED_DIR, restore_refresh_files,
+)
+
+TRIO = {REMOTE_T3_USAGE_SYNC, REMOTE_T3_USAGE_LAYOUT, REMOTE_T3_USAGE_SLIM}
+# Linux refuses a single argv element above 128 KiB; the payload shares one element with the agent defaults.
+MAX_ARG_STRLEN = 131072
+
+
+def test_the_usage_sync_and_its_helpers_are_what_a_restore_reinstalls():
+    files = restore_refresh_files()
+    assert set(files) == TRIO
+    for path, (text, mode) in files.items():
+        assert text == (SHARED_DIR / f"{Path(path).stem.replace('-', '_')}.py").read_text()
+        assert mode == (0o755 if path == REMOTE_T3_USAGE_SYNC else 0o644)
+
+
+def test_every_usage_module_is_refreshed_so_a_new_one_cannot_be_forgotten():
+    modules = {path.stem for path in SHARED_DIR.glob("t3_usage_*.py")}
+    refreshed = {Path(path).stem.replace("-", "_") for path in restore_refresh_files()}
+    assert refreshed == modules
+
+
+def test_only_a_snapshot_launch_carries_the_tools():
+    restored = json.loads(sandbox_startup_args("main", "/root/startup.sh", from_snapshot=True, defaults={"/etc/x": "x"})[3])
+    fresh = json.loads(sandbox_startup_args("main", "/root/startup.sh", defaults={"/etc/x": "x"})[3])
+    assert set(restored) == TRIO | {"/etc/x"}
+    assert set(fresh) == {"/etc/x"}
+
+
+def test_the_payload_stays_far_below_the_per_argument_limit():
+    payload = sandbox_startup_args("main", "/root/startup.sh", from_snapshot=True)[3]
+    assert len(payload.encode()) < MAX_ARG_STRLEN * 3 // 4
+
+
+def _install(tmp_path: Path, files: dict, command: str = "pass"):
+    """Run the real installer with every path moved under `tmp_path`; `command` is Python the services stand in for."""
+    moved = {str(tmp_path / name.lstrip("/")): value for name, value in files.items()}
+    return subprocess.run(
+        ["python3", "-c", INSTALL_DEFAULTS, json.dumps(moved), "python3", "-c", command],
+        capture_output=True, text=True, cwd=tmp_path,
+    )
+
+
+def test_installer_replaces_a_stale_tool_atomically_and_keeps_it_executable(tmp_path):
+    stale = tmp_path / "usr/local/bin/t3-usage-sync"
+    stale.parent.mkdir(parents=True)
+    stale.write_text("#!/usr/bin/env python3\n# stale build\n")
+    stale.chmod(0o755)
+    result = _install(tmp_path, {**restore_refresh_files(), "/etc/agent.txt": "bare text"})
+    assert result.returncode == 0, result.stderr
+    assert stale.read_text() == restore_refresh_files()[REMOTE_T3_USAGE_SYNC][0]
+    assert os.access(stale, os.X_OK) and stale.stat().st_mode & 0o777 == 0o755
+    assert (tmp_path / "usr/local/bin/t3_usage_layout.py").stat().st_mode & 0o777 == 0o644
+    assert (tmp_path / "etc/agent.txt").stat().st_mode & 0o777 == 0o644  # bare text keeps today's mode
+    assert not list(tmp_path.rglob("*.tmp"))
+
+
+def test_a_failed_tool_write_prevents_service_start(tmp_path):
+    (tmp_path / "usr").write_text("not a directory")
+    marker = tmp_path / "started"
+    result = _install(tmp_path, restore_refresh_files(), command=f"open({str(marker)!r}, 'w')")
+    assert result.returncode != 0
+    assert not marker.exists()
+
+
+def test_the_reinstalled_tool_follows_the_marker_layout(tmp_path):
+    """The installed copy, not a test import, runs against a marker volume holding old-layout inputs."""
+    assert _install(tmp_path, restore_refresh_files()).returncode == 0
+    tool = tmp_path / "usr/local/bin/t3-usage-sync"
+    volume, userdata, home = tmp_path / "volume", tmp_path / "userdata", tmp_path / "home"
+    volume.mkdir()
+    (volume / ".usage-layout").write_text("records-1\n")
+    userdata.mkdir()
+    transcript = home / ".claude/projects/-work/session.jsonl"
+    transcript.parent.mkdir(parents=True)
+    transcript.write_text('{"type": "user"}\n')
+    rollout = home / ".codex/sessions/2026/12/04/rollout-1.jsonl"
+    rollout.parent.mkdir(parents=True)
+    rollout.write_text("{}\n")
+    env = {k: v for k, v in os.environ.items() if k not in {"CLAUDE_CONFIG_DIR", "T3_STORAGE_DIR"}}
+    env["SANDBOX_NAME"] = "restored-sandbox"
+    args = [sys.executable, str(tool), "--storage-dir", str(volume), "--userdata-dir", str(userdata), "--home-dir", str(home)]
+    status = subprocess.run([*args, "status"], capture_output=True, text=True, env=env, check=True)
+    assert "Layout:                  records-1" in status.stdout
+    subprocess.run([*args, "sync"], capture_output=True, text=True, env=env, check=True)
+    assert not (volume / "claude").exists() and not (volume / "codex").exists()
+    assert sorted(path.name for path in volume.iterdir()) == [".usage-layout", "cache", "conversations", "opencode"]

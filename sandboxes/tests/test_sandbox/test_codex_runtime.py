@@ -15,6 +15,7 @@ from sandbox._sandbox_startup import (
 )
 from sandbox.core import LaunchRequest
 from sandbox.launcher import SandboxLauncher
+from shared.image import restore_refresh_files
 
 
 def _delegate_target(text: str) -> dict:
@@ -38,7 +39,11 @@ def test_launch_applies_defaults_before_startup_without_touching_profile_or_t3(t
     startup.write_text('cat "$SYSTEM_CONFIG"; printf "\\nbranch=%s\\n" "$1"\n')
     branch = 'feature/$(touch should-not-run)'
     args = list(sandbox_startup_args(branch, str(startup), from_snapshot=from_snapshot))
-    defaults = json.loads(args[3])
+    payload = json.loads(args[3])
+    refreshed = set(restore_refresh_files())
+    # A snapshot launch also reinstalls the usage-sync tools; a fresh launch's image already has them.
+    assert set(payload) & refreshed == (refreshed if from_snapshot else set())
+    defaults = {path: text for path, text in payload.items() if path not in refreshed}
     assert set(defaults) == {
         CODEX_SYSTEM_CONFIG, CLAUDE_MANAGED_MEMORY, "/etc/claude-code/managed-settings.json",
         "/run/factory/t3-defaults.json", "/root/.config/opencode/opencode.json",
@@ -151,10 +156,13 @@ def test_launcher_provisions_agent_system_defaults_for_fresh_and_restored_sandbo
                                   from_snapshot=from_snapshot))
     args = create.call_args.args
     assert args == sandbox_startup_args("main", "/root/startup.sh", from_snapshot=bool(from_snapshot))
-    assert set(json.loads(args[3])) == {
+    expected = {
         "/etc/codex/config.toml", "/etc/claude-code/CLAUDE.md",
         "/etc/claude-code/managed-settings.json", "/run/factory/t3-defaults.json",
         "/root/.config/opencode/opencode.json",
     }
+    if from_snapshot:
+        expected |= set(restore_refresh_files())
+    assert set(json.loads(args[3])) == expected
     assert "CODEX_HOME" not in create.call_args.kwargs["env"]
     assert create.call_args.kwargs["env"]["CLAUDE_CODE_SUBAGENT_MODEL"] == "claude-haiku-5-5"

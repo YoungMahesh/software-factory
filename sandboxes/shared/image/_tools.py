@@ -72,7 +72,10 @@ class Tool:
 
     `install` is the path inside the image. `in_scripts_dir` links it into
     `/root/.scripts` under its own basename. `bin_aliases` and `scripts_aliases`
-    are extra symlink names in `/usr/local/bin` and `/root/.scripts`."""
+    are extra symlink names in `/usr/local/bin` and `/root/.scripts`.
+    `refresh_on_restore` marks a file that a launch from a Filesystem Snapshot
+    reinstalls, because a snapshot otherwise keeps the build it was captured from
+    (see `restore_refresh_files`)."""
 
     name: str
     source: Path
@@ -81,6 +84,7 @@ class Tool:
     in_scripts_dir: bool = False
     bin_aliases: tuple[str, ...] = ()
     scripts_aliases: tuple[str, ...] = ()
+    refresh_on_restore: bool = False
 
 
 TOOLS: tuple[Tool, ...] = (
@@ -138,9 +142,10 @@ TOOLS: tuple[Tool, ...] = (
         chmod=Chmod.GROUP,
         in_scripts_dir=True,
         bin_aliases=("t3_usage_sync",),
+        refresh_on_restore=True,
     ),
-    Tool("t3-usage-layout", LOCAL_T3_USAGE_LAYOUT, REMOTE_T3_USAGE_LAYOUT),
-    Tool("t3-usage-slim", LOCAL_T3_USAGE_SLIM, REMOTE_T3_USAGE_SLIM),
+    Tool("t3-usage-layout", LOCAL_T3_USAGE_LAYOUT, REMOTE_T3_USAGE_LAYOUT, refresh_on_restore=True),
+    Tool("t3-usage-slim", LOCAL_T3_USAGE_SLIM, REMOTE_T3_USAGE_SLIM, refresh_on_restore=True),
     Tool("writing-model", LOCAL_WRITING_MODEL, REMOTE_WRITING_MODEL),
     Tool("post-checkout", LOCAL_POST_CHECKOUT_HOOK, REMOTE_POST_CHECKOUT_HOOK, chmod=Chmod.AFTER_LINKS),
     Tool("desktop-service", LOCAL_DESKTOP_SERVICE, REMOTE_DESKTOP_SERVICE, chmod=Chmod.GROUP),
@@ -199,3 +204,16 @@ validate_tools(TOOLS)
 
 BASE_IMAGE_FILES: list[tuple[Path, str]] = [(tool.source, tool.install) for tool in TOOLS]
 BASE_TOOL_COMMANDS: tuple[str, ...] = _tool_commands(TOOLS)
+
+
+def restore_refresh_files(tools: tuple[Tool, ...] = TOOLS) -> dict[str, list[str | int]]:
+    """What a launch from a Filesystem Snapshot reinstalls: `{install path: [text, file mode]}`.
+
+    The usage sync decides what the T3 Code Persistent Storage Volume receives, so a snapshot
+    captured before ADR 0156 must not keep running its old copy (ADR 0156, amendment for #382).
+    A tool the image makes executable stays executable."""
+    return {
+        tool.install: [tool.source.read_text(encoding="utf-8"), 0o755 if tool.chmod else 0o644]
+        for tool in tools
+        if tool.refresh_on_restore
+    }
