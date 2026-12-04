@@ -4,14 +4,12 @@ from __future__ import annotations
 
 from importlib.resources import files
 import json
-import logging
 import time
 from typing import Any, Callable, Mapping
 
 from sandbox.agent_config._compiler import resolve_effective_spec
 from sandbox.agent_config._core import load_default
 
-logger = logging.getLogger(__name__)
 _EXEC_TIMEOUT_SECS = 60
 
 
@@ -57,30 +55,6 @@ def apply_on_launch(sandbox: Any, config: Mapping[str, str], log: Callable[[str]
         log(f"✍️ {result.get('message', 'Writing Model not applied')}")
     except Exception as exc:
         log(f"⚠️ Writing Model was not applied: {type(exc).__name__}")
-
-
-def _apply_one(info: dict[str, Any], entry_id: str) -> dict[str, Any]:
-    row = {"sandbox_id": info["id"], "name": info.get("name") or info["id"], "profile": info.get("profile")}
-    try:
-        from sandbox.lifecycle import lookup_sandbox
-        sandbox, _, error = lookup_sandbox(info["id"], info.get("profile"))
-        if sandbox is None:
-            return {**row, "status": "unreachable", "message": error or "Sandbox not found"}
-        from sandbox.apps._store import get_default_store
-        document = get_default_store().get_agent_config()[0]
-        entry = next(row for row in document["models"]["writing"] if row["id"] == entry_id)
-        result = apply_to_sandbox(sandbox, entry)
-    except Exception as exc:
-        logger.warning("Writing Model apply failed for %s: %s", info["id"], exc)
-        return {**row, "status": "unreachable", "message": f"Could not reach the sandbox ({type(exc).__name__})"}
-    message = result.get("message", "")
-    if "does not exist yet" in message:
-        status = "no_t3"
-    elif not result.get("ok"):
-        status = "skipped"
-    else:
-        status = "applied" if result.get("changed") else "unchanged"
-    return {**row, "status": status, "message": message}
 
 
 def apply_to_running(entry_id: str) -> list[dict[str, Any]]:

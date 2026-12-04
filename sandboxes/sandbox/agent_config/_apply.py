@@ -44,7 +44,7 @@ def _validate_effects() -> None:
 _validate_effects()
 
 
-def _driver(files: dict[str, str]) -> str:
+def _driver() -> str:
     """Check remote file contents, atomically install changes, then run the Writing Model patch."""
     from sandbox._sandbox_startup import INSTALL_DEFAULTS
 
@@ -54,15 +54,23 @@ def _driver(files: dict[str, str]) -> str:
     return "\n".join((
         "import json, subprocess, sys",
         "from pathlib import Path",
+        "def _same(path, text):",
+        "    try: return path.is_file() and not path.is_symlink() and path.read_text(encoding='utf-8') == text",
+        "    except (OSError, UnicodeDecodeError): return False",
         "files = json.loads(sys.argv[1])",
-        "changed = {name: text for name, text in files.items() if not Path(name).is_file() or Path(name).read_text(encoding='utf-8') != text}",
+        "changed = {name: text for name, text in files.items() if not _same(Path(name), text)}",
         "if changed:",
-        "    installed = subprocess.run(['python3', '-c', " + repr(INSTALL_DEFAULTS) + ", json.dumps(changed), 'true'], capture_output=True, text=True, timeout=60)",
+        "    try: installed = subprocess.run(['python3', '-c', " + repr(INSTALL_DEFAULTS) + ", json.dumps(changed), 'true'], capture_output=True, text=True, timeout=60)",
+        "    except subprocess.TimeoutExpired:",
+        "        print(json.dumps({'ok': False, 'applied': [], 'message': 'Compiled file install timed out'})); sys.exit(0)",
         "    if installed.returncode:",
         "        print(json.dumps({'ok': False, 'applied': [], 'message': 'Compiled files could not be installed'})); sys.exit(0)",
-        "patch = subprocess.run(['python3', '-c', " + repr(patch_source) + ", 'apply', sys.argv[2]], capture_output=True, text=True, timeout=60)",
-        "try: result = json.loads(patch.stdout.strip().splitlines()[-1])",
-        "except (ValueError, IndexError): result = {'ok': False, 'changed': False, 'message': 'The sandbox did not return a Writing Model result'}",
+        "try:",
+        "    patch = subprocess.run(['python3', '-c', " + repr(patch_source) + ", 'apply', sys.argv[2], *sys.argv[3:]], capture_output=True, text=True, timeout=60)",
+        "    try: result = json.loads(patch.stdout.strip().splitlines()[-1])",
+        "    except (ValueError, IndexError): result = {'ok': False, 'changed': False, 'message': 'The sandbox did not return a Writing Model result'}",
+        "except subprocess.TimeoutExpired:",
+        "    result = {'ok': False, 'changed': False, 'message': 'Writing Model patch timed out'}",
         "applied = list(changed)",
         "if result.get('changed'): applied.append('writing_model')",
         "result.update({'applied': applied})",
@@ -70,7 +78,17 @@ def _driver(files: dict[str, str]) -> str:
     ))
 
 
-def _apply_one(info: dict[str, Any], spec: dict[str, Any]) -> dict[str, Any]:
+def _writing_model_entry(spec: dict[str, Any]) -> dict[str, Any]:
+    selected = spec["writing_model"]["selected"]
+    entry = next((row for row in spec["models"]["writing"] if row["id"] == selected), None)
+    if entry is None:
+        raise ValueError(f"Unknown Writing Model {selected!r}")
+    return entry
+
+
+def _apply_sandbox(
+    info: dict[str, Any], files: dict[str, str], entry: dict[str, Any],
+) -> tuple[dict[str, Any], bool, bool]:
     identity = {"id": info["id"], "name": info.get("name") or info["id"], "profile": info.get("profile")}
     effects = {effect.path: effect.effect for effect in EFFECTS}
     try:
@@ -79,12 +97,10 @@ def _apply_one(info: dict[str, Any], spec: dict[str, Any]) -> dict[str, Any]:
         sandbox, _, error = lookup_sandbox(info["id"], info.get("profile"))
         if sandbox is None:
             return {"sandbox": identity, "ok": False, "applied": [], "needs_new_session": [],
-                    "needs_relaunch": [], "needs_new_sandbox": [], "message": error or "Sandbox not found",
-                    "_unreachable": True}
-        files = _compiler.compile_files(spec)
-        entry = next(row for row in spec["models"]["writing"] if row["id"] == spec["writing_model"]["selected"])
+                    "needs_relaunch": [], "needs_new_sandbox": [],
+                    "message": error or "Sandbox not found"}, False, True
         process = sandbox.exec(
-            "python3", "-c", _driver(files), json.dumps(files), json.dumps(entry), timeout=_TIMEOUT_SECS,
+            "python3", "-c", _driver(), json.dumps(files), json.dumps(entry), timeout=_TIMEOUT_SECS,
         )
         output = process.stdout.read()
         code = process.wait()
@@ -105,27 +121,32 @@ def _apply_one(info: dict[str, Any], spec: dict[str, Any]) -> dict[str, Any]:
             "needs_relaunch": pending["relaunch"],
             "needs_new_sandbox": pending["new_sandbox"],
             "message": result.get("message", ""),
-            "_writing_model_changed": bool(result.get("changed")),
-        }
+        }, bool(result.get("changed")), False
     except Exception as exc:
         logger.warning("Orchestration Spec apply failed for %s: %s", info["id"], exc)
         return {"sandbox": identity, "ok": False, "applied": [], "needs_new_session": [],
                 "needs_relaunch": [], "needs_new_sandbox": [],
-                "message": f"Could not reach the sandbox ({type(exc).__name__})",
-                "_writing_model_changed": False, "_unreachable": True}
+                "message": f"Could not reach the sandbox ({type(exc).__name__})"}, False, True
+
+
+def _apply_one(info: dict[str, Any], spec: dict[str, Any]) -> dict[str, Any]:
+    row, _, _ = _apply_sandbox(info, _compiler.compile_files(spec), _writing_model_entry(spec))
+    return row
+
+
+def _apply_running(spec: dict[str, Any]) -> list[tuple[dict[str, Any], bool, bool]]:
+    from sandbox.lifecycle import get_sandboxes
+
+    files = _compiler.compile_files(spec)
+    entry = _writing_model_entry(spec)
+    running = [row for row in get_sandboxes(app_name=None, all_apps=True, profile="all") if row.get("running")]
+    with ThreadPoolExecutor(max_workers=min(8, max(1, len(running)))) as pool:
+        return list(pool.map(lambda info: _apply_sandbox(info, files, entry), running))
 
 
 def apply_to_running(spec: dict[str, Any]) -> list[dict[str, Any]]:
     """Apply once per running sandbox, isolating failures and bounding each sandbox exec."""
-    from sandbox.lifecycle import get_sandboxes
-
-    running = [row for row in get_sandboxes(app_name=None, all_apps=True, profile="all") if row.get("running")]
-    with ThreadPoolExecutor(max_workers=min(8, max(1, len(running)))) as pool:
-        rows = list(pool.map(lambda info: _apply_one(info, spec), running))
-    for row in rows:
-        row.pop("_writing_model_changed", None)
-        row.pop("_unreachable", None)
-    return rows
+    return [row for row, _, _ in _apply_running(spec)]
 
 
 def apply_writing_model_to_running(entry_id: str) -> list[dict[str, Any]]:
@@ -135,20 +156,15 @@ def apply_writing_model_to_running(entry_id: str) -> list[dict[str, Any]]:
     spec = get_default_store().get_agent_config()[0]
     # Preserve the legacy endpoint's selected entry argument even if a caller races a save.
     spec = {**spec, "writing_model": {**spec["writing_model"], "selected": entry_id}}
-    from sandbox.lifecycle import get_sandboxes
-
-    running = [row for row in get_sandboxes(app_name=None, all_apps=True, profile="all") if row.get("running")]
-    with ThreadPoolExecutor(max_workers=min(8, max(1, len(running)))) as pool:
-        applied = list(pool.map(lambda info: _apply_one(info, spec), running))
     legacy = []
-    for row in applied:
+    for row, writing_model_changed, unreachable in _apply_running(spec):
         message = row["message"]
         if "does not exist yet" in message:
             status = "no_t3"
         elif not row["ok"]:
-            status = "unreachable" if row.get("_unreachable") else "skipped"
+            status = "unreachable" if unreachable else "skipped"
         else:
-            status = "applied" if row.get("_writing_model_changed") else "unchanged"
+            status = "applied" if writing_model_changed else "unchanged"
         sandbox = row["sandbox"]
         legacy.append({"sandbox_id": sandbox["id"], "name": sandbox["name"], "profile": sandbox["profile"],
                        "status": status, "message": message})
