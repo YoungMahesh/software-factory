@@ -124,9 +124,13 @@ def resolve(default: dict[str, dict[str, Any]], stored: dict[str, Any] | None) -
     return effective, states
 
 
-def custom_record(content: dict[str, Any], default: dict[str, Any]) -> dict[str, Any] | None:
+def custom_record(content: dict[str, Any], default: dict[str, Any], existing: dict[str, Any] | None = None) -> dict[str, Any] | None:
     if canonical(content) == canonical(default):
         return None
+    if existing and canonical(existing["content"]) == canonical(content):
+        # An unchanged section keeps its recorded default hash and saved-at, so saving some other
+        # section (or the whole document in the raw editor) never clears a "default changed" flag.
+        return existing
     return {"content": content, "default_hash": section_hash(default), "saved_at": datetime.now(timezone.utc).isoformat()}
 
 

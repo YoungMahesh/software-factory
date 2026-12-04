@@ -174,3 +174,44 @@ def test_http_routes_read_validate_save_atomically_and_reset(tmp_path, monkeypat
     assert valid.status_code == 200
     assert valid.json()["sections"]["writing_model"]["state"] == "customized"
     assert client.post("/api/agent-config/sections/writing_model/reset").json()["sections"]["writing_model"]["state"] == "following"
+
+
+def _stored_record(store):
+    from sandbox.agent_config._models import AgentConfigRecord
+
+    with store._tx(read_only=True) as conn:
+        return store._db_get_singleton(conn, "agent_config", AgentConfigRecord)
+
+
+def test_saving_other_sections_keeps_the_default_changed_flag(tmp_path, monkeypatch):
+    from sandbox.agent_config import _state
+
+    store = FactoryStateStore(db_path=tmp_path / "factory.db")
+    default = load_default()
+    custom_prompts = {**default["prompts"], "work_on_issues_template": "custom template"}
+    store.save_agent_config({"prompts": custom_prompts})
+    before = _stored_record(store).sections["prompts"]
+
+    moved = {**default, "prompts": {**default["prompts"], "issue_improvement_prompt": "A newer default prompt"}}
+    monkeypatch.setattr(_state, "load_default", lambda: moved)
+    assert store.get_agent_config()[1]["prompts"]["default_changed"] is True
+
+    # The raw editor saves the whole document; only the fallback section changes.
+    document, _ = store.get_agent_config()
+    document["fallback"] = Policy(enabled=True).model_dump(mode="json")
+    store.save_agent_config(document, replace=True)
+    _, states = store.get_agent_config()
+    assert states["fallback"]["state"] == "customized"
+    assert states["prompts"]["default_changed"] is True
+    assert _stored_record(store).sections["prompts"] == before
+
+    # The legacy Settings route re-sends the effective prompts and must not clear the flag either.
+    store.save_factory_settings(
+        "codex-luna", None, custom_prompts["work_on_issues_template"], custom_prompts["issue_improvement_prompt"]
+    )
+    assert store.get_agent_config()[1]["prompts"]["default_changed"] is True
+    assert _stored_record(store).sections["prompts"] == before
+
+    # Changing the section itself is a new save: it is stamped against the current default.
+    store.save_agent_config({"prompts": {**custom_prompts, "work_on_issues_template": "edited again"}})
+    assert store.get_agent_config()[1]["prompts"]["default_changed"] is False

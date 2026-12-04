@@ -1,6 +1,8 @@
 """SQLite persistence and import-once migration for Orchestration Spec sections."""
 from __future__ import annotations
 
+from typing import Any
+
 from ._core import custom_record, load_default, resolve, validate_document
 from ._models import AgentConfigRecord
 
@@ -61,9 +63,10 @@ class AgentConfigStateMixin:
             candidate = dict(defaults if replace else effective)
             candidate.update(sections)
             parsed = validate_document(candidate)
-            records = {} if replace else state.model_dump(mode="json")["sections"]
+            stored = state.model_dump(mode="json")["sections"]
+            records = {} if replace else dict(stored)
             for name in sections if not replace else parsed:
-                record = custom_record(parsed[name], defaults[name])
+                record = custom_record(parsed[name], defaults[name], stored.get(name))
                 if record is None:
                     records.pop(name, None)
                 else:
