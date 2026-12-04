@@ -1,4 +1,5 @@
 """Core Orchestration Spec registry, defaults, persistence and migration contracts."""
+import json
 import pytest
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
@@ -6,10 +7,7 @@ from fastapi.testclient import TestClient
 from sandbox.agent_config._core import load_default, section_hash, validate_document
 from sandbox.apps._store import FactoryStateStore
 from sandbox.model_fallback._models import Policy
-from shared.writing_model import DEFAULT_ENTRY, ENTRIES
-from sandbox.config import CLAUDE_SUBAGENT_MODEL
-from sandbox.automations._models import AUTOMATION_MODELS
-from sandbox.apps._models import DEFAULT_ANTIGRAVITY_MODELS
+from sandbox.agent_config._compiler import compile_claude_subagent_model
 from sandbox.writing_model._settings import DEFAULT_ISSUE_IMPROVEMENT_PROMPT, DEFAULT_WORK_ON_ISSUES_TEMPLATE
 from sandbox.agent_config._routes import get_schema, validate_agent_config, YamlDocument
 from sandbox.agent_config._core import yaml_text
@@ -29,7 +27,7 @@ def test_registry_and_builtin_default_validate():
 
 def test_builtin_default_characterizes_every_migrated_source():
     default = load_default()
-    assert default["subagents"]["force_subagent_model"] == CLAUDE_SUBAGENT_MODEL
+    assert compile_claude_subagent_model(default) == default["subagents"]["force_subagent_model"]
     assert default["subagents"]["roles"]["default"]["delegate"] == {
         "provider": "codex", "model": "gpt-6-luna", "effort": "xhigh"
     }
@@ -38,15 +36,12 @@ def test_builtin_default_characterizes_every_migrated_source():
         {"provider": "claude", "model": "claude-haiku-5-5", "effort": "medium"}
     ]
     assert default["t3"]["default_thread_env_mode"] == "worktree"
-    assert default["t3"]["models"] == list(AUTOMATION_MODELS)
-    assert default["writing_model"]["selected"] == DEFAULT_ENTRY
-    assert [entry["id"] for entry in default["models"]["writing"]] == list(ENTRIES)
-    for entry in default["models"]["writing"]:
-        source = ENTRIES[entry["id"]]
-        assert (entry["provider"], entry["model"], entry["label"], entry["options"]) == (
-            source["provider"], source["model"], source["label"], source["options"]
-        )
-    assert default["models"]["builder"][:3] == [entry.model_dump() for entry in DEFAULT_ANTIGRAVITY_MODELS]
+    assert len(default["t3"]["models"]) == 13
+    assert default["writing_model"]["selected"] == "antigravity-hydrogen-low"
+    assert [entry["id"] for entry in default["models"]["writing"]] == [
+        "antigravity-hydrogen-low", "codex-luna", "claude-haiku", "opencode-mimo-free",
+    ]
+    assert len(default["models"]["builder"]) == 6
     assert [(entry["provider"], entry["model"]) for entry in default["models"]["builder"][3:]] == [
         ("opencode", "default"), ("codex", "gpt-5.4"), ("claudeAgent", "claude-opus-5-5")
     ]
@@ -67,12 +62,12 @@ def test_registry_rejects_duplicate_names_and_missing_models():
 
 
 def test_builtin_t3_defaults_match_the_repository_files():
+    from sandbox.agent_config._compiler import compile_t3_defaults
+
     default = load_default()
     root = Path(__file__).resolve().parents[2]
     t3 = (root / "t3.json").read_text()
-    startup = (root / "sandboxes/shared/startup.d/services/20-t3-server.sh").read_text()
-    assert '"defaultThreadEnvMode": "worktree"' in t3
-    assert 'settings["defaultThreadEnvMode"] = "worktree"' in startup
+    assert json.loads(t3)["defaultThreadEnvMode"] == compile_t3_defaults(default)["defaultThreadEnvMode"]
     codex = (root / "sandboxes/shared/codex-config.toml").read_text()
     claude = (root / "sandboxes/shared/claude-managed-memory.md").read_text()
     for source in (codex, claude):

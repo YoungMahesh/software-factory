@@ -10,23 +10,6 @@ Provider = Literal["codex", "claude", "antigravity"]
 RunStatus = Literal["queued", "preparing", "running", "checking", "publishing", "cancel_requested", "completed", "no_change", "needs_decision", "quota_blocked", "failed", "timed_out", "cancelled", "interrupted", "missed", "skipped", "needs_verification"]
 TERMINAL = {"completed", "no_change", "needs_decision", "quota_blocked", "failed", "timed_out", "cancelled", "interrupted", "missed", "skipped", "needs_verification"}
 
-AUTOMATION_MODELS: tuple[dict[str, Any], ...] = (
-    {"provider": "codex", "model": "gpt-6.2-sol", "label": "Codex · GPT-6.2 Sol", "option_key": "reasoningEffort", "options": ["low", "medium", "high", "xhigh", "max", "ultra"], "default_option": "low"},
-    {"provider": "codex", "model": "gpt-6.2-astra", "label": "Codex · GPT-6.2 Astra", "option_key": "reasoningEffort", "options": ["low", "medium", "high", "xhigh", "max", "ultra"], "default_option": "low"},
-    {"provider": "codex", "model": "gpt-6.1-terra", "label": "Codex · GPT-6.1 Terra", "option_key": "reasoningEffort", "options": ["low", "medium", "high", "xhigh", "max", "ultra"], "default_option": "low"},
-    {"provider": "codex", "model": "gpt-6.1-sol", "label": "Codex · GPT-6.1 Sol", "option_key": "reasoningEffort", "options": ["low", "medium", "high", "xhigh", "max", "ultra"], "default_option": "low"},
-    {"provider": "codex", "model": "gpt-6-astra", "label": "Codex · GPT-6 Astra", "option_key": "reasoningEffort", "options": ["low", "medium", "high", "xhigh", "max", "ultra"], "default_option": "medium"},
-    {"provider": "codex", "model": "gpt-6-luna", "label": "Codex · GPT-6 Luna", "option_key": "reasoningEffort", "options": ["low", "medium", "high", "xhigh", "max"], "default_option": "medium"},
-    {"provider": "claude", "model": "claude-opus-5-5", "label": "Claude · Opus 5.5", "option_key": "effort", "options": ["low", "medium", "high", "xhigh", "max", "ultrathink"], "default_option": "medium"},
-    {"provider": "claude", "model": "claude-sonnet-5-5", "label": "Claude · Sonnet 5.5", "option_key": "effort", "options": ["low", "medium", "high", "xhigh", "max", "ultrathink"], "default_option": "high"},
-    {"provider": "claude", "model": "claude-fable-5-2", "label": "Claude · Fable 5.2", "option_key": "effort", "options": ["low", "medium", "high", "xhigh", "max", "ultrathink"], "default_option": "medium"},
-    {"provider": "claude", "model": "claude-haiku-5-5", "label": "Claude · Haiku 5.5", "option_key": "effort", "options": ["low", "medium", "high", "xhigh", "max", "ultrathink"], "default_option": "medium"},
-    {"provider": "antigravity", "model": "gemini-4-hydrogen", "label": "Antigravity · Gemini 4 Hydrogen", "option_key": "thought_level", "options": ["low", "medium", "high", "xhigh"], "default_option": "xhigh"},
-    {"provider": "antigravity", "model": "gemini-3.8-flash", "label": "Antigravity · Gemini 3.8 Flash", "option_key": "thought_level", "options": ["low", "medium", "high"], "default_option": "high"},
-    {"provider": "antigravity", "model": "claude-sonnet-4-6", "label": "Antigravity · Claude Sonnet 4.6", "option_key": "thought_level", "options": ["low", "medium", "high", "xhigh"], "default_option": "high"},
-)
-
-
 def resolve_catalog_repository(
     catalog: Any,
     raw: str,

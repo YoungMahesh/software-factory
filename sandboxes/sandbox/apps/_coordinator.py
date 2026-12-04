@@ -26,7 +26,6 @@ from ._github_repos import (
     normalize_repo_spec,
 )
 from ._models import (
-    DEFAULT_ANTIGRAVITY_MODELS,
     CreateAppPayload,
     FactoryAppRecord,
     FactoryAppView,
@@ -106,16 +105,16 @@ class LaunchCoordinator:
 
     def list_available_models(self) -> list[ModelChoice]:
         """Returns advertised builder model choices based on factory configuration."""
-        models = list(DEFAULT_ANTIGRAVITY_MODELS)
+        configured = self.store.get_agent_config()[0]["models"]["builder"]
         env = self._effective_env()
         from sandbox.opencode import is_available as opencode_available
-        if opencode_available(env, self.store):
-            models.append(ModelChoice(provider="opencode", model="default", label="OpenCode · Default"))
-        if host_config.pool_prefix("codex", env):
-            models.append(ModelChoice(provider="codex", model="gpt-5.4", label="Codex · Default"))
-        if host_config.pool_prefix("claude", env):
-            models.append(ModelChoice(provider="claudeAgent", model="claude-opus-5-5", label="Claude Code · Default"))
-        return models
+        available = {
+            "antigravity": True,
+            "opencode": opencode_available(env, self.store),
+            "codex": host_config.pool_prefix("codex", env),
+            "claudeAgent": host_config.pool_prefix("claude", env),
+        }
+        return [ModelChoice.model_validate(row) for row in configured if available.get(row["provider"], True)]
 
     def get_repo_catalog(self) -> RepositoryCatalogCache:
         """Returns the persisted Repository Catalog Cache without querying GitHub."""
@@ -148,10 +147,12 @@ class LaunchCoordinator:
 
         app_id = f"app_{uuid.uuid4().hex[:12]}"
         request_id = f"req_{uuid.uuid4().hex[:12]}"
-        app = build_factory_app_record(payload, app_id=app_id, request_id=request_id, repo_full=repo_full)
-        from sandbox.model_fallback import resolve_sequence
+        builder_catalog = self.store.get_agent_config()[0]["models"]["builder"]
+        app = build_factory_app_record(payload, app_id=app_id, request_id=request_id, repo_full=repo_full,
+                                       builder_catalog=builder_catalog)
+        from sandbox.model_fallback import Policy, resolve_sequence
         app = app.model_copy(update={"fallback": payload.fallback, "fallback_sequence": resolve_sequence(
-            payload.fallback, self.store.get_fallback_policy(), app.provider, app.model,
+            payload.fallback, Policy.model_validate(self.store.get_agent_config()[0]["fallback"]), app.provider, app.model,
         )})
         if app.requested_sandbox_id:
             check_sandbox_choice(self.store, app, app.requested_sandbox_id)

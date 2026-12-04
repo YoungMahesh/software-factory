@@ -23,9 +23,13 @@ from sandbox.config import DEFAULT_METRO_PORT, DEFAULT_T3_PORT, DEFAULT_XFCE_POR
 from shared.image import DEFAULT_T3_USAGE_VOLUME
 from sandbox.model_fallback import Choice, EnrollmentRequest
 
-DEFAULT_BUILDER_PROVIDER = "antigravity"
-DEFAULT_BUILDER_MODEL = "gemini-4-hydrogen"
 DEFAULT_APP_BASE_PORT = 3001
+
+
+def _default_builder_entry() -> dict:
+    from sandbox.agent_config._core import load_default
+
+    return next(row for row in load_default()["models"]["builder"] if row["is_default"])
 
 MAX_LAUNCH_LOG_LINES = 80
 
@@ -91,8 +95,8 @@ class CreateAppPayload(BaseModel):
     xfce_password: str | None = None
     profile: str | None = None
     sandbox_id: str | None = None
-    provider: str = DEFAULT_BUILDER_PROVIDER
-    model: str = DEFAULT_BUILDER_MODEL
+    provider: str = Field(default_factory=lambda: _default_builder_entry()["provider"])
+    model: str = Field(default_factory=lambda: _default_builder_entry()["model"])
     thought_level: str | None = None
     fallback: EnrollmentRequest = Field(default_factory=EnrollmentRequest)
 
@@ -167,8 +171,8 @@ class FactoryAppRecord(BaseModel):
     xfce_password: str | None = None
     profile: str | None = None
     provider_instance_id: str | None = None
-    provider: str = DEFAULT_BUILDER_PROVIDER
-    model: str = DEFAULT_BUILDER_MODEL
+    provider: str = Field(default_factory=lambda: _default_builder_entry()["provider"])
+    model: str = Field(default_factory=lambda: _default_builder_entry()["model"])
     thought_level: str | None = None
     fallback: EnrollmentRequest = Field(default_factory=EnrollmentRequest)
     fallback_sequence: list[Choice] = Field(default_factory=list)
@@ -271,58 +275,23 @@ STEP_DEFINITIONS: tuple[tuple[LaunchStatus, str], ...] = cast(
     tuple((entry.status, entry.step_label) for entry in STAGES),
 )
 
-DEFAULT_ANTIGRAVITY_MODELS: list[ModelChoice] = [
-    ModelChoice(
-        provider="antigravity",
-        model="gemini-4-hydrogen",
-        label="Antigravity · Gemini 4 Hydrogen",
-        is_default=True,
-        thought_levels=[
-            ModelOption(id="low", label="Low"),
-            ModelOption(id="medium", label="Medium"),
-            ModelOption(id="high", label="High"),
-            ModelOption(id="xhigh", label="Extra"),
-        ],
-        default_thought_level="xhigh",
-    ),
-    ModelChoice(
-        provider="antigravity",
-        model="gemini-3.8-flash",
-        label="Antigravity · Gemini 3.8 Flash",
-        thought_levels=[
-            ModelOption(id="low", label="Low"),
-            ModelOption(id="medium", label="Medium"),
-            ModelOption(id="high", label="High"),
-        ],
-        default_thought_level="high",
-    ),
-    ModelChoice(
-        provider="antigravity",
-        model="claude-sonnet-4-6",
-        label="Antigravity · Claude Sonnet 4.6",
-        thought_levels=[
-            ModelOption(id="low", label="Low"),
-            ModelOption(id="medium", label="Medium"),
-            ModelOption(id="high", label="High"),
-            ModelOption(id="xhigh", label="Extra"),
-        ],
-        default_thought_level="high",
-    ),
-]
-
-
 def resolve_default_thought_level(
     provider: str,
     model: str,
     explicit: str | None = None,
+    catalog: list[dict] | None = None,
 ) -> str | None:
     """Returns explicit thought_level when provided, else the catalog default for provider/model."""
     clean = (explicit or "").strip()
     if clean:
         return clean
-    for choice in DEFAULT_ANTIGRAVITY_MODELS:
-        if choice.provider == provider and choice.model == model:
-            return choice.default_thought_level
+    if catalog is None:
+        from sandbox.agent_config._core import load_default
+
+        catalog = load_default()["models"]["builder"]
+    for choice in catalog:
+        if choice["provider"] == provider and choice["model"] == model:
+            return choice.get("default_thought_level")
     return None
 
 
@@ -332,6 +301,7 @@ def build_factory_app_record(
     app_id: str,
     request_id: str,
     repo_full: str | None,
+    builder_catalog: list[dict] | None = None,
 ) -> FactoryAppRecord:
     """Constructs a FactoryAppRecord from a validated CreateAppPayload and resolved repo."""
     slug = derive_app_slug(payload.prompt, payload.name, repo=repo_full)
@@ -342,9 +312,8 @@ def build_factory_app_record(
     effective_vm = bool(payload.vm or payload.xfce)
     effective_rn = bool(payload.react_native or mobile_app)
     effective_memory = payload.memory if effective_vm else None
-    provider = payload.provider or DEFAULT_BUILDER_PROVIDER
-    model = payload.model or DEFAULT_BUILDER_MODEL
-    thought_level = resolve_default_thought_level(provider, model, payload.thought_level)
+    provider, model = payload.provider, payload.model
+    thought_level = resolve_default_thought_level(provider, model, payload.thought_level, builder_catalog)
     repo_base_path = shared_repo_base_dir(repo_full) if repo_full else None
     worktree_branch = derive_worktree_branch(slug, app_id) if repo_full else None
     return FactoryAppRecord(

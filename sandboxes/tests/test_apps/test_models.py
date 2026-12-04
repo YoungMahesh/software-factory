@@ -5,10 +5,9 @@ from __future__ import annotations
 import unittest
 
 from pydantic import ValidationError
+from sandbox.agent_config._core import load_default
 
 from sandbox.apps import (
-    DEFAULT_BUILDER_MODEL,
-    DEFAULT_BUILDER_PROVIDER,
     CreateAppPayload,
     build_direct_chat_url,
     build_initial_thread_prompt,
@@ -29,8 +28,9 @@ class TestAppModels(unittest.TestCase):
         self.assertTrue(payload.modal)
         self.assertTrue(payload.sops)
         self.assertTrue(payload.no_cloudflare)
-        self.assertEqual(payload.provider, DEFAULT_BUILDER_PROVIDER)
-        self.assertEqual(payload.model, DEFAULT_BUILDER_MODEL)
+        default = next(row for row in load_default()["models"]["builder"] if row["is_default"])
+        self.assertEqual(payload.provider, default["provider"])
+        self.assertEqual(payload.model, default["model"])
         self.assertIsNone(payload.thought_level)
 
         with self.assertRaises(ValidationError):

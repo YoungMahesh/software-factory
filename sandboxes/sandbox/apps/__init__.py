@@ -16,8 +16,6 @@ from ._github_repos import (
 )
 from ._models import (
     DEFAULT_APP_BASE_PORT,
-    DEFAULT_BUILDER_MODEL,
-    DEFAULT_BUILDER_PROVIDER,
     CreateAppPayload,
     FactoryAppRecord,
     FactoryAppView,
@@ -62,8 +60,6 @@ __all__ = [
     "CachedScratchpadNote",
     "CreateAppPayload",
     "DEFAULT_APP_BASE_PORT",
-    "DEFAULT_BUILDER_MODEL",
-    "DEFAULT_BUILDER_PROVIDER",
     "FactoryAppRecord",
     "FactoryAppView",
     "FactoryStateStore",
