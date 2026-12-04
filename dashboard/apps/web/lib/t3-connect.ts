@@ -10,12 +10,12 @@ export function t3ConnectNeedsPolling(view: T3ConnectView): boolean {
     view.links.some((link) => link.status === "linking" || link.status === "unlinking");
 }
 
-export function t3ConnectDefaultEnabled(view: T3ConnectView, t3Enabled: boolean): boolean {
-  return t3Enabled && view.status === "signed_in";
+export function t3ConnectDefaultEnabled(view: T3ConnectView): boolean {
+  return view.status === "signed_in";
 }
 
-export function resolveT3ConnectLaunchRequest(view: T3ConnectView, t3Enabled: boolean, requested: boolean): boolean {
-  return t3Enabled && view.status === "signed_in" && requested;
+export function resolveT3ConnectLaunchRequest(view: T3ConnectView, requested: boolean): boolean {
+  return view.status === "signed_in" && requested;
 }
 
 export function safeT3ConnectMessage(message: string): string {

@@ -81,7 +81,6 @@ function SnapshotLaunchModalContent({
   const [name, setName] = useState(deriveLaunchName(target));
   const [vm, setVm] = useState(isVm);
   const [memory, setMemory] = useState<number | null>(isVm ? 1 : null);
-  const [t3, setT3] = useState(true);
   const [modalSdk, setModalSdk] = useState(true);
   const [sops, setSops] = useState(true);
   const [submitting, setSubmitting] = useState(false);
@@ -98,7 +97,6 @@ function SnapshotLaunchModalContent({
           vm,
           memory: vm ? memory : null,
           sops,
-          t3,
           modal: modalSdk,
         }),
       });
@@ -236,16 +234,7 @@ function SnapshotLaunchModalContent({
 
           <div className="space-y-2">
             <span className="block text-xs font-medium text-muted">Integrated Tooling</span>
-            <div className="grid grid-cols-1 sm:grid-cols-3 gap-2 text-xs text-ink">
-              <label className="flex items-center gap-2 bg-surface-soft p-2.5 rounded-lg border border-hairline cursor-pointer">
-                <input
-                  type="checkbox"
-                  checked={t3}
-                  onChange={(e) => setT3(e.target.checked)}
-                  className="rounded border-hairline text-primary focus:ring-0"
-                />
-                <span>T3 Code Server</span>
-              </label>
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 text-xs text-ink">
               <label className="flex items-center gap-2 bg-surface-soft p-2.5 rounded-lg border border-hairline cursor-pointer">
                 <input
                   type="checkbox"

@@ -156,6 +156,23 @@ describe("the new Connections cards", () => {
 });
 
 describe("gating the new features", () => {
+  it("keeps T3 mandatory in a fresh launch and always reviews provider sign-ins", () => {
+    const html = renderWithDashboard(
+      createElement(FreshSandboxModal, {
+        open: true,
+        profiles: [],
+        selectedProfile: "all",
+        t3Connect: EMPTY_T3_CONNECT,
+        onClose: vi.fn(),
+        onToast: vi.fn(),
+        onLaunched: vi.fn(),
+      }),
+      createDashboard({ initial: { hostConfig: hostConfig(), connections: modal } }),
+    );
+    expect(html).not.toContain("T3 Code Server");
+    expect(html).toContain("Sign-ins for this sandbox");
+  });
+
   it("the Builder lists the missing items, and the launch dialog says what a missing key limits", () => {
     const missing = hostConfig(["tunnel_token", "age_private_key"], false);
     expect(render(BuilderPage, missing)).toContain('data-checklist-item="age-key"');

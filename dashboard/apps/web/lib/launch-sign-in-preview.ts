@@ -31,14 +31,10 @@ export function createSignInPreviewObserver(
 
   return {
     cancel,
-    async load(modalProfile: string, enabled: boolean) {
+    async load(modalProfile: string) {
       cancel();
       const current = generation;
       const scope = signInPreviewScope(modalProfile);
-      if (!enabled) {
-        publish({ ...emptySignInPreview, scope });
-        return;
-      }
       controller = new AbortController();
       publish({ scope, loading: true, preview: null, error: "" });
       try {

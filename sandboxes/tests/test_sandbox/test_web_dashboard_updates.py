@@ -67,18 +67,27 @@ class TestSandboxWebDashboardUpdates(unittest.TestCase):
         builder_src = (web_root / "app" / "page.tsx").read_text(encoding="utf-8")
         self.assertNotIn("openFreshLaunchModal", builder_src)
         for token in (
-            "t3_usage_volume",
-            "t3_port",
-            "t3_ssh_host",
-            "no_t3_persist",
             "no_cloudflare",
             "full_clone",
-            "browser",
             "react_native",
             "xfce_port",
             "xfce_password",
         ):
             self.assertIn(token, builder_src)
+        for removed_token in (
+            "t3_usage_volume",
+            "t3_port",
+            "t3_ssh_host",
+            "no_t3_persist",
+            "builderDraft.browser",
+            "Headless Google Chrome",
+            "T3 Code Server",
+            "Persist T3 Usage Volume",
+            "T3 Usage Volume",
+            "T3 Server Port",
+            "T3 SSH Host",
+        ):
+            self.assertNotIn(removed_token, builder_src)
 
     def test_fresh_sandbox_launch_defaults_to_vm_with_1gb_memory(self):
         defaults = FreshSandboxLaunchPayload()

@@ -31,3 +31,15 @@ describe("snapshot launch name", () => {
     },
   );
 });
+
+describe("snapshot launch controls", () => {
+  it("does not offer T3 as a selectable snapshot launch feature", () => {
+    const html = renderWithDashboard(createElement(SnapshotLaunchModal, {
+      target: { image_id: "im-1234567890", name: "golden" },
+      profiles: [], selectedProfile: "all",
+      onClose: vi.fn(), onToast: vi.fn(), onLaunched: vi.fn(),
+    }));
+    expect(html).not.toContain("T3 Code Server");
+    expect(html).not.toContain('"t3":');
+  });
+});

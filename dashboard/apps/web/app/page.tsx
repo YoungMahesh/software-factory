@@ -449,15 +449,6 @@ export default function BuilderPage() {
                         />
                         <span>Linux VM Sandbox Mode (Docker runtime)</span>
                       </label>
-                      <label className="flex items-center gap-2 cursor-not-allowed select-none opacity-85">
-                        <input
-                          type="checkbox"
-                          checked={builderDraft.t3}
-                          disabled
-                          className="rounded border-hairline text-primary focus:ring-0"
-                        />
-                        <span>T3 Code Server (required for Builder)</span>
-                      </label>
                       <label className="flex items-center gap-2 cursor-pointer select-none">
                         <input
                           type="checkbox"
@@ -481,17 +472,6 @@ export default function BuilderPage() {
                         <span>Retain SOPS / Age Secret Keys</span>
                       </label>
                       <BlockedNotice featureId="central-config-store" className="sm:col-span-2" />
-                      <label className="flex items-center gap-2 cursor-pointer select-none">
-                        <input
-                          type="checkbox"
-                          checked={!builderDraft.no_t3_persist}
-                          onChange={(e) =>
-                            update({ no_t3_persist: !e.target.checked })
-                          }
-                          className="rounded border-hairline text-primary focus:ring-0"
-                        />
-                        <span>Persist T3 Usage Volume</span>
-                      </label>
                       {launchingNew && (
                         <label className="flex items-center gap-2 cursor-pointer select-none">
                           <input
@@ -533,17 +513,6 @@ export default function BuilderPage() {
                       <label className="flex items-center gap-2 cursor-pointer select-none">
                         <input
                           type="checkbox"
-                          checked={builderDraft.browser}
-                          onChange={(e) =>
-                            update({ browser: e.target.checked })
-                          }
-                          className="rounded border-hairline text-primary focus:ring-0"
-                        />
-                        <span>Headless Google Chrome</span>
-                      </label>
-                      <label className="flex items-center gap-2 cursor-pointer select-none">
-                        <input
-                          type="checkbox"
                           checked={builderDraft.react_native || builderDraft.mobile_app}
                           onChange={(e) =>
                             update({ react_native: e.target.checked })
@@ -567,46 +536,7 @@ export default function BuilderPage() {
                     </div>
 
                     {launchingNew && (
-                      <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 pt-2 border-t border-hairline">
-                        <div>
-                          <label className="block text-muted mb-1">T3 Usage Volume</label>
-                          <input
-                            type="text"
-                            value={builderDraft.t3_usage_volume}
-                            onChange={(e) =>
-                              update({ t3_usage_volume: e.target.value })
-                            }
-                            className="w-full bg-surface-soft border border-hairline rounded-lg px-2.5 py-2 sm:py-1.5 text-base sm:text-xs text-ink font-mono"
-                          />
-                        </div>
-                        <div>
-                          <label className="block text-muted mb-1">T3 Server Port</label>
-                          <input
-                            type="number"
-                            min={1024}
-                            max={65535}
-                            value={builderDraft.t3_port}
-                            onChange={(e) => {
-                              const val = Number.parseInt(e.target.value, 10);
-                              if (Number.isFinite(val)) {
-                                update({ t3_port: val });
-                              }
-                            }}
-                            className="w-full bg-surface-soft border border-hairline rounded-lg px-2.5 py-2 sm:py-1.5 text-base sm:text-xs text-ink font-mono"
-                          />
-                        </div>
-                        <div>
-                          <label className="block text-muted mb-1">T3 SSH Host (optional)</label>
-                          <input
-                            type="text"
-                            value={builderDraft.t3_ssh_host}
-                            onChange={(e) =>
-                              update({ t3_ssh_host: e.target.value })
-                            }
-                            placeholder="Sandbox instance name"
-                            className="w-full bg-surface-soft border border-hairline rounded-lg px-2.5 py-2 sm:py-1.5 text-base sm:text-xs text-ink font-mono"
-                          />
-                        </div>
+                      <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 pt-2 border-t border-hairline">
                         {(builderDraft.react_native || builderDraft.mobile_app) && (
                           <div>
                             <label className="block text-muted mb-1">Metro Bundler Port</label>

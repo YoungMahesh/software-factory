@@ -22,11 +22,10 @@ const signedIn: T3ConnectView = {
 
 describe("T3 Connect UI contract helpers", () => {
   it("defaults fresh T3 launches to linked only for a signed-in account", () => {
-    expect(t3ConnectDefaultEnabled(signedIn, true)).toBe(true);
-    expect(t3ConnectDefaultEnabled(signedIn, false)).toBe(false);
-    expect(t3ConnectDefaultEnabled(EMPTY_T3_CONNECT, true)).toBe(false);
-    expect(resolveT3ConnectLaunchRequest(signedIn, true, false)).toBe(false);
-    expect(resolveT3ConnectLaunchRequest(EMPTY_T3_CONNECT, true, true)).toBe(false);
+    expect(t3ConnectDefaultEnabled(signedIn)).toBe(true);
+    expect(t3ConnectDefaultEnabled(EMPTY_T3_CONNECT)).toBe(false);
+    expect(resolveT3ConnectLaunchRequest(signedIn, false)).toBe(false);
+    expect(resolveT3ConnectLaunchRequest(EMPTY_T3_CONNECT, true)).toBe(false);
   });
 
   it("polls pending sign-in and link lifecycle states, not stable state", () => {

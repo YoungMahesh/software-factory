@@ -19,11 +19,9 @@ const features = (patch: Record<string, unknown> = {}) => ({
   t3: true,
   vm: true,
   react_native: false,
-  browser: true,
   xfce: false,
   modal: true,
   sops: true,
-  t3_persist: true,
   created_at: "2026-11-30T10:00:00+00:00",
   updated_at: "2026-11-30T10:00:00+00:00",
   ...patch,
@@ -49,10 +47,17 @@ const required = (patch: Partial<BuilderDraftState> = {}, selected = "all") =>
 afterEach(() => vi.unstubAllGlobals());
 
 describe("what the Builder requires of a sandbox", () => {
-  it("is the default selection: a VM with Modal, SOPS and T3 usage persistence", () => {
+  it("does not send retired T3 or browser controls in the launch request", () => {
+    const body = launchRequestBody(draftWith({}), "all");
+    for (const field of ["t3", "no_t3_persist", "t3_usage_volume", "t3_port", "t3_ssh_host", "browser"]) {
+      expect(body).not.toHaveProperty(field);
+    }
+  });
+
+  it("is the default selection: a VM with Modal and SOPS", () => {
     expect(required()).toEqual({
-      profile: null, testing: false, vm: true, react_native: false, browser: false, xfce: false,
-      modal: true, sops: true, t3_persist: true,
+      profile: null, testing: false, vm: true, react_native: false, xfce: false,
+      modal: true, sops: true,
     });
   });
 
@@ -68,16 +73,13 @@ describe("what the Builder requires of a sandbox", () => {
     expect(required({}, "all").profile).toBeNull();
   });
 
-  it("does not require T3 usage persistence when it is switched off", () => {
-    expect(required({ no_t3_persist: true }).t3_persist).toBe(false);
-  });
 });
 
 describe("which sandboxes the Builder offers", () => {
   it("offers running sandboxes whose features cover the selection, including ones with more", () => {
     const offered = eligibleSandboxes(
       [sandbox("sb-plain"), sandbox("sb-rich", { features: { react_native: true, xfce: true } })],
-      required({ browser: true }),
+      required(),
     );
     expect(offered.map((s) => s.id)).toEqual(["sb-plain", "sb-rich"]);
   });
@@ -87,6 +89,7 @@ describe("which sandboxes the Builder offers", () => {
       sandbox("sb-no-rn"),
       sandbox("sb-unknown", { features: null }),
       sandbox("sb-no-t3", { features: { t3: false } }),
+      sandbox("sb-legacy-t3-unknown", { features: { t3: undefined } }),
       sandbox("sb-exited", { running: false }),
     ];
     expect(eligibleSandboxes(hidden, required({ mobile_app: true }))).toEqual([]);
@@ -107,7 +110,7 @@ describe("which sandboxes the Builder offers", () => {
 
   it("ignores settings: memory, ports and the like never filter", () => {
     const list = [sandbox("sb-1", { features: { memory: 1 } })];
-    expect(eligibleSandboxes(list, required({ memory: 8, t3_port: 9999, full_clone: true }))).toHaveLength(1);
+    expect(eligibleSandboxes(list, required({ memory: 8, full_clone: true }))).toHaveLength(1);
   });
 });
 

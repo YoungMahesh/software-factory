@@ -28,8 +28,7 @@ export function LaunchResultModal({
 
   const sshConfigText = getLaunchSshConfig(result);
   const sshCommandText = getLaunchSshCommand(result);
-  const hostAlias =
-    result.t3_ssh_host || result.sandbox_name || result.app_name || "sandbox";
+  const hostAlias = result.sandbox_name || result.app_name || "sandbox";
   const connectResult = result.t3_connect;
 
   return (
