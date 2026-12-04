@@ -28,7 +28,7 @@ modal-sandbox --from-snapshot <image-id> --name resumed-box
 modal-sandbox --from-snapshot <image-id> --name resumed-box --vm
 ```
 
-Use `--name` for a standalone restore or `--repo` for a repository launch, never both. Browser tooling is always available. T3 Code starts on port `3775` when it exists in the saved image; an older image without T3 restores without T3 services. Restoring does not rebuild an image with new tooling layers.
+Use `--name` for a standalone restore or `--repo` for a repository launch, never both. Browser tooling is always available. T3 Code starts on port `3775` when it exists in the saved image; an older image without T3 restores without T3 services, and the launch log says T3 is absent. The snapshot is not migrated, and restoring does not rebuild an image with new tooling layers. See [ADR 0152](../adr/0152-t3-code-is-part-of-every-development-sandbox.md).
 
 Startup resolves the saved workspace markers and preserves the existing virtualenv. It skips repository cloning and package installation. Updating `requirements.txt` in the factory therefore affects fresh launches, while a resumed sandbox needs a manual install to acquire new dependencies:
 
@@ -41,7 +41,7 @@ Review the resulting connection details. Each new sandbox has a new generated in
 
 In the Factory Dashboard's snapshot launch form, the editable name defaults to the recorded Source Sandbox name. Older snapshots without that metadata use the snapshot label with a trailing `snapshot` suffix removed, or part of the image ID when no useful label exists. The form adds no `resumed-` prefix and preserves that text when it is part of the saved name. The launcher still adds its normal unique instance suffix to the submitted name.
 
-With T3 Code enabled, fresh and snapshot launches both allocate available Codex and Claude Sign-ins from their configured Sign-in Pools. Each launch gets its own Sandbox Claims and mounted Sign-in volumes; claims are not inherited from the Source Sandbox. An unavailable or unconfigured pool leaves that provider available for manual sign-in. Reservation or volume validation failures fail the launch with the usual claim cleanup. Sign-in attachment does not install provider tools missing from an older image.
+Fresh and snapshot launches allocate available Codex and Claude Sign-ins from their configured Sign-in Pools. Each launch gets its own Sandbox Claims and mounted Sign-in volumes; claims are not inherited from the Source Sandbox. An unavailable or unconfigured pool leaves that provider available for manual sign-in. Reservation or volume validation failures fail the launch with the usual claim cleanup. Sign-in attachment does not install provider tools missing from an older image.
 
 ## Persistent volumes
 
