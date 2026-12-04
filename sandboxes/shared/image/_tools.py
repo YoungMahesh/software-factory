@@ -50,6 +50,8 @@ LOCAL_T3_USAGE_LAYOUT = SHARED_DIR / "t3_usage_layout.py"
 REMOTE_T3_USAGE_LAYOUT = "/usr/local/bin/t3_usage_layout.py"
 LOCAL_T3_USAGE_SLIM = SHARED_DIR / "t3_usage_slim.py"
 REMOTE_T3_USAGE_SLIM = "/usr/local/bin/t3_usage_slim.py"
+LOCAL_T3_USAGE_ROOTS = SHARED_DIR / "t3_usage_roots.py"
+REMOTE_T3_USAGE_ROOTS = "/usr/local/bin/t3_usage_roots.py"
 LOCAL_WRITING_MODEL = SHARED_DIR / "writing_model.py"
 REMOTE_WRITING_MODEL = "/usr/local/lib/factory/writing_model.py"
 LOCAL_POST_CHECKOUT_HOOK = SHARED_DIR / "git-hooks" / "post-checkout"
@@ -146,6 +148,7 @@ TOOLS: tuple[Tool, ...] = (
     ),
     Tool("t3-usage-layout", LOCAL_T3_USAGE_LAYOUT, REMOTE_T3_USAGE_LAYOUT, refresh_on_restore=True),
     Tool("t3-usage-slim", LOCAL_T3_USAGE_SLIM, REMOTE_T3_USAGE_SLIM, refresh_on_restore=True),
+    Tool("t3-usage-roots", LOCAL_T3_USAGE_ROOTS, REMOTE_T3_USAGE_ROOTS, refresh_on_restore=True),
     Tool("writing-model", LOCAL_WRITING_MODEL, REMOTE_WRITING_MODEL),
     Tool("post-checkout", LOCAL_POST_CHECKOUT_HOOK, REMOTE_POST_CHECKOUT_HOOK, chmod=Chmod.AFTER_LINKS),
     Tool("desktop-service", LOCAL_DESKTOP_SERVICE, REMOTE_DESKTOP_SERVICE, chmod=Chmod.GROUP),
