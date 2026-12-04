@@ -42,6 +42,7 @@ def make_service(factory_store, store: AutomationStore | None = None) -> Automat
         allowed_org=catalog.org,
         checker=queue.enqueue,
         sign_in_ready=ready,
+        model_catalog=lambda: factory_store.get_agent_config()[0]["t3"]["models"],
     )
 
 

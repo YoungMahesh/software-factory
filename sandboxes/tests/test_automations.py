@@ -7,7 +7,9 @@ from fastapi import FastAPI
 from fastapi.testclient import TestClient
 
 from sandbox.apps._github_repos import CachedGitHubRepo, RepositoryCatalogCache
+from sandbox.apps import FactoryStateStore
 from sandbox.automations import AutomationConflict, AutomationService, AutomationStore, Readiness, TaskCreate, TaskUpdate, create_router, dispatch_due
+from sandbox.automation_runtime._integration import make_service
 
 
 def setup(tmp_path, *, checker=None, clock=None):
@@ -25,6 +27,37 @@ def draft(service):
 def ready(service, task):
     task = service.store.get_task(task.id)
     return service.store.set_task(type(task).model_validate({**task.model_dump(), "readiness": {"ready": True, "detail": "ok", "checks": []}, "image_digest": "sha256:abc", "models": [{"provider": "codex", "sign_in_id": "main", "model": "gpt", "options": {}}]}))
+
+
+def test_standalone_service_uses_builtin_model_catalog(tmp_path):
+    from sandbox.agent_config._core import load_default
+
+    _, service = setup(tmp_path)
+    assert service.model_catalog is None
+    assert service.list()["models"] == load_default()["t3"]["models"]
+
+
+def test_composed_service_uses_effective_model_catalog_and_fails_closed(tmp_path):
+    factory = FactoryStateStore(root_dir=tmp_path / "factory")
+    factory.save_repo_catalog(RepositoryCatalogCache(
+        org="acme",
+        repos=[CachedGitHubRepo(full_name="acme/widgets", name="widgets", owner="acme", default_branch="trunk")],
+    ))
+    store = AutomationStore(factory.db_path)
+    service = make_service(factory, store)
+    expected = factory.get_agent_config()[0]["t3"]["models"]
+    assert service.list()["models"] == expected
+
+    def unavailable():
+        raise RuntimeError("Orchestration Spec unavailable")
+
+    factory.get_agent_config = unavailable
+    with pytest.raises(RuntimeError, match="Orchestration Spec unavailable"):
+        service.list()
+    app = FastAPI()
+    app.include_router(create_router(lambda: service, management_permission=lambda request: True))
+    response = TestClient(app, raise_server_exceptions=False).get("/api/automations")
+    assert response.status_code == 500
 
 
 def test_catalog_scope_revision_and_immutable_run_snapshot(tmp_path):
