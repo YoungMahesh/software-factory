@@ -237,7 +237,7 @@ def test_the_template_pins_one_pnpm_version_everywhere():
 
 
 def test_template_projects_decide_dependency_build_scripts_in_pnpm_workspace_yaml():
-    """pnpm 12 ignores package.json's `pnpm` key and fails an install with an undecided build script."""
+    """pnpm 12 reads build-script decisions from pnpm-workspace.yaml; undecided scripts are skipped."""
     projects = [*(TEMPLATE / "packages").glob("*/package.json"), TEMPLATE / "integration/fixtures/consumer/package.json", TEMPLATE / "base/package.json"]
     for manifest in projects:
         assert not re.search(r'"pnpm"\s*:', manifest.read_text(encoding="utf-8")), f"{manifest.relative_to(REPO)}: use pnpm-workspace.yaml"

@@ -12,6 +12,7 @@ import { authMigrations, authSchema, createAuth, toNextJsHandler } from "@repo/a
 - `BETTER_AUTH_SECRET` signs sessions. In production it is required: without it the auth route answers 500 and the rest of the app is unaffected. Outside production a development secret is used, so a clone runs without configuration. `next build` never needs it.
 - `NEXT_PUBLIC_APP_URL` is the public URL (default `http://localhost:3000`).
 - The tables `factory.user`, `factory.session`, `factory.account` and `factory.verification` ship in `migrations/`, tracked in `drizzle.__factory_auth_migrations` and applied by the `database` feature's `runMigrations`. A project that does not pass `authMigrations` never gets them.
+- `authSchema` is exported by this package and is the default `createAuth` schema. Keep the project's `db/schema.ts` limited to project tables: do not re-export the auth tables there. They stay in `factory` and are created by this package's `authMigrations`.
 - The `bearer` plugin is enabled, as in the existing template, so the mobile client can send the session token as a bearer token.
 
 ## Glue files (ADR 0137, decision 4)

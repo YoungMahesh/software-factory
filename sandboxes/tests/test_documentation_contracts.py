@@ -166,6 +166,12 @@ def test_connect_project_tarball_example_uses_feature_distribution_templates():
     assert expected in guide
     assert "`<distribution.repository>` with the config value" in guide
 
+    package_name_rule = "{name} is the package directory under packages/"
+    assert package_name_rule in registry["$comment"]
+    assert "database feature uses db" in registry["$comment"]
+    assert "`{name}` is the package directory under `packages/`" in guide
+    assert "the `database` feature uses the `db` directory" in guide
+
 
 def test_public_docs_do_not_reference_private_org_repo():
     public_files = [

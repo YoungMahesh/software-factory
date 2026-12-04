@@ -91,7 +91,7 @@ def test_the_web_compose_file_has_the_web_service_and_the_migrate_profile_servic
 def test_the_web_workspace_file_is_a_pnpm_12_workspace_with_an_explicit_build_policy():
     workspace = yaml.safe_load(text("web", "pnpm-workspace.yaml"))
     assert workspace["packages"] == ["apps/*", "packages/*"]
-    # pnpm 12 fails an install that has an unreviewed build script; the old keys are no longer read.
+    # pnpm 12.25.1 reports undecided scripts and exits 0, skipping them; the old keys are no longer read.
     assert workspace["allowBuilds"]["esbuild"] is True
     assert not {"onlyBuiltDependencies", "ignoredBuiltDependencies"} & set(workspace)
 

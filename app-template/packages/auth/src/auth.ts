@@ -17,8 +17,10 @@ export interface CreateAuthOptions {
   /** The project's Drizzle database, from `createDb(schema)`. */
   db: Parameters<typeof drizzleAdapter>[0];
   /**
-   * The project's schema module, which re-exports `user`, `session`, `account`
-   * and `verification` from this package. Defaults to this package's tables.
+   * The Better Auth Drizzle schema. Defaults to this package's `authSchema`,
+   * whose tables live in `factory` and are created by this package's
+   * `authMigrations`. Do not re-export these tables from the project's
+   * `db/schema.ts`; keep that module for project tables and references only.
    */
   schema?: Record<string, unknown>;
   /** The environment to read; defaults to `process.env`. */
