@@ -248,7 +248,7 @@ The Development Sandbox from which a Filesystem Snapshot was captured. Its ident
 The catalog of Filesystem Snapshots and their associated sandbox metadata. Removing a catalog entry does not delete the retained image.
 
 **T3 Code Persistent Storage Volume**:
-Persistent storage for T3 Code conversation history and usage records, retained independently of a Development Sandbox's lifetime.
+Persistent storage for T3 Code usage records, retained independently of a Development Sandbox's lifetime. It holds usage records only, not conversation history (ADR 0156).
 
 ### Agents, access, and sign-ins
 
