@@ -15,7 +15,8 @@ def _migrate_v1(document: dict[str, Any]) -> dict[str, Any]:
     from sandbox.agent_config._core import load_default
 
     sections = dict(document["sections"])
-    old_factory = sections.pop("factory_settings", {})
+    had_factory = "factory_settings" in sections
+    old_factory = sections.pop("factory_settings", None)
     fallback = sections.pop("model_fallback", None)
     moved: dict[str, dict] = {}
     defaults = load_default()
@@ -32,16 +33,19 @@ def _migrate_v1(document: dict[str, Any]) -> dict[str, Any]:
             moved["prompts"] = {**defaults["prompts"], **prompt_values}
         if "default_repository" in old_factory:
             sections["factory_settings"] = {"default_repository": old_factory["default_repository"]}
-    elif "factory_settings" in document["sections"]:
+    elif had_factory:
         sections["factory_settings"] = old_factory
     if isinstance(fallback, dict):
         moved["fallback"] = fallback
     elif fallback is not None:
         raise InvalidFile("The Model Fallback section must be an object.")
-    sections["orchestration_spec"] = {
-        "customized": moved,
-        "following": [name for name in defaults if name not in moved],
-    }
+    # A file that carried neither moved section has nothing to migrate. Adding the spec section
+    # anyway would make an import of such a file reset every section to the default.
+    if had_factory or fallback is not None:
+        sections["orchestration_spec"] = {
+            "customized": moved,
+            "following": [name for name in defaults if name not in moved],
+        }
     return {**document, "schema_version": 2, "sections": sections}
 
 

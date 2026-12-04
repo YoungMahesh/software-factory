@@ -3,7 +3,7 @@
 from sandbox.agent_config._core import canonical, load_default, validate_document
 from sandbox.agent_config._models import REGISTRY, SECTION_MODELS
 
-from ._plan import FieldChange, InvalidFile, SectionPlan, Skipped, change_of
+from ._plan import FieldChange, InvalidFile, SectionPlan, Skipped
 
 ID = "orchestration_spec"
 LABEL = "Orchestration Spec"
@@ -76,8 +76,11 @@ def plan(store, incoming: dict) -> SectionPlan:
     for name in _NAMES:
         before_state = current_states[name]["state"]
         after_state = "following" if canonical(target[name]) == canonical(defaults[name]) else "customized"
+        # Compare content, not just the following/customized state: a customized section that
+        # arrives with different content is a change even though both sides are "customized".
+        same = canonical(current[name]) == canonical(target[name])
         fields.append(FieldChange(name, _LABELS[name], before_state, after_state,
-                                  change_of(before_state, after_state)))
+                                  "unchanged" if same else "changed"))
     status = "unchanged" if all(field.change == "unchanged" for field in fields) else (
         "new" if all(state["state"] == "following" for state in current_states.values()) else "changed"
     )
