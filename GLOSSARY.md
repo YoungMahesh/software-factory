@@ -44,7 +44,7 @@ The area of the Factory Dashboard for creating and opening Builder Workspaces, w
 The area of the Factory Dashboard for managing the saved Sign-ins of each Provider (Codex, Claude, Antigravity, and OpenCode) and, for Codex and Claude, their Sandbox Claims.
 
 **Factory Settings**:
-The area of the Factory Dashboard, shared by all operators, for the Writing Model, Default Repository, Work on Issues Template, Issue Improvement Prompt, host defaults (such as git identity, timezone, and the sandbox SSH public key), Connections, Model Fallback defaults, Quota Refresher settings (the Ping Settings, Ping Interval, and No-ping Period), and the Settings Export and Credentials Transfer.
+The area of the Factory Dashboard, shared by all operators, for the Orchestration Spec (which holds the Writing Model, Work on Issues Template, Issue Improvement Prompt, and Model Fallback defaults), Default Repository, host defaults (such as git identity, timezone, and the sandbox SSH public key), Connections, Quota Refresher settings (the Ping Settings, Ping Interval, and No-ping Period), and the Settings Export and Credentials Transfer.
 _Avoid_: Preferences, Config page
 
 **Modal Sandbox CLI**:
@@ -366,7 +366,26 @@ A minimal provider request made by the Quota Refresher to start an eligible unus
 A successful Quota Ping for which the provider has not yet reported the five-hour window's reset time.
 
 **Shared Agent Configuration**:
-Factory-maintained editor and agent settings supplied to Development Sandboxes.
+Editor and agent settings supplied to Development Sandboxes, compiled from the Orchestration Spec.
+
+**Orchestration Spec**:
+The single operator-editable document, kept in Factory Settings, that declares how agents and subagents are chosen and instructed in Development Sandboxes and Automation Runs, together with the model catalogs, prompts, Writing Model, and Model Fallback defaults. It never holds a credential.
+_Avoid_: Agent config file, Orchestration config
+
+**Subagent Role**:
+A named, provider-neutral entry in the Orchestration Spec that says which model and effort a delegated or in-harness subagent uses for one kind of work, and which alternatives follow when it is unavailable.
+_Avoid_: Agent profile, Agent type
+
+**Delegation Policy**:
+The rules in the Orchestration Spec for how a parent agent hands work to Subagent Roles: which role applies, how many run at once, and whether each runs in isolation.
+
+**Built-in Default**:
+The version-controlled starting content of the Orchestration Spec that ships with the factory. A section the operator has not saved follows it.
+_Avoid_: Seed, Factory preset
+
+**Customized Section**:
+A section of the Orchestration Spec that the operator has saved and that therefore stays as saved, even when its Built-in Default changes. The Factory Dashboard flags it when the default has since changed, and the operator can reset it to the default.
+_Avoid_: Overridden section, Forked section
 
 **Shared Agent Skills**:
 Factory-maintained agent skills available across workspaces in a fresh Development Sandbox. A sandbox resumed from a Filesystem Snapshot retains the skills captured in that snapshot.

@@ -242,6 +242,7 @@ nav:
     - '0152: T3 Code Is Part of Every Development Sandbox': adr/0152-t3-code-is-part-of-every-development-sandbox.md
     - '0153: Provisioning Has One Path and Staging Credentials Have One Home': adr/0153-provisioning-has-one-path-and-staging-credentials-have-one-home.md
     - '0154: Staging Credentials Are Encrypted to a Key Project Sandboxes Do Not Hold': adr/0154-staging-credentials-are-encrypted-to-a-key-project-sandboxes-do-not-hold.md
+    - '0155: The Orchestration Spec Declares How Agents and Subagents Work': adr/0155-the-orchestration-spec-declares-how-agents-and-subagents-work.md
 - Agent Guidelines:
   - Domain Documentation: agents/domain.md
   - Issue Tracker: agents/issue-tracker.md
