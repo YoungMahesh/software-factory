@@ -173,11 +173,13 @@ Now `create-db` and `create-s3` will provision against your hosted Resource Plan
 
 ```bash
 # Provision a PostgreSQL database
-create-db app-db --write-env
+create-db app-db
 
 # Provision an S3 bucket
-create-s3 app-assets --write-env
+create-s3 app-assets
 ```
+
+`create-db` and `create-s3` print the connection details and write no file; connected project credentials are recorded with `modal-sandbox projects provision <repo> database` or `modal-sandbox projects provision <repo> object-storage` in `staging.env`.
 
 ---
 
