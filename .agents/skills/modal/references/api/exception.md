@@ -152,6 +152,23 @@ class ExecutionError(modal.exception.Error)
 
 Raised when something unexpected happened during runtime.
 
+## FunctionCallError
+
+
+```python
+class FunctionCallError(modal.exception.RemoteError)
+```
+
+Raised when a Function call fails with an exception that isn't unpickled locally.
+
+This happens when the caller turns off the `allow_pickle` setting, or when the Function returns its failure without
+pickled data (e.g. a Function defined with `allow_pickle=False`). The remote exception is described
+by its attributes instead of being re-raised.
+
+Attributes:
+    exception_repr: `repr()` of the remote exception.
+    remote_traceback: The remote exception's formatted traceback.
+
 ## FunctionTimeoutError
 
 
@@ -380,6 +397,15 @@ class SandboxFilesystemPermissionError(modal.exception.SandboxFilesystemError)
 ```
 
 Raised when permission is denied for a file operation in the sandbox.
+
+## SandboxPaused
+
+
+```python
+class SandboxPaused(modal.exception.Error)
+```
+
+Raised when a persistent Sandbox's session has stopped and the Sandbox can be resumed.
 
 ## SandboxTerminatedError
 

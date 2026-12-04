@@ -3,39 +3,13 @@
 Sandboxes are built to be secure-by-default, meaning that a default Sandbox has
 no ability to accept incoming network connections or access your Modal resources.
 
-## Outbound access control
-
 By default, Sandboxes can make outbound connections to any public IP address.
-Modal provides three levels of outbound network restriction:
+Connections to private, link-local and other reserved ranges are dropped.
 
-| Level                         | Parameter                   | What it controls                                               |
-| ----------------------------- | --------------------------- | -------------------------------------------------------------- |
-| **Full block**                | `block_network=True`        | Drops all outbound traffic.                                    |
-| **IP-range allowlist**        | `outbound_cidr_allowlist`   | Only allows traffic to the listed CIDR ranges (any protocol).  |
-| **Domain allowlist** *(Beta)* | `outbound_domain_allowlist` | Only allows TLS traffic (port 443) to the listed domain names. |
+## Blocking all network access
 
-`outbound_cidr_allowlist` and `outbound_domain_allowlist` can be combined additively - traffic that meets either criteria will be let through.
-
-Sidecars have their own outbound network policy; see [Sandbox Sidecars →
-Outbound access control](/docs/guide/sandbox-sidecars#outbound-access-control).
-
-<Callout variant="warning">
-Currently, DNS traffic is allowed without restriction except when all outbound traffic is blocked.
-</Callout>
-
-For advanced HTTPS inspection, the experimental `proxy_traffic_via_sidecar`
-option routes outbound TCP traffic on port 443 from the main container through
-a Sidecar. Relaying replaces the Sandbox's own controls on that traffic rather
-than adding to them: an `outbound_cidr_allowlist` continues to govern every
-other port, but stops applying to port 443, which is instead governed by the
-Sidecar's egress controls. See [Routing HTTPS traffic through a
-Sidecar](/docs/guide/sandbox-sidecars#routing-https-traffic-through-a-sidecar)
-for details.
-
-### Blocking all network access
-
-Set `block_network=True` to prevent the Sandbox from making any outbound
-connections:
+Set `block_network=True` on Sandbox creation to prevent the Sandbox from making any outbound
+connections. This is irrevocable during the Sandbox lifetime.
 
 <CodeTabs>
   {#snippet python()}
@@ -53,10 +27,18 @@ sb = modal.Sandbox.create(
 {#snippet javascript()}
 
 ```javascript notest
+import { ModalClient } from "modal";
+
+const modal = new ModalClient();
+const app = await modal.apps.fromName("sandbox-network", {
+  createIfMissing: true,
+});
+const image = modal.images.fromRegistry("python:3.13-slim");
 const sb = await modal.sandboxes.create(app, image, {
   command: ["python", "my_script.py"],
   blockNetwork: true,
 });
+await sb.terminate();
 ```
 
 {/snippet}
@@ -64,31 +46,51 @@ const sb = await modal.sandboxes.create(app, image, {
 {#snippet go()}
 
 ```go notest
-sb, err := mc.Sandboxes.Create(ctx, app, image, &modal.SandboxCreateParams{
-	Command:      []string{"python", "my_script.py"},
-	BlockNetwork: true,
-})
+package main
+
+import (
+	"context"
+
+	modal "github.com/modal-labs/modal-client/go"
+)
+
+func main() {
+	ctx := context.Background()
+	mc, _ := modal.NewClient()
+	app, _ := mc.Apps.FromName(ctx, "sandbox-network", &modal.AppFromNameParams{
+		CreateIfMissing: true,
+	})
+	image := mc.Images.FromRegistry("python:3.13-slim", nil)
+	sb, _ := mc.Sandboxes.Create(ctx, app, image, &modal.SandboxCreateParams{
+		Command:      []string{"python", "my_script.py"},
+		BlockNetwork: true,
+	})
+	sb.Terminate(ctx, nil)
+}
 ```
 
 {/snippet} </CodeTabs>
 
-When `block_network` is enabled, `outbound_cidr_allowlist`,
-`outbound_domain_allowlist`, and `inbound_cidr_allowlist` cannot be used.
+## Outbound access control
 
-### Restricting by IP range (CIDR allowlist)
+For more granular outbound networking control, Sandboxes support [Outbound Policies](/docs/guide/outbound-policies).
 
-Use `outbound_cidr_allowlist` to restrict outbound traffic to a set of IP
-ranges. All traffic to IPs outside these ranges (except traffic allowed by `outbound_domain_allowlist`) is blocked.
+They support blocking and allowing access per-destination based on domain names and CIDRs, as well as per-domain [Secret injection](/docs/guide/outbound-policies#secret-injection) on outbound HTTPS connections. Outbound Policies can be [changed while the Sandbox is running](/docs/guide/outbound-policies#changing-the-policy-of-a-running-sandbox).
+
+For example, to allow only TLS connections to PyPI and block everything else:
 
 <CodeTabs>
   {#snippet python()}
 
 ```python notest
-sb = modal.Sandbox.create(
-    "sleep", "infinity",
-    outbound_cidr_allowlist=["52.0.0.0/8", "10.0.1.0/24"],
-    app=app,
+policy = modal.OutboundPolicy(
+    routes=[
+        modal.OutboundRoute.tls(domains=["pypi.org", "files.pythonhosted.org"]),
+        modal.OutboundRoute.any().block(),
+    ],
 )
+
+sb = modal.Sandbox.create("sleep", "infinity", app=app, outbound_policy=policy)
 ```
 
 {/snippet}
@@ -98,7 +100,12 @@ sb = modal.Sandbox.create(
 ```javascript notest
 const sb = await modal.sandboxes.create(app, image, {
   command: ["sleep", "infinity"],
-  outboundCidrAllowlist: ["52.0.0.0/8", "10.0.1.0/24"],
+  outboundPolicy: new OutboundPolicy({
+    routes: [
+      OutboundRoute.tls({ domains: ["pypi.org", "files.pythonhosted.org"] }),
+      OutboundRoute.any().block(),
+    ],
+  }),
 });
 ```
 
@@ -108,217 +115,38 @@ const sb = await modal.sandboxes.create(app, image, {
 
 ```go notest
 sb, err := mc.Sandboxes.Create(ctx, app, image, &modal.SandboxCreateParams{
-	Command:               []string{"sleep", "infinity"},
-	OutboundCIDRAllowlist: &modal.Allowlist{Entries: []string{"52.0.0.0/8", "10.0.1.0/24"}},
+	Command: []string{"sleep", "infinity"},
+	OutboundPolicy: &modal.OutboundPolicy{
+		Routes: []modal.OutboundRoute{
+			modal.OutboundRouteTLS{Domains: []string{"pypi.org", "files.pythonhosted.org"}},
+			modal.OutboundRouteAny{Redirect: modal.OutboundBlock{}},
+		},
+	},
 })
 ```
 
 {/snippet} </CodeTabs>
 
-### Restricting by domain name (domain allowlist)
+<Callout variant="info">
 
-<Callout variant="beta" />
-
-Use `outbound_domain_allowlist` to restrict outbound TLS traffic to a set of
-domain names:
-
-<CodeTabs>
-  {#snippet python()}
-
-```python notest
-sb = modal.Sandbox.create(
-    "sleep", "infinity",
-    outbound_domain_allowlist=["api.openai.com", "*.github.com"],
-    app=app,
-)
-```
-
-{/snippet}
-
-{#snippet javascript()}
-
-```javascript notest
-const sb = await modal.sandboxes.create(app, image, {
-  command: ["sleep", "infinity"],
-  outboundDomainAllowlist: ["api.openai.com", "*.github.com"],
-});
-```
-
-{/snippet}
-
-{#snippet go()}
-
-```go notest
-sb, err := mc.Sandboxes.Create(ctx, app, image, &modal.SandboxCreateParams{
-	Command:                []string{"sleep", "infinity"},
-	OutboundDomainAllowlist: &modal.Allowlist{Entries: []string{"api.openai.com", "*.github.com"}},
-})
-```
-
-{/snippet} </CodeTabs>
-
-When a domain allowlist is set:
-
-* **TLS (port 443)** connections are allowed only to the listed domains, or to
-  IPs on a CIDR allowlist. Other connections are blocked and logged to the
-  Sandbox's system output stream.
-* **Non-TLS traffic** (HTTP, raw TCP, UDP) to IPs that are not on a CIDR
-  allowlist is **blocked**.
-
-Entries prefixed with `*.` match the parent domain and any subdomain:
-
-| Allowlist entry | Matches                                           | Does not match    |
-| --------------- | ------------------------------------------------- | ----------------- |
-| `example.com`   | `example.com`                                     | `sub.example.com` |
-| `*.example.com` | `example.com`, `a.example.com`, `a.b.example.com` | `evilexample.com` |
-
-#### How domain filtering works
-
-Domains are matched against the
-[SNI](https://en.wikipedia.org/wiki/Server_Name_Indication) in the TLS
-handshake, and Modal resolves that hostname itself rather than trusting the
-destination IP the Sandbox picked. TLS traffic is not decrypted, so the `Host`
-header, URL path, and body are never inspected.
-
-Encrypted Client Hello (ECH) is not supported. Modal only sees the outer public
-name, not the real hostname inside it, so an ECH connection is matched against
-that public name and is blocked unless the public name is on the allowlist.
-
-<Callout variant="warning">
-
-Two domains can share a TLS endpoint, such as two tenants of the same CDN. A
-Sandbox can reach a non-allowlisted domain there by sending an allowlisted SNI
-with the other name in the `Host` header, a technique called *domain fronting*.
-Many providers reject mismatched requests, but the allowlist itself does not
-prevent the mismatch.
-
-If you need protection against domain fronting, consider using a
-[Sidecar](/docs/guide/sandbox-sidecars) as a proxy.
-[This example](/docs/examples/sidecar_traffic_routing) shows how to configure a
-Sidecar as a domain allowlist.
+`outbound_cidr_allowlist`, `outbound_domain_allowlist` and
+`_experimental_outbound_policy` for Sandboxes are superseded by Outbound Policies.
+[See the migration guide](/docs/guide/migrate-outbound-policy).
 
 </Callout>
 
-### Updating the network policy at runtime
+When `block_network` is enabled, Outbound Policies can not be used. If you want to block outbound
+traffic at Sandbox start, but later change the policy, use an `OutboundPolicy` consisting of only
+`OutboundRoute.any().block()`.
 
-<Callout variant="alpha">
+Outbound Policies that default to blocking (`any().block()`) have [DNS lookups filtered to the listed domains](/docs/guide/outbound-policies#dns-lookups).
 
-This API is experimental and has [limitations](#dynamic-policy-limitations) that
-will be removed in a future release.
-
-</Callout>
-
-You can replace the outbound network policy of a running Sandbox without
-restarting it. This is useful when an agent's trust level changes mid-session —
-for example, starting with broad access while installing dependencies and then
-locking down to only the domains a tool needs.
-
-<CodeTabs>
-  {#snippet python()}
-
-```python notest
-# Start with all outbound traffic allowed.
-sb = modal.Sandbox.create(
-    "sleep", "infinity",
-    outbound_domain_allowlist=["*"],
-    outbound_cidr_allowlist=["0.0.0.0/0"],
-    app=app,
-)
-
-# ... later, narrow the policy to only the domains we need.
-sb._experimental_set_outbound_network_policy(
-    outbound_domain_allowlist=["api.openai.com", "*.github.com"],
-)
-
-# Or block all outbound traffic by passing empty allowlists.
-sb._experimental_set_outbound_network_policy(
-    outbound_domain_allowlist=[],
-    outbound_cidr_allowlist=[],
-)
-
-# Widen back to allow-all when needed.
-sb._experimental_set_outbound_network_policy(
-    outbound_domain_allowlist=["*"],
-    outbound_cidr_allowlist=["0.0.0.0/0"],
-)
-```
-
-{/snippet}
-
-{#snippet javascript()}
-
-```javascript notest
-// Start with all outbound traffic allowed.
-const sb = await modal.sandboxes.create(app, image, {
-  command: ["sleep", "infinity"],
-  outboundDomainAllowlist: ["*"],
-  outboundCidrAllowlist: ["0.0.0.0/0"],
-});
-
-// ... later, narrow the policy to only the domains we need.
-await sb.updateNetworkPolicy({
-  outboundDomainAllowlist: ["api.openai.com", "*.github.com"],
-  outboundCidrAllowlist: [],
-});
-
-// Or block all outbound traffic by passing empty allowlists.
-await sb.updateNetworkPolicy({
-  outboundDomainAllowlist: [],
-  outboundCidrAllowlist: [],
-});
-
-// Widen back to allow-all when needed.
-await sb.updateNetworkPolicy({
-  outboundDomainAllowlist: ["*"],
-  outboundCidrAllowlist: ["0.0.0.0/0"],
-});
-```
-
-{/snippet}
-
-{#snippet go()}
-
-```go notest
-// Start with all outbound traffic allowed.
-sb, err := mc.Sandboxes.Create(ctx, app, image, &modal.SandboxCreateParams{
-	Command:                []string{"sleep", "infinity"},
-	OutboundDomainAllowlist: &modal.Allowlist{Entries: []string{"*"}},
-	OutboundCIDRAllowlist:   &modal.Allowlist{Entries: []string{"0.0.0.0/0"}},
-})
-
-// ... later, narrow the policy to only the domains we need.
-err = sb.UpdateNetworkPolicy(ctx, &modal.SandboxUpdateNetworkPolicyParams{
-	OutboundDomainAllowlist: &modal.Allowlist{Entries: []string{"api.openai.com", "*.github.com"}},
-	OutboundCIDRAllowlist:   &modal.Allowlist{Entries: []string{}},
-})
-
-// Or block all outbound traffic by passing empty allowlists.
-err = sb.UpdateNetworkPolicy(ctx, &modal.SandboxUpdateNetworkPolicyParams{
-	OutboundDomainAllowlist: &modal.Allowlist{Entries: []string{}},
-	OutboundCIDRAllowlist:   &modal.Allowlist{Entries: []string{}},
-})
-
-// Widen back to allow-all when needed.
-err = sb.UpdateNetworkPolicy(ctx, &modal.SandboxUpdateNetworkPolicyParams{
-	OutboundDomainAllowlist: &modal.Allowlist{Entries: []string{"*"}},
-	OutboundCIDRAllowlist:   &modal.Allowlist{Entries: []string{"0.0.0.0/0"}},
-})
-```
-
-{/snippet} </CodeTabs>
-
-The new policy takes effect immediately. Established connections that the new
-policy no longer permits are terminated.
-
-#### Dynamic policy limitations
-
-* Each allowlist type must be set at creation time to be usable later. To
-  update `outbound_domain_allowlist` at runtime, the Sandbox must be created
-  with `outbound_domain_allowlist` (e.g. `["*"]`). The same applies to
-  `outbound_cidr_allowlist` — create with `["0.0.0.0/0"]` if you want to
-  restrict by CIDR later.
-* `block_network=True` is not compatible with this API. Use empty allowlists
-  (`[]`) to block all traffic instead.
+For advanced HTTPS inspection, the experimental `proxy_traffic_via_sidecar`
+option routes outbound TCP traffic on port 443 from the main container through
+a [Sidecar](/docs/guide/sandbox-sidecars). The traffic is redirected
+to the proxy sidecar *after* it has been allowed by the Outbound Policy. See [Routing HTTPS traffic through a
+Sidecar](/docs/guide/sandbox-sidecars#routing-https-traffic-through-a-sidecar)
+for details.
 
 ## Inbound access control
 
@@ -366,6 +194,8 @@ sb, err := mc.Sandboxes.Create(ctx, app, image, &modal.SandboxCreateParams{
 `inbound_cidr_allowlist` is not enforced on unencrypted tunnels
 (`unencrypted_ports`), which accept connections from any IP address. Use
 `encrypted_ports` or `h2_ports` for ports that need to be restricted.
+
+When `block_network` is enabled, `inbound_cidr_allowlist` can not be used.
 
 ## Connecting to Sandboxes with HTTP and WebSockets
 
@@ -471,13 +301,14 @@ raw TCP ports to the internet. This is useful if, for example, you want to run a
 server inside the Sandbox that expects a raw TCP connection and handles
 authentication itself.
 
-Use the `encrypted_ports` and `unencrypted_ports` parameters of `Sandbox.create`
-to specify which ports to forward. You can then access the public URL of a tunnel
-using the [`Sandbox.tunnels`](/docs/sdk/py/latest/Sandbox#tunnels) method:
+To forward ports, list them as encrypted or unencrypted ports when you create a
+Sandbox. Then look up each port's tunnel to get its public URL:
+
+<CodeTabs>
+  {#snippet python()}
 
 ```python notest
 import requests
-import time
 
 sb = modal.Sandbox.create(
     "python",
@@ -485,24 +316,80 @@ sb = modal.Sandbox.create(
     "http.server",
     "12345",
     encrypted_ports=[12345],
+    readiness_probe=modal.Probe.with_tcp(12345),
     app=my_app,
 )
 
-tunnel = sb.tunnels()[12345]
+# Blocks until port 12345 is accepting connections
+sb.wait_until_ready()
 
-time.sleep(1)  # Wait for server to start.
+tunnel = sb.tunnels()[12345]
 
 print(f"Connecting to {tunnel.url}...")
 print(requests.get(tunnel.url, timeout=5).text)
 ```
 
-It is also possible to create an encrypted port that uses `HTTP/2` rather than `HTTP/1.1` with the `h2_ports` option. This will return
-a URL that you can make H2 (HTTP/2 + TLS) requests to. If you want to run an `HTTP/2` server inside a sandbox, this feature may be useful.
-Here is an example:
+{/snippet}
+
+{#snippet javascript()}
+
+```javascript notest
+import { Probe } from "modal";
+
+const sb = await modal.sandboxes.create(app, image, {
+  command: ["python", "-m", "http.server", "12345"],
+  encryptedPorts: [12345],
+  readinessProbe: Probe.withTcp(12345),
+});
+
+// Blocks until port 12345 is accepting connections
+await sb.waitUntilReady();
+
+const tunnel = (await sb.tunnels())[12345];
+
+console.log(`Connecting to ${tunnel.url}...`);
+const response = await fetch(tunnel.url);
+console.log(await response.text());
+await sb.terminate();
+```
+
+{/snippet}
+
+{#snippet go()}
+
+```go notest
+probe, _ := modal.NewTCPProbe(12345, nil)
+sb, _ := mc.Sandboxes.Create(ctx, app, image, &modal.SandboxCreateParams{
+	Command:        []string{"python", "-m", "http.server", "12345"},
+	EncryptedPorts: []int{12345},
+	ReadinessProbe: probe,
+})
+
+// Blocks until port 12345 is accepting connections
+sb.WaitUntilReady(ctx, 5*time.Minute, nil)
+
+tunnels, _ := sb.Tunnels(ctx, 5*time.Minute, nil)
+tunnel := tunnels[12345]
+
+fmt.Printf("Connecting to %s...\n", tunnel.URL())
+client := &http.Client{Timeout: 5 * time.Second}
+response, _ := client.Get(tunnel.URL())
+body, _ := io.ReadAll(response.Body)
+response.Body.Close()
+fmt.Println(string(body))
+sb.Terminate(ctx, nil)
+```
+
+{/snippet} </CodeTabs>
+
+To run an `HTTP/2` server inside a Sandbox, create an encrypted port that uses
+`HTTP/2` instead of `HTTP/1.1`. Its tunnel URL accepts H2 (HTTP/2 + TLS)
+requests:
+
+<CodeTabs>
+  {#snippet python()}
 
 ```python notest
-import time
-
 port = 4359
 sb = modal.Sandbox.create(
     app=my_app,
@@ -512,9 +399,41 @@ sb = modal.Sandbox.create(
 p = sb.exec("python", "my_http2_server.py")
 
 tunnel = sb.tunnels()[port]
-time.sleep(1)
 print(f"Tunnel URL: {tunnel.url}")
 ```
+
+{/snippet}
+
+{#snippet javascript()}
+
+```javascript notest
+const port = 4359;
+const sb = await modal.sandboxes.create(app, image, {
+  h2Ports: [port],
+});
+const p = await sb.exec(["python", "my_http2_server.py"]);
+const tunnel = (await sb.tunnels())[port];
+console.log(`Tunnel URL: ${tunnel.url}`);
+await sb.terminate();
+```
+
+{/snippet}
+
+{#snippet go()}
+
+```go notest
+port := 4359
+sb, _ := mc.Sandboxes.Create(ctx, app, image, &modal.SandboxCreateParams{
+	H2Ports: []int{port},
+})
+sb.Exec(ctx, []string{"python", "my_http2_server.py"}, nil)
+tunnels, _ := sb.Tunnels(ctx, 5*time.Minute, nil)
+tunnel := tunnels[port]
+fmt.Printf("Tunnel URL: %s\n", tunnel.URL())
+sb.Terminate(ctx, nil)
+```
+
+{/snippet} </CodeTabs>
 
 For more details on how tunnels work, see the [tunnels guide](/docs/guide/tunnels).
 
@@ -560,7 +479,10 @@ You can delegate any subdomain depth you like (e.g. `tunnels.a.b.c.example.com`)
 Reach out to us on Slack and provide the domain name. We'll enable it for your
 workspace.
 
-**3. Pass `custom_domain` to `Sandbox.create`.**
+**3. Pass the custom domain when creating a Sandbox.**
+
+<CodeTabs>
+  {#snippet python()}
 
 ```python notest
 import modal
@@ -576,6 +498,41 @@ sb = modal.Sandbox.create(
 tunnel = sb.tunnels()[8080]
 print(tunnel.url)  # https://[...].sandbox.example.com
 ```
+
+{/snippet}
+
+{#snippet javascript()}
+
+```javascript notest
+const sb = await modal.sandboxes.create(app, image, {
+  command: ["python", "-m", "http.server", "8080"],
+  encryptedPorts: [8080],
+  customDomain: "sandbox.example.com",
+});
+
+const tunnel = (await sb.tunnels())[8080];
+console.log(tunnel.url); // https://[...].sandbox.example.com
+await sb.terminate();
+```
+
+{/snippet}
+
+{#snippet go()}
+
+```go notest
+sb, _ := mc.Sandboxes.Create(ctx, app, image, &modal.SandboxCreateParams{
+	Command:        []string{"python", "-m", "http.server", "8080"},
+	EncryptedPorts: []int{8080},
+	CustomDomain:   "sandbox.example.com",
+})
+
+tunnels, _ := sb.Tunnels(ctx, 5*time.Minute, nil)
+tunnel := tunnels[8080]
+fmt.Println(tunnel.URL()) // https://[...].sandbox.example.com
+sb.Terminate(ctx, nil)
+```
+
+{/snippet} </CodeTabs>
 
 Modal will provision a TLS certificate automatically. Sandbox Connect Tokens generated
 for this sandbox will also use the custom domain.

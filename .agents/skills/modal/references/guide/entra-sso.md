@@ -1,14 +1,15 @@
 # Microsoft Entra SSO
 
 <Callout variant="gated-feature">
-Microsoft Entra SSO is available on the <a href="/pricing">Enterprise plan</a>. Contact <a href="mailto:sales@modal.com">sales@modal.com</a> for more information.
+Microsoft Entra SSO is available on the <a href="/pricing">Team and Enterprise plans</a>. Visit <a href="/settings/plans">workspace settings</a> to upgrade.
 </Callout>
 
 ## Prerequisites
 
-* A Workspace that's on an [Enterprise](/pricing) plan
-* Admin access to the Workspace you want to configure with
-  Microsoft Entra Single-Sign-On (SSO)
+* A Workspace that's on a [Team or Enterprise](/pricing) plan
+* The Workspace Owner or Workspace Manager Role in the Workspace you want to
+  configure with Microsoft Entra Single-Sign-On (SSO)
+* [Verified email domains](/docs/guide/domain-verification) for the users your IdP will provision
 * Admin privileges for your Microsoft Entra organization, such as the Cloud
   Application Administrator or Application Administrator role
 
@@ -22,9 +23,13 @@ Microsoft Entra SSO is available on the <a href="/pricing">Enterprise plan</a>. 
 
 ### Read this before you enable "Require SSO"
 
-Enabling "Require SSO" will force all users to sign in via Microsoft Entra.
-Ensure that you have admin access to your Modal Workspace through a
-Microsoft Entra account before enabling.
+Sign in to Modal through Microsoft Entra first. Modal won't let you enable
+"Require SSO" until you have.
+
+Enabling "Require SSO" signs out all members, and only members who sign in
+through Microsoft Entra can then access the Workspace. Existing API tokens keep
+working until you revoke them on the
+[Member API tokens](/settings/tokens/member-tokens) page.
 
 ### Configuration steps
 
@@ -53,6 +58,7 @@ In "Basic SAML Configuration", enter the following values. Replace
 | Identifier (Entity ID)             | `https://www.modal.com`                             |
 | Reply URL (Assertion Consumer URL) | `https://modal.com/api/okta/saml/sso/<workspace>`   |
 | Sign on URL                        | `https://modal.com/login/sso?workspace=<workspace>` |
+| Relay State                        | Leave empty                                         |
 
 Save the configuration. The sign-on URL gives users an SP-initiated login path
 for the configured Workspace.
@@ -79,11 +85,14 @@ for details about configuring attributes and claims.
 
 #### Step 4: Link your Workspace to Microsoft Entra Modal application
 
+If you haven't already, [verify a domain](/docs/guide/domain-verification)
+before you link your Workspace.
+
 1. Navigate back to your Modal application in the Microsoft Entra admin center.
 2. In the application's SAML configuration, find "SAML
    Certificates" and copy the "App Federation Metadata URL".
-3. Sign in to https://modal.com and visit your [Workspace Management](/settings/workspace-management/identity-and-provisioning) page's "Identity and Provisioning" tab.
-4. Paste the App Federation Metadata URL in the input and click "Save Changes".
+3. Sign in to https://modal.com and open the [Identity & provisioning](/settings/workspace-management/identity-and-provisioning) page in your Workspace settings.
+4. Paste the App Federation Metadata URL in the input and click "Save".
 
 #### Step 5: Assign users / groups and test the integration
 
@@ -99,16 +108,19 @@ for details about configuring attributes and claims.
 5. Confirm that the user is added to the expected Modal Workspace before
    enabling "Require SSO".
 
+Users who already have a Modal account with the same email address get an email
+to connect it. Connecting removes them from their other Workspaces.
+
 ## SP-initiated SSO
 
 The sign-in process is initiated from https://modal.com/login/sso
 
-1. Enter your workspace name in the input
-2. Click "continue with SSO" to authenticate with Microsoft Entra
+1. Enter your Workspace name in the input
+2. Click "Continue with SSO" to authenticate with Microsoft Entra
 
 ## Troubleshooting
 
-### Modal reports a missing SAML attribute
+### Sign-in fails after Microsoft Entra authenticates the user
 
 Confirm that the assertion contains `email`, `firstName`, and `lastName` with
 the exact capitalization shown above. Each claim must have an empty namespace,

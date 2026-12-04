@@ -200,10 +200,10 @@ def f():
     ...
 ```
 
-After a container finishes handling an input, it is available for reuse. Container reuse reduces average latency, because subsequent inputs will be handled immediately instead of waiting for a new container to boot. As load decreases, Modal will gradually scale down containers that are idle, and Functions will eventually scale to zero if inputs cease altogether. The `scaledown_window` controls the aggressiveness of this behavior:
+After a container finishes handling an input, it is available for reuse. Container reuse reduces average latency, because subsequent inputs will be handled immediately instead of waiting for a new container to boot. As load decreases, Modal will gradually scale down containers, and Functions will eventually scale to zero if inputs cease altogether. A longer `scaledown_window` lets Modal hold capacity for longer after load drops, though it may scale down sooner:
 
 ```python
-@app.function(scaledown_window=600)  # Idle for longer to better handle sporadic load patterns
+@app.function(scaledown_window=600)  # Hold capacity for up to 10 minutes after load drops, for sporadic load patterns
 def f():
     ...
 ```

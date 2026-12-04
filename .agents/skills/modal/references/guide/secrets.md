@@ -12,6 +12,8 @@ To inject Secrets into the container running your Function, add the
 
 ## Limits
 
+When you create or update a Secret, it can contain at most **1,500 environment variables**.
+
 Each key-value pair in a Secret is subject to the following limits:
 
 * **Key names** can be at most **16,384 characters** long. They must contain only letters, digits, and underscores, and cannot start with a digit.

@@ -11,6 +11,32 @@ Do not construct this class directly; instead use one of its static factory meth
 such as `modal.Image.debian_slim`, `modal.Image.from_registry`, or `modal.Image.micromamba`.
 
 
+## objects
+
+
+```python
+objects: ImageManager
+```
+
+Namespace with methods for managing Image objects.
+
+
+### objects.delete
+
+```python
+delete(self, image_id, *, client=None)
+```
+Delete an Image by its ID.
+
+Deletion is irreversible and prevents Functions and Sandboxes from using
+this Image. Only the specified Image is deleted; intermediate layers
+created by chained Image methods are not deleted.
+
+**Parameters**
+
+<Parameter name="image_id" type="str" description="Image object ID to delete." />
+<Parameter name="client" type="_Client | None" defaultValue="None" description="Modal client to use; defaults to `Client.from_env()` when omitted." />
+
 ## add_local_file
 
 ```python
@@ -180,7 +206,7 @@ A hydrated `Image` handle for the given ID.
 ## build
 
 ```python
-build(self, app)
+build(self, app=None)
 ```
 Eagerly build an image.
 
@@ -192,7 +218,7 @@ You do not need to build the image explicitly in that case.
 
 **Parameters**
 
-<Parameter name="app" type="modal.app._App" description="Initialized app used as the load context for the image build." />
+<Parameter name="app" type="&quot;modal.app._App | None&quot;" defaultValue="None" description="App for running the build. If not provided, the build will run in an ephemeral App." />
 
 **Returns**
 
@@ -203,9 +229,8 @@ This image after the build (and resolver load) completes.
 ```python
 image = modal.Image.debian_slim().uv_pip_install("scipy", "numpy")
 
-app = modal.App.lookup("build-image", create_if_missing=True)
 with modal.enable_output():  # To see logs in your local terminal
-    image.build(app)
+    image.build()
 
 # Save the image id
 my_image_id = image.object_id
@@ -647,7 +672,7 @@ A new `Image` with the commands executed as layers.
 ## micromamba
 
 ```python
-micromamba(python_version=None, force_build=False)
+micromamba(python_version=None, force_build=False, *, platform=None)
 ```
 A Micromamba base image. Micromamba allows for fast building of small Conda-based containers.
 
@@ -655,6 +680,7 @@ A Micromamba base image. Micromamba allows for fast building of small Conda-base
 
 <Parameter name="python_version" type="str | None" defaultValue="None" description="Python series or full version to install in the base conda environment." />
 <Parameter name="force_build" type="bool" defaultValue="False" description="If True, skip cached image builds." />
+<Parameter name="platform" type="str | None" defaultValue="None" description="Platform of the Image as `&quot;linux/&lt;arch&gt;&quot;`, e.g. `&quot;linux/arm64&quot;`. Defaults to `&quot;linux/amd64&quot;`." />
 
 **Returns**
 
@@ -686,11 +712,11 @@ A new `Image` with micromamba packages installed.
 
 ```python
 from_registry(tag, secret=None, *, setup_dockerfile_commands=[],
-    force_build=False, add_python=None, **kwargs)
+    force_build=False, add_python=None, platform=None, **kwargs)
 ```
 Build a Modal Image from a public or private image registry, such as Docker Hub.
 
-The image must be built for the `linux/amd64` platform.
+The registry image must have a variant for `platform`, if set.
 
 If your image does not come with Python installed, you can use the `add_python` parameter
 to specify a version of Python to add to the image. Otherwise, the image is expected to
@@ -700,20 +726,26 @@ You may also use `setup_dockerfile_commands` to run Dockerfile commands before t
 remaining commands run. This might be useful if you want a custom Python installation or to
 set a `SHELL`. Prefer `run_commands()` when possible though.
 
-To authenticate against a private registry with static credentials, you must set the `secret` parameter to
-a `modal.Secret` containing a username (`REGISTRY_USERNAME`) and
-an access token or password (`REGISTRY_PASSWORD`).
+To pull from a private registry, set the `secret` parameter to a `modal.Secret` holding
+registry credentials. The kind of authentication follows from the keys in the Secret:
 
-To authenticate against private registries with credentials from a cloud provider,
-use `Image.from_gcp_artifact_registry()` or `Image.from_aws_ecr()`.
+- AWS ECR: `AWS_ACCESS_KEY_ID`, `AWS_SECRET_ACCESS_KEY` and `AWS_REGION` (optionally `AWS_SESSION_TOKEN`),
+  or `AWS_ROLE_ARN` and `AWS_REGION` to assume a role with [OIDC](https://modal.com/docs/guide/oidc-integration).
+  See `Image.from_aws_ecr()` for details.
+- GCP Artifact Registry: `SERVICE_ACCOUNT_JSON`, holding the service account key's JSON.
+  See `Image.from_gcp_artifact_registry()` for details.
+- Other registries: a username (`REGISTRY_USERNAME`) and an access token or password (`REGISTRY_PASSWORD`).
+
+The Secret must have the keys for exactly one of these; otherwise an error is raised.
 
 **Parameters**
 
 <Parameter name="tag" type="str" description="Registry image reference (e.g. ``python:3.11-slim``)." />
-<Parameter name="secret" type="_Secret | None" defaultValue="None" description="Optional secret for static registry credentials." />
+<Parameter name="secret" type="_Secret | None" defaultValue="None" description="Optional Secret with registry credentials; its keys determine the kind of authentication." />
 <Parameter name="setup_dockerfile_commands" type="list[str]" defaultValue="[]" description="Extra Dockerfile lines run after ``FROM`` during base setup." />
 <Parameter name="force_build" type="bool" defaultValue="False" description="If True, skip cached image builds." />
 <Parameter name="add_python" type="str | None" defaultValue="None" description="Optional standalone Python series to inject when the base image lacks Python." />
+<Parameter name="platform" type="str | None" defaultValue="None" description="Platform of the Image as `&quot;linux/&lt;arch&gt;&quot;`, e.g. `&quot;linux/arm64&quot;`." />
 <Parameter name="**kwargs" type="" description="Additional arguments forwarded to the internal image constructor (e.g. registry config)." />
 
 **Returns**
@@ -726,127 +758,41 @@ An `Image` based on the registry tag.
 modal.Image.from_registry("python:3.11-slim-bookworm")
 modal.Image.from_registry("ubuntu:22.04", add_python="3.11")
 modal.Image.from_registry("nvcr.io/nvidia/pytorch:22.12-py3")
-```
-
-## from_gcp_artifact_registry
-
-```python
-from_gcp_artifact_registry(tag, secret=None, *, setup_dockerfile_commands=[],
-    force_build=False, add_python=None, **kwargs)
-```
-Build a Modal image from a private image in Google Cloud Platform (GCP) Artifact Registry.
-
-You will need to pass a `modal.Secret` containing [your GCP service account key data](https://cloud.google.com/iam/docs/keys-create-delete#creating)
-as `SERVICE_ACCOUNT_JSON`. This can be done from the [Secrets](https://modal.com/secrets) page.
-Your service account should be granted a specific role depending on the GCP registry used:
-
-- For Artifact Registry images (`pkg.dev` domains) use
-  the ["Artifact Registry Reader"](https://cloud.google.com/artifact-registry/docs/access-control#roles) role
-- For Container Registry images (`gcr.io` domains) use
-  the ["Storage Object Viewer"](https://cloud.google.com/artifact-registry/docs/transition/setup-gcr-repo) role
-
-**Note:** This method does not use `GOOGLE_APPLICATION_CREDENTIALS` as that
-variable accepts a path to a JSON file, not the actual JSON string.
-
-See `Image.from_registry()` for information about the other parameters.
-
-**Parameters**
-
-<Parameter name="tag" type="str" description="Full GCP Artifact Registry image reference." />
-<Parameter name="secret" type="_Secret | None" defaultValue="None" description="Secret containing ``SERVICE_ACCOUNT_JSON`` for registry authentication." />
-<Parameter name="setup_dockerfile_commands" type="list[str]" defaultValue="[]" description="Extra Dockerfile lines run after ``FROM`` during base setup." />
-<Parameter name="force_build" type="bool" defaultValue="False" description="If True, skip cached image builds." />
-<Parameter name="add_python" type="str | None" defaultValue="None" description="Optional standalone Python series to inject when the base image lacks Python." />
-<Parameter name="**kwargs" type="" description="Additional arguments forwarded to `from_registry`." />
-
-**Returns**
-
-An `Image` based on the private GCP artifact.
-
-**Usage**
-
-```python
-modal.Image.from_gcp_artifact_registry(
-    "us-east1-docker.pkg.dev/my-project-1234/my-repo/my-image:my-version",
-    secret=modal.Secret.from_name(
-        "my-gcp-secret",
-        required_keys=["SERVICE_ACCOUNT_JSON"],
-    ),
-    add_python="3.11",
-)
-```
-
-## from_aws_ecr
-
-```python
-from_aws_ecr(tag, secret=None, *, setup_dockerfile_commands=[],
-    force_build=False, add_python=None, **kwargs)
-```
-Build a Modal image from a private image in AWS Elastic Container Registry (ECR).
-
-You will need to pass a `modal.Secret` containing either IAM user credentials or OIDC
-configuration to access the target ECR registry.
-
-For IAM user authentication, set `AWS_ACCESS_KEY_ID`, `AWS_SECRET_ACCESS_KEY`, and `AWS_REGION`.
-
-For OIDC authentication, set `AWS_ROLE_ARN` and `AWS_REGION`.
-
-IAM configuration details can be found in the AWS documentation for
-["Private repository policies"](https://docs.aws.amazon.com/AmazonECR/latest/userguide/repository-policies.html).
-
-For more details on using an AWS role to access ECR, see the [OIDC integration guide](https://modal.com/docs/guide/oidc-integration).
-
-See `Image.from_registry()` for information about the other parameters.
-
-**Parameters**
-
-<Parameter name="tag" type="str" description="Full ECR image URI." />
-<Parameter name="secret" type="_Secret | None" defaultValue="None" description="Secret with IAM or OIDC credentials for ECR." />
-<Parameter name="setup_dockerfile_commands" type="list[str]" defaultValue="[]" description="Extra Dockerfile lines run after ``FROM`` during base setup." />
-<Parameter name="force_build" type="bool" defaultValue="False" description="If True, skip cached image builds." />
-<Parameter name="add_python" type="str | None" defaultValue="None" description="Optional standalone Python series to inject when the base image lacks Python." />
-<Parameter name="**kwargs" type="" description="Additional arguments forwarded to `from_registry`." />
-
-**Returns**
-
-An `Image` based on the private ECR image.
-
-**Usage**
-
-```python
-modal.Image.from_aws_ecr(
-    "000000000000.dkr.ecr.us-east-1.amazonaws.com/my-private-registry:my-version",
-    secret=modal.Secret.from_name(
-        "aws",
-        required_keys=["AWS_ACCESS_KEY_ID", "AWS_SECRET_ACCESS_KEY", "AWS_REGION"],
-    ),
-    add_python="3.11",
+modal.Image.from_registry("python:3.12-slim", platform="linux/arm64")
+modal.Image.from_registry(
+    "ghcr.io/my-org/my-image:latest",
+    secret=modal.Secret.from_name("my-registry-secret"),
 )
 ```
 
 ## from_dockerfile
 
 ```python
-from_dockerfile(path, *, force_build=False, context_dir=None, env=None,
-    secrets=None, gpu=None, add_python=None, build_args={},
-    ignore=AUTO_DOCKERIGNORE)
+from_dockerfile(path, *, force_build=False, context_dir=None,
+    ignore=AUTO_DOCKERIGNORE, build_args={}, registry_secret=None, secrets=None,
+    env=None, gpu=None, add_python=None, platform=None)
 ```
 Build a Modal image from a local Dockerfile.
 
 If your Dockerfile does not have Python installed, you can use the `add_python` parameter
 to specify a version of Python to add to the image.
 
+A `registry_secret` can be provided to pull the base image from a private registry.
+Currently this is supported only for single-stage Dockerfiles.
+
 **Parameters**
 
 <Parameter name="path" type="str | Path" description="Path to the Dockerfile on the local machine." />
 <Parameter name="force_build" type="bool" defaultValue="False" description="If True, skip cached image builds." />
 <Parameter name="context_dir" type="Path | str | None" defaultValue="None" description="Build context directory for resolving relative COPY paths." />
-<Parameter name="env" type="dict[str, str | None] | None" defaultValue="None" description="Environment variables set in the build container." />
-<Parameter name="secrets" type="Collection[_Secret] | None" defaultValue="None" description="Secrets injected as environment variables during the build." />
-<Parameter name="gpu" type="str | None" defaultValue="None" description="GPU type to attach to the builder container." />
-<Parameter name="add_python" type="str | None" defaultValue="None" description="Standalone Python version to add when the Dockerfile does not install Python." />
-<Parameter name="build_args" type="dict[str, str]" defaultValue="&#123;&#125;" description="Dockerfile ``ARG`` values forwarded to the build." />
 <Parameter name="ignore" type="Sequence[str] | Callable[[Path], bool]" defaultValue="AUTO_DOCKERIGNORE" description="Ignore rules for the implicit context mount (defaults to auto ``.dockerignore`` behavior)." />
+<Parameter name="build_args" type="dict[str, str]" defaultValue="&#123;&#125;" description="Dockerfile ``ARG`` values forwarded to the build." />
+<Parameter name="registry_secret" type="_Secret | None" defaultValue="None" description="Optional Secret with credentials for pulling the base image from a private registry." />
+<Parameter name="secrets" type="Collection[_Secret] | None" defaultValue="None" description="Secrets injected as environment variables in the build container." />
+<Parameter name="env" type="dict[str, str | None] | None" defaultValue="None" description="Environment variables set in the build container." />
+<Parameter name="gpu" type="str | None" defaultValue="None" description="GPU type to attach to the build container." />
+<Parameter name="add_python" type="str | None" defaultValue="None" description="Standalone Python version to add when the Dockerfile does not install Python." />
+<Parameter name="platform" type="str | None" defaultValue="None" description="Platform of the Image as `&quot;linux/&lt;arch&gt;&quot;`, e.g. `&quot;linux/arm64&quot;`." />
 
 **Returns**
 
@@ -894,12 +840,18 @@ image = modal.Image.from_dockerfile(
     add_python="3.12",
     ignore=FilePatternMatcher.from_file("/path/to/dockerignore"),
 )
+
+# Pull the Dockerfile's base image from a private registry.
+image = modal.Image.from_dockerfile(
+    "./Dockerfile",
+    registry_secret=modal.Secret.from_name("my-registry-secret"),
+)
 ```
 
 ## from_scratch
 
 ```python
-from_scratch(force_build=False)
+from_scratch(force_build=False, *, platform=None)
 ```
 Create an empty Image, equivalent to `FROM scratch` in Docker.
 
@@ -914,6 +866,7 @@ cannot be used for `modal.Function` execution, which requires a Python interpret
 **Parameters**
 
 <Parameter name="force_build" type="bool" defaultValue="False" description="If True, skip cached image builds." />
+<Parameter name="platform" type="str | None" defaultValue="None" description="Platform of the Image as `&quot;linux/&lt;arch&gt;&quot;`, e.g. `&quot;linux/arm64&quot;`. Defaults to `&quot;linux/amd64&quot;`." />
 
 **Returns**
 
@@ -928,7 +881,7 @@ image = modal.Image.from_scratch().add_local_file(local_path, "/bin/my_binary", 
 ## debian_slim
 
 ```python
-debian_slim(python_version=None, force_build=False)
+debian_slim(python_version=None, force_build=False, *, platform=None)
 ```
 Default image, based on the official `python` Docker images.
 
@@ -936,6 +889,7 @@ Default image, based on the official `python` Docker images.
 
 <Parameter name="python_version" type="str | None" defaultValue="None" description="Python series or full version to use from the Debian slim images." />
 <Parameter name="force_build" type="bool" defaultValue="False" description="If True, skip cached image builds." />
+<Parameter name="platform" type="str | None" defaultValue="None" description="Platform of the Image as `&quot;linux/&lt;arch&gt;&quot;`, e.g. `&quot;linux/arm64&quot;`. Defaults to `&quot;linux/amd64&quot;`." />
 
 **Returns**
 
@@ -970,10 +924,9 @@ image = modal.Image.debian_slim().apt_install("git")
 ## run_function
 
 ```python
-run_function(self, raw_f, *, env=None, secrets=None, volumes={},
-    network_file_systems={}, gpu=None, cpu=None, memory=None, timeout=60 * 60,
-    cloud=None, region=None, force_build=False, args=(), kwargs={},
-    include_source=True)
+run_function(self, raw_f, *, env=None, secrets=None, volumes={}, gpu=None,
+    cpu=None, memory=None, timeout=60 * 60, cloud=None, region=None,
+    force_build=False, args=(), kwargs={}, include_source=True)
 ```
 Run user-defined function `raw_f` as an image build step.
 
@@ -992,10 +945,9 @@ make changes to them. You can force a rebuild by changing the function's source 
 <Parameter name="env" type="dict[str, str | None] | None" defaultValue="None" description="Environment variables set in the builder container." />
 <Parameter name="secrets" type="Collection[_Secret] | None" defaultValue="None" description="Secrets available to the builder function." />
 <Parameter name="volumes" type="dict[str | PurePosixPath, _Volume | _CloudBucketMount]" defaultValue="&#123;&#125;" description="Volume and bucket mounts attached for the build." />
-<Parameter name="network_file_systems" type="dict[str | PurePosixPath, _NetworkFileSystem]" defaultValue="&#123;&#125;" description="Network file systems attached for the build." />
 <Parameter name="gpu" type="str | list[str] | None" defaultValue="None" description="GPU type or list of types for the builder container." />
-<Parameter name="cpu" type="float | None" defaultValue="None" description="CPU cores to request (soft limit)." />
-<Parameter name="memory" type="int | None" defaultValue="None" description="Memory to request in MiB (soft limit)." />
+<Parameter name="cpu" type="float | None" defaultValue="None" description="CPU cores to request." />
+<Parameter name="memory" type="int | None" defaultValue="None" description="Memory to request in MiB." />
 <Parameter name="timeout" type="int" defaultValue="60 * 60" description="Maximum build-step runtime in seconds." />
 <Parameter name="cloud" type="str | None" defaultValue="None" description="Cloud provider for the builder function." />
 <Parameter name="region" type="str | Sequence[str] | None" defaultValue="None" description="Region or regions for the builder function." />
@@ -1176,7 +1128,7 @@ Image names can contain an explicit tag designation using `name:tag`. If no tag 
 
 ```python notest
 image = modal.Image.debian_slim().pip_install("numpy")
-image.build(app)
+image.build()
 image.publish("my-image-with-numpy")     # my-image-with-numpy:latest
 image.publish("my-image-with-numpy:v1")
 ```

@@ -12,20 +12,16 @@
   - [Deploy Nemotron 3](./nemotron_inference.md)
   - [Serve Inkling-Small with SGLang](./inkling_small.md)
   - [Serve DeepSeek-V4-Flash](./deepseek_v4_flash.md)
-  - [Efficient LLM Finetuning with Unsloth](./unsloth_finetune.md)
   - [Run a multimodal RAG chatbot to answer questions about PDFs](./chat_with_pdf_vision.md)
-  - [Fine-tune an LLM to replace your CEO](./llm-finetuning.md)
   - [Deploy a stateless MCP with FastMCP](./mcp_server_stateless.md)
 - Images, video, & 3D
   - [Edit images with Flux Kontext](./image_to_image.md)
   - [Fine-tune Wan2.1 video models on your face](./music-video-gen.md)
   - [Run Flux fast with torch.compile](./flux.md)
-  - [Fine-tune Flux with LoRA](./diffusers_lora_finetune.md)
   - [Animate images with LTX-Video](./image_to_video.md)
   - [Generate video clips with LTX-Video](./ltx.md)
   - [Run Stable Diffusion with a CLI, API, and web UI](./text_to_image.md)
 - Audio
-  - [Deploy a Moshi voice chatbot](./llm-voice-chat.md)
   - [Stream transcripts at the speed of speech using Kyutai STT](./streaming_kyutai_stt.md)
   - [Make music with ACE-Step](./generate_music.md)
   - [Generate speech with Chatterbox](./chatterbox_tts.md)
@@ -41,7 +37,6 @@
   - [Fold proteins with Boltz-2](./boltz_predict.md)
 - Modal Sandboxes
   - [Run Cursor Cloud Agents on Modal](./cursor.md)
-  - [Run a background coding agent with OpenCode](./opencode_server.md)
   - [Build a scalable AI coding platform](./modal-vibe.md)
   - [Create GIFs from Slack using the Claude Agent SDK](./claude-slack-gif-creator.md)
   - [Run a LangGraph agent's code in a secure GPU sandbox](./agent.md)
@@ -58,7 +53,6 @@
 - Embeddings
   - [Serve Liquid AI embeddings with Modal Servers](./liquidai_embeddings_server.md)
   - [Embed millions of documents with TEI](./amazon_embeddings.md)
-  - [Turn satellite images into vectors and store them in MongoDB](./mongodb-search.md)
 - Parallel processing and job scheduling
   - [Deploy a Hacker News Slackbot](./hackernews_alerts.md)
   - [Run a Document OCR job queue](./doc_ocr_jobs.md)
@@ -73,7 +67,6 @@
   - [SQLite: Publish explorable data with Datasette](./cron_datasette.md)
   - [Algolia: Build docsearch with a crawler](./algolia_indexer.md)
 - Connecting to other APIs
-  - [Discord: Deploy and run a Discord Bot](./discord_bot.md)
   - [Google Sheets: Sync databases and APIs to a Google Sheet](./db_to_sheet.md)
   - [OpenAI: Run a RAG Q&A chatbot](./potus_speech_qanda.md)
   - [Tailscale: Add Modal Apps to your VPN](./modal_tailscale.md)
@@ -81,3 +74,4 @@
 - Managing data
   - [Mount S3 buckets in Modal Apps](./s3_bucket_mount.md)
   - [Build your own data warehouse with DuckDB, dbt, and Modal](./dbt_duckdb.md)
+- [Miscellaneous](./miscellaneous.md)

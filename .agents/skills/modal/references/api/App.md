@@ -97,28 +97,41 @@ Human-readable description string for the app.
 ```python
 lookup(name, *, client=None, environment_name=None, create_if_missing=False)
 ```
-Look up an App with a given name, creating a new App if necessary.
+Look up an App by name or App ID, creating a new App if necessary.
 
 Note that Apps created through this method will be in a deployed state,
 but they will not have any associated Functions or Classes. This method
 is mainly useful for creating an App to associate with a Sandbox.
 
+Passing an App ID (`ap-...`) instead of a name looks up that specific App,
+which also works for ephemeral Apps started with `app.run()` and for stopped
+Apps. A lookup by ID ignores `environment_name` and cannot be combined with
+`create_if_missing`.
+
 **Parameters**
 
-<Parameter name="name" type="str" description="App name to resolve or create." />
+<Parameter name="name" type="str" description="App name to resolve or create, or the ID of an existing App." />
 <Parameter name="client" type="_Client | None" defaultValue="None" description="Modal client to use; defaults to `Client.from_env()` when omitted." />
-<Parameter name="environment_name" type="str | None" defaultValue="None" description="Optional environment name; defaults to the configured environment." />
-<Parameter name="create_if_missing" type="bool" defaultValue="False" description="If True, create the app when it does not already exist." />
+<Parameter name="environment_name" type="str | None" defaultValue="None" description="Optional environment name; defaults to the configured environment. Ignored when `name` is an App ID." />
+<Parameter name="create_if_missing" type="bool" defaultValue="False" description="If True, create the app when it does not already exist. Not supported when looking up an App by ID." />
 
 **Returns**
 
-An `App` handle tied to the deployed app record.
+An `App` handle tied to the App record.
 
 **Usage**
 
 ```python
 app = modal.App.lookup("my-app", create_if_missing=True)
 modal.Sandbox.create("echo", "hi", app=app)
+```
+
+Look up an ephemeral App by its ID and read its most recent logs:
+
+```python notest
+app = modal.App.lookup("ap-Xk7fT2qLm9RzVb4NwYc8Hd")
+for entry in app.logs.tail(20):
+    print(entry.message, end="")
 ```
 
 ## get_dashboard_url
@@ -330,15 +343,15 @@ Use `modal run app_module.py --help` for more information on usage.
 
 ```python
 function(self, *, image=None, schedule=None, env=None, secrets=None, gpu=None,
-    serialized=False, network_file_systems={}, volumes={}, cpu=None,
-    memory=None, ephemeral_disk=None, min_containers=None, max_containers=None,
-    buffer_containers=None, scaledown_window=None, proxy=None, retries=None,
-    timeout=300, startup_timeout=None, name=None, is_generator=None, cloud=None,
-    region=None, routing_region=None, nonpreemptible=False,
-    enable_memory_snapshot=False, block_network=False,
-    restrict_modal_access=False, single_use_containers=False, i6pn=None,
-    include_source=None, experimental_options=None,
-    _experimental_restrict_output=False, max_inputs=None)
+    serialized=False, volumes={}, cpu=None, memory=None, ephemeral_disk=None,
+    min_containers=None, max_containers=None, buffer_containers=None,
+    scaledown_window=None, proxy=None, retries=None, timeout=300,
+    startup_timeout=None, name=None, is_generator=None, cloud=None, region=None,
+    routing_region=None, nonpreemptible=False, enable_memory_snapshot=False,
+    block_network=False, restrict_modal_access=False, allow_pickle=True,
+    single_use_containers=False, i6pn=None, include_source=None,
+    experimental_options=None, _experimental_restrict_output=False,
+    max_inputs=None)
 ```
 Decorator to register a new Modal Function with this App.
 
@@ -350,7 +363,6 @@ Decorator to register a new Modal Function with this App.
 <Parameter name="secrets" type="Collection[_Secret] | None" defaultValue="None" description="Secrets to inject into the container as environment variables." />
 <Parameter name="gpu" type="str | list[str] | None" defaultValue="None" description="GPU request; either a single GPU type or a list of types." />
 <Parameter name="serialized" type="bool" defaultValue="False" description="Whether to send the function over using cloudpickle." />
-<Parameter name="network_file_systems" type="dict[str | PurePosixPath, _NetworkFileSystem]" defaultValue="&#123;&#125;" description="Mountpoints for Modal NetworkFileSystems." />
 <Parameter name="volumes" type="dict[str | PurePosixPath, _Volume | _CloudBucketMount]" defaultValue="&#123;&#125;" description="Mount points for Modal Volumes &amp; CloudBucketMounts." />
 <Parameter name="cpu" type="float | tuple[float, float] | None" defaultValue="None" description="Specify, in fractional CPU cores, how many CPU cores to request. Or, pass (request, limit) to additionally specify a hard limit in fractional CPU cores. CPU throttling will prevent a container from exceeding its specified limit." />
 <Parameter name="memory" type="int | tuple[int, int] | None" defaultValue="None" description="Specify, in MiB, a memory request which is the minimum memory required. Or, pass (request, limit) to additionally specify a hard limit in MiB." />
@@ -372,11 +384,12 @@ Decorator to register a new Modal Function with this App.
 <Parameter name="enable_memory_snapshot" type="bool" defaultValue="False" description="Enable memory checkpointing for faster cold starts." />
 <Parameter name="block_network" type="bool" defaultValue="False" description="Whether to block network access." />
 <Parameter name="restrict_modal_access" type="bool" defaultValue="False" description="Whether to allow this function access to other Modal resources." />
+<Parameter name="allow_pickle" type="bool" defaultValue="True" description="When False, the Function never accepts or returns pickled payloads. Inputs sent as pickle are rejected, return values are never pickled, and exceptions are returned as their string representation and traceback. Arguments and return values must be basic types such as `None`, `bool`, `int`, `float`, `str`, `bytes`, lists and dicts. The Function&#x27;s containers also turn off the `allow_pickle` setting, so Function calls its code makes don&#x27;t serialize their inputs with pickle. Not supported for web functions, generators or batched functions. The Function&#x27;s own code is still pickled when `serialized=True` or when it&#x27;s defined in a Jupyter notebook." />
 <Parameter name="single_use_containers" type="bool" defaultValue="False" description="When True, containers will shut down after handling a single input." />
 <Parameter name="i6pn" type="bool | None" defaultValue="None" description="Whether to enable IPv6 container networking within the region." />
 <Parameter name="include_source" type="bool | None" defaultValue="None" description="Whether the file or directory containing the Function&#x27;s source should automatically be included in the container. When unset, falls back to the App-level configuration, or is otherwise True by default." />
 <Parameter name="experimental_options" type="dict[str, Any] | None" defaultValue="None" description="Experimental options for the function." />
-<Parameter name="_experimental_restrict_output" type="bool" defaultValue="False" description="Experimental; do not use pickle for return values." />
+<Parameter name="_experimental_restrict_output" type="bool" defaultValue="False" description="Deprecated; replaced with `allow_pickle=False`." />
 <Parameter name="max_inputs" type="int | None" defaultValue="None" description="Deprecated; replaced with `single_use_containers`." />
 
 **Returns**
@@ -387,15 +400,14 @@ A decorator that registers the wrapped callable or partial as a Modal `Function`
 
 ```python
 cls(self, *, image=None, env=None, secrets=None, gpu=None, serialized=False,
-    network_file_systems={}, volumes={}, cpu=None, memory=None,
-    ephemeral_disk=None, min_containers=None, max_containers=None,
-    buffer_containers=None, scaledown_window=None, proxy=None, retries=None,
-    timeout=300, startup_timeout=None, cloud=None, region=None,
-    routing_region=None, nonpreemptible=False, enable_memory_snapshot=False,
-    block_network=False, restrict_modal_access=False,
-    single_use_containers=False, i6pn=None, include_source=None,
-    experimental_options=None, _experimental_restrict_output=False,
-    max_inputs=None)
+    volumes={}, cpu=None, memory=None, ephemeral_disk=None, min_containers=None,
+    max_containers=None, buffer_containers=None, scaledown_window=None,
+    proxy=None, retries=None, timeout=300, startup_timeout=None, cloud=None,
+    region=None, routing_region=None, nonpreemptible=False,
+    enable_memory_snapshot=False, block_network=False,
+    restrict_modal_access=False, single_use_containers=False, i6pn=None,
+    include_source=None, experimental_options=None,
+    _experimental_restrict_output=False, allow_pickle=True, max_inputs=None)
 ```
 Decorator to register a new Modal [Cls](https://modal.com/docs/sdk/py/latest/Cls) with this App.
 
@@ -406,7 +418,6 @@ Decorator to register a new Modal [Cls](https://modal.com/docs/sdk/py/latest/Cls
 <Parameter name="secrets" type="Collection[_Secret] | None" defaultValue="None" description="Secrets to inject into the container as environment variables." />
 <Parameter name="gpu" type="str | list[str] | None" defaultValue="None" description="GPU request; either a single GPU type or a list of types." />
 <Parameter name="serialized" type="bool" defaultValue="False" description="Whether to send the class over using cloudpickle." />
-<Parameter name="network_file_systems" type="dict[str | PurePosixPath, _NetworkFileSystem]" defaultValue="&#123;&#125;" description="Mountpoints for Modal NetworkFileSystems." />
 <Parameter name="volumes" type="dict[str | PurePosixPath, _Volume | _CloudBucketMount]" defaultValue="&#123;&#125;" description="Mount points for Modal Volumes &amp; CloudBucketMounts." />
 <Parameter name="cpu" type="float | tuple[float, float] | None" defaultValue="None" description="Specify, in fractional CPU cores, how many CPU cores to request. Or, pass (request, limit) to additionally specify a hard limit in fractional CPU cores. CPU throttling will prevent a container from exceeding its specified limit." />
 <Parameter name="memory" type="int | tuple[int, int] | None" defaultValue="None" description="Specify, in MiB, a memory request which is the minimum memory required. Or, pass (request, limit) to additionally specify a hard limit in MiB." />
@@ -430,7 +441,8 @@ Decorator to register a new Modal [Cls](https://modal.com/docs/sdk/py/latest/Cls
 <Parameter name="i6pn" type="bool | None" defaultValue="None" description="Whether to enable IPv6 container networking within the region." />
 <Parameter name="include_source" type="bool | None" defaultValue="None" description="When ``False``, don&#x27;t automatically add the App source to the container." />
 <Parameter name="experimental_options" type="dict[str, Any] | None" defaultValue="None" description="Experimental options for the class service." />
-<Parameter name="_experimental_restrict_output" type="bool" defaultValue="False" description="Experimental; do not use pickle for return values." />
+<Parameter name="_experimental_restrict_output" type="bool" defaultValue="False" description="Deprecated; replaced with `allow_pickle=False`." />
+<Parameter name="allow_pickle" type="bool" defaultValue="True" description="When False, no method accepts or returns pickled payloads, and constructor parameters are never pickled. Inputs sent as pickle are rejected, return values are never pickled, and exceptions are returned as their string representation and traceback. Arguments and return values must be basic types such as `None`, `bool`, `int`, `float`, `str`, `bytes`, lists and dicts. The class&#x27;s containers also turn off the `allow_pickle` setting, so Function calls its code makes don&#x27;t serialize their inputs with pickle. Not supported for classes with web, generator or batched methods. The class&#x27;s own code is still pickled when `serialized=True` or when it&#x27;s defined in a Jupyter notebook." />
 <Parameter name="max_inputs" type="int | None" defaultValue="None" description="Deprecated; replaced with `single_use_containers`." />
 
 **Returns**
@@ -584,6 +596,27 @@ Get the tags that are currently attached to the App.
 
 Tags as a map from key to value.
 
+## stop
+
+```python
+stop(self, *, client=None)
+```
+Stop the App.
+
+Stopping an App terminates all of its running containers and sandboxes and prevents
+new inputs from being processed.
+
+**Examples:**
+
+```python notest
+app = modal.App.lookup("my-app")
+app.stop()
+```
+
+**Parameters**
+
+<Parameter name="client" type="_Client | None" defaultValue="None" description="Modal client to use for the RPC." />
+
 ## logs
 
 
@@ -681,6 +714,83 @@ app = modal.App.lookup("my-app")
 
 for entry in app.logs.stream(timeout=60):
     print(entry.message, end="")
+```
+
+## sandboxes
+
+
+```python
+sandboxes: AppSandboxesManager
+```
+
+Namespace for the Sandboxes belonging to this App.
+
+
+### sandboxes.stats
+
+```python
+stats(self, *, since, until=None, group_by_tags=None, tags=None)
+```
+Return statistics for this App's Sandboxes over a time range, optionally grouped by tag values.
+
+The maximum time range is 7 days.
+
+**Parameters**
+
+<Parameter name="since" type="datetime" description="The beginning of the time range, inclusive, on a UTC hour boundary. Values without a timezone are interpreted as local time." />
+<Parameter name="until" type="datetime | None" defaultValue="None" description="The end of the time range, exclusive, on a UTC hour boundary. If omitted, this defaults to the current time. Values without a timezone are interpreted as local time." />
+<Parameter name="group_by_tags" type="Sequence[str] | None" defaultValue="None" description="Tag names to group by. Sandboxes with the same values for these names form one group; a name not present on a Sandbox counts as `None`. If omitted, all matching Sandboxes are returned as a single group." />
+<Parameter name="tags" type="dict[str, str] | None" defaultValue="None" description="Only include Sandboxes that have at least these tags." />
+
+**Yields**
+
+`SandboxGroupStats` objects, one per combination of tag values, with the following fields:
+- `tags`: the value of each name in `group_by_tags` for the group's Sandboxes, `None` where not present.
+- `cost`: total cost in USD as a `decimal.Decimal`, the sum of `cost_by_resource`.
+- `cost_by_resource`: cost in USD as `decimal.Decimal`s, by billed resource: `CPU`, `Memory`, and GPU
+  types such as `H100`. The resource names are subject to change as Modal's billing model evolves.
+
+**Raises**
+
+- `InvalidError`: If the time range is invalid or there are more than 10,000 groups.
+
+**Usage**
+
+```python notest
+app = modal.App.lookup("my-app")
+since = datetime.now(timezone.utc).replace(minute=0, second=0, microsecond=0) - timedelta(days=1)
+for group in app.sandboxes.stats(since=since, group_by_tags=["team"]):
+    print(group.tags, group.cost, group.cost_by_resource)
+```
+
+## stats
+
+```python
+stats(self, *, since=None, until=None)
+```
+Return aggregate Function, Server, and Sandbox statistics for this App.
+
+The default window is the most recent hour. Windows can span at most seven days,
+with a start in the past 30 days.
+
+App stats show total call counts, request counts, and the count of active and errored containers in
+the time window. The count of sandboxes that finished in the interval as well as the count
+that were still running as of the end of the window is also returned.
+
+The available stats and their definitions are subject to change and are provided
+on a best-effort basis. They may be delayed or incomplete.
+
+**Parameters**
+
+<Parameter name="since" type="datetime | None" defaultValue="None" description="The beginning of the time range, inclusive. If omitted, this defaults to an hour before `until`. Values without a timezone are interpeted as local time." />
+<Parameter name="until" type="datetime | None" defaultValue="None" description="The end of the time range, exclusive. If omitted, this defaults to current time. Values without a timezone are interpeted as local time." />
+
+**Usage**
+
+```python notest
+stats = modal.App.lookup("my-app").stats()
+print(stats.functions.total.calls.failed)
+print(stats.functions["embed"].counts.containers.errors)
 ```
 
 ## info

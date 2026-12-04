@@ -1,7 +1,9 @@
-# Endpoint candidates
+<span id="endpoint-candidates"></span>
 
-A [Dedicated Endpoint](/docs/guide/dedicated-endpoints) serves traffic from its
-**production** deployment. Create **candidates** to test changes to your model
+# Candidates
+
+An [Endpoint](/docs/guide/endpoints) serves traffic from its
+production deployment. Create candidates to test changes to your model
 or weights without changing production. Each candidate has its own URL and
 containers.
 
@@ -10,12 +12,12 @@ containers.
 Open your Endpoint in the [dashboard](https://modal.com/endpoints), then open
 the **Deployment** dropdown and choose **Create candidate**.
 
-An Endpoint can have up to five candidates at once. Choose a model from the
-Modal Library with the same task type as production: text generation or
-embeddings. To use custom weights, select **Custom weights**, then provide a
+An Endpoint can have up to five candidates at once. Choose a
+[supported model](/docs/guide/supported-models#dedicated-endpoint-models) with the same task type as
+production: text generation or embeddings. To use custom weights, select **Custom weights**, then provide a
 Hugging Face repository and revision or a Modal Volume and path. The weights
 must be compatible with the selected base model; see
-[Serve custom weights](/docs/guide/dedicated-endpoints#serve-custom-weights).
+[Serve custom weights](/docs/guide/endpoints#serve-custom-weights).
 
 Changes to the source weights do not update an existing candidate. Promotion
 uses the same weights you tested.
@@ -28,7 +30,7 @@ production's settings.
 Select the candidate in the **Deployment** dropdown and wait for provisioning
 to finish. Copy its URL from the dashboard to
 [send test requests](/docs/guide/endpoints#call-an-endpoint). Candidates use
-production's [model name](/docs/guide/endpoints#model-names) and authentication
+production's [model name](/docs/guide/endpoints#urls-and-model-names) and authentication
 settings.
 
 ## Mirror production traffic
