@@ -159,6 +159,7 @@ The API retains its existing `/api/apps` routes and `app_id` fields for Builder 
 | `GET` | `/api/settings` | Basic | Return Factory Settings: the Writing Model, its provider-gated options with readiness, the Default Repository, the Work on Issues Template, and the Issue Improvement Prompt, each with its built-in default |
 | `PUT` | `/api/settings` | Basic | Save the Writing Model, a clearable Default Repository (chosen from the Repository Catalog), and optionally a non-empty Work on Issues Template and a non-empty Issue Improvement Prompt of at most 8,000 characters (each omitted keeps the saved one); last write wins |
 | `POST` | `/api/settings/apply` | Basic | Patch every running sandbox's T3 settings with the saved Writing Model, best-effort, with per-sandbox results |
+| `POST` | `/api/agent-config/apply` | Basic | Apply compiled Orchestration Spec files and the selected Writing Model to each running Development Sandbox, with per-sandbox effect lists |
 | `GET` | `/api/agent-config` | Basic | Return the effective Orchestration Spec as YAML, with following/customized and default-changed state for each section |
 | `GET` | `/api/agent-config/schema` | Basic | Return section fields, types and descriptions from the Orchestration Spec registry |
 | `POST` | `/api/agent-config/validate` | Basic | Validate submitted YAML and return section/path errors without saving it |

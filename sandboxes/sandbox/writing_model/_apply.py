@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-from concurrent.futures import ThreadPoolExecutor
 from importlib.resources import files
 import json
 import logging
@@ -85,9 +84,7 @@ def _apply_one(info: dict[str, Any], entry_id: str) -> dict[str, Any]:
 
 
 def apply_to_running(entry_id: str) -> list[dict[str, Any]]:
-    """Best-effort patch of every running sandbox, with one result row per sandbox."""
-    from sandbox.lifecycle import get_sandboxes
+    """Legacy response adapter over the generic Orchestration Spec apply."""
+    from sandbox.agent_config._apply import apply_writing_model_to_running
 
-    running = [s for s in get_sandboxes(app_name=None, all_apps=True, profile="all") if s.get("running")]
-    with ThreadPoolExecutor(max_workers=min(8, max(1, len(running)))) as pool:
-        return list(pool.map(lambda info: _apply_one(info, entry_id), running))
+    return apply_writing_model_to_running(entry_id)
