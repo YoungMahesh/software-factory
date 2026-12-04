@@ -19,7 +19,11 @@ from urllib.request import Request, urlopen
 T3_BINARY = Path("/opt/t3/t3")
 _SCAN_ENV = (
     "ANTIGRAVITY_DATA_DIR", "OPENCODE_DATA_DIR", "CLAUDE_CONFIG_DIR", "CODEX_HOME",
-    "T3CODE_HOME", "XDG_DATA_HOME", "T3CODE_HOST_ID", "T3_PORT", "T3_PUBLIC_URL",
+    "T3CODE_HOME", "XDG_DATA_HOME", "XDG_CONFIG_HOME", "T3CODE_HOST_ID", "T3_PORT", "T3_PUBLIC_URL",
+)
+_TOKEN_FIELDS = (
+    "uncachedInputTokens", "cachedInputTokens", "cacheCreationTokens",
+    "outputTokens", "reasoningTokens",
 )
 
 
@@ -43,14 +47,15 @@ def _http_json(url: str, *, token: str | None = None, body: dict | None = None) 
         return json.loads(response.read())
 
 
-def _recv_exact(sock: socket.socket, length: int) -> bytes:
-    chunks = bytearray()
-    while len(chunks) < length:
-        chunk = sock.recv(length - len(chunks))
+def _recv_exact(sock: socket.socket, length: int, buffered: bytearray) -> bytes:
+    while len(buffered) < length:
+        chunk = sock.recv(max(4096, length - len(buffered)))
         if not chunk:
             raise ConnectionError("T3 WebSocket closed unexpectedly")
-        chunks.extend(chunk)
-    return bytes(chunks)
+        buffered.extend(chunk)
+    out = bytes(buffered[:length])
+    del buffered[:length]
+    return out
 
 
 def _ws_frame(sock: socket.socket, payload: bytes, opcode: int = 1) -> None:
@@ -66,18 +71,18 @@ def _ws_frame(sock: socket.socket, payload: bytes, opcode: int = 1) -> None:
     sock.sendall(header + mask + bytes(value ^ mask[i % 4] for i, value in enumerate(payload)))
 
 
-def _ws_read(sock: socket.socket) -> tuple[int, bytes]:
-    first, second = _recv_exact(sock, 2)
-    opcode, size = first & 0x0F, second & 0x7F
+def _ws_read(sock: socket.socket, buffered: bytearray) -> tuple[bool, int, bytes]:
+    first, second = _recv_exact(sock, 2, buffered)
+    fin, opcode, size = bool(first & 0x80), first & 0x0F, second & 0x7F
     if size == 126:
-        size = struct.unpack("!H", _recv_exact(sock, 2))[0]
+        size = struct.unpack("!H", _recv_exact(sock, 2, buffered))[0]
     elif size == 127:
-        size = struct.unpack("!Q", _recv_exact(sock, 8))[0]
-    mask = _recv_exact(sock, 4) if second & 0x80 else b""
-    payload = _recv_exact(sock, size)
+        size = struct.unpack("!Q", _recv_exact(sock, 8, buffered))[0]
+    mask = _recv_exact(sock, 4, buffered) if second & 0x80 else b""
+    payload = _recv_exact(sock, size, buffered)
     if mask:
         payload = bytes(value ^ mask[i % 4] for i, value in enumerate(payload))
-    return opcode, payload
+    return fin, opcode, payload
 
 
 def _rpc(port: int, ticket: str) -> dict[str, Any]:
@@ -93,23 +98,40 @@ def _rpc(port: int, ticket: str) -> dict[str, Any]:
     sock.sendall(request.encode())
     response = bytearray()
     while b"\r\n\r\n" not in response:
-        response.extend(sock.recv(4096))
+        chunk = sock.recv(4096)
+        if not chunk:
+            raise ConnectionError("T3 closed connection during WebSocket upgrade")
+        response.extend(chunk)
+    header_end = response.index(b"\r\n\r\n")
     if not response.startswith(b"HTTP/1.1 101"):
         raise RuntimeError(f"T3 WebSocket upgrade failed: {response.splitlines()[0].decode(errors='replace')}")
+    buffered = bytearray(response[header_end + 4:])
     _ws_frame(sock, json.dumps({
         "_tag": "Request", "id": "1", "tag": "server.getUsageSummary",
         "payload": {"sinceDay": "2020-01-01", "untilDay": "2099-12-31", "timeZone": "UTC", "awaitRefresh": True},
         "headers": [],
     }).encode())
     try:
+        message_buf = bytearray()
         while True:
-            opcode, payload = _ws_read(sock)
+            fin, opcode, payload = _ws_read(sock, buffered)
             if opcode == 8:
                 raise RuntimeError("T3 closed the WebSocket before returning usage")
             if opcode == 9:
                 _ws_frame(sock, payload, 10)
                 continue
-            value = json.loads(payload)
+            if opcode == 10:
+                continue
+            if opcode in (1, 2):
+                message_buf = bytearray(payload)
+            elif opcode == 0:
+                message_buf.extend(payload)
+            else:
+                continue
+            if not fin:
+                continue
+            value = json.loads(message_buf)
+            message_buf.clear()
             frames = value if isinstance(value, list) else [value]
             for frame in frames:
                 if frame.get("_tag") == "Exit" and str(frame.get("requestId")) == "1":
@@ -285,6 +307,29 @@ def _load_cache(path: Path) -> dict[str, Any]:
         return {}
 
 
+def provider_model_day_totals(summary: dict[str, Any]) -> dict[tuple[str, str, str], dict[str, Any]]:
+    """Aggregate usage buckets by (provider, model, day), independent of sourcePath."""
+    grouped: dict[tuple[str, str, str], dict[str, Any]] = {}
+    for bucket in summary.get("buckets", []):
+        key = (str(bucket.get("provider", "")), str(bucket.get("model", "")), str(bucket.get("day", "")))
+        entry = grouped.setdefault(
+            key,
+            {"totals": {field: 0 for field in _TOKEN_FIELDS}, "costUsd": 0.0, "records": 0},
+        )
+        raw_totals = bucket.get("totals", {})
+        for field in _TOKEN_FIELDS:
+            entry["totals"][field] += int(raw_totals.get(field, 0) or 0)
+        entry["costUsd"] = round(entry["costUsd"] + float(bucket.get("costUsd", 0.0) or 0.0), 9)
+        entry["records"] += int(bucket.get("records", 0) or 0)
+    return dict(sorted(grouped.items()))
+
+
 def _totals(summary: dict[str, Any]) -> dict[str, Any]:
-    """Keep usage buckets while excluding scan metadata and host-specific paths."""
-    return {"buckets": summary.get("buckets", [])}
+    """Keep per-(provider, model, day) totals and raw buckets without host-specific scan noise."""
+    return {
+        "buckets": summary.get("buckets", []),
+        "byProviderModelDay": [
+            {"provider": p, "model": m, "day": d, **values}
+            for (p, m, d), values in provider_model_day_totals(summary).items()
+        ],
+    }

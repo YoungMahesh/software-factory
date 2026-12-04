@@ -415,6 +415,16 @@ class TestT3UsageLayout(unittest.TestCase):
         self.assertEqual(stat["layout"], "records-1")
         self.assertEqual(stat["deltas"], 0)
 
+        new_volume = self.root / "new-marker-volume"
+        new_volume.mkdir()
+        (new_volume / ".usage-layout").write_text("records-1\n", encoding="utf-8")
+        new_sync = self.syncer("new-vol", new_volume)
+        with patch.dict(os.environ, {"SANDBOX_NAME": "new-vol"}):
+            new_sync.hydrate()
+            new_sync.sync()
+        self.assertFalse((new_volume / "claude").exists())
+        self.assertFalse((new_volume / "codex").exists())
+
         (self.storage / ".usage-layout").unlink()
         (self.storage / "opencode/opencode-one.db").unlink()
         legacy = self.syncer("legacy")

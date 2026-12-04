@@ -80,14 +80,11 @@ class T3UsageSync:
         self.storage_opencode = self.storage_dir / "opencode"
 
     def ensure_storage_dirs(self) -> None:
-        """Ensures all volume storage directories exist."""
-        for d in [
-            self.storage_conversations,
-            self.storage_cache,
-            self.storage_claude,
-            self.storage_codex,
-            self.storage_opencode,
-        ]:
+        """Ensures active volume storage directories exist without reviving retired legacy dirs."""
+        dirs = [self.storage_conversations, self.storage_cache, self.storage_opencode]
+        if not t3_usage_layout.active(self.storage_dir):
+            dirs.extend([self.storage_claude, self.storage_codex])
+        for d in dirs:
             d.mkdir(parents=True, exist_ok=True)
 
     def find_live_antigravity_conv_dirs(self) -> list[Path]:
@@ -168,8 +165,7 @@ class T3UsageSync:
         if not marked and self.storage_opencode.is_dir():
             opencode_data = self.home_dir / ".local" / "share" / "opencode"
             opencode_data.mkdir(parents=True, exist_ok=True)
-            pattern = "opencode.db*" if marked else "*.db*"
-            for f in self.storage_opencode.glob(pattern):
+            for f in self.storage_opencode.glob("*.db*"):
                 if f.is_file():
                     if _atomic_copy_file(f, opencode_data / f.name):
                         counts["transcripts"] += 1
