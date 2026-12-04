@@ -1,0 +1,71 @@
+"""Every Compose file in the repository parses strictly, and the dashboard stack keeps its health checks.
+
+Docker Compose rejects a mapping that repeats a key, but a lenient YAML load keeps the last one, so a
+duplicated `healthcheck` slipped into `dashboard/docker-compose.prod.yml` and broke the deploy (issue #347).
+"""
+
+from __future__ import annotations
+
+from pathlib import Path
+
+import pytest
+import yaml
+
+ROOT = Path(__file__).resolve().parents[2]
+SKIPPED_DIRS = {"node_modules", ".git", ".venv", ".next"}
+PATTERNS = ("docker-compose*.yml", "docker-compose*.yaml", "compose.yml", "compose.yaml")
+
+
+class _StrictLoader(yaml.SafeLoader):
+    """A safe loader that raises on a repeated key instead of keeping the last value."""
+
+
+def _construct_unique_mapping(loader: _StrictLoader, node: yaml.MappingNode, deep: bool = False):
+    seen: set = set()
+    for key_node, _ in node.value:
+        key = loader.construct_object(key_node, deep=deep)
+        if key in seen:
+            raise ValueError(f"duplicate key {key!r} at line {key_node.start_mark.line + 1}")
+        seen.add(key)
+    return yaml.SafeLoader.construct_mapping(loader, node, deep)
+
+
+_StrictLoader.add_constructor(yaml.resolver.BaseResolver.DEFAULT_MAPPING_TAG, _construct_unique_mapping)
+
+
+def _load_strict(path: Path) -> dict:
+    return yaml.load(path.read_text(encoding="utf-8"), Loader=_StrictLoader)
+
+
+def _compose_files() -> list[Path]:
+    found = {
+        path
+        for pattern in PATTERNS
+        for path in ROOT.rglob(pattern)
+        if not SKIPPED_DIRS.intersection(path.relative_to(ROOT).parts)
+    }
+    return sorted(found)
+
+
+def test_the_strict_loader_rejects_a_repeated_key():
+    with pytest.raises(ValueError, match="duplicate key 'healthcheck'"):
+        yaml.load("web:\n  healthcheck: {}\n  healthcheck: {}\n", Loader=_StrictLoader)
+
+
+def test_compose_files_are_found():
+    names = {path.name for path in _compose_files()}
+    assert {"docker-compose.prod.yml", "docker-compose.build.yml"} <= names
+
+
+@pytest.mark.parametrize("path", _compose_files(), ids=lambda path: str(path.relative_to(ROOT)))
+def test_compose_file_has_no_repeated_keys(path: Path):
+    assert isinstance(_load_strict(path), dict)
+
+
+def test_dashboard_stack_services_keep_their_own_health_checks():
+    services = _load_strict(ROOT / "dashboard/docker-compose.prod.yml")["services"]
+
+    assert services["web"]["healthcheck"]["test"][-1] == "http://127.0.0.1:3000/api/health"
+    worker_check = " ".join(services["automation-worker"]["healthcheck"]["test"])
+    assert "automation-worker.heartbeat" in worker_check
+    assert "automation-worker.heartbeat" not in " ".join(services["web"]["healthcheck"]["test"])
