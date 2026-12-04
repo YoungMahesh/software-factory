@@ -28,9 +28,11 @@ class AutomationService:
     """Coordinates validation and durable state; runtime callbacks are deliberately fail-closed."""
     def __init__(self, store: AutomationStore, *, repo_catalog=None, allowed_org: str | None = None,
                  checker: Callable | None = None, executor: Callable | None = None,
-                 sign_in_ready: Callable[[str, str], bool] | None = None):
+                 sign_in_ready: Callable[[str, str], bool] | None = None,
+                 model_catalog: Callable[[], list[dict]] | None = None):
         self.store, self.repo_catalog, self.allowed_org = store, repo_catalog, allowed_org
         self.checker, self.executor, self.sign_in_ready = checker, executor, sign_in_ready
+        self.model_catalog = model_catalog
 
     def catalog_repository(self, raw: str) -> tuple[str, str]:
         return resolve_catalog_repository(self.repo_catalog, raw, allowed_org=self.allowed_org)
@@ -67,19 +69,14 @@ class AutomationService:
             "tasks": tasks,
             "runs": self.store.list_runs(),
             "next_runs": {task.id: next_run_at(task, store=self.store) for task in tasks},
-            "models": self._model_catalog(),
+            "models": self.model_catalog() if self.model_catalog is not None else self._default_model_catalog(),
         }
 
     @staticmethod
-    def _model_catalog() -> list[dict]:
-        try:
-            from sandbox.apps._store import get_default_store
+    def _default_model_catalog() -> list[dict]:
+        from sandbox.agent_config._core import load_default
 
-            return get_default_store().get_agent_config()[0]["t3"]["models"]
-        except Exception:
-            from sandbox.agent_config._core import load_default
-
-            return load_default()["t3"]["models"]
+        return load_default()["t3"]["models"]
 
     def list_credentials(self) -> list[dict]:
         return self.store.list_credentials()
