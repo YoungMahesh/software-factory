@@ -5,7 +5,7 @@ import re
 import uuid
 from typing import Callable
 
-from ._models import AUTOMATION_MODELS, Readiness, Run, Task, TaskCreate, TaskUpdate, now_iso, resolve_catalog_repository
+from ._models import Readiness, Run, Task, TaskCreate, TaskUpdate, now_iso, resolve_catalog_repository
 from ._scheduler import next_run_at
 from ._store import AutomationConflict, AutomationStore
 
@@ -67,8 +67,19 @@ class AutomationService:
             "tasks": tasks,
             "runs": self.store.list_runs(),
             "next_runs": {task.id: next_run_at(task, store=self.store) for task in tasks},
-            "models": list(AUTOMATION_MODELS),
+            "models": self._model_catalog(),
         }
+
+    @staticmethod
+    def _model_catalog() -> list[dict]:
+        try:
+            from sandbox.apps._store import get_default_store
+
+            return get_default_store().get_agent_config()[0]["t3"]["models"]
+        except Exception:
+            from sandbox.agent_config._core import load_default
+
+            return load_default()["t3"]["models"]
 
     def list_credentials(self) -> list[dict]:
         return self.store.list_credentials()

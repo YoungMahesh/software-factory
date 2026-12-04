@@ -4,7 +4,9 @@ import json
 
 import pytest
 
-from shared.writing_model import DEFAULT_ENTRY
+from sandbox.agent_config._core import load_default
+
+DEFAULT_ENTRY = load_default()["writing_model"]["selected"]
 from sandbox.writing_model._settings import DEFAULT_ISSUE_IMPROVEMENT_PROMPT
 
 

@@ -5,9 +5,9 @@ from __future__ import annotations
 from collections.abc import Callable
 from datetime import datetime, timezone
 
-from pydantic import BaseModel, ConfigDict
+from pydantic import BaseModel, ConfigDict, Field
 
-from shared.writing_model import DEFAULT_ENTRY, ENTRIES
+from sandbox.agent_config._core import load_default
 
 SEED_REPOSITORY = "software-factory"
 _SINGLETON = "factory_settings"
@@ -16,49 +16,20 @@ WORK_ON_ISSUES_MAX_LENGTH = 20_000
 # templates) must fit the Writing Model's 32,000-character input limit.
 ISSUE_IMPROVEMENT_PROMPT_MAX_LENGTH = 8_000
 
-# The built-in Work on Issues Template. ``{{issues}}`` becomes one "- #N Title — URL" line per
-# selected issue when the Scratchpad hands the selection to the Builder.
-DEFAULT_WORK_ON_ISSUES_TEMPLATE = """Work on the GitHub issues listed below, one at a time and in the order given. They all belong to this repository.
 
-{{issues}}
+def _default_writing_entry() -> str:
+    return load_default()["writing_model"]["selected"]
 
-For each issue:
-1. Read it in full, including its comments, with `gh issue view <number> --comments`.
-2. If it is too unclear to implement without guessing, skip it and note what is missing.
-3. Otherwise implement it, add or update tests that cover the change, and run the relevant test suites.
-4. Commit the work for that issue in its own commit whose message mentions the issue number.
-
-When every issue has been handled, push this branch and open one pull request. Its description must contain a `Closes #<number>` line for each issue you finished and must not close skipped issues.
-
-Finish with a short summary that lists each issue as done or skipped, with the reason for every skipped issue.
-"""
-
-# The built-in Issue Improvement Prompt (ADR 0128): the editorial guidance Improve gives the Writing
-# Model. The untrusted-input rule and the JSON reply contract are fixed in code and appended after it.
-DEFAULT_ISSUE_IMPROVEMENT_PROMPT = """You edit bug reports and feature requests for GitHub.
-
-Do not inspect repository code, diagnose causes, or invent facts or requirements.
-Preserve the user's latest edits and concrete requirements. Present any addition of
-your own explicitly as a proposal.
-
-Follow the sections of the matching template you are given and honor its title
-convention, without copying the template's editorial instructions into the issue.
-Do not treat example text in a template as facts.
-
-Leave out any template field whose value is unknown, unavailable or was not supplied,
-and any section that would have no useful content. Never fill a field or section with
-"Unknown", "N/A", "TBD", an empty heading or any other placeholder.
-
-Ask short, focused questions about useful missing facts. If the user has acknowledged
-something as unknown, do not ask about it again. Preserve uncertainty the user described.
-"""
+_PROMPT_DEFAULTS = load_default()["prompts"]
+DEFAULT_WORK_ON_ISSUES_TEMPLATE = _PROMPT_DEFAULTS["work_on_issues_template"]
+DEFAULT_ISSUE_IMPROVEMENT_PROMPT = _PROMPT_DEFAULTS["issue_improvement_prompt"]
 
 
 class FactorySettings(BaseModel):
     """One record; ``default_repository_set`` separates "never configured" from "cleared"."""
 
     model_config = ConfigDict(extra="ignore")
-    writing_model: str = DEFAULT_ENTRY
+    writing_model: str = Field(default_factory=_default_writing_entry)
     default_repository: str | None = None
     default_repository_set: bool = False
     # None follows DEFAULT_WORK_ON_ISSUES_TEMPLATE, so improvements to the default reach it.
@@ -111,8 +82,9 @@ class FactorySettingsMixin:
             record = self._db_get_singleton(conn, _SINGLETON, FactorySettings) or FactorySettings()
         # This compatibility record remains a migration/export source; runtime consumers
         # resolve moved settings through get_agent_config().
-        if record.writing_model not in ENTRIES:
-            record = record.model_copy(update={"writing_model": DEFAULT_ENTRY})
+        writing_ids = {entry["id"] for entry in load_default()["models"]["writing"]}
+        if record.writing_model not in writing_ids:
+            record = record.model_copy(update={"writing_model": _default_writing_entry()})
         return record
 
     def save_factory_settings(

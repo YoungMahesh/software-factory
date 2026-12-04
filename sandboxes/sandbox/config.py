@@ -20,9 +20,6 @@ DEFAULT_METRO_PORT = 8081
 DEFAULT_T3_PORT = 3775
 DEFAULT_XFCE_PORT = DEFAULT_WEB_PORT
 
-# Claude Code subagents (Explore, Plan, ...) in every sandbox run on this model, pinned rather than aliased.
-CLAUDE_SUBAGENT_MODEL = "claude-haiku-5-5"
-
 DEFAULT_SNAPSHOT_TIMEOUT = 180
 # The factory's timezone when nothing names one: sandbox launches, the quota no-ping period and local CLI resolution.
 FACTORY_DEFAULT_TIMEZONE = "Asia/Kolkata"

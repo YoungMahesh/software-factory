@@ -6,7 +6,6 @@ import json
 import re
 
 from sandbox.quotas._models import QuotaError
-from shared.writing_model import ENTRIES
 
 from ._errors import INVALID_DRAFT, WritingModelUnavailable
 from ._opencode import run_opencode
@@ -74,8 +73,11 @@ def run_writing_json(prompt: str, *, store) -> tuple[dict, str]:
     """One structured completion on the Writing Model, with no fallback to another model."""
     if len(prompt) > MAX_PROMPT_CHARS:
         raise ValueError(f"Draft, answers, templates and the Issue Improvement Prompt exceed the {MAX_PROMPT_CHARS}-character AI input limit.")
-    entry_id = store.get_agent_config()[0]["writing_model"]["selected"]
-    entry = ENTRIES[entry_id]
+    document = store.get_agent_config()[0]
+    entry_id = document["writing_model"]["selected"]
+    entry = next((item for item in document["models"]["writing"] if item["id"] == entry_id), None)
+    if entry is None:
+        raise WritingModelUnavailable("The selected Writing Model is not present in the Orchestration Spec catalog.")
     try:
         text = _ADAPTERS[entry["provider"]](entry, prompt, store)
     except WritingModelUnavailable:

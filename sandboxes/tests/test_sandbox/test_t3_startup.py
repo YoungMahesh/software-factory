@@ -9,10 +9,28 @@ import unittest
 from startup_support import inlined_startup
 
 
+WRITING_ENTRY = {
+    "id": "antigravity-hydrogen-low", "provider": "antigravity", "model": "gemini-4-hydrogen-low",
+    "label": "Antigravity · Gemini 4 Hydrogen Low", "options": None,
+}
+
+
 class TestT3CodeStartup(unittest.TestCase):
     def setUp(self):
         self.repo_root = Path(__file__).resolve().parents[2]
         self.startup_sh = inlined_startup()
+
+    def _setup_with_defaults(self, tmp_path, defaults=None):
+        """A copy of setup.sh that reads the compiled Factory T3 defaults from a temporary file."""
+        defaults_path = tmp_path / "t3-defaults.json"
+        defaults_path.write_text(json.dumps(
+            {"defaultThreadEnvMode": "worktree", "writingModelEntry": WRITING_ENTRY} if defaults is None else defaults
+        ))
+        script = tmp_path / "setup.sh"
+        script.write_text(
+            (self.repo_root / "scripts" / "setup.sh").read_text().replace("/run/factory/t3-defaults.json", str(defaults_path))
+        )
+        return script
 
     def test_startup_script_contains_software_factory_provenance_and_check_script(self):
         content = self.startup_sh.read_text()
@@ -88,6 +106,7 @@ class TestT3CodeStartup(unittest.TestCase):
             self.assertIn("gemini-4-hydrogen-xhigh", content)
             self.assertIn("writing_model.apply", content)
             self.assertIn("FACTORY_WRITING_MODEL", content)
+            self.assertIn("/run/factory/t3-defaults.json", content)
             self.assertIn("gemini-3.8-flash-high", content)
             self.assertNotIn("claude-sonnet-4-6", content)
             self.assertNotIn("gpt-oss-120b-medium", content)
@@ -98,9 +117,9 @@ class TestT3CodeStartup(unittest.TestCase):
             self.assertIn("candidate_file", content)
 
     def test_setup_script_configures_antigravity_from_env(self):
-        setup_script = self.repo_root / "scripts" / "setup.sh"
         with tempfile.TemporaryDirectory() as tmpdir:
             tmp_path = Path(tmpdir)
+            setup_script = self._setup_with_defaults(tmp_path)
             bin_dir = tmp_path / "bin"
             bin_dir.mkdir()
             home_dir = tmp_path / "home"
@@ -142,8 +161,8 @@ class TestT3CodeStartup(unittest.TestCase):
         setup_script = self.repo_root / "scripts" / "setup.sh"
         setup_content = setup_script.read_text()
         for content in [startup_content, setup_content]:
-            self.assertIn('settings.get("defaultThreadEnvMode")', content)
-            self.assertIn('settings["defaultThreadEnvMode"] = "worktree"', content)
+            self.assertIn('/run/factory/t3-defaults.json', content)
+            self.assertIn('if not settings.get(key):', content)
 
         with tempfile.TemporaryDirectory() as tmpdir:
             tmp_path = Path(tmpdir)
@@ -151,6 +170,8 @@ class TestT3CodeStartup(unittest.TestCase):
             bin_dir.mkdir()
             home_dir = tmp_path / "home"
             home_dir.mkdir()
+
+            executable_setup = self._setup_with_defaults(tmp_path, {"defaultThreadEnvMode": "worktree"})
 
             settings_path = home_dir / ".t3" / "userdata" / "settings.json"
             settings_path.parent.mkdir(parents=True)
@@ -161,15 +182,16 @@ class TestT3CodeStartup(unittest.TestCase):
                 "HOME": str(home_dir),
                 "FACTORY_WRITING_MODEL_DIR": str(self.repo_root / "shared"),
             }
-            res = subprocess.run(["bash", str(setup_script), "--t3"], capture_output=True, text=True, env=env)
+            res = subprocess.run(["bash", str(executable_setup), "--t3"], capture_output=True, text=True, env=env)
             self.assertEqual(res.returncode, 0, f"setup.sh failed: {res.stderr}")
             settings_data = json.loads(settings_path.read_text())
+            # A value saved in settings.json survives: the Factory default only fills what is unset.
             self.assertEqual(settings_data["defaultThreadEnvMode"], "local")
 
     def test_setup_script_applies_the_factory_antigravity_account_order(self):
-        setup_script = self.repo_root / "scripts" / "setup.sh"
         with tempfile.TemporaryDirectory() as tmpdir:
             tmp_path = Path(tmpdir)
+            setup_script = self._setup_with_defaults(tmp_path)
             bin_dir = tmp_path / "bin"
             bin_dir.mkdir()
             home_dir = tmp_path / "home"

@@ -1,8 +1,7 @@
-"""Writing Model catalog and T3 Code settings patch (ADR 0115).
+"""Standard-library T3 settings patcher for the selected Writing Model (ADR 0115).
 
-Standard library only: the Factory Backend imports it for the catalog, and sandboxes run
-it directly (``python3 writing_model.py apply <entry-id>``) to select the factory-managed
-model in T3 Code's ``settings.json``.
+Standard library only: the backend passes the selected Orchestration Spec catalog entry, and
+sandboxes run this directly to select that model in T3 Code's ``settings.json``.
 """
 
 from __future__ import annotations
@@ -14,29 +13,8 @@ import tempfile
 from pathlib import Path
 from typing import Any, Mapping
 
-DEFAULT_ENTRY = "antigravity-hydrogen-low"
 SETTINGS_PATH = "/root/.t3/userdata/settings.json"
 SELECTION_KEYS = ("sourceControlWriterModelSelection", "textGenerationModelSelection")
-
-# The curated list: one low-effort drafting model per provider, no picker for effort.
-ENTRIES: dict[str, dict[str, Any]] = {
-    "antigravity-hydrogen-low": {
-        "provider": "antigravity", "model": "gemini-4-hydrogen-low",
-        "label": "Antigravity · Gemini 4 Hydrogen Low", "options": None,
-    },
-    "codex-luna": {
-        "provider": "codex", "model": "gpt-6-luna",
-        "label": "Codex · GPT-6 Luna (low)", "options": [{"id": "reasoningEffort", "value": "low"}],
-    },
-    "claude-haiku": {
-        "provider": "claudeAgent", "model": "claude-haiku-5-5",
-        "label": "Claude · Haiku 5.5 (low)", "options": [{"id": "effort", "value": "low"}],
-    },
-    "opencode-mimo-free": {
-        "provider": "opencode", "model": "opencode/mimo-v2.6-flash-free",
-        "label": "OpenCode · MiMo v2.6 Flash (free)", "options": None,
-    },
-}
 
 
 def _instances(settings: Mapping[str, Any]) -> Mapping[str, Any]:
@@ -49,10 +27,9 @@ def _enabled(settings: Mapping[str, Any], key: str) -> bool:
     return isinstance(entry, dict) and bool(entry.get("enabled"))
 
 
-def resolve_instance(entry_id: str, settings: Mapping[str, Any], env: Mapping[str, str]) -> tuple[str | None, str]:
+def resolve_instance(entry_id: str, entry: Mapping[str, Any], settings: Mapping[str, Any], env: Mapping[str, str]) -> tuple[str | None, str]:
     """Return (T3 provider instance, "") when the entry is usable here, else (None, reason)."""
-    entry = ENTRIES.get(entry_id)
-    if entry is None:
+    if not entry or entry.get("id") != entry_id:
         return None, f"unknown Writing Model '{entry_id}'"
     provider = entry["provider"]
     instances = _instances(settings)
@@ -78,22 +55,21 @@ def resolve_instance(entry_id: str, settings: Mapping[str, Any], env: Mapping[st
     return None, f"unsupported provider '{provider}'"
 
 
-def selection(entry_id: str, settings: Mapping[str, Any], env: Mapping[str, str]) -> tuple[dict | None, str]:
-    instance, reason = resolve_instance(entry_id, settings, env)
+def selection(entry_id: str, entry: Mapping[str, Any], settings: Mapping[str, Any], env: Mapping[str, str]) -> tuple[dict | None, str]:
+    instance, reason = resolve_instance(entry_id, entry, settings, env)
     if instance is None:
         return None, reason
-    entry = ENTRIES[entry_id]
     chosen: dict[str, Any] = {"instanceId": instance, "model": entry["model"]}
     if entry["options"]:
         chosen["options"] = [dict(option) for option in entry["options"]]
     return chosen, ""
 
 
-def apply(settings: dict, entry_id: str, env: Mapping[str, str]) -> tuple[bool, str]:
+def apply(settings: dict, entry: Mapping[str, Any], env: Mapping[str, str]) -> tuple[bool, str]:
     """Overwrite both T3 selections when usable; otherwise leave them untouched and say why."""
-    entry = ENTRIES.get(entry_id)
-    label = entry["label"] if entry else entry_id
-    chosen, reason = selection(entry_id, settings, env)
+    entry_id = entry.get("id", "unknown")
+    label = entry.get("label", entry_id)
+    chosen, reason = selection(entry_id, entry, settings, env)
     if chosen is None:
         return False, f"Writing Model {label} is not usable in this sandbox ({reason}); T3 selection left unchanged"
     changed = any(settings.get(key) != chosen for key in SELECTION_KEYS)
@@ -102,7 +78,7 @@ def apply(settings: dict, entry_id: str, env: Mapping[str, str]) -> tuple[bool, 
     return changed, f"Writing Model {label} selected on {chosen['instanceId']}"
 
 
-def patch_file(path: str, entry_id: str, env: Mapping[str, str] | None = None) -> dict[str, Any]:
+def patch_file(path: str, entry: Mapping[str, Any], env: Mapping[str, str] | None = None) -> dict[str, Any]:
     """Atomically patch a T3 settings file; the result is JSON-serializable for exec callers."""
     try:
         with open(path, encoding="utf-8") as handle:
@@ -113,8 +89,8 @@ def patch_file(path: str, entry_id: str, env: Mapping[str, str] | None = None) -
         return {"ok": False, "changed": False, "message": "T3 settings.json does not exist yet"}
     except ValueError as exc:
         return {"ok": False, "changed": False, "message": f"T3 settings.json is unreadable: {exc}"}
-    changed, message = apply(settings, entry_id, os.environ if env is None else env)
-    usable = selection(entry_id, settings, os.environ if env is None else env)[0] is not None
+    changed, message = apply(settings, entry, os.environ if env is None else env)
+    usable = selection(entry.get("id", "unknown"), entry, settings, os.environ if env is None else env)[0] is not None
     if changed:
         directory = os.path.dirname(path) or "."
         descriptor, temporary = tempfile.mkstemp(prefix=".settings-", dir=directory)
@@ -127,10 +103,15 @@ def patch_file(path: str, entry_id: str, env: Mapping[str, str] | None = None) -
 
 def main(argv: list[str]) -> int:
     if len(argv) < 2 or argv[0] != "apply":
-        print(json.dumps({"ok": False, "changed": False, "message": "usage: apply <entry-id> [settings-path]"}))
+        print(json.dumps({"ok": False, "changed": False, "message": "usage: apply <entry-json> [settings-path]"}))
+        return 2
+    try:
+        entry = json.loads(argv[1])
+    except ValueError:
+        print(json.dumps({"ok": False, "changed": False, "message": "Writing Model entry is invalid"}))
         return 2
     path = argv[2] if len(argv) > 2 else SETTINGS_PATH
-    print(json.dumps(patch_file(path, argv[1])))
+    print(json.dumps(patch_file(path, entry)))
     return 0
 
 

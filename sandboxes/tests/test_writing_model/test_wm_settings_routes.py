@@ -1,6 +1,7 @@
 """Factory Settings API, launch-time resolution, and applying the Writing Model to sandboxes."""
 
 import base64
+import json
 from types import SimpleNamespace
 from unittest.mock import MagicMock, patch
 
@@ -104,13 +105,16 @@ def sandbox_returning(output):
 
 
 def test_apply_to_sandbox_runs_the_shared_script_and_parses_the_last_line():
+    from sandbox.agent_config._core import load_default
+
+    entry = next(row for row in load_default()["models"]["writing"] if row["id"] == "claude-haiku")
     sandbox = sandbox_returning('noise\n{"ok": true, "changed": true, "message": "done"}\n')
-    result = _apply.apply_to_sandbox(sandbox, "claude-haiku")
+    result = _apply.apply_to_sandbox(sandbox, entry)
     assert result == {"ok": True, "changed": True, "message": "done"}
     args = sandbox.exec.call_args.args
-    assert args[:2] == ("python3", "-c") and args[3:] == ("apply", "claude-haiku")
+    assert args[:2] == ("python3", "-c") and args[3:] == ("apply", json.dumps(entry))
     assert "def main" in args[2]
-    garbled = _apply.apply_to_sandbox(sandbox_returning("traceback"), "claude-haiku")
+    garbled = _apply.apply_to_sandbox(sandbox_returning("traceback"), entry)
     assert garbled["ok"] is False
 
 
@@ -142,16 +146,20 @@ def test_launch_entry_is_read_directly_inside_the_backend(client, monkeypatch):
 
 
 def test_cli_launch_fetches_settings_and_uses_the_default_when_unreachable(monkeypatch):
+    from sandbox.agent_config._core import load_default, yaml_text
+
     monkeypatch.delenv("FACTORY_BACKEND_LOCAL", raising=False)
     config = {"MODAL_SANDBOX_ENDPOINT_URL": "https://factory.example/", "WEB_UI_USERNAME": "u", "WEB_UI_PASSWORD": "p"}
     reply = MagicMock()
-    reply.json.return_value = {"writing_model": "opencode-mimo-free"}
+    spec = load_default()
+    spec["writing_model"]["selected"] = "opencode-mimo-free"
+    reply.json.return_value = {"yaml": yaml_text(spec)}
     with patch("modal.is_local", return_value=True), patch("httpx.get", return_value=reply) as get:
         assert writing_model.resolve_launch_entry(config) == ("opencode-mimo-free", None)
-    assert get.call_args.args[0] == "https://factory.example/api/settings"
+    assert get.call_args.args[0] == "https://factory.example/api/agent-config"
     with patch("modal.is_local", return_value=True), patch("httpx.get", side_effect=OSError("down")):
         entry, note = writing_model.resolve_launch_entry(config)
-    assert entry == "antigravity-hydrogen-low" and "using the built-in Writing Model default" in note
+    assert entry == "antigravity-hydrogen-low" and "using the Built-in Default" in note
     with patch("modal.is_local", return_value=True):
         assert writing_model.resolve_launch_entry({})[0] == "antigravity-hydrogen-low"
 

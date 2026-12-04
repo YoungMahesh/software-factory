@@ -6,7 +6,7 @@ import hashlib
 
 from shared.model_fallback.policy import eligible, normalized, timestamp
 from . import _runtime
-from ._models import EnrollmentRequest, resolve_sequence
+from ._models import EnrollmentRequest, Policy, resolve_sequence
 
 
 class Service:
@@ -48,7 +48,8 @@ class Service:
         provider = next((p for p in data["providers"] if p["instance_id"] == selection["instanceId"]), None)
         if not provider:
             raise ValueError("The conversation's Provider is unavailable")
-        sequence = resolve_sequence(request, self.store.get_fallback_policy(), provider["provider"], selection["model"])
+        policy = Policy.model_validate(self.store.get_agent_config()[0]["fallback"])
+        sequence = resolve_sequence(request, policy, provider["provider"], selection["model"])
         identity = hashlib.sha256(f"{sandbox_id}:{thread_id}".encode()).hexdigest()[:20]
         app = FactoryAppRecord(
             app_id=f"app_t3_{identity}", slug=f"t3-{identity}", title=thread.get("title") or "T3 conversation",
@@ -100,7 +101,8 @@ class Service:
         if not provider:
             raise ValueError("Conversation Provider is unavailable")
         source, source_provider = policy_source(thread, paused, data["providers"], app.provider)
-        sequence = resolve_sequence(request, self.store.get_fallback_policy(), source_provider, source["model"])
+        policy = Policy.model_validate(self.store.get_agent_config()[0]["fallback"])
+        sequence = resolve_sequence(request, policy, source_provider, source["model"])
         app = self.store.update_app(app_id, fallback=request, fallback_sequence=sequence, fallback_error=None)
         try:
             result = self._start(sb, features, app, thread, origin=source) if sequence else paused
