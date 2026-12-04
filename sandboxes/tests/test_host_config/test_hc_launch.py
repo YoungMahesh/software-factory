@@ -117,11 +117,15 @@ def test_a_host_with_nothing_saved_has_no_maintainer_timezone_and_no_identity(ho
     assert host_config.ssh_public_key(lambda: "never-used") == load_ssh_pub_key()
 
 
-def launch_options(monkeypatch, tmp_path, *, on_host, **args):
+def launch_options(monkeypatch, tmp_path, *, on_host, captured_tags=None, **args):
     captured = []
     monkeypatch.setattr("modal.App.lookup", MagicMock())
     monkeypatch.setattr("modal.Image.from_id", MagicMock())
-    monkeypatch.setattr("modal.Sandbox.create", MagicMock(side_effect=RuntimeError("stop after secrets")))
+    def stop_create(*_a, **kw):
+        if captured_tags is not None:
+            captured_tags.append(kw.get("tags", {}))
+        raise RuntimeError("stop after secrets")
+    monkeypatch.setattr("modal.Sandbox.create", stop_create)
     monkeypatch.setattr("sandbox.launcher.resolve_factory_credentials", lambda **kw: MagicMock(gh_token=None, extra_env={}))
     monkeypatch.setattr("sandbox._launcher_secrets.build_sandbox_secrets", lambda _, **kw: captured.append(kw) or [])
     if on_host:
@@ -168,10 +172,14 @@ def test_snapshot_launch_scope_uses_saved_repository_or_fails_closed(
     monkeypatch, tmp_path, repository, expected,
 ):
     monkeypatch.setattr("sandbox.launcher._snapshot_repository", lambda _: repository)
+    captured_tags = []
 
-    options = launch_options(monkeypatch, tmp_path, on_host=True, from_snapshot="im-snapshot")
+    options = launch_options(
+        monkeypatch, tmp_path, on_host=True, captured_tags=captured_tags, from_snapshot="im-snapshot",
+    )
 
     assert options["target_repository_name"] == expected
+    assert captured_tags[0].get("repository") == expected
 
 
 def test_factory_repository_launch_gets_the_saved_resource_plane_token(host, dotenv):

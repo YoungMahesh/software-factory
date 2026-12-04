@@ -280,6 +280,19 @@ class TestSnapshotRunnerExecution(unittest.TestCase):
                 self.assertIsNone(snapshot_repository("im-legacy"))
 
     @patch("modal.Sandbox.from_id")
+    def test_capture_snapshot_reads_repository_tag_from_restored_sandbox(self, mock_from_id, mock_record):
+        from sandbox.snapshots import capture_sandbox_snapshot
+
+        mock_sb = mock_from_id.return_value
+        mock_sb.get_tags.return_value = {"instance_name": "box-1", "repository": "software-factory"}
+        mock_sb.exec.side_effect = lambda *a, **kw: MagicMock(wait=MagicMock(return_value=0 if a and a[0] == "sync" else 1))
+        mock_sb.snapshot_filesystem.return_value = MagicMock(object_id="im-resumed-2")
+
+        capture_sandbox_snapshot("sb-restored", client=MagicMock())
+
+        self.assertEqual(mock_record.call_args.kwargs["repository"], "software-factory")
+
+    @patch("modal.Sandbox.from_id")
     def test_capture_snapshot_checks_t3_binary_even_when_tunnel_is_declared(self, mock_from_id, mock_record):
         from sandbox.snapshots import capture_sandbox_snapshot
 

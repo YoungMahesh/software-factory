@@ -242,12 +242,11 @@ class SandboxLauncher:
         secret_options = {"host_config": True, "log_cb": self._emit_log} if on_host else {}
         if on_host and not req.from_snapshot:
             secret_options.update(host_antigravity=True, host_opencode=True)
+        target_repo_name = bare_repo or (
+            _snapshot_repository(req.from_snapshot) if req.from_snapshot else None
+        )
         sandbox_secrets = build_sandbox_secrets(
-            dotenv_file,
-            target_repository_name=(
-                _snapshot_repository(req.from_snapshot) if req.from_snapshot else bare_repo
-            ),
-            **secret_options,
+            dotenv_file, target_repository_name=target_repo_name, **secret_options,
         )
 
         target_tz = host_config.timezone(lambda: resolve_timezone(repo_root))
@@ -335,6 +334,7 @@ class SandboxLauncher:
         created_at_iso = datetime.now(timezone.utc).isoformat()
         tags: dict[str, str] = {
             "instance_name": sandbox_name, "app_name": app_name,
+            **({"repository": target_repo_name} if target_repo_name else {}),
             "software_factory_commit": provenance.get("SOFTWARE_FACTORY_COMMIT_SHORT", "unknown"),
             "software_factory_dirty": provenance.get("SOFTWARE_FACTORY_DIRTY", "0"),
             "created_at": created_at_iso, "timeout_secs": str(TIMEOUT_SECS),
