@@ -65,9 +65,7 @@ class IssueService:
 
     def instructions(self):
         """The Issue Improvement Prompt saved in Factory Settings, read per Improve, then the fixed contract."""
-        from sandbox.writing_model import effective_issue_improvement_prompt
-
-        prompt = effective_issue_improvement_prompt(self.store.get_factory_settings())
+        prompt = self.store.get_agent_config()[0]["prompts"]["issue_improvement_prompt"]
         return f"{prompt.strip()}\n\n{CONTRACT}"
 
     def improve(self, draft_id, version):

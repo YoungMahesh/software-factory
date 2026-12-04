@@ -41,7 +41,7 @@ def resolve_launch_entry(config: Mapping[str, str]) -> tuple[str, str | None]:
     """The saved Writing Model for a launch, or the built-in default with a log line."""
     if os.environ.get("FACTORY_BACKEND_LOCAL") == "1" or not modal.is_local():
         from sandbox.apps._store import get_default_store
-        return get_default_store().get_factory_settings().writing_model, None
+        return get_default_store().get_agent_config()[0]["writing_model"]["selected"], None
     endpoint, user, password = (config.get("MODAL_SANDBOX_ENDPOINT_URL", "").rstrip("/"),
                                 config.get("WEB_UI_USERNAME"), config.get("WEB_UI_PASSWORD"))
     try:

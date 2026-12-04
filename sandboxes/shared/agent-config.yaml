@@ -1,0 +1,126 @@
+subagents:
+  roles:
+    default:
+      delegate: {provider: codex, model: gpt-6-luna, effort: xhigh}
+      native: {claude: claude-haiku-5-5, codex: gpt-6-luna}
+      fallback:
+        - {provider: claude, model: claude-haiku-5-5, effort: medium}
+    lookup:
+      delegate: {provider: codex, model: gpt-6-luna, effort: medium}
+      native: {claude: claude-haiku-5-5, codex: gpt-6-luna}
+      fallback:
+        - {provider: claude, model: claude-haiku-5-5, effort: medium}
+  force_subagent_model: claude-haiku-5-5
+t3:
+  default_thread_env_mode: worktree
+  driver_order: [antigravity, opencode, claudeAgent, codex]
+  models:
+    - {provider: codex, model: gpt-6.2-sol, label: "Codex · GPT-6.2 Sol", option_key: reasoningEffort, options: [low, medium, high, xhigh, max, ultra], default_option: low}
+    - {provider: codex, model: gpt-6.2-astra, label: "Codex · GPT-6.2 Astra", option_key: reasoningEffort, options: [low, medium, high, xhigh, max, ultra], default_option: low}
+    - {provider: codex, model: gpt-6.1-terra, label: "Codex · GPT-6.1 Terra", option_key: reasoningEffort, options: [low, medium, high, xhigh, max, ultra], default_option: low}
+    - {provider: codex, model: gpt-6.1-sol, label: "Codex · GPT-6.1 Sol", option_key: reasoningEffort, options: [low, medium, high, xhigh, max, ultra], default_option: low}
+    - {provider: codex, model: gpt-6-astra, label: "Codex · GPT-6 Astra", option_key: reasoningEffort, options: [low, medium, high, xhigh, max, ultra], default_option: medium}
+    - {provider: codex, model: gpt-6-luna, label: "Codex · GPT-6 Luna", option_key: reasoningEffort, options: [low, medium, high, xhigh, max], default_option: medium}
+    - {provider: claude, model: claude-opus-5-5, label: "Claude · Opus 5.5", option_key: effort, options: [low, medium, high, xhigh, max, ultrathink], default_option: medium}
+    - {provider: claude, model: claude-sonnet-5-5, label: "Claude · Sonnet 5.5", option_key: effort, options: [low, medium, high, xhigh, max, ultrathink], default_option: high}
+    - {provider: claude, model: claude-fable-5-2, label: "Claude · Fable 5.2", option_key: effort, options: [low, medium, high, xhigh, max, ultrathink], default_option: medium}
+    - {provider: claude, model: claude-haiku-5-5, label: "Claude · Haiku 5.5", option_key: effort, options: [low, medium, high, xhigh, max, ultrathink], default_option: medium}
+    - {provider: antigravity, model: gemini-4-hydrogen, label: "Antigravity · Gemini 4 Hydrogen", option_key: thought_level, options: [low, medium, high, xhigh], default_option: xhigh}
+    - {provider: antigravity, model: gemini-3.8-flash, label: "Antigravity · Gemini 3.8 Flash", option_key: thought_level, options: [low, medium, high], default_option: high}
+    - {provider: antigravity, model: claude-sonnet-4-6, label: "Antigravity · Claude Sonnet 4.6", option_key: thought_level, options: [low, medium, high, xhigh], default_option: high}
+models:
+  builder:
+    - provider: antigravity
+      model: gemini-4-hydrogen
+      label: "Antigravity · Gemini 4 Hydrogen"
+      is_default: true
+      default_thought_level: xhigh
+      thought_levels: [{id: low, label: Low}, {id: medium, label: Medium}, {id: high, label: High}, {id: xhigh, label: Extra}]
+    - provider: antigravity
+      model: gemini-3.8-flash
+      label: "Antigravity · Gemini 3.8 Flash"
+      is_default: false
+      default_thought_level: high
+      thought_levels: [{id: low, label: Low}, {id: medium, label: Medium}, {id: high, label: High}]
+    - provider: antigravity
+      model: claude-sonnet-4-6
+      label: "Antigravity · Claude Sonnet 4.6"
+      is_default: false
+      default_thought_level: high
+      thought_levels: [{id: low, label: Low}, {id: medium, label: Medium}, {id: high, label: High}, {id: xhigh, label: Extra}]
+    - {provider: opencode, model: default, label: "OpenCode · Default"}
+    - {provider: codex, model: gpt-5.4, label: "Codex · Default"}
+    - {provider: claudeAgent, model: claude-opus-5-5, label: "Claude Code · Default"}
+  writing:
+    - {id: antigravity-hydrogen-low, provider: antigravity, model: gemini-4-hydrogen-low, label: "Antigravity · Gemini 4 Hydrogen Low"}
+    - {id: codex-luna, provider: codex, model: gpt-6-luna, label: "Codex · GPT-6 Luna (low)", options: [{id: reasoningEffort, value: low}]}
+    - {id: claude-haiku, provider: claudeAgent, model: claude-haiku-5-5, label: "Claude · Haiku 5.5 (low)", options: [{id: effort, value: low}]}
+    - {id: opencode-mimo-free, provider: opencode, model: opencode/mimo-v2.6-flash-free, label: "OpenCode · MiMo v2.6 Flash (free)"}
+writing_model:
+  selected: antigravity-hydrogen-low
+fallback:
+  enabled: false
+  rules: []
+prompts:
+  work_on_issues_template: |
+    Work on the GitHub issues listed below, one at a time and in the order given. They all belong to this repository.
+
+    {{issues}}
+
+    For each issue:
+    1. Read it in full, including its comments, with `gh issue view <number> --comments`.
+    2. If it is too unclear to implement without guessing, skip it and note what is missing.
+    3. Otherwise implement it, add or update tests that cover the change, and run the relevant test suites.
+    4. Commit the work for that issue in its own commit whose message mentions the issue number.
+
+    When every issue has been handled, push this branch and open one pull request. Its description must contain a `Closes #<number>` line for each issue you finished and must not close skipped issues.
+
+    Finish with a short summary that lists each issue as done or skipped, with the reason for every skipped issue.
+  issue_improvement_prompt: |
+    You edit bug reports and feature requests for GitHub.
+
+    Do not inspect repository code, diagnose causes, or invent facts or requirements.
+    Preserve the user's latest edits and concrete requirements. Present any addition of
+    your own explicitly as a proposal.
+
+    Follow the sections of the matching template you are given and honor its title
+    convention, without copying the template's editorial instructions into the issue.
+    Do not treat example text in a template as facts.
+
+    Leave out any template field whose value is unknown, unavailable or was not supplied,
+    and any section that would have no useful content. Never fill a field or section with
+    "Unknown", "N/A", "TBD", an empty heading or any other placeholder.
+
+    Ask short, focused questions about useful missing facts. If the user has acknowledged
+    something as unknown, do not ask about it again. Preserve uncertainty the user described.
+opencode:
+  settings:
+    $schema: https://opencode.ai/config.json
+    lsp: true
+    provider:
+      opencode-go:
+        env: ["{env:OPENCODE_GO_API_KEY}"]
+    formatter:
+      prettier:
+        disabled: false
+        extensions: [.ts, .tsx, .js, .jsx, .json, .css, .md]
+        command: [pnpm, exec, prettier, --write, $FILE]
+    mcp:
+      exa:
+        type: remote
+        url: https://mcp.exa.ai/mcp
+        headers: {x-api-key: "{env:EXA_API_KEY}"}
+        enabled: true
+      context7:
+        type: remote
+        url: https://mcp.context7.com/mcp
+        oauth: false
+        headers: {CONTEXT7_API_KEY: "{env:CONTEXT7_API_KEY}"}
+        enabled: true
+      playwright:
+        type: local
+        command: [npx, "@playwright/mcp@latest", --browser, chrome, --headless, --no-sandbox]
+        enabled: true
+      chrome-devtools:
+        type: local
+        command: [npx, -y, "chrome-devtools-mcp@latest", --headless, "--chrome-arg=--no-sandbox", "--chrome-arg=--disable-dev-shm-usage"]

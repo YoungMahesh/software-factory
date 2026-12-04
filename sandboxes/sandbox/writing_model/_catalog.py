@@ -6,7 +6,7 @@ from typing import Mapping
 
 from sandbox.apps._models import ModelChoice
 from sandbox.quotas._models import QuotaError
-from shared.writing_model import DEFAULT_ENTRY, ENTRIES
+from shared.writing_model import DEFAULT_ENTRY
 
 # What makes each provider available on this Factory Backend. Codex and Claude follow their Sign-in Pool, which is on
 # by default on a Factory Host. OpenCode is the exception: its saved OpenCode Sign-in decides, and the variable is the fallback.
@@ -66,13 +66,16 @@ def _offered(provider: str, env: Mapping[str, str], store) -> bool:
 
 def writing_model_options(env: Mapping[str, str], store, selected: str = DEFAULT_ENTRY) -> list[WritingModelOption]:
     options = []
-    for entry_id, entry in ENTRIES.items():
+    document, _ = store.get_agent_config()
+    entries = document["models"]["writing"]
+    for entry in entries:
+        entry_id = entry["id"]
         offered = _offered(entry["provider"], env, store)
         if not offered and entry_id != selected:
             continue
         ready, detail = _readiness(entry["provider"], store) if offered else (False, "Not configured on this Factory Backend")
         options.append(WritingModelOption(
             id=entry_id, provider=entry["provider"], model=entry["model"], label=entry["label"],
-            is_default=entry_id == DEFAULT_ENTRY, issues_ready=ready, issues_detail=detail,
+            is_default=entry_id == document["writing_model"]["selected"], issues_ready=ready, issues_detail=detail,
         ))
     return options

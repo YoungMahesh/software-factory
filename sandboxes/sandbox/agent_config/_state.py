@@ -1,0 +1,85 @@
+"""SQLite persistence and import-once migration for Orchestration Spec sections."""
+from __future__ import annotations
+
+from typing import Any
+
+from ._core import custom_record, load_default, resolve, validate_document
+from ._models import AgentConfigRecord
+
+_KEY = "agent_config"
+
+
+class AgentConfigStateMixin:
+    def _ensure_agent_config(self, conn) -> AgentConfigRecord:
+        current = self._db_get_singleton(conn, _KEY, AgentConfigRecord)
+        if current is not None:
+            return current
+        defaults = load_default()
+        sections: dict[str, Any] = {}
+        # Import the old operator values exactly once. The Default Repository and conversation
+        # enrollments deliberately remain in their existing records.
+        from sandbox.writing_model._settings import FactorySettings
+        from sandbox.model_fallback._models import Policy
+
+        factory = self._db_get_singleton(conn, "factory_settings", FactorySettings) or FactorySettings()
+        legacy_policy = self._db_get_singleton(conn, "model_fallback", Policy) or Policy()
+        if factory.writing_model not in {entry["id"] for entry in defaults["models"]["writing"]}:
+            factory = factory.model_copy(update={"writing_model": defaults["writing_model"]["selected"]})
+        prompts = defaults["prompts"].copy()
+        prompts["work_on_issues_template"] = factory.work_on_issues_template or prompts["work_on_issues_template"]
+        prompts["issue_improvement_prompt"] = factory.issue_improvement_prompt or prompts["issue_improvement_prompt"]
+        candidates = {
+            "writing_model": {"selected": factory.writing_model},
+            "prompts": prompts,
+            "fallback": legacy_policy.model_dump(mode="json"),
+        }
+        for name, content in candidates.items():
+            typed = validate_document({**defaults, name: content})[name]
+            record = custom_record(typed, defaults[name])
+            if record:
+                sections[name] = record
+        result = AgentConfigRecord(migrated=True, sections=sections)
+        self._db_put_singleton(conn, _KEY, result)
+        return result
+
+    def get_agent_config(self):
+        defaults = load_default()
+        with self._tx(read_only=True) as conn:
+            state = self._db_get_singleton(conn, _KEY, AgentConfigRecord)
+        if state is None:
+            with self._tx() as conn:
+                state = self._ensure_agent_config(conn)
+        effective, statuses = resolve(defaults, state.model_dump(mode="json")["sections"])
+        return effective, statuses
+
+    def save_agent_config(self, sections: dict[str, Any], *, replace: bool = False):
+        defaults = load_default()
+        unknown = set(sections) - set(defaults)
+        if unknown:
+            raise ValueError(f"Unknown section {sorted(unknown)[0]!r}")
+        with self._tx() as conn:
+            state = self._ensure_agent_config(conn)
+            effective, _ = resolve(defaults, state.model_dump(mode="json")["sections"])
+            candidate = dict(defaults if replace else effective)
+            candidate.update(sections)
+            parsed = validate_document(candidate)
+            stored = state.model_dump(mode="json")["sections"]
+            records = {} if replace else dict(stored)
+            for name in sections if not replace else parsed:
+                record = custom_record(parsed[name], defaults[name], stored.get(name))
+                if record is None:
+                    records.pop(name, None)
+                else:
+                    records[name] = record
+            state = AgentConfigRecord(migrated=True, sections=records)
+            self._db_put_singleton(conn, _KEY, state)
+        return self.get_agent_config()
+
+    def reset_agent_config_section(self, name: str):
+        with self._tx() as conn:
+            state = self._ensure_agent_config(conn)
+            if name not in state.sections:
+                return False
+            state.sections.pop(name)
+            self._db_put_singleton(conn, _KEY, state)
+        return True

@@ -4,12 +4,11 @@ from ._models import Policy
 
 class FallbackStateMixin:
     def get_fallback_policy(self) -> Policy:
-        with self._tx(read_only=True) as conn:
-            return self._db_get_singleton(conn, "model_fallback", Policy) or Policy()
+        effective, _ = self.get_agent_config()
+        return Policy.model_validate(effective["fallback"])
 
     def save_fallback_policy(self, policy: Policy) -> Policy:
-        with self._tx() as conn:
-            self._db_put_singleton(conn, "model_fallback", policy)
+        self.save_agent_config({"fallback": policy.model_dump(mode="json")})
         return policy
 
     def register_existing_thread(self, app):

@@ -380,8 +380,10 @@ def index_page() -> HTMLResponse:
 
 
 from sandbox.model_fallback._routes import router as fallback_router
+from sandbox.agent_config import router as agent_config_router
 
 router.include_router(fallback_router)
+router.include_router(agent_config_router)
 router.include_router(apps_router)
 router.include_router(costs_router)
 router.include_router(billing_router)

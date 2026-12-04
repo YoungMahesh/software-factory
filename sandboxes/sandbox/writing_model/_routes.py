@@ -7,12 +7,10 @@ import os
 from fastapi import APIRouter, HTTPException
 from pydantic import BaseModel, Field
 
-from shared.writing_model import ENTRIES
 
 from ._settings import (
     DEFAULT_ISSUE_IMPROVEMENT_PROMPT, DEFAULT_WORK_ON_ISSUES_TEMPLATE, ISSUE_IMPROVEMENT_PROMPT_MAX_LENGTH,
-    WORK_ON_ISSUES_MAX_LENGTH, effective_default_repository, effective_issue_improvement_prompt,
-    effective_work_on_issues_template,
+    WORK_ON_ISSUES_MAX_LENGTH, effective_default_repository,
 )
 
 settings_router = APIRouter(prefix="/api/settings", tags=["factory-settings"])
@@ -41,17 +39,18 @@ def _view(store) -> dict:
     from ._catalog import writing_model_options
 
     saved = store.get_factory_settings()
+    document, _ = store.get_agent_config()
     org = _org(store)
     return {
-        "writing_model": saved.writing_model,
+        "writing_model": document["writing_model"]["selected"],
         "default_repository": effective_default_repository(saved, org),
         "org": org or None,
-        "work_on_issues_template": effective_work_on_issues_template(saved),
+        "work_on_issues_template": document["prompts"]["work_on_issues_template"],
         "work_on_issues_default": DEFAULT_WORK_ON_ISSUES_TEMPLATE,
-        "issue_improvement_prompt": effective_issue_improvement_prompt(saved),
+        "issue_improvement_prompt": document["prompts"]["issue_improvement_prompt"],
         "issue_improvement_default": DEFAULT_ISSUE_IMPROVEMENT_PROMPT,
         "updated_at": saved.updated_at,
-        "options": [o.model_dump() for o in writing_model_options(os.environ, store, saved.writing_model)],
+        "options": [o.model_dump() for o in writing_model_options(os.environ, store, document["writing_model"]["selected"])],
     }
 
 
@@ -78,12 +77,13 @@ def get_settings():
 @settings_router.put("")
 def put_settings(payload: SettingsUpdate):
     store = _store()
-    if payload.writing_model not in ENTRIES:
+    if payload.writing_model not in {entry["id"] for entry in store.get_agent_config()[0]["models"]["writing"]}:
         raise HTTPException(400, f"Unknown Writing Model '{payload.writing_model}'")
     repository = _validated_repository(store, payload.default_repository, _org(store))
     saved = store.get_factory_settings()
-    template = saved.work_on_issues_template if payload.work_on_issues_template is None else payload.work_on_issues_template
-    prompt = saved.issue_improvement_prompt if payload.issue_improvement_prompt is None else payload.issue_improvement_prompt
+    current = store.get_agent_config()[0]["prompts"]
+    template = current["work_on_issues_template"] if payload.work_on_issues_template is None else payload.work_on_issues_template
+    prompt = current["issue_improvement_prompt"] if payload.issue_improvement_prompt is None else payload.issue_improvement_prompt
     try:
         store.save_factory_settings(payload.writing_model, repository, template, prompt)
     except ValueError as exc:
@@ -96,4 +96,4 @@ def apply_settings():
     """Patch every running sandbox's T3 settings with the saved Writing Model, best-effort."""
     from ._apply import apply_to_running
 
-    return {"results": apply_to_running(_store().get_factory_settings().writing_model)}
+    return {"results": apply_to_running(_store().get_agent_config()[0]["writing_model"]["selected"])}
