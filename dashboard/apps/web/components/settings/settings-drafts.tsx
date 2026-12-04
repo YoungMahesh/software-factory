@@ -1,7 +1,8 @@
 "use client";
 
-import { createContext, useContext, useEffect, useState, type ReactNode } from "react";
+import { createContext, useCallback, useContext, useEffect, useState, type ReactNode } from "react";
 import type { ApplyWritingModelResult, FallbackPolicy, QuotaPolicy } from "@dashboard/types";
+import { canonicalEqual } from "@/lib/agent-config";
 import { useFactorySettings, useHostConfig, useModelFallback } from "@/hooks/use-dashboard";
 import { loadQuotaPolicy, policiesEqual } from "@/lib/quota-policy";
 import type { SettingsSectionId } from "./sections";
@@ -14,6 +15,13 @@ export interface GeneralDraft {
 export interface PromptsDraft {
   workOnIssues?: string;
   issueImprovement?: string;
+}
+
+export interface PromptsSpecBaseline {
+  workOnIssuesTemplate: string;
+  issueImprovementPrompt: string;
+  workOnIssuesDefault: string;
+  issueImprovementDefault: string;
 }
 
 export interface QuotaDraftState {
@@ -37,6 +45,23 @@ export interface ModelFallbackDraftState {
 }
 
 export interface SettingsDraftsValue {
+  orchestration: Record<string, Record<string, unknown>> | null;
+  orchestrationBaseline: Record<string, Record<string, unknown>> | null;
+  orchestrationDirtySections: Record<string, boolean>;
+  orchestrationDirty: boolean;
+  setOrchestration: (value: Record<string, Record<string, unknown>> | null) => void;
+  syncOrchestrationServer: (
+    serverDoc: Record<string, Record<string, unknown>>,
+    replaceSections?: string[],
+  ) => void;
+  orchestrationYaml: string | null;
+  orchestrationYamlDirty: boolean;
+  setOrchestrationYaml: (value: string | null) => void;
+  syncOrchestrationYamlServer: (serverYaml: string, force?: boolean) => void;
+  specWritingModel: string | null;
+  setSpecWritingModel: (writingModel: string | null) => void;
+  specPrompts: PromptsSpecBaseline | null;
+  setSpecPrompts: (baseline: PromptsSpecBaseline | null) => void;
   general: GeneralDraft;
   setGeneral: (patch: GeneralDraft) => void;
   clearGeneral: () => void;
@@ -66,6 +91,8 @@ const CONNECTION_SECRET_KEYS = new Set([
   "resource_plane_admin_token",
 ]);
 
+const clone = <T,>(value: T): T => JSON.parse(JSON.stringify(value)) as T;
+
 export function fallbackPoliciesEqual(a: FallbackPolicy, b: FallbackPolicy): boolean {
   return JSON.stringify(a) === JSON.stringify(b);
 }
@@ -77,6 +104,16 @@ export function SettingsDraftsProvider({ children }: { children: ReactNode }) {
   const fallback = useModelFallback();
 
   const [general, setGeneralState] = useState<GeneralDraft>({});
+  const [orchestrationState, setOrchestrationState] = useState<{
+    draft: Record<string, Record<string, unknown>> | null;
+    baseline: Record<string, Record<string, unknown>> | null;
+  }>({ draft: null, baseline: null });
+  const [orchestrationYamlState, setOrchestrationYamlState] = useState<{
+    draft: string | null;
+    baseline: string | null;
+  }>({ draft: null, baseline: null });
+  const [specWritingModel, setSpecWritingModel] = useState<string | null>(null);
+  const [specPrompts, setSpecPrompts] = useState<PromptsSpecBaseline | null>(null);
   const [applyResults, setApplyResults] = useState<ApplyWritingModelResult[] | null>(null);
   const [prompts, setPromptsState] = useState<PromptsDraft>({});
   const [hostValues, setHostValues] = useState<Record<string, string>>({});
@@ -111,6 +148,45 @@ export function SettingsDraftsProvider({ children }: { children: ReactNode }) {
     };
   }, [quotaAttempt]);
 
+  const syncOrchestrationServer = useCallback(
+    (serverDoc: Record<string, Record<string, unknown>>, replaceSections: string[] = []) => {
+      const replaceSet = new Set(replaceSections);
+      setOrchestrationState((prev) => {
+        const nextBaseline = clone(serverDoc);
+        if (!prev.draft || !prev.baseline) {
+          return { draft: clone(serverDoc), baseline: nextBaseline };
+        }
+        const mergedDraft: Record<string, Record<string, unknown>> = {};
+        for (const [name, serverSection] of Object.entries(nextBaseline)) {
+          const prevDirty = !canonicalEqual(prev.draft[name], prev.baseline[name]);
+          mergedDraft[name] = replaceSet.has(name) || !prevDirty
+            ? clone(serverSection)
+            : prev.draft[name];
+        }
+        return { draft: mergedDraft, baseline: nextBaseline };
+      });
+    },
+    [],
+  );
+
+  const syncOrchestrationYamlServer = useCallback((serverYaml: string, force = false) => {
+    setOrchestrationYamlState((prev) => {
+      const wasDirty = prev.draft !== null && prev.baseline !== null && prev.draft !== prev.baseline;
+      return {
+        draft: force || !wasDirty ? serverYaml : prev.draft,
+        baseline: serverYaml,
+      };
+    });
+  }, []);
+
+  const setOrchestration = useCallback((next: Record<string, Record<string, unknown>> | null) => {
+    setOrchestrationState((prev) => ({ ...prev, draft: next }));
+  }, []);
+
+  const setOrchestrationYaml = useCallback((next: string | null) => {
+    setOrchestrationYamlState((prev) => ({ ...prev, draft: next }));
+  }, []);
+
   const setGeneral = (patch: GeneralDraft) => setGeneralState((prev) => ({ ...prev, ...patch }));
   const clearGeneral = () => setGeneralState({});
   const setPrompts = (patch: PromptsDraft) => setPromptsState((prev) => ({ ...prev, ...patch }));
@@ -138,22 +214,39 @@ export function SettingsDraftsProvider({ children }: { children: ReactNode }) {
       return { ...prev, [key]: value };
     });
 
+  const baselineWritingModel = specWritingModel ?? settings?.writing_model ?? "";
   const generalDirty =
-    !!settings &&
-    ((general.writingModel !== undefined && general.writingModel !== settings.writing_model) ||
-      (general.defaultRepo !== undefined && general.defaultRepo !== (settings.default_repository ?? "")));
+    (!!specWritingModel || !!settings) &&
+    ((general.writingModel !== undefined && general.writingModel !== baselineWritingModel) ||
+      (!!settings &&
+        general.defaultRepo !== undefined &&
+        general.defaultRepo !== (settings.default_repository ?? "")));
 
+  const baselineWorkOnIssues = specPrompts?.workOnIssuesTemplate ?? settings?.work_on_issues_template ?? "";
+  const baselineIssueImprovement = specPrompts?.issueImprovementPrompt ?? settings?.issue_improvement_prompt ?? "";
   const promptsDirty =
-    !!settings &&
-    ((prompts.workOnIssues !== undefined && prompts.workOnIssues !== (settings.work_on_issues_template ?? "")) ||
+    (!!specPrompts || !!settings) &&
+    ((prompts.workOnIssues !== undefined && prompts.workOnIssues !== baselineWorkOnIssues) ||
       (prompts.issueImprovement !== undefined &&
-        prompts.issueImprovement !== (settings.issue_improvement_prompt ?? "")));
+        prompts.issueImprovement !== baselineIssueImprovement));
 
   const hostFieldDirty = (key: string) => {
     if (!(key in hostValues)) return false;
     const saved = hostConfig.item(key)?.value ?? "";
     return hostValues[key].trim() !== "" && hostValues[key].trim() !== saved;
   };
+
+  const orchestrationDirtySections: Record<string, boolean> = {};
+  if (orchestrationState.baseline && orchestrationState.draft) {
+    for (const [name, baselineSection] of Object.entries(orchestrationState.baseline)) {
+      orchestrationDirtySections[name] = !canonicalEqual(orchestrationState.draft[name], baselineSection);
+    }
+  }
+  const orchestrationStructuredDirty = Object.values(orchestrationDirtySections).some(Boolean);
+  const orchestrationYamlDirty =
+    orchestrationYamlState.draft !== null &&
+    orchestrationYamlState.baseline !== null &&
+    orchestrationYamlState.draft !== orchestrationYamlState.baseline;
 
   const hostDefaultsDirty = [...HOST_DEFAULTS_KEYS].some(hostFieldDirty);
   const connectionsDirty =
@@ -164,6 +257,20 @@ export function SettingsDraftsProvider({ children }: { children: ReactNode }) {
   const quotaDirty = !!quotaSaved && !!quotaDraft && !policiesEqual(quotaDraft, quotaSaved);
 
   const value: SettingsDraftsValue = {
+    orchestration: orchestrationState.draft,
+    orchestrationBaseline: orchestrationState.baseline,
+    orchestrationDirtySections,
+    orchestrationDirty: orchestrationStructuredDirty,
+    setOrchestration,
+    syncOrchestrationServer,
+    orchestrationYaml: orchestrationYamlState.draft,
+    orchestrationYamlDirty,
+    setOrchestrationYaml,
+    syncOrchestrationYamlServer,
+    specWritingModel,
+    setSpecWritingModel,
+    specPrompts,
+    setSpecPrompts,
     general,
     setGeneral,
     clearGeneral,
@@ -199,6 +306,7 @@ export function SettingsDraftsProvider({ children }: { children: ReactNode }) {
     },
     dirtySections: {
       general: generalDirty,
+      orchestration: orchestrationStructuredDirty || orchestrationYamlDirty,
       prompts: promptsDirty,
       "host-defaults": hostDefaultsDirty,
       connections: connectionsDirty,

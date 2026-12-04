@@ -22,6 +22,7 @@ import {
 
 const SECTION_ICONS: Record<SettingsSectionId, ComponentType<{ className?: string }>> = {
   general: SlidersHorizontal,
+  orchestration: Terminal,
   prompts: FileText,
   "host-defaults": Terminal,
   connections: Link2,
