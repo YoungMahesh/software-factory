@@ -82,11 +82,12 @@ beforeEach(() => {
 });
 
 describe("Factory Settings section registry, routing, and search", () => {
-  it("defines the seven sections under Workspace, Integrations, and Data", () => {
+  it("defines the eight sections under Workspace, Integrations, and Data", () => {
     expect(SETTINGS_GROUPS.map((g) => g.label)).toEqual(["Workspace", "Integrations", "Data"]);
     expect(SETTINGS_SECTIONS.map((s) => [s.group, s.id, s.label])).toEqual([
       ["workspace", "general", "General"],
       ["workspace", "prompts", "Prompts"],
+      ["workspace", "orchestration", "Orchestration"],
       ["workspace", "host-defaults", "Host Defaults"],
       ["integrations", "connections", "Connections"],
       ["integrations", "model-fallback", "Model Fallback"],
@@ -116,7 +117,7 @@ describe("Factory Settings section registry, routing, and search", () => {
   });
 
   it("filters sections and sub-entries by keywords", () => {
-    expect(filterSettingsSections("")).toHaveLength(7);
+    expect(filterSettingsSections("")).toHaveLength(8);
     const ssh = filterSettingsSections("ssh key");
     expect(ssh.map((r) => r.section.id)).toEqual(["host-defaults"]);
     expect(ssh[0].matchingEntries.map((e) => e.id)).toEqual(["settings-host-ssh_public_key"]);
@@ -126,16 +127,25 @@ describe("Factory Settings section registry, routing, and search", () => {
     expect(tunnel[0].matchingEntries.map((e) => e.id)).toEqual(["settings-cloudflare-tunnel"]);
 
     const fallback = filterSettingsSections("fallback");
-    expect(fallback.map((r) => r.section.id)).toEqual(["model-fallback", "backup-transfer"]);
-    expect(fallback[0].matchingEntries.map((e) => e.id)).toEqual(["settings-model-fallback"]);
+    expect(fallback.map((r) => r.section.id)).toEqual(["orchestration", "model-fallback", "backup-transfer"]);
+    expect(fallback[0].matchingEntries.map((e) => e.id)).toContain("settings-orchestration-schema-subagents");
+    expect(fallback[1].matchingEntries.map((e) => e.id)).toEqual(["settings-model-fallback"]);
+
+    const delegatedModel = filterSettingsSections("native force_subagent_model");
+    expect(delegatedModel.map((r) => r.section.id)).toEqual(["orchestration"]);
+    expect(delegatedModel[0].matchingEntries.map((entry) => entry.id)).toContain("settings-orchestration-schema-subagents");
+
+    const rawYaml = filterSettingsSections("raw yaml");
+    expect(rawYaml.map((r) => r.section.id)).toEqual(["orchestration"]);
+    expect(rawYaml[0].matchingEntries.map((entry) => entry.id)).toContain("settings-orchestration-yaml");
 
     const integrations = filterSettingsSections("integrations");
     expect(integrations.map((r) => r.section.id)).toEqual(["connections", "model-fallback", "quota-refresher"]);
     expect(integrations.every((r) => r.matchingEntries.length === 0)).toBe(true);
 
     const workspace = filterSettingsSections("workspace");
-    expect(workspace.map((r) => r.section.id)).toEqual(["general", "prompts", "host-defaults", "connections"]);
-    expect(workspace[3].matchingEntries.map((e) => e.id)).toEqual(["settings-modal-profiles"]);
+    expect(workspace.map((r) => r.section.id)).toEqual(["general", "prompts", "orchestration", "host-defaults", "connections"]);
+    expect(workspace[4].matchingEntries.map((e) => e.id)).toEqual(["settings-modal-profiles"]);
 
     const combined = filterSettingsSections("host ssh");
     expect(combined.map((r) => r.section.id)).toEqual(["host-defaults"]);
@@ -184,6 +194,7 @@ describe("Factory Settings single-section layout", () => {
     const onSearchChange = vi.fn();
     const dirty = {
       general: false,
+      orchestration: false,
       prompts: true,
       "host-defaults": false,
       connections: false,
@@ -224,6 +235,7 @@ describe("Factory Settings single-section layout", () => {
       lastSavedText: "Dec 3",
       dirtySections: {
         general: false,
+        orchestration: false,
         prompts: false,
         "host-defaults": false,
         connections: false,

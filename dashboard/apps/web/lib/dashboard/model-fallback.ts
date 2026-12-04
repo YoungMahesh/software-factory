@@ -9,7 +9,14 @@ async function request<T>(url: string, method = "GET", body?: unknown): Promise<
     }),
   });
   const data = await response.json();
-  if (!response.ok) throw new Error(typeof data.detail === "string" ? data.detail : "Factory request failed");
+  if (!response.ok) {
+    if (typeof data.detail === "string") throw new Error(data.detail);
+    const errors = (data.detail?.errors ?? data.errors) as { path?: string; message?: string }[] | undefined;
+    if (Array.isArray(errors) && errors.length > 0) {
+      throw new Error(errors.map((err) => `${err.path ?? "fallback"}: ${err.message ?? "Invalid value"}`).join("; "));
+    }
+    throw new Error("Factory request failed");
+  }
   return data as T;
 }
 
@@ -29,7 +36,8 @@ export function createModelFallback(reload: () => Promise<unknown>) {
     finally { store.set({ busy: false }); }
   }
   async function loadPolicy() {
-    const data = FallbackPolicySchema.parse(await request("/api/model-fallback"));
+    const spec = await request<{ document: { fallback: unknown } }>("/api/agent-config");
+    const data = FallbackPolicySchema.parse(spec.document.fallback);
     store.set({ policy: data });
     return data;
   }
@@ -46,7 +54,12 @@ export function createModelFallback(reload: () => Promise<unknown>) {
     ...store,
     loadPolicy: () => run(loadPolicy),
     savePolicy: (policy: FallbackPolicy) => run(async () => {
-      const data = FallbackPolicySchema.parse(await request("/api/model-fallback", "PUT", policy));
+      const spec = await request<{ document: { fallback: unknown } }>(
+        "/api/agent-config",
+        "PUT",
+        { sections: { fallback: policy } },
+      );
+      const data = FallbackPolicySchema.parse(spec.document.fallback);
       store.set({ policy: data });
       return data;
     }),

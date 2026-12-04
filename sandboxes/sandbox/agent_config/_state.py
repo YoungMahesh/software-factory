@@ -83,3 +83,21 @@ class AgentConfigStateMixin:
             state.sections.pop(name)
             self._db_put_singleton(conn, _KEY, state)
         return True
+
+    def keep_agent_config_section(self, name: str) -> bool:
+        """Keep a Customized Section and acknowledge the current Built-in Default hash."""
+        defaults = load_default()
+        if name not in defaults:
+            raise ValueError(f"Unknown section {name!r}")
+        with self._tx() as conn:
+            state = self._ensure_agent_config(conn)
+            existing = state.sections.get(name)
+            if existing is None:
+                return False
+            record = custom_record(existing.content, defaults[name])
+            if record is None:
+                state.sections.pop(name, None)
+            else:
+                state.sections[name] = existing.model_copy(update={"default_hash": record["default_hash"]})
+            self._db_put_singleton(conn, _KEY, state)
+        return True
