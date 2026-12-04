@@ -84,18 +84,15 @@ def test_characterizes_current_outputs_before_compiler_replacement():
     assert compile_claude_subagent_model(load_default()) == "claude-haiku-5-5"
     t3_config = json.loads((root / "t3.json").read_text())
     assert t3_config["defaultThreadEnvMode"] == load_default()["t3"]["default_thread_env_mode"]
-    assert _parse_jsonc((root / "sandboxes/shared/opencode.json").read_text()) == OPENCODE_GOLDEN
 
 
 def test_builtin_default_compiles_to_characterized_artifacts():
-    root = Path(__file__).resolve().parents[2]
     default = load_default()
     assert compile_codex(default) == CODEX_GOLDEN
     assert compile_claude(default) == CLAUDE_GOLDEN
     selected = next(row for row in default["models"]["writing"] if row["id"] == default["writing_model"]["selected"])
     assert compile_t3_defaults(default) == {"defaultThreadEnvMode": "worktree", "writingModelEntry": selected}
     assert _parse_jsonc(compile_opencode(default)) == OPENCODE_GOLDEN
-    assert _parse_jsonc((root / "sandboxes/shared/opencode.json").read_text()) == _parse_jsonc(compile_opencode(default))
     assert json.loads(compile_files(default)[CLAUDE_SETTINGS_PATH]) == {
         "env": {"CLAUDE_CODE_SUBAGENT_MODEL": "claude-haiku-5-5"}
     }

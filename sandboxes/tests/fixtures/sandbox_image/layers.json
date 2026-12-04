@@ -10,16 +10,6 @@
     [
       "add_local_file",
       [
-        "shared/opencode.json",
-        "/root/.config/opencode/opencode.json"
-      ],
-      {
-        "copy": true
-      }
-    ],
-    [
-      "add_local_file",
-      [
         "scripts/codexprofile",
         "/usr/local/bin/codexprofile"
       ],
@@ -104,16 +94,6 @@
         "curl -fsSL https://opencode.ai/v2/install | bash"
       ],
       {}
-    ],
-    [
-      "add_local_file",
-      [
-        "shared/opencode.json",
-        "/root/.config/opencode/opencode.json"
-      ],
-      {
-        "copy": true
-      }
     ],
     [
       "add_local_file",
@@ -267,16 +247,6 @@
     [
       "add_local_file",
       [
-        "shared/opencode.json",
-        "/root/.config/opencode/opencode.json"
-      ],
-      {
-        "copy": true
-      }
-    ],
-    [
-      "add_local_file",
-      [
         "scripts/codexprofile",
         "/usr/local/bin/codexprofile"
       ],
@@ -400,16 +370,6 @@
     [
       "add_local_file",
       [
-        "shared/opencode.json",
-        "/root/.config/opencode/opencode.json"
-      ],
-      {
-        "copy": true
-      }
-    ],
-    [
-      "add_local_file",
-      [
         "scripts/codexprofile",
         "/usr/local/bin/codexprofile"
       ],
@@ -524,16 +484,6 @@
     [
       "add_local_file",
       [
-        "shared/opencode.json",
-        "/root/.config/opencode/opencode.json"
-      ],
-      {
-        "copy": true
-      }
-    ],
-    [
-      "add_local_file",
-      [
         "scripts/codexprofile",
         "/usr/local/bin/codexprofile"
       ],
@@ -627,16 +577,6 @@
         "curl -fsSL https://opencode.ai/v2/install | bash"
       ],
       {}
-    ],
-    [
-      "add_local_file",
-      [
-        "shared/opencode.json",
-        "/root/.config/opencode/opencode.json"
-      ],
-      {
-        "copy": true
-      }
     ],
     [
       "add_local_file",
@@ -799,16 +739,6 @@
     [
       "add_local_file",
       [
-        "shared/opencode.json",
-        "/root/.config/opencode/opencode.json"
-      ],
-      {
-        "copy": true
-      }
-    ],
-    [
-      "add_local_file",
-      [
         "scripts/codexprofile",
         "/usr/local/bin/codexprofile"
       ],
@@ -937,16 +867,6 @@
         "curl -fsSL https://opencode.ai/v2/install | bash"
       ],
       {}
-    ],
-    [
-      "add_local_file",
-      [
-        "shared/opencode.json",
-        "/root/.config/opencode/opencode.json"
-      ],
-      {
-        "copy": true
-      }
     ],
     [
       "add_local_file",
