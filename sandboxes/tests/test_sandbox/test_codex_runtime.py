@@ -99,14 +99,21 @@ def test_delegation_defaults_pick_the_same_models_as_native_subagents():
     assert '"claudeAgent","model":"claude-haiku-5-5"' in claude_text
 
 
-def test_automation_runtime_installs_shared_managed_delegation_files():
+def test_automation_runtime_receives_managed_delegation_files_from_run_state():
     root = Path(__file__).resolve().parents[2]
     dockerfile = (root / "automation-runtime/Dockerfile").read_text()
-    assert "COPY sandboxes/shared/claude-managed-memory.md /etc/claude-code/CLAUDE.md" in dockerfile
-    assert "COPY sandboxes/shared/codex-config.toml /etc/codex/config.toml" in dockerfile
-    assert "chmod 0644 /etc/claude-code/CLAUDE.md /etc/codex/config.toml" in dockerfile
+    dockerignore = (root / "automation-runtime/Dockerfile.dockerignore").read_text()
+    assert "COPY sandboxes/shared/claude-managed-memory.md" not in dockerfile
+    assert "COPY sandboxes/shared/codex-config.toml" not in dockerfile
+    assert "chmod 0644 /etc/claude-code/CLAUDE.md /etc/codex/config.toml" not in dockerfile
+    assert "RUN mkdir -p /etc/codex /etc/claude-code" in dockerfile
+    assert "!sandboxes/shared/claude-managed-memory.md" not in dockerignore
+    assert "!sandboxes/shared/codex-config.toml" not in dockerignore
+    assert "!sandboxes/shared/" not in dockerignore
     assert not (root / "automation-runtime/claude-managed-memory.md").exists()
     assert not (root / "automation-runtime/codex-config.toml").exists()
+    assert not (root / "shared/claude-managed-memory.md").exists()
+    assert not (root / "shared/codex-config.toml").exists()
 
 
 @pytest.mark.parametrize("unwritable", ["codex", "claude"])

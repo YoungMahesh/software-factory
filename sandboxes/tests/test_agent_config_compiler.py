@@ -81,8 +81,6 @@ def _parse_jsonc(text: str) -> dict:
 
 def test_characterizes_current_outputs_before_compiler_replacement():
     root = Path(__file__).resolve().parents[2]
-    assert (root / "sandboxes/shared/codex-config.toml").read_text() == CODEX_GOLDEN
-    assert (root / "sandboxes/shared/claude-managed-memory.md").read_text() == CLAUDE_GOLDEN
     assert compile_claude_subagent_model(load_default()) == "claude-haiku-5-5"
     t3_config = json.loads((root / "t3.json").read_text())
     assert t3_config["defaultThreadEnvMode"] == load_default()["t3"]["default_thread_env_mode"]
@@ -97,8 +95,6 @@ def test_builtin_default_compiles_to_characterized_artifacts():
     selected = next(row for row in default["models"]["writing"] if row["id"] == default["writing_model"]["selected"])
     assert compile_t3_defaults(default) == {"defaultThreadEnvMode": "worktree", "writingModelEntry": selected}
     assert _parse_jsonc(compile_opencode(default)) == OPENCODE_GOLDEN
-    assert (root / "sandboxes/shared/codex-config.toml").read_text() == compile_codex(default)
-    assert (root / "sandboxes/shared/claude-managed-memory.md").read_text() == compile_claude(default)
     assert _parse_jsonc((root / "sandboxes/shared/opencode.json").read_text()) == _parse_jsonc(compile_opencode(default))
     assert json.loads(compile_files(default)[CLAUDE_SETTINGS_PATH]) == {
         "env": {"CLAUDE_CODE_SUBAGENT_MODEL": "claude-haiku-5-5"}

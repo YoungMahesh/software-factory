@@ -1,9 +1,0 @@
-# Factory-managed sandbox defaults. User, project, and explicit spawn settings can override these.
-# `delegate_task` inherits the caller's model unless `target` is passed, so the instruction asks for it.
-developer_instructions = '''
-Factory delegation default: when you call the T3 `delegate_task` tool and the user has not named a model or provider for the child, always pass `target` explicitly instead of inheriting your own model: {"providerInstanceId":"codex","model":"gpt-6-luna","options":{"reasoningEffort":"xhigh"}}, or "medium" for read-only lookups. If `codex` lists no `gpt-6-luna` in `orchestrator_capabilities`, use `{"providerInstanceId":"claudeAgent","model":"claude-haiku-5-5"}` and say so. If the user names a model or provider, use theirs. With neither available, stop and report to the operator (an unattended run reports `Needs decision`). Never omit `target` for delegated work.
-'''
-
-[agents]
-default_subagent_model = "gpt-6-luna"
-default_subagent_reasoning_effort = "xhigh"

@@ -15,6 +15,12 @@ def _ready(store, provider, name, files):
     return row["id"]
 
 
+def _factory_store(store):
+    from sandbox.agent_config._core import load_default
+
+    return SimpleNamespace(db_path=store.path, get_agent_config=lambda: (load_default(), []))
+
+
 def test_stages_only_available_entries_and_preserves_selection(tmp_path):
     store = HostSignInStore(str(tmp_path / "factory.sqlite"))
     codex = _ready(store, "codex", "A", {"auth.json": b'{"tokens":{"access_token":"a","refresh_token":"r"}}'})
@@ -23,7 +29,7 @@ def test_stages_only_available_entries_and_preserves_selection(tmp_path):
         {"provider": "claude", "sign_in_id": "missing", "model": "claude-requested", "options": {}},
     ])
     state = tmp_path / "run-state"
-    with RuntimeCredentials(SimpleNamespace(db_path=store.path), task, "run-1", state, 300) as credentials:
+    with RuntimeCredentials(_factory_store(store), task, "run-1", state, 300) as credentials:
         settings = json.loads((state / "t3/userdata/settings.json").read_text())
         assert settings["providerInstances"]["host-" + codex] == {
             "driver": "codex", "enabled": True, "config": {"binaryPath": "/usr/local/bin/codex",
@@ -39,12 +45,78 @@ def test_stages_only_available_entries_and_preserves_selection(tmp_path):
     assert (state / "profiles" / codex / "auth.json").exists()
 
 
+def test_run_receives_compiled_effective_spec_including_managed_settings(tmp_path, monkeypatch):
+    from sandbox.agent_config._compiler import (
+        CLAUDE_PATH, CLAUDE_SETTINGS_PATH, CODEX_PATH, compile_files,
+    )
+    from sandbox.apps._store import FactoryStateStore
+
+    factory = FactoryStateStore(root_dir=tmp_path / "factory")
+    spec, _ = factory.get_agent_config()
+    spec["subagents"]["roles"]["default"]["delegate"]["model"] = "stored-custom-model"
+    spec["subagents"]["force_subagent_model"] = "off"
+    spec["t3"]["default_thread_env_mode"] = "local"
+    factory.save_agent_config({"subagents": spec["subagents"], "t3": spec["t3"]})
+    effective, _ = factory.get_agent_config()
+    expected = compile_files(effective)
+    state = tmp_path / "run-state"
+    replace_calls = []
+    original_replace = __import__("os").replace
+
+    def observe_replace(source, destination):
+        replace_calls.append((source, destination))
+        original_replace(source, destination)
+
+    monkeypatch.setattr("sandbox.automation_runtime._credentials.os.replace", observe_replace)
+    with RuntimeCredentials(factory, SimpleNamespace(models=[]), "run-1", state, 300):
+        assert (state / "agent-defaults/etc/codex/config.toml").read_text() == expected[CODEX_PATH]
+        assert (state / "agent-defaults/etc/claude-code/CLAUDE.md").read_text() == expected[CLAUDE_PATH]
+        assert (state / "agent-defaults/etc/claude-code/managed-settings.json").read_text() == expected[CLAUDE_SETTINGS_PATH]
+        assert json.loads((state / "agent-defaults/etc/claude-code/managed-settings.json").read_text()) == {"env": {}}
+        assert "stored-custom-model" in expected[CLAUDE_PATH]
+        settings = json.loads((state / "t3/userdata/settings.json").read_text())
+        assert settings["defaultThreadEnvMode"] == "local"
+        assert "writingModelEntry" not in settings
+        assert all(path.stat().st_mode & 0o777 == 0o644 for path in (
+            state / "agent-defaults/etc/codex/config.toml",
+            state / "agent-defaults/etc/claude-code/CLAUDE.md",
+            state / "agent-defaults/etc/claude-code/managed-settings.json",
+        ))
+    assert len(replace_calls) == 4
+
+
+def test_runtime_mounts_compiled_files_read_only_at_compiler_paths(tmp_path):
+    from sandbox.automation_runtime._credentials import RUN_DEFAULT_FILES
+    from sandbox.automation_runtime._docker import RunContainer
+
+    runtime = RunContainer(tmp_path, "1" * 32, host_root=tmp_path)
+    runtime.prepare()
+    for relative in RUN_DEFAULT_FILES.values():
+        path = runtime.state / relative
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text("compiled default")
+    calls = []
+    runtime.inspect = lambda: None
+    runtime.make_accessible = lambda: None
+
+    def command(*args, **kwargs):
+        calls.append(args)
+        return SimpleNamespace(stdout="container-id" if args[0] == "run" else "", returncode=0)
+
+    runtime.command = command
+    assert runtime.start("image-digest") == "container-id"
+    run_args = calls[-1]
+    for destination, relative in RUN_DEFAULT_FILES.items():
+        expected = runtime._mount(runtime.state / relative, destination) + ",readonly"
+        assert expected in run_args
+
+
 def test_save_rejects_missing_malformed_or_symlinked_auth_without_publishing(tmp_path):
     store = HostSignInStore(str(tmp_path / "factory.sqlite"))
     codex = _ready(store, "codex", "A", {"auth.json": b'{"tokens":{"access_token":"a","refresh_token":"r"}}'})
     task = SimpleNamespace(models=[{"provider": "codex", "sign_in_id": codex, "model": "m", "options": {}}])
     state = tmp_path / "state"
-    with RuntimeCredentials(SimpleNamespace(db_path=store.path), task, "run-1", state, 300) as credentials:
+    with RuntimeCredentials(_factory_store(store), task, "run-1", state, 300) as credentials:
         auth = state / "profiles" / codex / "auth.json"
         auth.write_text("{}")
         with pytest.raises(ValueError, match="incomplete"):
@@ -79,11 +151,11 @@ def test_recovery_keeps_rotated_credentials_not_yet_saved_by_previous_worker(tmp
     key = _ready(store, "codex", "A", {"auth.json": b'{"tokens":{"access_token":"old","refresh_token":"r"}}'})
     task = SimpleNamespace(models=[{"provider": "codex", "sign_in_id": key, "model": "m", "options": {}}])
     state = tmp_path / "state"
-    first = RuntimeCredentials(SimpleNamespace(db_path=store.path), task, "run-1", state, 300).__enter__()
+    first = RuntimeCredentials(_factory_store(store), task, "run-1", state, 300).__enter__()
     auth = state / "profiles" / key / "auth.json"
     auth.write_text('{"tokens":{"access_token":"rotated","refresh_token":"new-refresh"}}')
     try:
-        with RuntimeCredentials(SimpleNamespace(db_path=store.path), task, "run-1", state, 300) as recovered:
+        with RuntimeCredentials(_factory_store(store), task, "run-1", state, 300) as recovered:
             assert json.loads(auth.read_text())["tokens"]["access_token"] == "rotated"
             recovered.save()
     finally:
@@ -105,7 +177,9 @@ def test_claude_maps_to_t3_driver_and_exhausted_quota_state_is_surfaced(tmp_path
     ])
     task = SimpleNamespace(models=[{"provider": "claude", "sign_in_id": claude, "model": "claude-opus-5-5", "options": {"effort": "high"}}])
     state = tmp_path / "state"
-    with RuntimeCredentials(SimpleNamespace(db_path=store.path, get_quota_state=lambda: quota_state), task, "run-2", state, 300) as creds:
+    factory = _factory_store(store)
+    factory.get_quota_state = lambda: quota_state
+    with RuntimeCredentials(factory, task, "run-2", state, 300) as creds:
         settings = json.loads((state / "t3/userdata/settings.json").read_text())
         assert settings["providerInstances"]["host-" + claude]["driver"] == "claudeAgent"
         assert creds.quota_key(task.models[0]) in creds.exhausted_quotas
