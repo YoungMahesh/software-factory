@@ -6,12 +6,11 @@ from concurrent.futures import ThreadPoolExecutor
 from importlib.resources import files
 import json
 import logging
-import os
 import time
 from typing import Any, Callable, Mapping
 
-import modal
-from sandbox.agent_config._core import load_default, parse_yaml, validate_document
+from sandbox.agent_config._compiler import resolve_effective_spec
+from sandbox.agent_config._core import load_default
 
 logger = logging.getLogger(__name__)
 _EXEC_TIMEOUT_SECS = 60
@@ -37,35 +36,9 @@ def apply_to_sandbox(sandbox: Any, entry: Mapping[str, Any], *, wait_secs: float
         time.sleep(2)
 
 
-def _effective_document(config: Mapping[str, str]) -> tuple[dict[str, Any], str | None]:
-    """Read the effective document from the backend, falling back to the Built-in Default."""
-    values = {**os.environ, **config}
-    if values.get("FACTORY_BACKEND_LOCAL") == "1":
-        from sandbox.apps._store import get_default_store
-        return get_default_store().get_agent_config()[0], None
-    try:
-        local = modal.is_local()
-    except AssertionError:
-        local = True
-    if not local:
-        from sandbox.apps._store import get_default_store
-        return get_default_store().get_agent_config()[0], None
-    try:
-        endpoint, user, password = (values.get("MODAL_SANDBOX_ENDPOINT_URL", "").rstrip("/"),
-                                    values.get("WEB_UI_USERNAME"), values.get("WEB_UI_PASSWORD"))
-        if not (endpoint and user and password):
-            raise RuntimeError("Factory Backend credentials are not configured")
-        import httpx
-        response = httpx.get(endpoint + "/api/agent-config", auth=(user, password), timeout=15)
-        response.raise_for_status()
-        return validate_document(parse_yaml(response.json()["yaml"])), None
-    except Exception as exc:
-        return load_default(), f"Factory Backend Orchestration Spec unavailable ({type(exc).__name__}); using the Built-in Default"
-
-
 def resolve_launch_entry(config: Mapping[str, str]) -> tuple[str, str | None]:
     """The saved Writing Model for a launch, or the Built-in Default with a log line."""
-    document, note = _effective_document(config)
+    document, note = resolve_effective_spec(config)
     selected = document["writing_model"]["selected"]
     if any(row["id"] == selected for row in document["models"]["writing"]):
         return selected, note
@@ -79,7 +52,7 @@ def apply_on_launch(sandbox: Any, config: Mapping[str, str], log: Callable[[str]
         entry_id, note = resolve_launch_entry(config)
         if note:
             log(f"ℹ️ {note}")
-        document, _ = _effective_document(config)
+        document, _ = resolve_effective_spec(config)
         entry = next(row for row in document["models"]["writing"] if row["id"] == entry_id)
         result = apply_to_sandbox(sandbox, entry, wait_secs=30)
         log(f"✍️ {result.get('message', 'Writing Model not applied')}")

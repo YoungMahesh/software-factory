@@ -94,7 +94,8 @@ def test_builtin_default_compiles_to_characterized_artifacts():
     default = load_default()
     assert compile_codex(default) == CODEX_GOLDEN
     assert compile_claude(default) == CLAUDE_GOLDEN
-    assert compile_t3_defaults(default) == {"defaultThreadEnvMode": "worktree"}
+    selected = next(row for row in default["models"]["writing"] if row["id"] == default["writing_model"]["selected"])
+    assert compile_t3_defaults(default) == {"defaultThreadEnvMode": "worktree", "writingModelEntry": selected}
     assert _parse_jsonc(compile_opencode(default)) == OPENCODE_GOLDEN
     assert (root / "sandboxes/shared/codex-config.toml").read_text() == compile_codex(default)
     assert (root / "sandboxes/shared/claude-managed-memory.md").read_text() == compile_claude(default)
@@ -113,3 +114,31 @@ def test_provider_registry_maps_claude_spec_id_to_t3_driver():
         "provider": "claude", "model": "claude-sonnet-5-5", "effort": "high",
     }
     assert '"providerInstanceId":"claudeAgent","model":"claude-sonnet-5-5"' in compile_claude(document)
+
+
+def test_a_delegate_on_another_provider_never_becomes_the_codex_subagent_model():
+    from copy import deepcopy
+
+    document = deepcopy(load_default())
+    role = document["subagents"]["roles"]["default"]
+    role["delegate"] = {"provider": "claude", "model": "claude-sonnet-5-5", "effort": "high"}
+    codex = compile_codex(document)
+    # Codex subagents cannot leave Codex: [agents] keeps the role's native Codex model and drops the effort.
+    assert 'default_subagent_model = "gpt-6-luna"' in codex
+    assert "claude-sonnet-5-5" not in codex.split("[agents]")[1]
+    assert "default_subagent_reasoning_effort" not in codex
+    # The capability name is the T3 driver id, not the registry id.
+    assert "If `claudeAgent` lists no `claude-sonnet-5-5`" in codex
+
+    role["native"] = None
+    assert "[agents]" not in compile_codex(document)
+
+
+def test_every_provider_env_list_is_unwrapped_not_only_opencode_go():
+    from copy import deepcopy
+
+    document = deepcopy(load_default())
+    document["opencode"]["settings"]["provider"]["other"] = {"env": ["{env:OTHER_API_KEY}", "PLAIN"]}
+    provider = _parse_jsonc(compile_opencode(document))["provider"]
+    assert provider["other"]["env"] == ["OTHER_API_KEY", "PLAIN"]
+    assert provider["opencode-go"]["env"] == ["OPENCODE_GO_API_KEY"]

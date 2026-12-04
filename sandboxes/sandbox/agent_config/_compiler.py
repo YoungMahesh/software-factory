@@ -42,7 +42,7 @@ def _delegation_sentence(spec: dict[str, Any]) -> str:
     ]
     if alternative:
         parts.append(
-            f" If `{primary['provider']}` lists no `{primary['model']}` in `orchestrator_capabilities`, use "
+            f" If `{_driver(primary['provider'])}` lists no `{primary['model']}` in `orchestrator_capabilities`, use "
             f"`{json.dumps(alternative, separators=(',', ':'))}` and say so."
         )
     parts.append(" If the user names a model or provider, use theirs. With neither available, stop and report to the operator (an unattended run reports `Needs decision`). Never omit `target` for delegated work.")
@@ -50,14 +50,22 @@ def _delegation_sentence(spec: dict[str, Any]) -> str:
 
 
 def compile_codex(spec: dict[str, Any]) -> str:
-    role = spec["subagents"]["roles"]["default"]["delegate"]
+    role = spec["subagents"]["roles"]["default"]
+    delegate = role["delegate"]
+    # A Codex subagent cannot leave Codex, so [agents] takes the role's native Codex model, or the
+    # delegate target when that is itself a Codex one. A delegate on another provider sets neither.
+    on_codex = delegate["provider"] == "codex"
+    model = (role.get("native") or {}).get("codex") or (delegate["model"] if on_codex else None)
+    agents = ""
+    if model:
+        agents += f"default_subagent_model = {json.dumps(model)}\n"
+        if on_codex:
+            agents += f"default_subagent_reasoning_effort = {json.dumps(delegate['effort'])}\n"
     instruction = _delegation_sentence(spec)
     return (
         "# Factory-managed sandbox defaults. User, project, and explicit spawn settings can override these.\n"
         "# `delegate_task` inherits the caller's model unless `target` is passed, so the instruction asks for it.\n"
-        "developer_instructions = '''\n" + instruction + "\n'''\n\n[agents]\n"
-        f"default_subagent_model = {json.dumps(role['model'])}\n"
-        f"default_subagent_reasoning_effort = {json.dumps(role['effort'])}\n"
+        "developer_instructions = '''\n" + instruction + "\n'''\n" + ("\n[agents]\n" + agents if agents else "")
     )
 
 
@@ -71,7 +79,13 @@ def compile_claude(spec: dict[str, Any]) -> str:
 
 
 def compile_t3_defaults(spec: dict[str, Any]) -> dict[str, Any]:
-    return {"defaultThreadEnvMode": spec["t3"]["default_thread_env_mode"]}
+    """What T3's startup fills into settings.json: the thread mode, and the selected Writing Model entry."""
+    defaults: dict[str, Any] = {"defaultThreadEnvMode": spec["t3"]["default_thread_env_mode"]}
+    selected = spec["writing_model"]["selected"]
+    entry = next((row for row in spec["models"]["writing"] if row["id"] == selected), None)
+    if entry is not None:
+        defaults["writingModelEntry"] = entry
+    return defaults
 
 
 def compile_opencode(spec: dict[str, Any]) -> str:
@@ -79,11 +93,12 @@ def compile_opencode(spec: dict[str, Any]) -> str:
         if isinstance(value, dict):
             return {key: unwrap(child, (*path, key)) for key, child in value.items()}
         if isinstance(value, list):
-            if path == ("provider", "opencode-go", "env"):
-                return [child[5:-1] if isinstance(child, str) and child.startswith("{env:") and child.endswith("}") else child for child in value]
+            # OpenCode lists the variable names a provider needs under provider.<id>.env; the spec
+            # holds them as {env:NAME} references, so every provider's list is unwrapped, not one id.
+            if len(path) == 3 and path[0] == "provider" and path[2] == "env":
+                return [child[5:-1] if isinstance(child, str) and child.startswith("{env:") and child.endswith("}") else child
+                        for child in value]
             return [unwrap(child, path) for child in value]
-        if path == ("provider", "opencode-go", "env") and isinstance(value, str) and value.startswith("{env:") and value.endswith("}"):
-            return value[5:-1]
         return value
 
     return json.dumps(unwrap(spec["opencode"]["settings"]), indent=2, ensure_ascii=False) + "\n"

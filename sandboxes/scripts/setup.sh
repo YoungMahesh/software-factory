@@ -391,9 +391,23 @@ if "codex" not in settings["providerInstances"]:
 factory_defaults_path = "/run/factory/t3-defaults.json"
 try:
     with open(factory_defaults_path, encoding="utf-8") as defaults_file:
-        settings.update(json.load(defaults_file))
+        factory_defaults = json.load(defaults_file)
 except FileNotFoundError:
-    pass
+    factory_defaults = {}
+writing_model_entry = factory_defaults.pop("writingModelEntry", None)
+# Defaults only fill what is unset, so a value already saved in settings.json survives a restart or restore.
+for key, value in factory_defaults.items():
+    if not settings.get(key):
+        settings[key] = value
+
+if writing_model_entry:
+    import sys
+    sys.path.insert(0, os.environ.get("FACTORY_WRITING_MODEL_DIR") or "/usr/local/lib/factory")
+    try:
+        import writing_model
+        print(writing_model.apply(settings, writing_model_entry, os.environ)[1])
+    except Exception as exc:
+        print("Warning: Writing Model not applied:", exc)
 
 with open(t3_settings_path, "w") as fp:
     json.dump(settings, fp, indent=2)
