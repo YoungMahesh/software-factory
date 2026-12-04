@@ -1,14 +1,15 @@
 """Apply factory-owned agent defaults before fresh or snapshot services start."""
 
 import json
-from importlib.resources import files
 from typing import Any, Callable
 
 from sandbox._t3_snapshot import snapshot_startup_args
+from sandbox.agent_config._compiler import CLAUDE_PATH, CODEX_PATH, compile_files
+from sandbox.agent_config._core import load_default
 
 
-CODEX_SYSTEM_CONFIG = "/etc/codex/config.toml"
-CLAUDE_MANAGED_MEMORY = "/etc/claude-code/CLAUDE.md"
+CODEX_SYSTEM_CONFIG = CODEX_PATH
+CLAUDE_MANAGED_MEMORY = CLAUDE_PATH
 
 # startup.sh ends by replacing itself with `sleep infinity`, after repository
 # dependencies and service startup. Modal's runtime agent is PID 1, so inspect
@@ -87,21 +88,17 @@ os.execvp(sys.argv[2], sys.argv[2:])
 """.strip()
 
 
-def sandbox_defaults() -> dict[str, str]:
-    """System files that make native subagents and `delegate_task` use the cheap models."""
-    shared = files("shared")
-    return {
-        CODEX_SYSTEM_CONFIG: shared.joinpath("codex-config.toml").read_text(encoding="utf-8"),
-        CLAUDE_MANAGED_MEMORY: shared.joinpath("claude-managed-memory.md").read_text(encoding="utf-8"),
-    }
+def sandbox_defaults(spec: dict[str, Any] | None = None) -> dict[str, str]:
+    """Compile the effective spec into files installed before services on launch or restore."""
+    return compile_files(spec or load_default())
 
 
 def sandbox_startup_args(
-    branch: str, startup_script: str, *, from_snapshot: bool = False,
+    branch: str, startup_script: str, *, from_snapshot: bool = False, defaults: dict[str, str] | None = None,
 ) -> tuple[str, ...]:
     """Install system agent defaults, reset cloned identity, then start services."""
     command = (
         snapshot_startup_args(branch, startup_script)
         if from_snapshot else ("bash", startup_script, branch)
     )
-    return ("python3", "-c", INSTALL_DEFAULTS, json.dumps(sandbox_defaults()), *command)
+    return ("python3", "-c", INSTALL_DEFAULTS, json.dumps(defaults or sandbox_defaults()), *command)

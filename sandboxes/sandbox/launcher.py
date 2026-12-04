@@ -27,13 +27,14 @@ from sandbox.env_store import (
 from sandbox import host_config
 from sandbox.provenance import resolve_host_git_identity, resolve_host_software_factory_provenance
 from sandbox.config import (
-    CLAUDE_SUBAGENT_MODEL, DEFAULT_T3_PORT, DEFAULT_WEB_PORT,
+    DEFAULT_T3_PORT, DEFAULT_WEB_PORT,
     IDLE_TIMEOUT_SECS, TEST_BASELINE_REPO, TIMEOUT_SECS, resolve_factory_credentials, resolve_factory_root, resolve_timezone,
 )
 from sandbox.profile_pool import sandbox_claims
 from sandbox.core import LaunchRequest, LaunchResponse, validate_launch_request
 from sandbox.launch_options import apply_launch_options, launch_values
 from sandbox._sandbox_startup import STARTUP_READY_CHECK, _sandbox_has_t3, sandbox_startup_args, wait_for_startup
+from sandbox.agent_config._compiler import compile_claude_subagent_model, compile_files, resolve_effective_spec
 from sandbox.formatting import append_ssh_config, generate_ssh_config_snippet
 from sandbox.t3 import setup_t3 as _setup_t3
 from shared.image import REMOTE_STARTUP_SCRIPT, build_sandbox_image, load_ssh_pub_key
@@ -144,6 +145,10 @@ class SandboxLauncher:
         testing_baseline = False
 
         creds = resolve_factory_credentials(repo_root=repo_root, mutate_environ=True)
+        effective_spec, spec_note = resolve_effective_spec({**os.environ, **creds.extra_env})
+        if spec_note:
+            self._emit_log(f"ℹ️ {spec_note}")
+        compiled_defaults = compile_files(effective_spec)
         on_host = host_config.on_factory_host()
         has_gh_token = bool(host_config.github_token()) if on_host else bool(creds.gh_token or os.environ.get("GH_TOKEN"))
 
@@ -240,8 +245,10 @@ class SandboxLauncher:
             "HOSTNAME": "0.0.0.0", "APP_NAME": sandbox_name,
             "MODAL_APP_NAME": app_name, "SANDBOX_NAME": sandbox_name,
             "TZ": target_tz, "DEFAULT_TIMEZONE": target_tz,
-            "CLAUDE_CODE_SUBAGENT_MODEL": CLAUDE_SUBAGENT_MODEL,
         }
+        subagent_model = compile_claude_subagent_model(effective_spec)
+        if subagent_model is not None:
+            env["CLAUDE_CODE_SUBAGENT_MODEL"] = subagent_model
         env.update(self.resolve_git_identity_fn())
         provenance = self.resolve_provenance_fn(repo_root)
         env.update(provenance)
@@ -338,7 +345,7 @@ class SandboxLauncher:
         with self.sandbox_claims_fn(config, req, target_client, env, volumes, tags, self._emit_log, enabled=enabled) as claims:
             self._emit_log("🚀 Instantiating Modal Sandbox container...")
             startup_args = sandbox_startup_args(
-                req.github_branch, REMOTE_STARTUP_SCRIPT, from_snapshot=bool(req.from_snapshot),
+                req.github_branch, REMOTE_STARTUP_SCRIPT, from_snapshot=bool(req.from_snapshot), defaults=compiled_defaults,
             )
             with modal.enable_output():
                 sandbox = modal.Sandbox.create(

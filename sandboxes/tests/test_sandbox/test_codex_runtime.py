@@ -39,10 +39,16 @@ def test_launch_applies_defaults_before_startup_without_touching_profile_or_t3(t
     branch = 'feature/$(touch should-not-run)'
     args = list(sandbox_startup_args(branch, str(startup), from_snapshot=from_snapshot))
     defaults = json.loads(args[3])
-    assert set(defaults) == {CODEX_SYSTEM_CONFIG, CLAUDE_MANAGED_MEMORY}
+    assert set(defaults) == {
+        CODEX_SYSTEM_CONFIG, CLAUDE_MANAGED_MEMORY, "/etc/claude-code/managed-settings.json",
+        "/run/factory/t3-defaults.json", "/root/.config/opencode/opencode.json",
+    }
     args[3] = json.dumps({
         str(system_config): defaults[CODEX_SYSTEM_CONFIG],
         str(managed_memory): defaults[CLAUDE_MANAGED_MEMORY],
+        str(tmp_path / "managed-settings.json"): defaults["/etc/claude-code/managed-settings.json"],
+        str(tmp_path / "t3-defaults.json"): defaults["/run/factory/t3-defaults.json"],
+        str(tmp_path / "opencode.json"): defaults["/root/.config/opencode/opencode.json"],
     })
     if from_snapshot:
         # Exercise the actual snapshot reset without touching this host's T3 state.
@@ -138,6 +144,10 @@ def test_launcher_provisions_agent_system_defaults_for_fresh_and_restored_sandbo
                                   from_snapshot=from_snapshot))
     args = create.call_args.args
     assert args == sandbox_startup_args("main", "/root/startup.sh", from_snapshot=bool(from_snapshot))
-    assert set(json.loads(args[3])) == {"/etc/codex/config.toml", "/etc/claude-code/CLAUDE.md"}
+    assert set(json.loads(args[3])) == {
+        "/etc/codex/config.toml", "/etc/claude-code/CLAUDE.md",
+        "/etc/claude-code/managed-settings.json", "/run/factory/t3-defaults.json",
+        "/root/.config/opencode/opencode.json",
+    }
     assert "CODEX_HOME" not in create.call_args.kwargs["env"]
     assert create.call_args.kwargs["env"]["CLAUDE_CODE_SUBAGENT_MODEL"] == "claude-haiku-5-5"

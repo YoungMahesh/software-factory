@@ -86,8 +86,8 @@ class TestT3CodeStartup(unittest.TestCase):
             self.assertIn("ANTIGRAVITY_TOKENS", content)
             self.assertIn("gemini-4-hydrogen", content)
             self.assertIn("gemini-4-hydrogen-xhigh", content)
-            self.assertIn("writing_model.apply", content)
-            self.assertIn("FACTORY_WRITING_MODEL", content)
+            self.assertNotIn("writing_model.apply", content)
+            self.assertNotIn("FACTORY_WRITING_MODEL", content)
             self.assertIn("gemini-3.8-flash-high", content)
             self.assertNotIn("claude-sonnet-4-6", content)
             self.assertNotIn("gpt-oss-120b-medium", content)
@@ -127,23 +127,17 @@ class TestT3CodeStartup(unittest.TestCase):
             settings_path = home_dir / ".t3" / "userdata" / "settings.json"
             self.assertTrue(settings_path.exists(), "settings.json was not generated")
             settings_data = json.loads(settings_path.read_text())
-            self.assertEqual(
-                settings_data["sourceControlWriterModelSelection"],
-                {"instanceId": "antigravity", "model": "gemini-4-hydrogen-low"},
-            )
-            self.assertEqual(
-                settings_data["textGenerationModelSelection"],
-                {"instanceId": "antigravity", "model": "gemini-4-hydrogen-low"},
-            )
-            self.assertEqual(settings_data["defaultThreadEnvMode"], "worktree")
+            self.assertNotIn("sourceControlWriterModelSelection", settings_data)
+            self.assertNotIn("textGenerationModelSelection", settings_data)
+            self.assertNotIn("defaultThreadEnvMode", settings_data)
 
     def test_setup_script_defaults_and_preserves_thread_env_mode(self):
         startup_content = self.startup_sh.read_text()
         setup_script = self.repo_root / "scripts" / "setup.sh"
         setup_content = setup_script.read_text()
         for content in [startup_content, setup_content]:
-            self.assertIn('settings.get("defaultThreadEnvMode")', content)
-            self.assertIn('settings["defaultThreadEnvMode"] = "worktree"', content)
+            self.assertIn('/run/factory/t3-defaults.json', content)
+            self.assertIn('settings.update(json.load(defaults_file))', content)
 
         with tempfile.TemporaryDirectory() as tmpdir:
             tmp_path = Path(tmpdir)
@@ -151,6 +145,15 @@ class TestT3CodeStartup(unittest.TestCase):
             bin_dir.mkdir()
             home_dir = tmp_path / "home"
             home_dir.mkdir()
+
+            defaults_path = tmp_path / "t3-defaults.json"
+            defaults_path.write_text(json.dumps({"defaultThreadEnvMode": "worktree"}))
+            executable_setup = tmp_path / "setup.sh"
+            executable_setup.write_text(
+                setup_content.replace(
+                    "/run/factory/t3-defaults.json", str(defaults_path)
+                )
+            )
 
             settings_path = home_dir / ".t3" / "userdata" / "settings.json"
             settings_path.parent.mkdir(parents=True)
@@ -161,10 +164,10 @@ class TestT3CodeStartup(unittest.TestCase):
                 "HOME": str(home_dir),
                 "FACTORY_WRITING_MODEL_DIR": str(self.repo_root / "shared"),
             }
-            res = subprocess.run(["bash", str(setup_script), "--t3"], capture_output=True, text=True, env=env)
+            res = subprocess.run(["bash", str(executable_setup), "--t3"], capture_output=True, text=True, env=env)
             self.assertEqual(res.returncode, 0, f"setup.sh failed: {res.stderr}")
             settings_data = json.loads(settings_path.read_text())
-            self.assertEqual(settings_data["defaultThreadEnvMode"], "local")
+            self.assertEqual(settings_data["defaultThreadEnvMode"], "worktree")
 
     def test_setup_script_applies_the_factory_antigravity_account_order(self):
         setup_script = self.repo_root / "scripts" / "setup.sh"
@@ -187,10 +190,9 @@ class TestT3CodeStartup(unittest.TestCase):
             settings_path = home_dir / ".t3" / "userdata" / "settings.json"
             self.assertTrue(settings_path.exists())
             settings_data = json.loads(settings_path.read_text())
-            expected = {"instanceId": "antigravity", "model": "gemini-4-hydrogen-low"}
-            self.assertEqual(settings_data["sourceControlWriterModelSelection"], expected)
-            self.assertEqual(settings_data["textGenerationModelSelection"], expected)
-            self.assertEqual(settings_data["defaultThreadEnvMode"], "worktree")
+            self.assertNotIn("sourceControlWriterModelSelection", settings_data)
+            self.assertNotIn("textGenerationModelSelection", settings_data)
+            self.assertNotIn("defaultThreadEnvMode", settings_data)
             self.assertEqual(settings_data["providerInstances"]["antigravity"]["displayName"], "Primary")
             self.assertEqual(settings_data["providerInstances"]["antigravity-secondary"]["displayName"], "Secondary")
 

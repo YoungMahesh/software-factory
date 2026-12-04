@@ -388,16 +388,12 @@ if "codex" not in settings["providerInstances"]:
         "enabled": bool(os.environ.get("CODEX_RUNTIME_INSTALLED"))
     }
 
-if not settings.get("defaultThreadEnvMode"):
-    settings["defaultThreadEnvMode"] = "worktree"
-
-import sys
-sys.path.insert(0, os.environ.get("FACTORY_WRITING_MODEL_DIR") or "/usr/local/lib/factory")
+factory_defaults_path = "/run/factory/t3-defaults.json"
 try:
-    import writing_model
-    print(writing_model.apply(settings, os.environ.get("FACTORY_WRITING_MODEL") or writing_model.DEFAULT_ENTRY, os.environ)[1])
-except Exception as exc:
-    print("Warning: Writing Model not applied:", exc)
+    with open(factory_defaults_path, encoding="utf-8") as defaults_file:
+        settings.update(json.load(defaults_file))
+except FileNotFoundError:
+    pass
 
 with open(t3_settings_path, "w") as fp:
     json.dump(settings, fp, indent=2)
