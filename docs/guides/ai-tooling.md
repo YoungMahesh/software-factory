@@ -68,12 +68,12 @@ Saving changes the defaults used by future launches. **Apply to running sandboxe
 | --- | --- | --- |
 | **Subagents** (`subagents`) | `roles` | Named Subagent Roles. |
 | **Subagents** (`subagents`) | `roles.*.delegate` | Cross-provider delegation target. |
-| **Subagents** (`subagents`) | `roles.*.delegate.*.provider` | Registered Provider used for delegation. |
-| **Subagents** (`subagents`) | `roles.*.delegate.*.model` | Provider model identifier. |
-| **Subagents** (`subagents`) | `roles.*.delegate.*.effort` | Provider-specific effort setting. |
+| **Subagents** (`subagents`) | `roles.*.delegate.provider` | Registered Provider used for delegation. |
+| **Subagents** (`subagents`) | `roles.*.delegate.model` | Provider model identifier. |
+| **Subagents** (`subagents`) | `roles.*.delegate.effort` | Provider-specific effort setting. |
 | **Subagents** (`subagents`) | `roles.*.native` | In-harness model for native subagents. |
-| **Subagents** (`subagents`) | `roles.*.native.*.claude` | Configured claude value. |
-| **Subagents** (`subagents`) | `roles.*.native.*.codex` | Configured codex value. |
+| **Subagents** (`subagents`) | `roles.*.native.claude` | Configured claude value. |
+| **Subagents** (`subagents`) | `roles.*.native.codex` | Configured codex value. |
 | **Subagents** (`subagents`) | `roles.*.fallback` | Ordered alternate delegation targets. |
 | **Subagents** (`subagents`) | `roles.*.fallback.*.provider` | Registered Provider used for delegation. |
 | **Subagents** (`subagents`) | `roles.*.fallback.*.model` | Provider model identifier. |
