@@ -69,6 +69,6 @@ Implemented on 2026-12-04 in issue #354 and its slices, all merged: #357 (this A
 
 **Legacy behaviour removed.** Decision 5 had the sync keep today's behaviour on a volume without the marker. With the cutover done and decision 6 in place, the sync has no such path: on a volume without the marker it logs once and writes nothing, so an old volume mounted by mistake is never written to. A sandbox that was already running on the old volume keeps the daemon it started with until it is relaunched.
 
-**Size.** The new volume is about 0.31 GB with 324 files, including the Factory Host's own OpenCode database (31.9 MB) and the deltas written since the cutover.
+**Size.** The new volume is about 0.31 GB with 325 files on 2026-12-04, including the Factory Host's own OpenCode database (31.9 MB), the deltas written since the cutover and the catch-up delta that carried 126 usage records recorded on the old volume after its backup into the new one.
 
 **Not decided here.** Deleting `t3code-usage-v1` and its backup is the operator's call, and moving the volume to Modal Volumes v2 remains a separate decision.
