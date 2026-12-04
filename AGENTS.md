@@ -36,8 +36,6 @@ All work on this repository runs in T3 Code threads. Delegated children use the 
 - **Review before merge.** Check each child's result against the code and its ADR. The coordinator owns `VISION.md`, `GLOSSARY.md`, ADR numbers and merges.
 - **Children do the work.** A delegated child starts no further children.
 
-Until a sandbox is relaunched with that default, its managed file still names Haiku 5.5: pass `target` `{"providerInstanceId":"codex","model":"gpt-6-luna","options":{"reasoningEffort":"xhigh"}}` explicitly (`"medium"` for read-only lookups).
-
 ## Code & Verification standards
 
 ### Pull request evidence
