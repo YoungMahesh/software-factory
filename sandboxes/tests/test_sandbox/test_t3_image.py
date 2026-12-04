@@ -59,8 +59,6 @@ class TestT3CodeImage(unittest.TestCase):
             REMOTE_CLAUDEPROFILE,
             LOCAL_CODEXPROFILE,
             REMOTE_CODEXPROFILE,
-            LOCAL_OPENCODE_CONFIG,
-            REMOTE_OPENCODE_CONFIG,
             LOCAL_T3_KEYBINDINGS,
             REMOTE_T3_KEYBINDINGS,
             LOCAL_T3_WRAPPER,
@@ -90,7 +88,6 @@ class TestT3CodeImage(unittest.TestCase):
                     call(
                         mock_img1,
                         [
-                            (LOCAL_OPENCODE_CONFIG, REMOTE_OPENCODE_CONFIG),
                             (LOCAL_CODEXPROFILE, REMOTE_CODEXPROFILE),
                             (LOCAL_CLAUDEPROFILE, REMOTE_CLAUDEPROFILE),
                         ],

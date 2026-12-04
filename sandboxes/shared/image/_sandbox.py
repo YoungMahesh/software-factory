@@ -24,8 +24,6 @@ from ._versions import (
     T3_TAR_URL,
 )
 
-LOCAL_OPENCODE_CONFIG = SHARED_DIR / "opencode.json"
-REMOTE_OPENCODE_CONFIG = "/root/.config/opencode/opencode.json"
 LOCAL_CODEXPROFILE = _resolve_file("codexprofile", *_SCRIPTS_SEARCH_DIRS)
 REMOTE_CODEXPROFILE = "/usr/local/bin/codexprofile"
 LOCAL_CLAUDEPROFILE = _resolve_file("claudeprofile", *_SCRIPTS_SEARCH_DIRS)
@@ -89,7 +87,6 @@ def _t3_opencode_layer(image: modal.Image) -> modal.Image:
     return add_local_files_if_present(
         image,
         [
-            (LOCAL_OPENCODE_CONFIG, REMOTE_OPENCODE_CONFIG),
             (LOCAL_CODEXPROFILE, REMOTE_CODEXPROFILE),
             (LOCAL_CLAUDEPROFILE, REMOTE_CLAUDEPROFILE),
         ],
