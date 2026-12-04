@@ -139,6 +139,30 @@ def test_apply_to_running_classifies_every_outcome():
         "sb-0": "applied", "sb-1": "unchanged", "sb-2": "no_t3", "sb-3": "skipped", "sb-4": "unreachable"}
 
 
+def test_apply_one_response_shape_is_characterized_before_generic_apply():
+    """The legacy route adapter must preserve these row fields and messages."""
+    info = {"id": "sb-1", "name": "dev", "profile": "p"}
+    sandbox = SimpleNamespace(id="sb-1")
+    cases = [
+        ({"ok": True, "changed": True, "message": "Writing Model Codex selected"}, "applied"),
+        ({"ok": True, "changed": False, "message": "Writing Model already selected"}, "unchanged"),
+        ({"ok": False, "changed": False, "message": "T3 settings.json does not exist yet"}, "no_t3"),
+        ({"ok": False, "changed": False, "message": "Writing Model X is not usable"}, "skipped"),
+    ]
+    for result, status in cases:
+        with patch("sandbox.lifecycle.lookup_sandbox", return_value=(sandbox, "p", None)), \
+             patch.object(_apply, "apply_to_sandbox", return_value=result):
+            assert _apply._apply_one(info, "codex-luna") == {
+                "sandbox_id": "sb-1", "name": "dev", "profile": "p",
+                "status": status, "message": result["message"],
+            }
+    with patch("sandbox.lifecycle.lookup_sandbox", return_value=(None, "p", "gone")):
+        assert _apply._apply_one(info, "codex-luna") == {
+            "sandbox_id": "sb-1", "name": "dev", "profile": "p",
+            "status": "unreachable", "message": "gone",
+        }
+
+
 def test_launch_entry_is_read_directly_inside_the_backend(client, monkeypatch):
     monkeypatch.setenv("FACTORY_BACKEND_LOCAL", "1")
     client.store.save_factory_settings("claude-haiku", None)
