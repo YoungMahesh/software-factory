@@ -47,14 +47,16 @@ def test_stages_only_available_entries_and_preserves_selection(tmp_path):
 
 def test_run_receives_compiled_effective_spec_including_managed_settings(tmp_path, monkeypatch):
     from sandbox.agent_config._compiler import (
-        CLAUDE_PATH, CLAUDE_SETTINGS_PATH, CODEX_PATH, T3_DEFAULTS_PATH, compile_files,
+        CLAUDE_PATH, CLAUDE_SETTINGS_PATH, CODEX_PATH, compile_files,
     )
     from sandbox.apps._store import FactoryStateStore
 
     factory = FactoryStateStore(root_dir=tmp_path / "factory")
     spec, _ = factory.get_agent_config()
     spec["subagents"]["roles"]["default"]["delegate"]["model"] = "stored-custom-model"
-    factory.save_agent_config({"subagents": spec["subagents"]})
+    spec["subagents"]["force_subagent_model"] = "off"
+    spec["t3"]["default_thread_env_mode"] = "local"
+    factory.save_agent_config({"subagents": spec["subagents"], "t3": spec["t3"]})
     effective, _ = factory.get_agent_config()
     expected = compile_files(effective)
     state = tmp_path / "run-state"
@@ -70,10 +72,11 @@ def test_run_receives_compiled_effective_spec_including_managed_settings(tmp_pat
         assert (state / "agent-defaults/etc/codex/config.toml").read_text() == expected[CODEX_PATH]
         assert (state / "agent-defaults/etc/claude-code/CLAUDE.md").read_text() == expected[CLAUDE_PATH]
         assert (state / "agent-defaults/etc/claude-code/managed-settings.json").read_text() == expected[CLAUDE_SETTINGS_PATH]
+        assert json.loads((state / "agent-defaults/etc/claude-code/managed-settings.json").read_text()) == {"env": {}}
         assert "stored-custom-model" in expected[CLAUDE_PATH]
         settings = json.loads((state / "t3/userdata/settings.json").read_text())
-        assert settings["defaultThreadEnvMode"] == json.loads(expected[T3_DEFAULTS_PATH])["defaultThreadEnvMode"]
-        assert settings["writingModelEntry"] == json.loads(expected[T3_DEFAULTS_PATH])["writingModelEntry"]
+        assert settings["defaultThreadEnvMode"] == "local"
+        assert "writingModelEntry" not in settings
         assert all(path.stat().st_mode & 0o777 == 0o644 for path in (
             state / "agent-defaults/etc/codex/config.toml",
             state / "agent-defaults/etc/claude-code/CLAUDE.md",

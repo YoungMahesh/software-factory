@@ -11,6 +11,9 @@ from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any
 
+from sandbox.agent_config._compiler import (
+    CLAUDE_PATH, CLAUDE_SETTINGS_PATH, CODEX_PATH, T3_DEFAULTS_PATH, compile_files,
+)
 from sandbox.providers import host_signin_files, with_automation
 
 _FILES = host_signin_files()
@@ -21,9 +24,8 @@ _T3_DRIVER = {row.id: row.automation.driver for row in with_automation()}
 _DISABLED = tuple(row.automation.driver for row in with_automation() if row.id != "codex") + (
     "opencode", "cursor", "grok", "fx", "kiro", "muse", "pi")
 RUN_DEFAULT_FILES = {
-    "/etc/codex/config.toml": Path("agent-defaults/etc/codex/config.toml"),
-    "/etc/claude-code/CLAUDE.md": Path("agent-defaults/etc/claude-code/CLAUDE.md"),
-    "/etc/claude-code/managed-settings.json": Path("agent-defaults/etc/claude-code/managed-settings.json"),
+    path: Path("agent-defaults") / path.lstrip("/")
+    for path in (CODEX_PATH, CLAUDE_PATH, CLAUDE_SETTINGS_PATH)
 }
 
 
@@ -237,13 +239,13 @@ class RuntimeCredentials:
 
     def _stage_agent_defaults(self):
         try:
-            from sandbox.agent_config._compiler import T3_DEFAULTS_PATH, compile_files
-
             spec, _ = self.factory_store.get_agent_config()
             compiled = compile_files(spec)
             t3_defaults = json.loads(compiled[T3_DEFAULTS_PATH])
         except Exception:
             raise OrchestrationSpecUnavailable("Orchestration Spec unavailable") from None
+        # writingModelEntry is only the Development Sandbox startup wrapper for writing_model.py.
+        t3_defaults.pop("writingModelEntry", None)
         for target, relative in RUN_DEFAULT_FILES.items():
             self._write_bytes(self.state_directory / relative, compiled[target].encode(), mode=0o644)
         self._t3_defaults = t3_defaults
