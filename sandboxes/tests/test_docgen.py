@@ -7,6 +7,7 @@ from pathlib import Path
 import pytest
 
 import sandbox.docgen._generators as generators_module
+from sandbox.agent_config._models import REGISTRY
 from sandbox.docgen import Drift, Generator, apply_blocks, check_blocks, render_block_text
 from sandbox.docgen.__main__ import main
 
@@ -185,3 +186,14 @@ def test_generated_blocks_are_current():
     repo_root = Path(__file__).resolve().parents[2]
 
     assert check_blocks(repo_root) == [], "generated doc blocks are stale; run python -m sandbox.docgen"
+
+
+def test_orchestration_catalog_covers_registry_sections_and_fields():
+    rendered = generators_module.render_orchestration_sections()
+
+    for section in REGISTRY:
+        assert f"**{section.title}** (`{section.name}`)" in rendered
+        for field_name in section.model.model_fields:
+            assert f"`{field_name}`" in rendered
+    assert "`roles.*.delegate.*.provider`" in rendered
+    assert "Claude Code global subagent model override, or off." in rendered
