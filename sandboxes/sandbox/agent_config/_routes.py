@@ -101,3 +101,11 @@ def reset_agent_config_section(name: str):
     _store().reset_agent_config_section(name)
     effective, sections = _store().get_agent_config()
     return {"yaml": yaml_text(effective), "sections": sections}
+
+
+@router.post("/apply")
+def apply_agent_config():
+    """Explicitly apply the saved effective spec to each running Development Sandbox."""
+    from ._apply import apply_to_running
+
+    return {"results": apply_to_running(_store().get_agent_config()[0])}
