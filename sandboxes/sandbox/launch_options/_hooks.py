@@ -30,7 +30,6 @@ def t3_persistence(values: Mapping[str, Any], effects: LaunchEffects) -> None:
     effects.env["ENABLE_T3_PERSISTENCE"] = "1"
     effects.env["T3_USAGE_VOLUME"] = DEFAULT_T3_USAGE_VOLUME
     effects.env["ANTIGRAVITY_DATA_DIR"] = f"{T3_STORAGE_MOUNT_PATH}/conversations"
-    effects.env["OPENCODE_DATA_DIR"] = f"/root/.local/share/opencode,{T3_STORAGE_MOUNT_PATH}/opencode"
     effects.volumes.update(get_t3_usage_volumes(name=DEFAULT_T3_USAGE_VOLUME))
 
 

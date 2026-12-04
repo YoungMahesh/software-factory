@@ -118,12 +118,12 @@ class T3UsageSync:
 
         self.userdata_dir.mkdir(parents=True, exist_ok=True)
         counts = {"caches": 0, "conversations": 0, "transcripts": 0}
-        if t3_usage_layout.active(self.storage_dir):
-            t3_usage_layout.hydrate(self, counts)
-            return counts
+        marked = t3_usage_layout.active(self.storage_dir)
 
         # 1. Restore caches
-        if self.storage_cache.is_dir():
+        if marked:
+            t3_usage_layout.hydrate(self, counts)
+        elif self.storage_cache.is_dir():
             for cache_file in self.storage_cache.glob("usage-*.json"):
                 target = self.userdata_dir / cache_file.name
                 if _atomic_copy_file(cache_file, target):
@@ -167,7 +167,8 @@ class T3UsageSync:
         if self.storage_opencode.is_dir():
             opencode_data = self.home_dir / ".local" / "share" / "opencode"
             opencode_data.mkdir(parents=True, exist_ok=True)
-            for f in self.storage_opencode.glob("*.db*"):
+            pattern = "opencode.db*" if marked else "*.db*"
+            for f in self.storage_opencode.glob(pattern):
                 if f.is_file():
                     if _atomic_copy_file(f, opencode_data / f.name):
                         counts["transcripts"] += 1
@@ -187,12 +188,12 @@ class T3UsageSync:
 
         self.ensure_storage_dirs()
         counts = {"caches": 0, "conversations": 0, "transcripts": 0}
-        if t3_usage_layout.active(self.storage_dir):
-            t3_usage_layout.sync(self, counts)
-            return counts
+        marked = t3_usage_layout.active(self.storage_dir)
 
         # 1. Sync scan caches & pricing
-        if self.userdata_dir.is_dir():
+        if marked:
+            t3_usage_layout.sync_cache(self, counts)
+        elif self.userdata_dir.is_dir():
             for cache_file in self.userdata_dir.glob("usage-*.json"):
                 target = self.storage_cache / cache_file.name
                 if _atomic_copy_file(cache_file, target):
@@ -225,12 +226,15 @@ class T3UsageSync:
                         counts["transcripts"] += 1
 
         # 5. Sync OpenCode databases
-        opencode_data = self.home_dir / ".local" / "share" / "opencode"
-        if opencode_data.is_dir():
-            for f in opencode_data.glob("*.db*"):
-                if f.is_file():
-                    if _atomic_copy_file(f, self.storage_opencode / f.name):
-                        counts["transcripts"] += 1
+        if marked:
+            t3_usage_layout.sync_opencode(self, counts)
+        else:
+            opencode_data = self.home_dir / ".local" / "share" / "opencode"
+            if opencode_data.is_dir():
+                for f in opencode_data.glob("*.db*"):
+                    if f.is_file():
+                        if _atomic_copy_file(f, self.storage_opencode / f.name):
+                            counts["transcripts"] += 1
 
         try:
             os.sync()
