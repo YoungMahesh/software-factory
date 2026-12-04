@@ -10,7 +10,7 @@ from typing import Any, Callable
 from sandbox.automations._github import AutomationGitHub
 from sandbox.automations._store import AutomationConflict
 from sandbox.automations._models import now_iso
-from ._credentials import RuntimeCredentials
+from ._credentials import OrchestrationSpecUnavailable, RuntimeCredentials
 from ._docker import DockerError, RunContainer
 from ._images import ImageChecker
 from ._outcome import ACTIVE, RuntimeProtocolError, inspect_attempt
@@ -146,6 +146,11 @@ class RuntimeExecutor:
             self._quiesce(container, credential_context)
             credential_context = None
             return {}
+        except OrchestrationSpecUnavailable:
+            self._quiesce(container, credential_context)
+            credential_context = None
+            return self._finish(run, fence, "needs_decision",
+                                summary="Needs decision: the Factory Backend cannot supply the effective Orchestration Spec")
         except _Stopped as stop:
             self._quiesce(container, credential_context)
             credential_context = None

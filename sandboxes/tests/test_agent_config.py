@@ -61,15 +61,15 @@ def test_registry_rejects_duplicate_names_and_missing_models():
         validate_registry((Section("missing", dict, "Missing", "no model"),))
 
 
-def test_builtin_t3_defaults_match_the_repository_files():
-    from sandbox.agent_config._compiler import compile_t3_defaults
+def test_builtin_t3_defaults_match_the_repository_file_and_agent_compilers():
+    from sandbox.agent_config._compiler import compile_claude, compile_codex, compile_t3_defaults
 
     default = load_default()
     root = Path(__file__).resolve().parents[2]
     t3 = (root / "t3.json").read_text()
     assert json.loads(t3)["defaultThreadEnvMode"] == compile_t3_defaults(default)["defaultThreadEnvMode"]
-    codex = (root / "sandboxes/shared/codex-config.toml").read_text()
-    claude = (root / "sandboxes/shared/claude-managed-memory.md").read_text()
+    codex = compile_codex(default)
+    claude = compile_claude(default)
     for source in (codex, claude):
         assert '"providerInstanceId":"codex","model":"gpt-6-luna","options":{"reasoningEffort":"xhigh"}' in source
         assert '"providerInstanceId":"claudeAgent","model":"claude-haiku-5-5"' in source

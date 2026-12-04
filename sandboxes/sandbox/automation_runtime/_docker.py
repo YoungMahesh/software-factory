@@ -10,6 +10,8 @@ import subprocess
 import time
 from uuid import uuid4
 
+from ._credentials import RUN_DEFAULT_FILES
+
 
 class DockerError(RuntimeError):
     pass
@@ -91,12 +93,17 @@ class RunContainer:
         if any(name != self.name for name in running.stdout.splitlines() if name):
             raise DockerError("Another automation runtime is still running; recover it before starting new work")
         self.make_accessible()
-        result = self.command("run", "-d", "--name", self.name, "--label",
-                              f"software-factory.automation-run={self.run_id}", *self._limits(),
-                              "--mount", self._mount(self.state, "/state"),
-                              "--mount", self._mount(self.workspace, "/workspace"),
-                              "--entrypoint", "t3", image, "serve", "--base-dir", "/state/t3",
-                              "--host", "127.0.0.1", "--port", "3775", "/workspace")
+        args = [
+            "run", "-d", "--name", self.name, "--label",
+            f"software-factory.automation-run={self.run_id}", *self._limits(),
+            "--mount", self._mount(self.state, "/state"),
+            "--mount", self._mount(self.workspace, "/workspace"),
+        ]
+        for destination, relative in RUN_DEFAULT_FILES.items():
+            args.extend(("--mount", self._mount(self.state / relative, destination) + ",readonly"))
+        args.extend(("--entrypoint", "t3", image, "serve", "--base-dir", "/state/t3",
+                     "--host", "127.0.0.1", "--port", "3775", "/workspace"))
+        result = self.command(*args)
         return result.stdout.strip()
 
     def control(self, *, timeout=25, **request):

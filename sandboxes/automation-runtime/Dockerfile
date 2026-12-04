@@ -18,10 +18,8 @@ RUN curl -fsSL "https://github.com/pingdotgg/t3code/releases/download/v${T3_VERS
 RUN useradd --create-home --uid 10001 automation \
     && mkdir -p /state/t3 /workspace \
     && chown -R automation:automation /state /workspace
+RUN mkdir -p /etc/codex /etc/claude-code
 COPY sandboxes/automation-runtime/control.mjs /opt/factory-runtime/control.mjs
-COPY sandboxes/shared/claude-managed-memory.md /etc/claude-code/CLAUDE.md
-COPY sandboxes/shared/codex-config.toml /etc/codex/config.toml
-RUN chmod 0644 /etc/claude-code/CLAUDE.md /etc/codex/config.toml
 
 USER automation
 WORKDIR /workspace

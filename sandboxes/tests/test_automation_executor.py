@@ -6,6 +6,7 @@ from types import SimpleNamespace
 import pytest
 
 from sandbox.automation_runtime import RuntimeExecutor
+from sandbox.automation_runtime._credentials import OrchestrationSpecUnavailable
 from sandbox.automation_runtime._execute import _Stopped
 from sandbox.automations._models import ModelSelection, Readiness, Run, Task
 
@@ -275,6 +276,66 @@ def test_unavailable_primary_cannot_silently_select_fallback(monkeypatch):
     result = value._attempts(task(models=[model(), model("claude")]), run(), 7,
                              container, credentials, "project", GitHub(), BASE, False)
     assert result["status"] == "failed"
+
+
+def test_unavailable_effective_spec_stops_run_with_needs_decision(tmp_path, monkeypatch):
+    from sandbox.automation_runtime import _execute
+
+    class RunContainer:
+        def __init__(self, *_):
+            self.name = "factory-automation-test"
+            self.state = tmp_path / "state"
+            self.workspace = tmp_path / "workspace"
+
+        def prepare(self):
+            pass
+
+        def inspect(self):
+            return None
+
+    class RuntimeGithub:
+        def __init__(self, *_):
+            pass
+
+        def open_pr_guard(self, _):
+            return None
+
+        def prepare_checkout(self, *_):
+            return BASE
+
+        def eligible_issues(self, _):
+            return None
+
+    class CredentialsUnavailable:
+        def __init__(self, *_):
+            pass
+
+        def __enter__(self):
+            raise OrchestrationSpecUnavailable("Orchestration Spec unavailable")
+
+    class Checker:
+        def __init__(self, *_):
+            pass
+
+        def preflight(self, *_):
+            return {"readiness": {"ready": True}}
+
+    store = Store()
+    runtime = RuntimeExecutor(SimpleNamespace(root_dir=tmp_path), store, docker_factory=RunContainer,
+                              github_factory=RuntimeGithub, credentials_factory=CredentialsUnavailable,
+                              checker_factory=Checker)
+    runtime._check = lambda *_: None
+    runtime._persist = lambda *_args, **_kwargs: None
+    runtime._load_meta = lambda *_: {}
+    runtime._save_meta = lambda *_args, **_kwargs: None
+    runtime._quiesce = lambda *_: None
+    monkeypatch.setattr(_execute, "copy_resume", lambda *_: None)
+    monkeypatch.setattr(_execute, "stage_task_inputs", lambda *_args, **_kwargs: None)
+
+    result = runtime.execute(task(), run(), fence=7)
+    assert result["status"] == "needs_decision"
+    assert result["summary"].startswith("Needs decision:")
+    assert "effective Orchestration Spec" in result["summary"]
 
 
 @pytest.mark.parametrize(("status", "quota", "expected"), [("completed", False, "completed"), ("failed", True, "quota_blocked")])

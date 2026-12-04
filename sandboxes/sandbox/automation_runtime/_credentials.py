@@ -5,6 +5,7 @@ import hashlib
 import json
 import os
 import re
+import tempfile
 from contextlib import ExitStack
 from datetime import datetime, timezone
 from pathlib import Path
@@ -19,6 +20,15 @@ _T3_DRIVER = {row.id: row.automation.driver for row in with_automation()}
 # Codex instance re-enables; then the T3 drivers Factory never uses.
 _DISABLED = tuple(row.automation.driver for row in with_automation() if row.id != "codex") + (
     "opencode", "cursor", "grok", "fx", "kiro", "muse", "pi")
+RUN_DEFAULT_FILES = {
+    "/etc/codex/config.toml": Path("agent-defaults/etc/codex/config.toml"),
+    "/etc/claude-code/CLAUDE.md": Path("agent-defaults/etc/claude-code/CLAUDE.md"),
+    "/etc/claude-code/managed-settings.json": Path("agent-defaults/etc/claude-code/managed-settings.json"),
+}
+
+
+class OrchestrationSpecUnavailable(RuntimeError):
+    """The Factory Backend could not provide the effective run defaults."""
 
 
 def _get(value, name, default=None):
@@ -62,7 +72,9 @@ class RuntimeCredentials:
         try:
             self.state_directory.mkdir(parents=True, exist_ok=True, mode=0o700)
             self._secure_dir(self.state_directory)
+            self._stage_agent_defaults()
             settings = self._base_settings()
+            settings.update(self._t3_defaults)
             for entry in self._selections:
                 provider = _get(entry, "provider")
                 sign_in_id = _get(entry, "sign_in_id")
@@ -223,6 +235,19 @@ class RuntimeCredentials:
                 "autoResumeLimitedThreads": False, "snoozeLimitedThreads": False,
                 "continueThreadsAfterServerUpdate": False}
 
+    def _stage_agent_defaults(self):
+        try:
+            from sandbox.agent_config._compiler import T3_DEFAULTS_PATH, compile_files
+
+            spec, _ = self.factory_store.get_agent_config()
+            compiled = compile_files(spec)
+            t3_defaults = json.loads(compiled[T3_DEFAULTS_PATH])
+        except Exception:
+            raise OrchestrationSpecUnavailable("Orchestration Spec unavailable") from None
+        for target, relative in RUN_DEFAULT_FILES.items():
+            self._write_bytes(self.state_directory / relative, compiled[target].encode(), mode=0o644)
+        self._t3_defaults = t3_defaults
+
     def _instance_config(self, provider, instance_id, sign_in_id):
         config = {}
         if provider == "codex":
@@ -283,13 +308,27 @@ class RuntimeCredentials:
     def _write_json(self, path, value):
         self._write_bytes(path, _json_bytes(value))
 
-    def _write_bytes(self, path, value):
+    def _write_bytes(self, path, value, *, mode=0o600):
         self._secure_dir(path.parent)
         self._assert_safe_path(path)
         if path.is_symlink():
             raise ValueError("Credential staging path is unsafe")
-        path.write_bytes(value)
-        self._secure_file(path)
+        descriptor, temporary = tempfile.mkstemp(prefix=".stage-", dir=path.parent)
+        try:
+            with os.fdopen(descriptor, "wb") as stream:
+                stream.write(value)
+                stream.flush()
+                os.fsync(stream.fileno())
+            os.chmod(temporary, mode)
+            try:
+                os.chown(temporary, 10001, 10001)
+            except PermissionError:
+                if os.stat(temporary).st_uid != 10001:
+                    raise RuntimeError("Cannot assign runtime file ownership") from None
+            os.replace(temporary, path)
+        finally:
+            if os.path.exists(temporary):
+                os.unlink(temporary)
 
     def _secure_dir(self, path):
         resolved = self._assert_safe_path(path)
@@ -319,15 +358,6 @@ class RuntimeCredentials:
                 raise ValueError("Credential staging path is unsafe")
             ancestors.append(current)
         return ancestors
-
-    @staticmethod
-    def _secure_file(path):
-        os.chmod(path, 0o600)
-        try:
-            os.chown(path, 10001, 10001)
-        except PermissionError:
-            if path.stat().st_uid != 10001:
-                raise RuntimeError("Cannot assign runtime credential file ownership") from None
 
     def _mark_unavailable(self, entry, reason):
         self.unavailable.append({"provider": str(_get(entry, "provider", "unknown")),
