@@ -19,6 +19,7 @@
       "FLAGS_enforce_kernel_ipv6_support": "false",
       "METRO_PORT": "8081",
       "NO_REPO": "1",
+      "OPENCODE_DATA_DIR": "/root/.local/share/opencode,/root/.t3-storage/opencode",
       "SWAP_GB": "4",
       "T3_PORT": "3775",
       "T3_SSH_HOST": "box-00000000",
@@ -70,6 +71,7 @@
       "ENABLE_T3_PERSISTENCE": "1",
       "FLAGS_enforce_kernel_ipv6_support": "false",
       "NO_REPO": "1",
+      "OPENCODE_DATA_DIR": "/root/.local/share/opencode,/root/.t3-storage/opencode",
       "T3_PORT": "3775",
       "T3_SSH_HOST": "box-00000000",
       "T3_USAGE_VOLUME": "t3code-usage-v1"
@@ -118,6 +120,7 @@
       "ENABLE_T3_PERSISTENCE": "1",
       "FLAGS_enforce_kernel_ipv6_support": "false",
       "NO_REPO": "1",
+      "OPENCODE_DATA_DIR": "/root/.local/share/opencode,/root/.t3-storage/opencode",
       "T3_PORT": "3775",
       "T3_SSH_HOST": "box-00000000",
       "T3_USAGE_VOLUME": "t3code-usage-v1"
@@ -165,6 +168,7 @@
       "ENABLE_T3_PERSISTENCE": "1",
       "FLAGS_enforce_kernel_ipv6_support": "false",
       "NO_REPO": "1",
+      "OPENCODE_DATA_DIR": "/root/.local/share/opencode,/root/.t3-storage/opencode",
       "T3_PORT": "3775",
       "T3_SSH_HOST": "box-00000000",
       "T3_USAGE_VOLUME": "t3code-usage-v1"
@@ -211,6 +215,7 @@
       "ENABLE_T3_PERSISTENCE": "1",
       "FLAGS_enforce_kernel_ipv6_support": "false",
       "NO_REPO": "1",
+      "OPENCODE_DATA_DIR": "/root/.local/share/opencode,/root/.t3-storage/opencode",
       "T3_PORT": "3775",
       "T3_SSH_HOST": "box-00000000",
       "T3_USAGE_VOLUME": "t3code-usage-v1"
@@ -258,6 +263,7 @@
       "FLAGS_enforce_kernel_ipv6_support": "false",
       "MODAL_PROFILE": "work",
       "NO_REPO": "1",
+      "OPENCODE_DATA_DIR": "/root/.local/share/opencode,/root/.t3-storage/opencode",
       "T3_PORT": "3775",
       "T3_SSH_HOST": "box-00000000",
       "T3_USAGE_VOLUME": "t3code-usage-v1"
@@ -307,6 +313,7 @@
       "FLAGS_enforce_kernel_ipv6_support": "false",
       "METRO_PORT": "8081",
       "NO_REPO": "1",
+      "OPENCODE_DATA_DIR": "/root/.local/share/opencode,/root/.t3-storage/opencode",
       "T3_PORT": "3775",
       "T3_SSH_HOST": "box-00000000",
       "T3_USAGE_VOLUME": "t3code-usage-v1"
@@ -358,6 +365,7 @@
       "FLAGS_enforce_kernel_ipv6_support": "false",
       "METRO_PORT": "9000",
       "NO_REPO": "1",
+      "OPENCODE_DATA_DIR": "/root/.local/share/opencode,/root/.t3-storage/opencode",
       "T3_PORT": "3775",
       "T3_SSH_HOST": "box-00000000",
       "T3_USAGE_VOLUME": "t3code-usage-v1"
@@ -408,6 +416,7 @@
       "FULL_CLONE": "1",
       "GH_ORG": "owner",
       "GH_REPO": "owner/repo",
+      "OPENCODE_DATA_DIR": "/root/.local/share/opencode,/root/.t3-storage/opencode",
       "T3_PORT": "3775",
       "T3_SSH_HOST": "repo-00000000",
       "T3_USAGE_VOLUME": "t3code-usage-v1"
@@ -454,6 +463,7 @@
       "ENABLE_T3_PERSISTENCE": "1",
       "FLAGS_enforce_kernel_ipv6_support": "false",
       "NO_REPO": "1",
+      "OPENCODE_DATA_DIR": "/root/.local/share/opencode,/root/.t3-storage/opencode",
       "RESUME_SNAPSHOT": "1",
       "T3_PORT": "3775",
       "T3_SSH_HOST": "box-00000000",
@@ -498,6 +508,7 @@
       "ENABLE_T3_PERSISTENCE": "1",
       "FLAGS_enforce_kernel_ipv6_support": "false",
       "NO_REPO": "1",
+      "OPENCODE_DATA_DIR": "/root/.local/share/opencode,/root/.t3-storage/opencode",
       "T3_PORT": "3775",
       "T3_SSH_HOST": "box-00000000",
       "T3_USAGE_VOLUME": "t3code-usage-v1"
@@ -534,46 +545,46 @@
     }
   },
   "testing": {
-    "env": {
-      "NO_REPO": "1",
-      "ENABLE_BROWSER": "1",
-      "ENABLE_T3": "1",
-      "T3_PORT": "3775",
-      "FLAGS_enforce_kernel_ipv6_support": "false",
-      "T3_SSH_HOST": "box-00000000",
-      "ENABLE_T3_PERSISTENCE": "0"
-    },
     "encrypted_ports": [
       3775
     ],
-    "unencrypted_ports": [
-      22
-    ],
-    "volumes": {},
-    "runtime": "gvisor",
+    "env": {
+      "ENABLE_BROWSER": "1",
+      "ENABLE_T3": "1",
+      "ENABLE_T3_PERSISTENCE": "0",
+      "FLAGS_enforce_kernel_ipv6_support": "false",
+      "NO_REPO": "1",
+      "T3_PORT": "3775",
+      "T3_SSH_HOST": "box-00000000"
+    },
     "image_args": {
       "modal_tooling": false,
       "react_native": false,
       "xfce": false
     },
     "response": {
-      "ssh_info": null,
-      "ssh_command": null,
-      "metro_url": null,
-      "metro_port": null,
-      "t3_port": 3775,
-      "t3_pair_url": null,
-      "codex_profile": null,
       "claude_profile": null,
-      "t3_persist": false,
-      "t3_connect": null,
-      "xfce_port": null,
-      "xfce_password": null,
-      "memory_gb": null,
       "cloudflare_enabled": true,
+      "codex_profile": null,
+      "is_vm": false,
+      "memory_gb": null,
+      "metro_port": null,
+      "metro_url": null,
       "sops_enabled": false,
-      "is_vm": false
-    }
+      "ssh_command": null,
+      "ssh_info": null,
+      "t3_connect": null,
+      "t3_pair_url": null,
+      "t3_persist": false,
+      "t3_port": 3775,
+      "xfce_password": null,
+      "xfce_port": null
+    },
+    "runtime": "gvisor",
+    "unencrypted_ports": [
+      22
+    ],
+    "volumes": {}
   },
   "vm": {
     "encrypted_ports": [
@@ -587,6 +598,7 @@
       "ENABLE_T3_PERSISTENCE": "1",
       "FLAGS_enforce_kernel_ipv6_support": "false",
       "NO_REPO": "1",
+      "OPENCODE_DATA_DIR": "/root/.local/share/opencode,/root/.t3-storage/opencode",
       "SWAP_GB": "2",
       "T3_PORT": "3775",
       "T3_SSH_HOST": "box-00000000",
@@ -635,6 +647,7 @@
       "ENABLE_T3_PERSISTENCE": "1",
       "FLAGS_enforce_kernel_ipv6_support": "false",
       "NO_REPO": "1",
+      "OPENCODE_DATA_DIR": "/root/.local/share/opencode,/root/.t3-storage/opencode",
       "SWAP_GB": "8",
       "T3_PORT": "3775",
       "T3_SSH_HOST": "box-00000000",
@@ -684,6 +697,7 @@
       "ENABLE_XFCE": "1",
       "FLAGS_enforce_kernel_ipv6_support": "false",
       "NO_REPO": "1",
+      "OPENCODE_DATA_DIR": "/root/.local/share/opencode,/root/.t3-storage/opencode",
       "SWAP_GB": "2",
       "T3_PORT": "3775",
       "T3_SSH_HOST": "box-00000000",
@@ -735,6 +749,7 @@
       "ENABLE_XFCE": "1",
       "FLAGS_enforce_kernel_ipv6_support": "false",
       "NO_REPO": "1",
+      "OPENCODE_DATA_DIR": "/root/.local/share/opencode,/root/.t3-storage/opencode",
       "SWAP_GB": "2",
       "T3_PORT": "3775",
       "T3_SSH_HOST": "box-00000000",
@@ -786,6 +801,7 @@
       "ENABLE_XFCE": "1",
       "FLAGS_enforce_kernel_ipv6_support": "false",
       "NO_REPO": "1",
+      "OPENCODE_DATA_DIR": "/root/.local/share/opencode,/root/.t3-storage/opencode",
       "SWAP_GB": "2",
       "T3_PORT": "3775",
       "T3_SSH_HOST": "box-00000000",

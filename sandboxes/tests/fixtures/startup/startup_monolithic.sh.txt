@@ -1347,8 +1347,11 @@ EOF
     if [ "${ENABLE_T3_PERSISTENCE:-1}" = "1" ] && [ -d "/root/.t3-storage" ]; then
         echo "📦 Hydrating T3 Code usage and transcripts from persistent storage..."
         export ANTIGRAVITY_DATA_DIR="/root/.t3-storage/conversations"
+        export OPENCODE_DATA_DIR="/root/.local/share/opencode,/root/.t3-storage/opencode"
         echo 'export ANTIGRAVITY_DATA_DIR="/root/.t3-storage/conversations"' >> /etc/environment 2>/dev/null || true
         echo 'export ANTIGRAVITY_DATA_DIR="/root/.t3-storage/conversations"' >> /root/.bashrc 2>/dev/null || true
+        echo 'export OPENCODE_DATA_DIR="/root/.local/share/opencode,/root/.t3-storage/opencode"' >> /etc/environment 2>/dev/null || true
+        echo 'export OPENCODE_DATA_DIR="/root/.local/share/opencode,/root/.t3-storage/opencode"' >> /root/.bashrc 2>/dev/null || true
         if [ -x "/usr/local/bin/t3-usage-sync" ]; then
             /usr/local/bin/t3-usage-sync hydrate 2>&1 || true
         fi

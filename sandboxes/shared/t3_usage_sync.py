@@ -18,6 +18,11 @@ import sys
 import time
 from typing import Any
 
+try:
+    from shared import t3_usage_layout
+except ImportError:  # Installed as a standalone script beside its helper.
+    import t3_usage_layout
+
 logger = logging.getLogger("t3-usage-sync")
 
 DEFAULT_STORAGE_DIR = Path(os.environ.get("T3_STORAGE_DIR", "/root/.t3-storage"))
@@ -113,6 +118,9 @@ class T3UsageSync:
 
         self.userdata_dir.mkdir(parents=True, exist_ok=True)
         counts = {"caches": 0, "conversations": 0, "transcripts": 0}
+        if t3_usage_layout.active(self.storage_dir):
+            t3_usage_layout.hydrate(self, counts)
+            return counts
 
         # 1. Restore caches
         if self.storage_cache.is_dir():
@@ -179,6 +187,9 @@ class T3UsageSync:
 
         self.ensure_storage_dirs()
         counts = {"caches": 0, "conversations": 0, "transcripts": 0}
+        if t3_usage_layout.active(self.storage_dir):
+            t3_usage_layout.sync(self, counts)
+            return counts
 
         # 1. Sync scan caches & pricing
         if self.userdata_dir.is_dir():
@@ -245,7 +256,7 @@ class T3UsageSync:
         live_cache_count = (
             len(list(self.userdata_dir.glob("usage-*.json"))) if self.userdata_dir.is_dir() else 0
         )
-        return {
+        result = {
             "storage_dir": str(self.storage_dir),
             "storage_mounted": storage_mounted,
             "persisted_conversations": conv_count,
@@ -253,6 +264,9 @@ class T3UsageSync:
             "live_conversations": live_conv_count,
             "live_cache_files": live_cache_count,
         }
+        result["layout"] = "records-1" if t3_usage_layout.active(self.storage_dir) else "legacy"
+        result["deltas"], result["opencode_files"] = t3_usage_layout.details(self.storage_dir)
+        return result
 
     def run_daemon(self) -> None:
         """Runs the continuous synchronization loop."""
@@ -318,7 +332,7 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument(
         "action",
         nargs="?",
-        choices=["hydrate", "sync", "daemon", "status"],
+        choices=["hydrate", "sync", "daemon", "status", "compact"],
         help="Action to perform (default: daemon if none specified)",
     )
     parser.add_argument("--hydrate", action="store_true", help="Perform a one-time hydration")
@@ -351,6 +365,13 @@ def main(argv: list[str] | None = None) -> int:
         print(f"  Persisted Caches:        {stat['persisted_cache_files']}")
         print(f"  Live Conversations:      {stat['live_conversations']}")
         print(f"  Live Caches:             {stat['live_cache_files']}")
+        print(f"  Layout:                  {stat.get('layout', 'legacy')}")
+        print(f"  Deltas:                  {stat.get('deltas', 0)}")
+        print(f"  OpenCode Files:          {stat.get('opencode_files', 0)}")
+        return 0
+
+    if action == "compact":
+        print(f"Compacted {t3_usage_layout.compact(syncer.storage_cache)} deltas")
         return 0
 
     if args.hydrate or action == "hydrate":
