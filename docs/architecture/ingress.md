@@ -42,7 +42,7 @@ ssh -N -L 3000:127.0.0.1:3000 <printed-instance-alias>
 | `--react-native` | `8081`, or `--metro-port` | Modal HTTPS endpoint for Metro |
 | `--xfce` | `3000`, or `--xfce-port` | noVNC web server; default port uses configured Cloudflare ingress, a custom port also receives a Modal HTTPS endpoint |
 
-The T3 endpoint is present on every new launch and works independently of the Cloudflare application tunnel. OpenCode runs as an internal T3 provider; its retired standalone web server and port 4096 are no longer provisioned. A snapshot restore starts T3 only when the saved image contains it.
+The T3 endpoint is present on every new launch and works independently of the Cloudflare application tunnel. Its SSH alias is the sandbox instance name. OpenCode runs as an internal T3 provider; its retired standalone web server and port 4096 are no longer provisioned. A snapshot restore starts T3 only when the saved image contains it; snapshots without T3 are not migrated. See [ADR 0152](../adr/0152-t3-code-is-part-of-every-development-sandbox.md).
 
 `--xfce` implies `--vm`. TigerVNC listens on `localhost:5901`, and noVNC/websockify bridges browser WebSocket traffic to it. Specify `--xfce-password` to enable VNC authentication; the default is passwordless auto-connect. See [runtimes](runtimes.md).
 

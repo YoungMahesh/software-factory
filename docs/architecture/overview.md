@@ -76,6 +76,8 @@ flowchart TD
 
 ### 1. Execution Plane (`sandboxes/`)
 
+Every new Development Sandbox includes T3 Code on port `3775`; its SSH alias is the instance name, and history sync uses `t3code-usage-v1` except in `--testing` launches. Restores preserve the saved image, so a snapshot made without T3 remains without it and the launch log reports that state. Automation Run containers also carry T3 at the shared pinned version. See [ADR 0152](../adr/0152-t3-code-is-part-of-every-development-sandbox.md).
+
 - **`sandboxes/sandbox/main.py`**: The primary CLI entrypoint (`modal-sandbox`). Parses runtime flags, resolves local configuration, triggers snapshots, and dispatches subcommands (including `modal-sandbox infra deploy`).
 - **`sandboxes/sandbox/web.py` & `sandboxes/sandbox/server.py`**: **Factory Backend** FastAPI service run as a single-worker uvicorn container (`factory-backend:8000`) in `/opt/sandbox-dashboard`. Exposes the REST API (`POST /api/apps`, `GET /api/sandboxes`, `GET /api/github/repos`, `GET /api/sandboxes/costs`, `POST /api/sandboxes`, `POST /launch`, `/api/internal/maintenance/*`, etc.), runs Launch Request, Quota Refresher, and Codex/Claude Sign-in login and Antigravity Sign-in login handlers in-process, and persists state in a single host-local WAL SQLite database (`/opt/sandbox-dashboard/.data/factory.db`).
 - **`sandboxes/sandbox/launcher.py`**: Unified sandbox runner orchestrating container and Linux VM creation via the Modal client SDK.
