@@ -18,6 +18,11 @@ import sys
 import time
 from typing import Any
 
+try:
+    from shared import t3_usage_layout
+except ImportError:  # Installed as a standalone script beside its helper.
+    import t3_usage_layout
+
 logger = logging.getLogger("t3-usage-sync")
 
 DEFAULT_STORAGE_DIR = Path(os.environ.get("T3_STORAGE_DIR", "/root/.t3-storage"))
@@ -113,9 +118,12 @@ class T3UsageSync:
 
         self.userdata_dir.mkdir(parents=True, exist_ok=True)
         counts = {"caches": 0, "conversations": 0, "transcripts": 0}
+        marked = t3_usage_layout.active(self.storage_dir)
 
         # 1. Restore caches
-        if self.storage_cache.is_dir():
+        if marked:
+            t3_usage_layout.hydrate(self, counts)
+        elif self.storage_cache.is_dir():
             for cache_file in self.storage_cache.glob("usage-*.json"):
                 target = self.userdata_dir / cache_file.name
                 if _atomic_copy_file(cache_file, target):
@@ -159,7 +167,8 @@ class T3UsageSync:
         if self.storage_opencode.is_dir():
             opencode_data = self.home_dir / ".local" / "share" / "opencode"
             opencode_data.mkdir(parents=True, exist_ok=True)
-            for f in self.storage_opencode.glob("*.db*"):
+            pattern = "opencode.db*" if marked else "*.db*"
+            for f in self.storage_opencode.glob(pattern):
                 if f.is_file():
                     if _atomic_copy_file(f, opencode_data / f.name):
                         counts["transcripts"] += 1
@@ -179,9 +188,12 @@ class T3UsageSync:
 
         self.ensure_storage_dirs()
         counts = {"caches": 0, "conversations": 0, "transcripts": 0}
+        marked = t3_usage_layout.active(self.storage_dir)
 
         # 1. Sync scan caches & pricing
-        if self.userdata_dir.is_dir():
+        if marked:
+            t3_usage_layout.sync_cache(self, counts)
+        elif self.userdata_dir.is_dir():
             for cache_file in self.userdata_dir.glob("usage-*.json"):
                 target = self.storage_cache / cache_file.name
                 if _atomic_copy_file(cache_file, target):
@@ -214,12 +226,15 @@ class T3UsageSync:
                         counts["transcripts"] += 1
 
         # 5. Sync OpenCode databases
-        opencode_data = self.home_dir / ".local" / "share" / "opencode"
-        if opencode_data.is_dir():
-            for f in opencode_data.glob("*.db*"):
-                if f.is_file():
-                    if _atomic_copy_file(f, self.storage_opencode / f.name):
-                        counts["transcripts"] += 1
+        if marked:
+            t3_usage_layout.sync_opencode(self, counts)
+        else:
+            opencode_data = self.home_dir / ".local" / "share" / "opencode"
+            if opencode_data.is_dir():
+                for f in opencode_data.glob("*.db*"):
+                    if f.is_file():
+                        if _atomic_copy_file(f, self.storage_opencode / f.name):
+                            counts["transcripts"] += 1
 
         try:
             os.sync()
@@ -245,7 +260,7 @@ class T3UsageSync:
         live_cache_count = (
             len(list(self.userdata_dir.glob("usage-*.json"))) if self.userdata_dir.is_dir() else 0
         )
-        return {
+        result = {
             "storage_dir": str(self.storage_dir),
             "storage_mounted": storage_mounted,
             "persisted_conversations": conv_count,
@@ -253,6 +268,9 @@ class T3UsageSync:
             "live_conversations": live_conv_count,
             "live_cache_files": live_cache_count,
         }
+        result["layout"] = "records-1" if t3_usage_layout.active(self.storage_dir) else "legacy"
+        result["deltas"], result["opencode_files"] = t3_usage_layout.details(self.storage_dir)
+        return result
 
     def run_daemon(self) -> None:
         """Runs the continuous synchronization loop."""
@@ -318,7 +336,7 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument(
         "action",
         nargs="?",
-        choices=["hydrate", "sync", "daemon", "status"],
+        choices=["hydrate", "sync", "daemon", "status", "compact"],
         help="Action to perform (default: daemon if none specified)",
     )
     parser.add_argument("--hydrate", action="store_true", help="Perform a one-time hydration")
@@ -351,6 +369,13 @@ def main(argv: list[str] | None = None) -> int:
         print(f"  Persisted Caches:        {stat['persisted_cache_files']}")
         print(f"  Live Conversations:      {stat['live_conversations']}")
         print(f"  Live Caches:             {stat['live_cache_files']}")
+        print(f"  Layout:                  {stat.get('layout', 'legacy')}")
+        print(f"  Deltas:                  {stat.get('deltas', 0)}")
+        print(f"  OpenCode Files:          {stat.get('opencode_files', 0)}")
+        return 0
+
+    if action == "compact":
+        print(f"Compacted {t3_usage_layout.compact(syncer.storage_cache)} deltas")
         return 0
 
     if args.hydrate or action == "hydrate":

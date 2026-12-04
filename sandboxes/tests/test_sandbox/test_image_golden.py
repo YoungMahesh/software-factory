@@ -28,6 +28,7 @@ GOLDEN_BASE_IMAGE_FILES = [
     ("scripts/create_s3.py", "/usr/local/bin/create-s3"),
     ("scripts/create_app.py", "/usr/local/bin/create-app"),
     ("shared/t3_usage_sync.py", "/usr/local/bin/t3-usage-sync"),
+    ("shared/t3_usage_layout.py", "/usr/local/bin/t3_usage_layout.py"),
     ("shared/writing_model.py", "/usr/local/lib/factory/writing_model.py"),
     ("shared/git-hooks/post-checkout", "/root/.git-hooks/post-checkout"),
     ("shared/desktop-service", "/usr/local/bin/desktop-service"),
