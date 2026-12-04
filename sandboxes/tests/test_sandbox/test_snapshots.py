@@ -1,5 +1,6 @@
 """Subsystem tests for Modal Sandbox runner and configuration."""
 
+import json
 from pathlib import Path
 import subprocess
 import sys
@@ -238,7 +239,11 @@ class TestSnapshotRunnerExecution(unittest.TestCase):
         mock_from_id.return_value = mock_sb
         mock_sync, mock_vm = MagicMock(wait=MagicMock(return_value=0)), MagicMock(wait=MagicMock(return_value=1))
         mock_vm.wait.side_effect = RuntimeError("probe unavailable")
-        mock_sb.exec.side_effect = lambda *a, **kw: mock_sync if a and a[0] == "sync" else mock_vm
+        mock_repo = MagicMock(wait=MagicMock(return_value=0))
+        mock_repo.stdout.read.return_value = "sFactory0/software-factory"
+        mock_sb.exec.side_effect = lambda *a, **kw: (
+            mock_sync if a and a[0] == "sync" else mock_repo if a[:2] == ("printenv", "GH_REPO") else mock_vm
+        )
         mock_sb.snapshot_filesystem.return_value = MagicMock(object_id="im-catalog-123")
         mock_record.return_value = {"image_id": "im-catalog-123", "name": "custom-name"}
 
@@ -249,6 +254,7 @@ class TestSnapshotRunnerExecution(unittest.TestCase):
             image_id="im-catalog-123",
             sandbox_id="sb-999",
             source_sandbox_name="resumed-original-deadbeef",
+            repository="software-factory",
             name="custom-name",
             ttl_days=15,
             is_vm=False,
@@ -256,6 +262,35 @@ class TestSnapshotRunnerExecution(unittest.TestCase):
             store_name="sandbox-snapshots",
             has_t3=None,
         )
+
+    @patch("sandbox.snapshots._get_modal_dict", return_value=None)
+    def test_snapshot_repository_is_optional_for_legacy_records(self, _mock_dict, _mock_record):
+        from sandbox.snapshots import snapshot_repository
+        import tempfile
+
+        with tempfile.TemporaryDirectory() as directory:
+            registry = Path(directory) / "legacy.json"
+            with patch("sandbox.snapshots.LOCAL_REGISTRY_FILE", registry):
+                registry.write_text(json.dumps({
+                    "im-current": {"image_id": "im-current", "repository": "owner/software-factory"},
+                    "im-legacy": {"image_id": "im-legacy"},
+                }))
+
+                self.assertEqual(snapshot_repository("im-current"), "software-factory")
+                self.assertIsNone(snapshot_repository("im-legacy"))
+
+    @patch("modal.Sandbox.from_id")
+    def test_capture_snapshot_reads_repository_tag_from_restored_sandbox(self, mock_from_id, mock_record):
+        from sandbox.snapshots import capture_sandbox_snapshot
+
+        mock_sb = mock_from_id.return_value
+        mock_sb.get_tags.return_value = {"instance_name": "box-1", "repository": "software-factory"}
+        mock_sb.exec.side_effect = lambda *a, **kw: MagicMock(wait=MagicMock(return_value=0 if a and a[0] == "sync" else 1))
+        mock_sb.snapshot_filesystem.return_value = MagicMock(object_id="im-resumed-2")
+
+        capture_sandbox_snapshot("sb-restored", client=MagicMock())
+
+        self.assertEqual(mock_record.call_args.kwargs["repository"], "software-factory")
 
     @patch("modal.Sandbox.from_id")
     def test_capture_snapshot_checks_t3_binary_even_when_tunnel_is_declared(self, mock_from_id, mock_record):
