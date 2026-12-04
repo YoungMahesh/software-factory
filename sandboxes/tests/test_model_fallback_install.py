@@ -53,14 +53,16 @@ def test_policy_export_import_excludes_enrollments_and_keeps_signins_as_referenc
         {"provider": "codex", "instance_id": "codex-a", "model": "secondary", "options": {"reasoningEffort": "high"}}]}]})
     source.save_fallback_policy(policy)
     document = SettingsTransfer(source).export()
-    assert document["sections"]["model_fallback"] == policy.model_dump()
-    assert "enrollments" not in document["sections"]["model_fallback"]
+    spec = document["sections"]["orchestration_spec"]
+    assert spec["customized"]["fallback"] == policy.model_dump()
+    assert "enrollments" not in spec
+    assert "sign_ins" not in document["sections"]
     destination = FactoryStateStore(root_dir=tmp_path / "destination")
     preview = SettingsTransfer(destination).preview(document)
-    fallback_section = next(s for s in preview["sections"] if s["id"] == "model_fallback")
-    rules_field = next(f for f in fallback_section["fields"] if f["key"] == "rules")
-    assert rules_field["current"] == "None"
-    assert rules_field["incoming"] == "codex/primary -> codex-a:secondary"
-    result = SettingsTransfer(destination).apply(document, ["model_fallback"])
+    fallback_section = next(s for s in preview["sections"] if s["id"] == "orchestration_spec")
+    fallback_field = next(f for f in fallback_section["fields"] if f["key"] == "fallback")
+    assert fallback_field["current"] == "following"
+    assert fallback_field["incoming"] == "customized"
+    result = SettingsTransfer(destination).apply(document, ["orchestration_spec"])
     assert result["sections"][0]["outcome"] == "applied"
     assert destination.get_fallback_policy() == policy
