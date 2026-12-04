@@ -4,9 +4,10 @@ packages:
   - 'apps/*'
   - 'packages/*'
 
-# pnpm 12 reads build-script approval from allowBuilds (it replaced
-# onlyBuiltDependencies and ignoredBuiltDependencies) and fails an install that
-# leaves a dependency's build script undecided.
+# pnpm 12 reads build-script decisions from allowBuilds. With pnpm 12.25.1,
+# undecided scripts appear under "Packages awaiting approval"; install exits 0
+# and skips them. Decide required scripts in the project's own allowBuilds, or
+# accept that they are skipped.
 allowBuilds:
   esbuild: true
   sharp: false
