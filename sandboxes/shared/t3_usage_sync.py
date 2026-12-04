@@ -129,8 +129,9 @@ class T3UsageSync:
                 if _atomic_copy_file(cache_file, target):
                     counts["caches"] += 1
 
-        # 2. Restore historical Antigravity conversations
-        if self.storage_conversations.is_dir():
+        # Marker volumes retain usage records, not restorable conversation history.
+        # Antigravity is still flushed below until S3 changes its stored format.
+        if not marked and self.storage_conversations.is_dir():
             live_dirs = self.find_live_antigravity_conv_dirs()
             if not live_dirs:
                 default_target = self.home_dir / ".gemini" / "antigravity-acp" / "conversations"
@@ -144,7 +145,7 @@ class T3UsageSync:
                         counts["conversations"] += 1
 
         # 3. Restore Claude transcripts
-        if self.storage_claude.is_dir():
+        if not marked and self.storage_claude.is_dir():
             claude_projects = self.claude_projects
             claude_projects.mkdir(parents=True, exist_ok=True)
             for f in self.storage_claude.glob("**/*"):
@@ -154,7 +155,7 @@ class T3UsageSync:
                         counts["transcripts"] += 1
 
         # 4. Restore Codex transcripts
-        if self.storage_codex.is_dir():
+        if not marked and self.storage_codex.is_dir():
             codex_sessions = self.home_dir / ".codex" / "sessions"
             codex_sessions.mkdir(parents=True, exist_ok=True)
             for f in self.storage_codex.glob("**/*"):
@@ -164,7 +165,7 @@ class T3UsageSync:
                         counts["transcripts"] += 1
 
         # 5. Restore OpenCode databases
-        if self.storage_opencode.is_dir():
+        if not marked and self.storage_opencode.is_dir():
             opencode_data = self.home_dir / ".local" / "share" / "opencode"
             opencode_data.mkdir(parents=True, exist_ok=True)
             pattern = "opencode.db*" if marked else "*.db*"
@@ -209,7 +210,7 @@ class T3UsageSync:
 
         # 3. Sync Claude transcripts
         claude_projects = self.claude_projects
-        if claude_projects.is_dir():
+        if not marked and claude_projects.is_dir():
             for f in claude_projects.glob("**/*"):
                 if f.is_file():
                     rel = f.relative_to(claude_projects)
@@ -218,7 +219,7 @@ class T3UsageSync:
 
         # 4. Sync Codex transcripts
         codex_sessions = self.home_dir / ".codex" / "sessions"
-        if codex_sessions.is_dir():
+        if not marked and codex_sessions.is_dir():
             for f in codex_sessions.glob("**/*"):
                 if f.is_file():
                     rel = f.relative_to(codex_sessions)

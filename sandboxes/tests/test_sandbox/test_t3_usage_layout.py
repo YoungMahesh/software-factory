@@ -314,21 +314,95 @@ class TestT3UsageLayout(unittest.TestCase):
         self.assertEqual(delta["version"], 18)
         self.assertEqual(set(delta["files"]), {"/n.jsonl"})
 
-    def test_compact_preserves_content_s1_keeps_legacy_sync_and_marker_gates_legacy(self):
-        syncer = self.syncer("one")
+    def test_marker_volume_syncs_usage_only_while_legacy_path_is_unchanged(self):
+        syncer = T3UsageSync(
+            self.storage,
+            self.root / "one/userdata",
+            home_dir=self.root / "one/home",
+            claude_config_dir=self.root / "one/home/.claude-profile",
+        )
+        # Existing legacy payloads remain in place, but the marker path neither
+        # restores them nor copies any provider history back to the volume.
+        legacy_files = {
+            self.storage / "conversations" / "old.db": "antigravity",
+            self.storage / "claude" / "proj" / "chat.jsonl": "claude",
+            self.storage / "claude" / "proj" / "tool-results" / "tool.txt": "tool result",
+            self.storage / "claude" / "memory" / "MEMORY.md": "memory",
+            self.storage / "codex" / "session.jsonl": "codex",
+            self.storage / "codex" / "session" / "tool-results" / "tool.txt": "tool result",
+            self.storage / "codex" / "memory.md": "memory",
+            self.storage / "opencode" / "opencode.db": "legacy opencode",
+        }
+        for path, content in legacy_files.items():
+            path.parent.mkdir(parents=True, exist_ok=True)
+            path.write_text(content)
+
         with patch.dict(os.environ, {"SANDBOX_NAME": "one"}):
-            syncer.hydrate()
+            hydrated = syncer.hydrate()
+            self.assertFalse((syncer.home_dir / ".gemini/antigravity-acp/conversations").exists())
+            self.assertFalse(syncer.claude_projects.exists())
+            self.assertFalse((syncer.home_dir / ".codex/sessions").exists())
+            self.assertFalse((syncer.home_dir / ".local/share/opencode").exists())
+
+            live_antigravity = syncer.home_dir / ".gemini/antigravity-acp/conversations/live.db"
+            live_antigravity.parent.mkdir(parents=True)
+            live_antigravity.write_text("live antigravity")
+            live_claude = syncer.claude_projects / "proj" / "chat.jsonl"
+            live_claude.parent.mkdir(parents=True)
+            live_claude.write_text("live claude")
+            (live_claude.parent / "tool-results").mkdir()
+            (live_claude.parent / "tool-results/tool.txt").write_text("live tool result")
+            (syncer.home_dir / ".claude-profile/memory").mkdir(parents=True)
+            (syncer.home_dir / ".claude-profile/memory/MEMORY.md").write_text("live memory")
+            live_codex = syncer.home_dir / ".codex-profile/sessions/session.jsonl"
+            live_codex.parent.mkdir(parents=True)
+            live_codex.write_text("live codex")
+            (live_codex.parent / "tool-results").mkdir()
+            (live_codex.parent / "tool-results/tool.txt").write_text("live tool result")
+            (syncer.home_dir / ".codex-profile/memory").mkdir(parents=True)
+            (syncer.home_dir / ".codex-profile/memory/MEMORY.md").write_text("live memory")
+            live_opencode = syncer.home_dir / ".local/share/opencode/opencode.db"
+            live_opencode.parent.mkdir(parents=True)
+            with sqlite3.connect(live_opencode) as db:
+                db.execute("create table item (value text)")
+                db.execute("insert into item values ('live')")
+
             delta_dir = self.cache / "deltas"
             delta_dir.mkdir()
             (delta_dir / "other.json").write_text(
                 json.dumps({"version": 17, "models": ["mx"], "sessions": ["sx"], "sources": {}, "files": {"/x.jsonl": _t3_file_entry(5, "claude", [_t3_row(5, 0, 0, 1, "x")])}})
             )
-            # In S1, Antigravity and Claude/Codex transcripts still sync on a marker volume.
-            live_claude = syncer.claude_projects / "proj" / "chat.jsonl"
-            live_claude.parent.mkdir(parents=True, exist_ok=True)
-            live_claude.write_text("{}\n")
-            syncer.sync()
-        self.assertTrue((syncer.storage_claude / "proj" / "chat.jsonl").is_file())
+            synced = syncer.sync()
+        self.assertEqual(hydrated, {"caches": 1, "conversations": 0, "transcripts": 0})
+        self.assertEqual(synced["conversations"], 1)  # Antigravity flush remains full-copy in S2.
+        self.assertEqual(synced["transcripts"], 1)  # OpenCode per-sandbox DB is counted here.
+        self.assertEqual((self.storage / "conversations/live.db").read_text(), "live antigravity")
+        self.assertFalse((syncer.userdata_dir / "old.db").exists())
+        self.assertEqual((syncer.claude_projects / "proj/chat.jsonl").read_text(), "live claude")
+        self.assertFalse((syncer.home_dir / ".codex/sessions/session.jsonl").exists())
+        self.assertEqual(live_codex.read_text(), "live codex")
+        self.assertEqual((syncer.home_dir / ".claude-profile/memory/MEMORY.md").read_text(), "live memory")
+        self.assertTrue((syncer.home_dir / ".local/share/opencode/opencode.db").is_file())
+        with sqlite3.connect(live_opencode) as db:
+            self.assertEqual(db.execute("select value from item").fetchone()[0], "live")
+        for path in (self.storage / "claude").rglob("*"):
+            if path.is_file():
+                self.assertIn(path, legacy_files)
+        for path in (self.storage / "codex").rglob("*"):
+            if path.is_file():
+                self.assertIn(path, legacy_files)
+        self.assertTrue((self.storage / "opencode/opencode-one.db").is_file())
+        marked_status = syncer.status()
+        self.assertEqual(marked_status["persisted_conversations"], 2)
+        self.assertEqual(marked_status["live_conversations"], 1)
+        self.assertEqual(marked_status["persisted_cache_files"], 1)
+        self.assertEqual(marked_status["live_cache_files"], 1)
+        self.assertEqual(marked_status["deltas"], 1)  # The other sandbox's delta.
+        self.assertEqual(marked_status["opencode_files"], 1)
+        self.assertNotIn("persisted_transcripts", marked_status)
+        for vol_dir in (self.storage / "claude", self.storage / "codex"):
+            self.assertEqual({str(p.relative_to(vol_dir)) for p in vol_dir.rglob("*") if p.is_file()},
+                             {str(p.relative_to(vol_dir)) for p in legacy_files if p.is_relative_to(vol_dir)})
 
         fresh = self.syncer("fresh")
         fresh.hydrate()
@@ -342,6 +416,7 @@ class TestT3UsageLayout(unittest.TestCase):
         self.assertEqual(stat["deltas"], 0)
 
         (self.storage / ".usage-layout").unlink()
+        (self.storage / "opencode/opencode-one.db").unlink()
         legacy = self.syncer("legacy")
         legacy.hydrate()
         legacy.sync()

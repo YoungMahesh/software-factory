@@ -1,0 +1,290 @@
+"""Run isolated T3 Code usage queries against scratch copies of host data."""
+from __future__ import annotations
+
+import base64
+import json
+import os
+from pathlib import Path
+import shutil
+import socket
+import struct
+import subprocess
+import tempfile
+import time
+from typing import Any
+from urllib.error import URLError
+from urllib.parse import quote
+from urllib.request import Request, urlopen
+
+T3_BINARY = Path("/opt/t3/t3")
+_SCAN_ENV = (
+    "ANTIGRAVITY_DATA_DIR", "OPENCODE_DATA_DIR", "CLAUDE_CONFIG_DIR", "CODEX_HOME",
+    "T3CODE_HOME", "XDG_DATA_HOME", "T3CODE_HOST_ID", "T3_PORT", "T3_PUBLIC_URL",
+)
+
+
+def _port() -> int:
+    with socket.socket() as sock:
+        sock.bind(("127.0.0.1", 0))
+        return int(sock.getsockname()[1])
+
+
+def _http_json(url: str, *, token: str | None = None, body: dict | None = None) -> dict:
+    headers = {"Accept": "application/json"}
+    data = None
+    if token:
+        headers["Authorization"] = f"Bearer {token}"
+    if body is not None:
+        headers["Content-Type"] = "application/json"
+        data = json.dumps(body).encode()
+    with urlopen(Request(url, data=data, headers=headers), timeout=10) as response:
+        if response.status != 200:
+            raise RuntimeError(f"T3 endpoint returned HTTP {response.status}")
+        return json.loads(response.read())
+
+
+def _recv_exact(sock: socket.socket, length: int) -> bytes:
+    chunks = bytearray()
+    while len(chunks) < length:
+        chunk = sock.recv(length - len(chunks))
+        if not chunk:
+            raise ConnectionError("T3 WebSocket closed unexpectedly")
+        chunks.extend(chunk)
+    return bytes(chunks)
+
+
+def _ws_frame(sock: socket.socket, payload: bytes, opcode: int = 1) -> None:
+    mask = os.urandom(4)
+    size = len(payload)
+    header = bytes([0x80 | opcode])
+    if size < 126:
+        header += bytes([0x80 | size])
+    elif size < 65536:
+        header += bytes([0x80 | 126]) + struct.pack("!H", size)
+    else:
+        header += bytes([0x80 | 127]) + struct.pack("!Q", size)
+    sock.sendall(header + mask + bytes(value ^ mask[i % 4] for i, value in enumerate(payload)))
+
+
+def _ws_read(sock: socket.socket) -> tuple[int, bytes]:
+    first, second = _recv_exact(sock, 2)
+    opcode, size = first & 0x0F, second & 0x7F
+    if size == 126:
+        size = struct.unpack("!H", _recv_exact(sock, 2))[0]
+    elif size == 127:
+        size = struct.unpack("!Q", _recv_exact(sock, 8))[0]
+    mask = _recv_exact(sock, 4) if second & 0x80 else b""
+    payload = _recv_exact(sock, size)
+    if mask:
+        payload = bytes(value ^ mask[i % 4] for i, value in enumerate(payload))
+    return opcode, payload
+
+
+def _rpc(port: int, ticket: str) -> dict[str, Any]:
+    key = base64.b64encode(os.urandom(16)).decode()
+    sock = socket.create_connection(("127.0.0.1", port), timeout=10)
+    sock.settimeout(30)
+    path = f"/ws?orchestrationProtocol=2&wsTicket={quote(ticket, safe='')}"
+    request = (
+        f"GET {path} HTTP/1.1\r\nHost: 127.0.0.1:{port}\r\nUpgrade: websocket\r\n"
+        f"Connection: Upgrade\r\nSec-WebSocket-Key: {key}\r\n"
+        "Sec-WebSocket-Version: 13\r\n\r\n"
+    )
+    sock.sendall(request.encode())
+    response = bytearray()
+    while b"\r\n\r\n" not in response:
+        response.extend(sock.recv(4096))
+    if not response.startswith(b"HTTP/1.1 101"):
+        raise RuntimeError(f"T3 WebSocket upgrade failed: {response.splitlines()[0].decode(errors='replace')}")
+    _ws_frame(sock, json.dumps({
+        "_tag": "Request", "id": "1", "tag": "server.getUsageSummary",
+        "payload": {"sinceDay": "2020-01-01", "untilDay": "2099-12-31", "timeZone": "UTC", "awaitRefresh": True},
+        "headers": [],
+    }).encode())
+    try:
+        while True:
+            opcode, payload = _ws_read(sock)
+            if opcode == 8:
+                raise RuntimeError("T3 closed the WebSocket before returning usage")
+            if opcode == 9:
+                _ws_frame(sock, payload, 10)
+                continue
+            value = json.loads(payload)
+            frames = value if isinstance(value, list) else [value]
+            for frame in frames:
+                if frame.get("_tag") == "Exit" and str(frame.get("requestId")) == "1":
+                    if frame.get("exit", {}).get("_tag") != "Success":
+                        raise RuntimeError(f"T3 usage RPC failed: {frame.get('exit')}")
+                    return frame["exit"]["value"]
+    finally:
+        sock.close()
+
+
+def _remap_cache_paths(path: Path, replacements: dict[str, str]) -> None:
+    """Rewrite cache path prefixes when moving cached data into or out of scratch."""
+    if not replacements:
+        return
+    try:
+        value = json.loads(path.read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return
+
+    def remap(target: str) -> str:
+        for source, destination in replacements.items():
+            if target == source or target.startswith(source + "/"):
+                return destination + target[len(source):]
+        return target
+
+    files = value.get("files")
+    if isinstance(files, dict):
+        value["files"] = {remap(key): entry for key, entry in files.items()}
+    sources = value.get("sources")
+    if isinstance(sources, dict):
+        for source in sources.values():
+            if isinstance(source, dict) and isinstance(source.get("dir"), str):
+                source["dir"] = remap(source["dir"])
+    covered = value.get("coveredSince")
+    if isinstance(covered, dict):
+        value["coveredSince"] = {
+            key.split("\0", 1)[0] + "\0" + remap(key.split("\0", 1)[1])
+            if "\0" in key else key: item for key, item in covered.items()
+        }
+    path.write_text(json.dumps(value, separators=(",", ":")), encoding="utf-8")
+
+
+def usage_totals(
+    cache_source: Path | None = None,
+    transcript_sources: dict[str, Path] | None = None,
+    provider_roots: dict[str, tuple[str, str]] | None = None,
+    env_overrides: dict[str, str] | None = None,
+    include_scan_paths: bool = False,
+    remove_transcripts_after_query: bool = False,
+) -> dict[str, Any]:
+    """Start throwaway T3, copy data into a private HOME, and query usage totals."""
+    if not T3_BINARY.is_file():
+        raise FileNotFoundError(T3_BINARY)
+    with tempfile.TemporaryDirectory(prefix="t3-usage-verify-", ignore_cleanup_errors=True) as temporary:
+        root = Path(temporary)
+        home, base = root / "home", root / "base"
+        home.mkdir()
+        env = os.environ.copy()
+        for name in _SCAN_ENV:
+            env.pop(name, None)
+        roots = provider_roots or {}
+        env.update({"HOME": str(home), "T3CODE_HOME": str(base)})
+        for env_name, relative in roots.values():
+            env[env_name] = str(home / relative)
+        env.update(
+            {key: value.replace("${HOME}", str(home)) for key, value in (env_overrides or {}).items()}
+        )
+        if cache_source and cache_source.is_dir():
+            destination = base / "userdata"
+            destination.mkdir(parents=True)
+            for item in cache_source.iterdir():
+                if item.is_file() and item.name.startswith("usage-scan-cache-"):
+                    target = destination / item.name
+                    shutil.copy2(item, target)
+                    _remap_cache_paths(
+                        target, {source: str(home / relative) for source, (_, relative) in roots.items()}
+                    )
+        for relative, source in (transcript_sources or {}).items():
+            if source.exists():
+                target = home / relative
+                target.parent.mkdir(parents=True, exist_ok=True)
+                if source.is_dir():
+                    shutil.copytree(source, target, dirs_exist_ok=True)
+                else:
+                    shutil.copy2(source, target)
+        port = _port()
+        process = subprocess.Popen(
+            [
+                str(T3_BINARY), "serve", "--base-dir", str(base), "--host", "127.0.0.1",
+                "--port", str(port), "--no-browser",
+            ],
+            env=env,
+            stdout=subprocess.DEVNULL,
+            stderr=subprocess.DEVNULL,
+        )
+        try:
+            url = f"http://127.0.0.1:{port}"
+            for _ in range(120):
+                if process.poll() is not None:
+                    raise RuntimeError(f"T3 exited with status {process.returncode}")
+                try:
+                    _http_json(f"{url}/api/auth/session")
+                    break
+                except (URLError, ValueError):
+                    time.sleep(0.25)
+            else:
+                raise TimeoutError("T3 session endpoint did not become ready")
+            token = subprocess.check_output(
+                [
+                    str(T3_BINARY), "auth", "session", "issue", "--base-dir", str(base),
+                    "--ttl", "1h", "--token-only",
+                ],
+                env=env,
+                text=True,
+                timeout=10,
+            ).strip()
+            ticket_url = f"{url}/api/auth/websocket-ticket/rpc"
+            ticket = _http_json(ticket_url, token=token, body={})["ticket"]
+            result = _rpc(port, ticket)
+            totals = _totals(result)
+            without_transcripts = None
+            codex_evidence = None
+            if remove_transcripts_after_query and transcript_sources:
+                for relative in transcript_sources:
+                    shutil.rmtree(home / relative, ignore_errors=True)
+                ticket = _http_json(ticket_url, token=token, body={})["ticket"]
+                without_transcripts = _totals(_rpc(port, ticket))
+                codex_prefix = str(home / ".codex-profile/sessions") + "/"
+                codex_entries = [
+                    key for cached in (base / "userdata").glob("usage-scan-cache-*.json")
+                    for key in _load_cache(cached).get("files", {})
+                    if key.startswith(codex_prefix)
+                ]
+                codex_evidence = {
+                    "profileCacheEntries": len(codex_entries),
+                    "entriesWithoutTranscripts": sum(not Path(key).is_file() for key in codex_entries),
+                }
+            if include_scan_paths:
+                totals["scanSources"] = [
+                    {
+                        "provider": source.get("fingerprint", {}).get("provider"),
+                        "path": source.get("fingerprint", {}).get("resolvedHomePath"),
+                        "status": source.get("status"),
+                        "scannedFiles": source.get("scannedFiles"),
+                        "directoryExists": Path(
+                            source.get("fingerprint", {}).get("resolvedHomePath", "")
+                        ).is_dir(),
+                    }
+                    for source in result.get("sources", [])
+                    if isinstance(source, dict) and isinstance(source.get("fingerprint"), dict)
+                ]
+            if without_transcripts is not None:
+                return {
+                    "withTranscripts": totals,
+                    "withoutTranscripts": without_transcripts,
+                    "codexCache": codex_evidence,
+                }
+            return totals
+        finally:
+            process.terminate()
+            try:
+                process.wait(timeout=10)
+            except subprocess.TimeoutExpired:
+                process.kill()
+                process.wait(timeout=5)
+
+
+def _load_cache(path: Path) -> dict[str, Any]:
+    try:
+        value = json.loads(path.read_text(encoding="utf-8"))
+        return value if isinstance(value, dict) else {}
+    except (OSError, ValueError):
+        return {}
+
+
+def _totals(summary: dict[str, Any]) -> dict[str, Any]:
+    """Keep usage buckets while excluding scan metadata and host-specific paths."""
+    return {"buckets": summary.get("buckets", [])}
