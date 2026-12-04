@@ -74,7 +74,7 @@ def run_writing_json(prompt: str, *, store) -> tuple[dict, str]:
     """One structured completion on the Writing Model, with no fallback to another model."""
     if len(prompt) > MAX_PROMPT_CHARS:
         raise ValueError(f"Draft, answers, templates and the Issue Improvement Prompt exceed the {MAX_PROMPT_CHARS}-character AI input limit.")
-    entry_id = store.get_factory_settings().writing_model
+    entry_id = store.get_agent_config()[0]["writing_model"]["selected"]
     entry = ENTRIES[entry_id]
     try:
         text = _ADAPTERS[entry["provider"]](entry, prompt, store)

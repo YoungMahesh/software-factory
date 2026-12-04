@@ -109,7 +109,8 @@ class FactorySettingsMixin:
     def get_factory_settings(self) -> FactorySettings:
         with self._tx(read_only=True) as conn:
             record = self._db_get_singleton(conn, _SINGLETON, FactorySettings) or FactorySettings()
-        # A stored entry that was later retired from the catalog falls back to the default.
+        # This compatibility record remains a migration/export source; runtime consumers
+        # resolve moved settings through get_agent_config().
         if record.writing_model not in ENTRIES:
             record = record.model_copy(update={"writing_model": DEFAULT_ENTRY})
         return record
@@ -119,7 +120,8 @@ class FactorySettingsMixin:
         work_on_issues_template: str | None = None, issue_improvement_prompt: str | None = None,
     ) -> FactorySettings:
         """Replace the record. A None template or prompt means the built-in default."""
-        if writing_model not in ENTRIES:
+        catalog_ids = {entry["id"] for entry in self.get_agent_config()[0]["models"]["writing"]}
+        if writing_model not in catalog_ids:
             raise ValueError(f"Unknown Writing Model '{writing_model}'")
         if work_on_issues_template is not None:
             work_on_issues_template = normalized_work_on_issues_template(work_on_issues_template)
@@ -133,6 +135,15 @@ class FactorySettingsMixin:
         )
         with self._tx() as conn:
             self._db_put_singleton(conn, _SINGLETON, record, updated_at=stamp)
+        from sandbox.agent_config._core import load_default
+        prompts = load_default()["prompts"]
+        self.save_agent_config({
+            "writing_model": {"selected": writing_model},
+            "prompts": {
+                "work_on_issues_template": work_on_issues_template or prompts["work_on_issues_template"],
+                "issue_improvement_prompt": issue_improvement_prompt or prompts["issue_improvement_prompt"],
+            },
+        })
         return record
 
     def modify_factory_settings(self, transform: Callable[[FactorySettings], FactorySettings]) -> FactorySettings:
@@ -141,4 +152,13 @@ class FactorySettingsMixin:
             current = self._db_get_singleton(conn, _SINGLETON, FactorySettings) or FactorySettings()
             record = transform(current).model_copy(update={"updated_at": datetime.now(timezone.utc).isoformat()})
             self._db_put_singleton(conn, _SINGLETON, record, updated_at=record.updated_at)
-            return record
+        from sandbox.agent_config._core import load_default
+        prompts = load_default()["prompts"]
+        self.save_agent_config({
+            "writing_model": {"selected": record.writing_model},
+            "prompts": {
+                "work_on_issues_template": record.work_on_issues_template or prompts["work_on_issues_template"],
+                "issue_improvement_prompt": record.issue_improvement_prompt or prompts["issue_improvement_prompt"],
+            },
+        })
+        return record
