@@ -84,7 +84,8 @@ def test_startup_keeps_status_token_private_and_exports_profile_to_ssh(tmp_path)
     assert ssh.stdout == str(profile_dir)
 
 
-def test_sync_and_hydrate_only_transcripts_in_attached_claude_config_dir(tmp_path, monkeypatch):
+def test_usage_sync_never_copies_the_attached_claude_config_dir(tmp_path, monkeypatch):
+    """Transcripts and account files of a Sign-in stay on its profile volume (ADR 0156)."""
     profile_dir = tmp_path / "profile"
     transcripts = profile_dir / "projects" / "repo"
     transcripts.mkdir(parents=True)
@@ -92,16 +93,17 @@ def test_sync_and_hydrate_only_transcripts_in_attached_claude_config_dir(tmp_pat
     for name in (".credentials.json", ".claude.json"):
         (profile_dir / name).write_text("private-account-data")
     monkeypatch.setenv("CLAUDE_CONFIG_DIR", str(profile_dir))
-    sync = T3UsageSync(storage_dir=tmp_path / "usage", userdata_dir=tmp_path / "userdata",
-                       home_dir=tmp_path / "home")
-    sync.ensure_storage_dirs()
-    assert sync.sync()["transcripts"] == 1
-    assert list(sync.storage_claude.rglob("*.jsonl"))
-    assert not list(sync.storage_dir.rglob(".credentials.json"))
-    assert not list(sync.storage_dir.rglob(".claude.json"))
+    storage = tmp_path / "usage"
+    storage.mkdir()
+    (storage / ".usage-layout").write_text("records-1\n")
+    sync = T3UsageSync(storage_dir=storage, userdata_dir=tmp_path / "userdata", home_dir=tmp_path / "home")
+    sync.sync()
+    assert not (storage / "claude").exists()
+    for name in (".credentials.json", ".claude.json", "session.jsonl"):
+        assert not list(storage.rglob(name))
     (transcripts / "session.jsonl").unlink()
-    assert sync.hydrate()["transcripts"] == 1
-    assert (transcripts / "session.jsonl").read_text() == '{"message":"hello"}\n'
+    sync.hydrate()
+    assert not (transcripts / "session.jsonl").exists()
     assert not (tmp_path / "home" / ".claude").exists()
 
 

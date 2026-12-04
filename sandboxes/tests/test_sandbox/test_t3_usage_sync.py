@@ -1,191 +1,139 @@
-"""Unit tests for T3 Code usage and transcript synchronization daemon."""
+"""Unit tests for the T3 Code usage synchronizer (ADR 0156): the layout-marker guard and the records-1 behaviour."""
 
+import json
 import os
 from pathlib import Path
+import sqlite3
 import tempfile
-import time
 import unittest
-from unittest.mock import MagicMock, patch
+from unittest.mock import patch
 
-from shared.t3_usage_sync import T3UsageSync, _atomic_copy_file, main
+from shared.t3_usage_sync import T3UsageSync, main
+
+CACHE = "usage-scan-cache-v17.json"
+ENTRY = {"s": 1, "m": 1, "p": "claude", "r": [[1, 0, 0, 1, 0, 0, 1, 0, "d", 0.1, 0]], "t": [], "mr": 0, "o": 1,
+         "gl": 0, "gh": 0, "cs": None}
+DOC = {"version": 17, "files": {"/root/.claude/projects/a.jsonl": ENTRY}, "sources": {}, "models": ["m"], "sessions": ["s"]}
+
+
+def _tree(root: Path) -> dict[str, int]:
+    return {str(p.relative_to(root)): (p.stat().st_size if p.is_file() else -1) for p in sorted(root.rglob("*"))}
 
 
 class TestT3UsageSync(unittest.TestCase):
     def setUp(self):
         self.temp_dir = tempfile.TemporaryDirectory()
         self.root = Path(self.temp_dir.name)
-        self.storage_dir = self.root / "storage"
-        self.userdata_dir = self.root / "userdata"
-        self.home_dir = self.root / "home"
-        # Ambient CLAUDE_CONFIG_DIR would override home_dir/.claude.
-        env_patch = patch.dict("os.environ")
+        self.storage = self.root / "storage"
+        self.userdata = self.root / "userdata"
+        self.home = self.root / "home"
+        env_patch = patch.dict("os.environ", {"SANDBOX_NAME": "sb-test"})
         env_patch.start()
         self.addCleanup(env_patch.stop)
-        os.environ.pop("CLAUDE_CONFIG_DIR", None)
+        for name in ("CLAUDE_CONFIG_DIR", "CODEX_HOME"):
+            os.environ.pop(name, None)
 
     def tearDown(self):
         self.temp_dir.cleanup()
 
-    def test_atomic_copy_file(self):
-        src = self.root / "src.txt"
-        dst = self.root / "sub" / "dst.txt"
+    def syncer(self) -> T3UsageSync:
+        return T3UsageSync(storage_dir=self.storage, userdata_dir=self.userdata, home_dir=self.home)
 
-        # Missing src returns False
-        self.assertFalse(_atomic_copy_file(src, dst))
+    def volume(self, *, marked: bool) -> None:
+        """A volume holding what an earlier layout left behind, with or without the layout marker."""
+        for relative, text in {
+            "cache/usage-scan-cache-v17.json": json.dumps(DOC),
+            "conversations/old.db": "antigravity",
+            "claude/proj/chat.jsonl": "claude transcript",
+            "codex/session.jsonl": "codex transcript",
+            "opencode/opencode.db": "legacy opencode",
+        }.items():
+            path = self.storage / relative
+            path.parent.mkdir(parents=True, exist_ok=True)
+            path.write_text(text)
+        if marked:
+            (self.storage / ".usage-layout").write_text("records-1\n")
 
-        # Copy non-existent destination
-        src.write_text("hello world")
-        self.assertTrue(_atomic_copy_file(src, dst))
-        self.assertEqual(dst.read_text(), "hello world")
+    def test_a_missing_volume_is_skipped(self):
+        syncer = self.syncer()
+        zeros = {"caches": 0, "conversations": 0, "transcripts": 0}
+        self.assertEqual(syncer.hydrate(), zeros)
+        self.assertEqual(syncer.sync(), zeros)
+        self.assertFalse(self.userdata.exists())
 
-        # Destination identical: returns False (no-op)
-        self.assertFalse(_atomic_copy_file(src, dst))
+    def test_a_volume_without_the_marker_is_never_written_to(self):
+        self.volume(marked=False)
+        before = _tree(self.storage)
+        syncer = self.syncer()
+        (self.userdata).mkdir()
+        (self.userdata / CACHE).write_text(json.dumps(DOC))
+        transcript = self.home / ".claude/projects/p/s.jsonl"
+        transcript.parent.mkdir(parents=True)
+        transcript.write_text("live transcript")
+        with self.assertLogs("t3-usage-sync", level="WARNING") as logged:
+            for _ in range(3):
+                syncer.hydrate()
+                syncer.sync()
+        self.assertEqual(_tree(self.storage), before)
+        self.assertEqual([p.name for p in self.userdata.iterdir()], [CACHE])
+        self.assertEqual(sum("layout marker" in line for line in logged.output), 1)  # said once, not every cycle
+        self.assertEqual(syncer.status()["layout"], "none")
 
-        # Newer source: updates destination
-        time.sleep(0.01)
-        src.write_text("updated content")
-        self.assertTrue(_atomic_copy_file(src, dst))
-        self.assertEqual(dst.read_text(), "updated content")
+    def test_a_marker_volume_hydrates_the_usage_cache_and_nothing_else(self):
+        self.volume(marked=True)
+        before = _tree(self.storage)
+        counts = self.syncer().hydrate()
+        self.assertEqual(counts, {"caches": 1, "conversations": 0, "transcripts": 0})
+        self.assertEqual(sorted(p.name for p in self.userdata.iterdir() if p.name.startswith("usage-scan-cache")), [CACHE])
+        self.assertFalse((self.home / ".gemini").exists())
+        self.assertFalse((self.home / ".claude").exists())
+        self.assertFalse((self.home / ".codex").exists())
+        self.assertEqual(_tree(self.storage), before)
 
-    def test_hydrate_skips_when_storage_missing(self):
-        syncer = T3UsageSync(
-            storage_dir=self.storage_dir,
-            userdata_dir=self.userdata_dir,
-            home_dir=self.home_dir,
-        )
-        counts = syncer.hydrate()
-        self.assertEqual(counts, {"caches": 0, "conversations": 0, "transcripts": 0})
-        self.assertFalse(self.userdata_dir.exists())
-
-    def test_hydrate_restores_caches_and_conversations(self):
-        syncer = T3UsageSync(
-            storage_dir=self.storage_dir,
-            userdata_dir=self.userdata_dir,
-            home_dir=self.home_dir,
-        )
-        syncer.ensure_storage_dirs()
-
-        # Seed storage with cache and conversation
-        cache_file = syncer.storage_cache / "usage-scan-cache-v9.json"
-        cache_file.write_text('{"rates": {}}')
-        rates_file = syncer.storage_cache / "usage-model-rates.json"
-        rates_file.write_text('{"pricing": {}}')
-        conv_file = syncer.storage_conversations / "chat-uuid.db"
-        conv_file.write_text("sqlite-db-binary-mock")
-
-        # Claude transcript in storage
-        claude_t = syncer.storage_claude / "proj1" / "chat.json"
-        claude_t.parent.mkdir(parents=True, exist_ok=True)
-        claude_t.write_text('{"messages": []}')
-
-        # Fake live conversation target directory
-        fake_conv_dir = self.userdata_dir / "providers" / "antigravity" / "inst-1" / "antigravity-acp" / "conversations"
-        fake_conv_dir.mkdir(parents=True, exist_ok=True)
-
-        counts = syncer.hydrate()
-        self.assertEqual(counts["caches"], 2)
-        self.assertEqual(counts["conversations"], 1)
-        self.assertEqual(counts["transcripts"], 1)
-
-        self.assertTrue((self.userdata_dir / "usage-scan-cache-v9.json").is_file())
-        self.assertTrue((self.userdata_dir / "usage-model-rates.json").is_file())
-        self.assertTrue((fake_conv_dir / "chat-uuid.db").is_file())
-        self.assertTrue((self.home_dir / ".claude" / "projects" / "proj1" / "chat.json").is_file())
-
-    def test_sync_flushes_live_caches_and_conversations_to_storage(self):
-        self.storage_dir.mkdir(parents=True, exist_ok=True)
-        syncer = T3UsageSync(
-            storage_dir=self.storage_dir,
-            userdata_dir=self.userdata_dir,
-            home_dir=self.home_dir,
-        )
-
-        # Create live cache file in userdata
-        self.userdata_dir.mkdir(parents=True, exist_ok=True)
-        live_cache = self.userdata_dir / "usage-scan-cache-v9.json"
-        live_cache.write_text('{"scanned": 42}')
-
-        # Create live conversation DB
-        fake_conv_dir = self.userdata_dir / "providers" / "antigravity" / "inst-2" / "antigravity-acp" / "conversations"
-        fake_conv_dir.mkdir(parents=True, exist_ok=True)
-        live_conv = fake_conv_dir / "history.db"
-        live_conv.write_text("db-content-123")
-
-        # Create live Codex session
-        codex_dir = self.home_dir / ".codex" / "sessions"
-        codex_dir.mkdir(parents=True, exist_ok=True)
-        (codex_dir / "session1.json").write_text('{"codex": true}')
-
-        counts = syncer.sync()
+    def test_a_marker_volume_receives_usage_records_and_no_history(self):
+        self.volume(marked=True)
+        self.userdata.mkdir()
+        (self.userdata / CACHE).write_text(json.dumps({**DOC, "files": {"/root/.claude/projects/new.jsonl": ENTRY}}))
+        (self.home / ".claude/projects/p").mkdir(parents=True)
+        (self.home / ".claude/projects/p/s.jsonl").write_text("live claude")
+        (self.home / ".codex/sessions").mkdir(parents=True)
+        (self.home / ".codex/sessions/r.jsonl").write_text("live codex")
+        live = self.home / ".local/share/opencode/opencode.db"
+        live.parent.mkdir(parents=True)
+        with sqlite3.connect(live) as db:
+            db.execute("create table item (value text)")
+        counts = self.syncer().sync()
         self.assertEqual(counts["caches"], 1)
-        self.assertEqual(counts["conversations"], 1)
-        self.assertEqual(counts["transcripts"], 1)
-
-        self.assertTrue((syncer.storage_cache / "usage-scan-cache-v9.json").is_file())
-        self.assertEqual(
-            (syncer.storage_cache / "usage-scan-cache-v9.json").read_text(),
-            '{"scanned": 42}',
-        )
-        self.assertTrue((syncer.storage_conversations / "history.db").is_file())
-        self.assertEqual(
-            (syncer.storage_conversations / "history.db").read_text(),
-            "db-content-123",
-        )
-        self.assertTrue((syncer.storage_codex / "session1.json").is_file())
+        self.assertEqual(counts["transcripts"], 1)  # the per-sandbox OpenCode database
+        self.assertEqual(json.loads((self.storage / "cache/deltas/sb-test.json").read_text())["files"].keys(),
+                         {"/root/.claude/projects/new.jsonl"})
+        self.assertTrue((self.storage / "opencode/opencode-sb-test.db").is_file())
+        for live in ("s.jsonl", "r.jsonl"):  # the sandbox's own transcripts never reach the volume
+            self.assertFalse(list(self.storage.rglob(live)))
+        self.assertEqual((self.storage / "claude/proj/chat.jsonl").read_text(), "claude transcript")  # left as found
 
     def test_status_reports_accurate_counts(self):
-        syncer = T3UsageSync(
-            storage_dir=self.storage_dir,
-            userdata_dir=self.userdata_dir,
-            home_dir=self.home_dir,
-        )
-        st_initial = syncer.status()
-        self.assertFalse(st_initial["storage_mounted"])
-        self.assertEqual(st_initial["persisted_conversations"], 0)
-        self.assertEqual(st_initial["persisted_cache_files"], 0)
+        syncer = self.syncer()
+        initial = syncer.status()
+        self.assertFalse(initial["storage_mounted"])
+        self.assertEqual((initial["persisted_conversations"], initial["persisted_cache_files"]), (0, 0))
+        self.volume(marked=True)
+        updated = syncer.status()
+        self.assertTrue(updated["storage_mounted"])
+        self.assertEqual(updated["layout"], "records-1")
+        self.assertEqual((updated["persisted_conversations"], updated["persisted_cache_files"]), (1, 1))
 
-        self.storage_dir.mkdir(parents=True, exist_ok=True)
-        syncer.ensure_storage_dirs()
-        (syncer.storage_cache / "usage-scan-cache-v9.json").write_text("{}")
-        (syncer.storage_conversations / "test1.db").write_text("data")
-
-        st_updated = syncer.status()
-        self.assertTrue(st_updated["storage_mounted"])
-        self.assertEqual(st_updated["persisted_conversations"], 1)
-        self.assertEqual(st_updated["persisted_cache_files"], 1)
-
-    def test_cli_subcommands(self):
-        syncer_storage = self.storage_dir
-        syncer_userdata = self.userdata_dir
-        syncer_home = self.home_dir
-        syncer_storage.mkdir(parents=True, exist_ok=True)
-
-        # 1. status CLI
-        code = main([
-            "--storage-dir", str(syncer_storage),
-            "--userdata-dir", str(syncer_userdata),
-            "--home-dir", str(syncer_home),
-            "status",
-        ])
-        self.assertEqual(code, 0)
-
-        # 2. sync CLI
-        code = main([
-            "--storage-dir", str(syncer_storage),
-            "--userdata-dir", str(syncer_userdata),
-            "--home-dir", str(syncer_home),
-            "sync",
-        ])
-        self.assertEqual(code, 0)
-
-        # 3. hydrate CLI
-        code = main([
-            "--storage-dir", str(syncer_storage),
-            "--userdata-dir", str(syncer_userdata),
-            "--home-dir", str(syncer_home),
-            "hydrate",
-        ])
-        self.assertEqual(code, 0)
+    def test_cli_subcommands_run_on_marked_and_unmarked_volumes(self):
+        for marked in (True, False):
+            with self.subTest(marked=marked):
+                self.volume(marked=marked)
+                for action in ("status", "hydrate", "sync", "compact"):
+                    code = main([
+                        "--storage-dir", str(self.storage), "--userdata-dir", str(self.userdata),
+                        "--home-dir", str(self.home), action,
+                    ])
+                    self.assertEqual(code, 0)
+                (self.storage / ".usage-layout").unlink(missing_ok=True)
 
 
 if __name__ == "__main__":

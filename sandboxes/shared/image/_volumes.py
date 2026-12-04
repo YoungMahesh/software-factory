@@ -23,7 +23,7 @@ def get_gradle_volumes() -> dict[str, modal.Volume]:
 
 
 def get_t3_usage_volume(name: str = T3_USAGE_VOLUME_NAME) -> modal.Volume:
-    """Returns the persistent volume for T3 Code usage and transcripts."""
+    """Returns the persistent volume for T3 Code usage records."""
     return modal.Volume.from_name(name, create_if_missing=True)
 
 

@@ -1343,9 +1343,9 @@ EOF
 
     echo "PRETTY_HOSTNAME=\"${T3_SSH_HOST:-${SANDBOX_NAME:-$APP_NAME}}\"" > /etc/machine-info 2>/dev/null || true
 
-    # Persistent T3 usage and transcript hydration
+    # Persistent T3 usage records: hydrate the cache from the volume
     if [ "${ENABLE_T3_PERSISTENCE:-1}" = "1" ] && [ -d "/root/.t3-storage" ]; then
-        echo "📦 Hydrating T3 Code usage and transcripts from persistent storage..."
+        echo "📦 Hydrating T3 Code usage records from persistent storage..."
         export ANTIGRAVITY_DATA_DIR="/root/.t3-storage/conversations"
         echo 'export ANTIGRAVITY_DATA_DIR="/root/.t3-storage/conversations"' >> /etc/environment 2>/dev/null || true
         echo 'export ANTIGRAVITY_DATA_DIR="/root/.t3-storage/conversations"' >> /root/.bashrc 2>/dev/null || true
@@ -1363,7 +1363,7 @@ EOF
     nohup t3 serve --host 0.0.0.0 --port "$T3_PORT" --mode web "$TARGET_DIR" > /tmp/t3.log 2>&1 &
     t3 auth pairing create --ttl 24h --json > /tmp/t3-pairing.json 2>/dev/null || true
 
-    # Background daemon to continuously sync T3 Code usage and conversations to persistent volume
+    # Background daemon to continuously sync T3 Code usage records to the persistent volume (marker volumes only)
     if [ "${ENABLE_T3_PERSISTENCE:-1}" = "1" ] && [ -d "/root/.t3-storage" ]; then
         if [ -x "/usr/local/bin/t3-usage-sync" ]; then
             echo "🔄 Launching T3 usage sync daemon..."
