@@ -377,7 +377,7 @@ A named, provider-neutral entry in the Orchestration Spec that says which model 
 _Avoid_: Agent profile, Agent type
 
 **Delegation Policy**:
-The rules in the Orchestration Spec for how a parent agent hands work to Subagent Roles: which role applies, how many run at once, and whether each runs in isolation.
+The rules in the Orchestration Spec for how a parent agent selects Subagent Roles (`default` vs. `lookup`) and applies `force_subagent_model`; `concurrency` and `isolation` fields are deferred until a runtime consumer reads them, while per-repo isolation rules stay in repository instructions such as `AGENTS.md`.
 
 **Built-in Default**:
 The version-controlled starting content of the Orchestration Spec that ships with the factory. A section the operator has not saved follows it.
