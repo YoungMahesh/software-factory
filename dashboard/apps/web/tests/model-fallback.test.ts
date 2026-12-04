@@ -17,11 +17,12 @@ const response = (data: unknown, status = 200) => new Response(JSON.stringify(da
 afterEach(() => vi.unstubAllGlobals());
 
 describe("Model Fallback module", () => {
-  it("saves explicit policy edits without applying them to existing conversations", async () => {
-    const fetcher = vi.fn(async (_url: string, init: RequestInit) => {
+  it("saves explicit policy edits through /api/agent-config without applying them to existing conversations", async () => {
+    const fetcher = vi.fn(async (url: string, init: RequestInit) => {
+      expect(url).toBe("/api/agent-config");
       expect(init.method).toBe("PUT");
-      expect(JSON.parse(init.body as string)).toEqual(policy);
-      return response(policy);
+      expect(JSON.parse(init.body as string)).toEqual({ sections: { fallback: policy } });
+      return response({ document: { fallback: policy } });
     });
     vi.stubGlobal("fetch", fetcher);
     const fallbackModule = createModelFallback(vi.fn());
@@ -33,7 +34,7 @@ describe("Model Fallback module", () => {
   it("drops thread lists from a previous sandbox when requests finish out of order", async () => {
     let finishOld: (result: Response) => void = () => {};
     vi.stubGlobal("fetch", vi.fn(async (url: string) => {
-      if (url === "/api/model-fallback") return response(policy);
+      if (url === "/api/agent-config") return response({ document: { fallback: policy } });
       if (url.includes("sandbox-old")) return new Promise<Response>(resolve => { finishOld = resolve; });
       return response(discovery);
     }));
@@ -94,7 +95,7 @@ it("keeps the selected starting model visible when switching sandbox catalogs", 
 
 it("renders ModelFallbackSection inside SettingsDraftsProvider with Integrations badge and disabled clean Save", async () => {
   vi.stubGlobal("fetch", vi.fn(async (url: string) => {
-    if (url === "/api/model-fallback") return response(policy);
+    if (url === "/api/agent-config") return response({ document: { fallback: policy } });
     return response({});
   }));
   const dashboard = createDashboard();

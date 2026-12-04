@@ -118,6 +118,16 @@ def reset_agent_config_section(name: str):
     return _response(effective, sections)
 
 
+@router.post("/sections/{name}/keep")
+def keep_agent_config_section(name: str):
+    """Keep a Customized Section while acknowledging the current Built-in Default."""
+    if name not in SECTION_MODELS:
+        raise HTTPException(404, f"Unknown section '{name}'")
+    _store().keep_agent_config_section(name)
+    effective, sections = _store().get_agent_config()
+    return _response(effective, sections)
+
+
 @router.post("/apply")
 def apply_agent_config():
     """Explicitly apply the saved effective spec to each running Development Sandbox."""

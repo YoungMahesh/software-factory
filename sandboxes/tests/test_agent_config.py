@@ -245,3 +245,29 @@ def test_saving_other_sections_keeps_the_default_changed_flag(tmp_path, monkeypa
     # Changing the section itself is a new save: it is stamped against the current default.
     store.save_agent_config({"prompts": {**custom_prompts, "work_on_issues_template": "edited again"}})
     assert store.get_agent_config()[1]["prompts"]["default_changed"] is False
+
+
+def test_keep_section_route_clears_default_changed_and_preserves_custom_copy(tmp_path, monkeypatch):
+    from sandbox.agent_config import _state
+
+    store = FactoryStateStore(db_path=tmp_path / "factory.db")
+    monkeypatch.setattr(_routes, "_store", lambda: store)
+    default = load_default()
+    custom_prompts = {**default["prompts"], "work_on_issues_template": "custom operator template"}
+    store.save_agent_config({"prompts": custom_prompts})
+
+    moved = {**default, "prompts": {**default["prompts"], "issue_improvement_prompt": "Newer built-in prompt"}}
+    monkeypatch.setattr(_state, "load_default", lambda: moved)
+    monkeypatch.setattr(_routes, "load_default", lambda: moved)
+
+    app = FastAPI()
+    app.include_router(_routes.router)
+    client = TestClient(app)
+
+    assert client.get("/api/agent-config").json()["sections"]["prompts"]["default_changed"] is True
+    kept = client.post("/api/agent-config/sections/prompts/keep")
+    assert kept.status_code == 200
+    body = kept.json()
+    assert body["sections"]["prompts"] == {"state": "customized", "default_changed": False}
+    assert body["document"]["prompts"]["work_on_issues_template"] == "custom operator template"
+    assert client.post("/api/agent-config/sections/unknown/keep").status_code == 404
