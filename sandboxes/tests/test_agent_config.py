@@ -51,6 +51,7 @@ def test_builtin_default_characterizes_every_migrated_source():
     assert default["opencode"]["settings"]["mcp"]["exa"]["headers"]["x-api-key"] == "{env:EXA_API_KEY}"
     assert default["opencode"]["settings"]["mcp"]["context7"]["headers"]["CONTEXT7_API_KEY"] == "{env:CONTEXT7_API_KEY}"
     assert default["opencode"]["settings"]["provider"]["opencode-go"]["env"] == ["{env:OPENCODE_GO_API_KEY}"]
+    assert default["opencode"]["settings"]["websearch"] == {"provider": "exa"}
 
 
 def test_registry_rejects_duplicate_names_and_missing_models():

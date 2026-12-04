@@ -96,6 +96,9 @@ prompts:
 opencode:
   settings:
     $schema: https://opencode.ai/config.json
+    # Pin native web search to Exa so it uses EXA_API_KEY, not hosted OpenCode credits.
+    websearch:
+      provider: exa
     lsp: true
     provider:
       opencode-go:
