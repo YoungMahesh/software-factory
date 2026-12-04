@@ -13,6 +13,11 @@ import sqlite3
 import tempfile
 from typing import Any
 
+try:
+    from shared import t3_usage_roots
+except ImportError:  # Installed as a standalone script beside its helper.
+    import t3_usage_roots
+
 MARKER = ".usage-layout"
 LAYOUT_NAME = "records-1"
 
@@ -244,14 +249,19 @@ def _merged_storage(storage_cache: Path, exclude_name: str | None = None) -> dic
         if deltas_dir.is_dir()
         else []
     )
-    inputs = [base_data]
+    inputs = [t3_usage_roots.canonicalize(base_data)]
     for delta in deltas:
         if exclude_name and delta.stem == exclude_name:
             continue
         data = _load(delta)
         if data.get("version") == version:
-            inputs.append(data)
+            inputs.append(t3_usage_roots.canonicalize(data))  # keys an older sandbox wrote under its volume path
     return _merge(inputs, base_data.get("coveredSince"))
+
+
+def _roots() -> dict[str, str]:
+    """Where this sandbox's T3 Code scans each Sign-in root, by canonical root."""
+    return t3_usage_roots.scan_roots(os.environ)
 
 
 def hydrate(syncer: Any, counts: dict[str, int]) -> None:
@@ -259,8 +269,9 @@ def hydrate(syncer: Any, counts: dict[str, int]) -> None:
     version, base, _ = _storage_version_and_base(syncer.storage_cache)
     if version is not None:
         name = sandbox_name()
-        merged = _merged_storage(syncer.storage_cache)
-        baseline = _merged_storage(syncer.storage_cache, exclude_name=name)
+        roots = _roots()
+        merged = t3_usage_roots.localize(_merged_storage(syncer.storage_cache), roots)
+        baseline = t3_usage_roots.localize(_merged_storage(syncer.storage_cache, exclude_name=name), roots)
         local = _cache_files(syncer.userdata_dir)
         newer_local = next((p for p in reversed(local) if _version(p) > version), None)
         if newer_local is not None:
@@ -356,7 +367,7 @@ def sync_cache(syncer: Any, counts: dict[str, int], name: str | None = None) -> 
         ver = data.get("version")
         if ver is not None:
             baseline = _load(syncer.userdata_dir / f".usage-baseline-v{ver}.json")
-            delta = _build_delta(data, baseline)
+            delta = t3_usage_roots.canonicalize(_build_delta(data, baseline), _roots())
             if (
                 delta.get("files")
                 or delta.get("sources")

@@ -30,6 +30,7 @@ GOLDEN_BASE_IMAGE_FILES = [
     ("shared/t3_usage_sync.py", "/usr/local/bin/t3-usage-sync"),
     ("shared/t3_usage_layout.py", "/usr/local/bin/t3_usage_layout.py"),
     ("shared/t3_usage_slim.py", "/usr/local/bin/t3_usage_slim.py"),
+    ("shared/t3_usage_roots.py", "/usr/local/bin/t3_usage_roots.py"),
     ("shared/writing_model.py", "/usr/local/lib/factory/writing_model.py"),
     ("shared/git-hooks/post-checkout", "/root/.git-hooks/post-checkout"),
     ("shared/desktop-service", "/usr/local/bin/desktop-service"),
