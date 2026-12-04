@@ -16,27 +16,22 @@ Refer to the [guide](https://modal.com/docs/guide/sandbox) on how to spawn and u
 ```python
 hydrate(self, client=None)
 ```
-Synchronize the local object with its identity on the Modal server.
 
-It is rarely necessary to call this method explicitly, as most operations
-will lazily hydrate when needed. The main use case is when you need to
-access object metadata, such as its ID.
-
-*Added in v0.72.39*: This method replaces the deprecated `.resolve()` method.
 
 ## create
 
 ```python
 create(*args, app=None, name=None, tags=None, image=None, env=None,
-    secrets=None, network_file_systems={}, timeout=300, idle_timeout=None,
-    workdir=None, gpu=None, cloud=None, region=None, cpu=None, memory=None,
-    runtime=None, block_network=False, outbound_cidr_allowlist=None,
-    outbound_domain_allowlist=None, _experimental_outbound_policy=None,
-    inbound_cidr_allowlist=None, volumes={}, pty=False, encrypted_ports=[],
-    h2_ports=[], unencrypted_ports=[], custom_domain=None, proxy=None,
-    include_oidc_identity_token=False, readiness_probe=None, verbose=False,
-    experimental_options=None, _experimental_enable_snapshot=False, client=None,
-    environment_name=None, pty_info=None, cidr_allowlist=None)
+    secrets=None, timeout=300, idle_timeout=None, workdir=None, gpu=None,
+    cloud=None, region=None, cpu=None, memory=None, runtime=None,
+    block_network=False, outbound_cidr_allowlist=None,
+    outbound_domain_allowlist=None, outbound_policy=None,
+    _experimental_outbound_policy=None, inbound_cidr_allowlist=None, volumes={},
+    pty=False, encrypted_ports=[], h2_ports=[], unencrypted_ports=[],
+    custom_domain=None, proxy=None, include_oidc_identity_token=False,
+    readiness_probe=None, verbose=False, experimental_options=None,
+    _experimental_enable_snapshot=False, _experimental_persistent=False,
+    client=None, environment_name=None, pty_info=None, cidr_allowlist=None)
 ```
 Create a new Sandbox to run untrusted, arbitrary code.
 
@@ -51,21 +46,21 @@ The Sandbox's corresponding container will be created asynchronously.
 <Parameter name="image" type="_Image | None" defaultValue="None" description="The image to run as the container for the sandbox." />
 <Parameter name="env" type="dict[str, str | None] | None" defaultValue="None" description="Environment variables to set in the Sandbox." />
 <Parameter name="secrets" type="Collection[_Secret] | None" defaultValue="None" description="Secrets to inject into the Sandbox as environment variables." />
-<Parameter name="network_file_systems" type="dict[str | os.PathLike, _NetworkFileSystem]" defaultValue="&#123;&#125;" description="Network file systems to mount into the sandbox." />
-<Parameter name="timeout" type="int" defaultValue="300" description="Maximum lifetime of the sandbox in seconds." />
+<Parameter name="timeout" type="int | None" defaultValue="300" description="Maximum lifetime of the sandbox in seconds." />
 <Parameter name="idle_timeout" type="int | None" defaultValue="None" description="The amount of time in seconds that a sandbox can be idle before being terminated." />
 <Parameter name="workdir" type="str | None" defaultValue="None" description="Working directory of the sandbox." />
-<Parameter name="gpu" type="str | None" defaultValue="None" description="GPU reservation for the sandbox." />
+<Parameter name="gpu" type="str | list[str] | None" defaultValue="None" description="GPU reservation for the sandbox, either a single GPU type or a list of types." />
 <Parameter name="cloud" type="str | None" defaultValue="None" description="Cloud provider for the sandbox." />
 <Parameter name="region" type="str | Sequence[str] | None" defaultValue="None" description="Region or regions to run the sandbox on." />
-<Parameter name="cpu" type="float | tuple[float, float] | None" defaultValue="None" description="Specify, in fractional CPU cores, how many CPU cores to request. Or, pass (request, limit) to additionally specify a hard limit in fractional CPU cores. CPU throttling will prevent a container from exceeding its specified limit." />
-<Parameter name="memory" type="int | tuple[int, int] | None" defaultValue="None" description="Specify, in MiB, a memory request which is the minimum memory required. Or, pass (request, limit) to additionally specify a hard limit in MiB." />
+<Parameter name="cpu" type="float | tuple[float, float] | None" defaultValue="None" description="Specify, in fractional CPU cores, how many CPU cores to request. Or, pass (request, limit) to additionally specify a hard limit in fractional CPU cores. CPU throttling will prevent a container from exceeding its specified limit. Modal Sandboxes support bursting above the CPU request, so most users don&#x27;t need to specify a request." />
+<Parameter name="memory" type="int | tuple[int, int] | None" defaultValue="None" description="Specify, in MiB, a memory request which is the minimum memory required. Or, pass (request, limit) to additionally specify a hard limit in MiB. Modal Sandboxes support bursting above the memory request, so most users don&#x27;t need to specify a request." />
 <Parameter name="runtime" type="SandboxRuntime | None" defaultValue="None" description="Runtime under which the Sandbox executes, or None to let Modal pick." />
 <Parameter name="block_network" type="bool" defaultValue="False" description="Whether to block network access." />
-<Parameter name="outbound_cidr_allowlist" type="Sequence[str] | None" defaultValue="None" description="List of CIDRs the sandbox is allowed to access. If None, all CIDRs are allowed." />
-<Parameter name="outbound_domain_allowlist" type="Sequence[str] | None" defaultValue="None" description="List of domain names the sandbox is allowed to access. Supports wildcard prefixes (``*.``); a bare ``&quot;*&quot;`` allows all domains. The outbound policy can be replaced later via `Sandbox._experimental_set_outbound_network_policy`." />
-<Parameter name="_experimental_outbound_policy" type="_OutboundPolicy | None" defaultValue="None" description="Configuration for replacing headers in outbound HTTPS requests from the Sandbox. Secrets referenced by the policy are resolved outside the Sandbox and are never visible to the workload. See `modal.experimental.OutboundPolicy`. This API is experimental and may change in the future." />
-<Parameter name="inbound_cidr_allowlist" type="Sequence[str] | None" defaultValue="None" description="List of CIDRs allowed to connect inbound to the sandbox (tunnels and connection tokens). If None, all CIDRs are allowed." />
+<Parameter name="outbound_cidr_allowlist" type="Sequence[str] | None" defaultValue="None" description="Deprecated: use `outbound_policy` with a `modal.OutboundRoute.ip` route. List of CIDRs the sandbox is allowed to access. If None, all CIDRs are allowed." />
+<Parameter name="outbound_domain_allowlist" type="Sequence[str] | None" defaultValue="None" description="Deprecated: use `outbound_policy` with a `modal.OutboundRoute.tls` route, or a `modal.OutboundRoute.https` route for HTTPS-specific features. List of domain names the sandbox is allowed to access. Supports wildcard prefixes (``*.``); a bare ``&quot;*&quot;`` allows all domains." />
+<Parameter name="outbound_policy" type="_OutboundPolicy | None" defaultValue="None" description="Routes that control which outbound network traffic from the Sandbox is allowed. HTTPS routes can also set headers on matching requests, with values from named Secrets that are never visible inside the Sandbox. See `modal.OutboundPolicy`. Cannot be combined with `block_network`, `outbound_cidr_allowlist`, `outbound_domain_allowlist` or `_experimental_outbound_policy`. Can be replaced later with `Sandbox.set_outbound_policy`." />
+<Parameter name="_experimental_outbound_policy" type="_ExperimentalOutboundPolicy | None" defaultValue="None" description="Deprecated, and removed in modal 1.8.0: use `outbound_policy` with `modal.OutboundRoute.https(..., header_replacements=...)` routes. Configuration for replacing headers in outbound HTTPS requests from the Sandbox. See `modal.experimental.OutboundPolicy`." />
+<Parameter name="inbound_cidr_allowlist" type="Sequence[str] | None" defaultValue="None" description="List of CIDRs allowed to connect inbound to the sandbox (encrypted tunnels and connection tokens). If None, all CIDRs are allowed." />
 <Parameter name="volumes" type="dict[str | os.PathLike, _Volume | _CloudBucketMount]" defaultValue="&#123;&#125;" description="Mount points for Modal Volumes and CloudBucketMounts." />
 <Parameter name="pty" type="bool" defaultValue="False" description="Enable a PTY for the Sandbox entrypoint command. When enabled, all output (stdout and stderr from the process) is multiplexed into stdout, and the stderr stream is effectively empty." />
 <Parameter name="encrypted_ports" type="Sequence[int]" defaultValue="[]" description="List of ports to tunnel into the sandbox. Encrypted ports are tunneled with TLS." />
@@ -74,9 +69,9 @@ The Sandbox's corresponding container will be created asynchronously.
 <Parameter name="custom_domain" type="str | None" defaultValue="None" description="Allow connections to the Sandbox via a subdomain of this parent rather than a default Modal domain." />
 <Parameter name="proxy" type="_Proxy | None" defaultValue="None" description="Reference to a Modal Proxy to use in front of this Sandbox." />
 <Parameter name="include_oidc_identity_token" type="bool" defaultValue="False" description="If True, the sandbox will receive a MODAL_IDENTITY_TOKEN env var for OIDC-based auth." />
-<Parameter name="readiness_probe" type="Probe | None" defaultValue="None" description="Probe used to determine when the sandbox has become ready." />
+<Parameter name="readiness_probe" type="Probe | None" defaultValue="None" description="Probe used to determine when the Sandbox is ready. If not configured, the Sandbox is ready when it starts." />
 <Parameter name="verbose" type="bool" defaultValue="False" description="Enable verbose logging for sandbox operations." />
-<Parameter name="experimental_options" type="dict[str, Any] | None" defaultValue="None" description="Experimental options to pass to the sandbox." />
+<Parameter name="experimental_options" type="dict[str, Any] | None" defaultValue="None" description="Experimental options to pass to the sandbox. For persistent Sandboxes, `drain_timeout_secs` sets how long, in seconds, running exec commands may finish when the Sandbox pauses at its session or idle timeout. New exec commands are refused meanwhile. Defaults to 60." />
 <Parameter name="_experimental_enable_snapshot" type="bool" defaultValue="False" description="Enable memory snapshots." />
 <Parameter name="client" type="_Client | None" defaultValue="None" description="Modal Client to use for the sandbox." />
 <Parameter name="environment_name" type="str | None" defaultValue="None" description="*DEPRECATED* Optionally override the default environment" />
@@ -144,20 +139,21 @@ A `Sandbox` handle for the running Sandbox, or the most recent terminated one wh
 ## from_id
 
 ```python
-from_id(sandbox_id, client=None)
+from_id(cls, sandbox_id, client=None)
 ```
-Construct a Sandbox from an id and look up the Sandbox result.
+Construct a Sandbox handle from an id of a previously created Sandbox.
 
+This operation does not run any server side validation or status inspection of the Sandbox.
 The ID of a Sandbox object can be accessed using `.object_id`.
 
 **Parameters**
 
 <Parameter name="sandbox_id" type="str" description="Sandbox object ID to attach to." />
-<Parameter name="client" type="_Client | None" defaultValue="None" description="Modal client to use for the lookup; defaults to the environment client when omitted." />
+<Parameter name="client" type="&quot;modal.client.Client | None&quot;" defaultValue="None" description="Modal client to use for operations; defaults to the environment client when omitted." />
 
 **Returns**
 
-A `Sandbox` handle with any available result metadata populated from the server.
+A `Sandbox` handle.
 
 ## get_tags
 
@@ -183,6 +179,33 @@ Setting tags replaces the Sandbox's entire tag set; passing an empty dict clears
 
 <Parameter name="tags" type="dict[str, str]" description="Tag names and values to set on this sandbox." />
 <Parameter name="client" type="_Client | None" defaultValue="None" description="Deprecated. Prefer setting the client when creating or re-attaching to the sandbox." />
+
+## set_outbound_policy
+
+```python
+set_outbound_policy(self, outbound_policy)
+```
+Replace the outbound policy of a running Sandbox.
+
+The new policy replaces the Sandbox's whole outbound network configuration: the `outbound_policy`
+it was created or last set with, its `outbound_cidr_allowlist` and `outbound_domain_allowlist`, and
+its `_experimental_outbound_policy`. The `inbound_cidr_allowlist` is unchanged. Established
+connections that the new policy doesn't allow are terminated.
+
+`allow_tls_decryption` is fixed when the Sandbox is created, so the new policy must keep it:
+`True` if the Sandbox was created with an `outbound_policy` that allows TLS decryption or with an
+`_experimental_outbound_policy`, `False` otherwise.
+
+Fails for Sandboxes created with `block_network=True`. Once a Sandbox's outbound policy is set this
+way, its outbound allowlists and experimental outbound policy can no longer be updated, and it can no
+longer be memory-snapshotted.
+
+If the Sandbox is still starting, this waits up to about a minute for it. A Sandbox that has finished
+can't be updated. Updates are rate limited per Sandbox.
+
+**Parameters**
+
+<Parameter name="outbound_policy" type="_OutboundPolicy" description="The new policy to apply." />
 
 ## snapshot_filesystem
 
@@ -298,9 +321,10 @@ Wait for the Sandbox to finish running.
 ```python
 wait_until_ready(self, *, timeout=300)
 ```
-Wait for the Sandbox readiness probe to report that the Sandbox is ready.
+Wait until the Sandbox is ready.
 
-The Sandbox must be configured with a `readiness_probe` in order to use this method.
+A Sandbox with a readiness probe is ready once the probe passes;
+a Sandbox without one is ready once it starts.
 
 **Parameters**
 

@@ -1,10 +1,10 @@
 # Proxy Tokens
 
-Use Proxy Tokens to prevent unauthorized clients from reaching your [Endpoints](/docs/guide/endpoints), [Servers](/docs/guide/servers), and [Web Functions](/docs/guide/webhooks). Proxy Tokens can be created in the [Dashboard settings](/settings/proxy-auth-tokens) or with the [`modal workspace proxy-tokens`](/docs/cli/latest/workspace#modal-workspace-proxy-tokens) CLI.
+Use Proxy Tokens to prevent unauthorized clients from reaching your [Model APIs](/docs/guide/model-apis), [Endpoints](/docs/guide/endpoints), [Servers](/docs/guide/servers), and [Web Functions](/docs/guide/webhooks). Proxy Tokens can be created in the [Dashboard settings](/settings/proxy-auth-tokens) or with the [`modal workspace proxy-tokens`](/docs/cli/latest/workspace#modal-workspace-proxy-tokens) CLI.
 
 ## Authentication models
 
-Endpoints and Servers require authentication by default. To accept public traffic instead, pass `--unauthenticated` to `modal endpoint create` or set `unauthenticated=True` in the [`@app.server()`](/docs/sdk/py/latest/App#server) decorator:
+Model APIs always require a Proxy Token. Endpoints and Servers require authentication by default. To accept public traffic instead, pass `--unauthenticated` to `modal endpoint create` or set `unauthenticated=True` in the [`@app.server()`](/docs/sdk/py/latest/App#server) decorator:
 
 ```python notest
 @app.server()
@@ -78,7 +78,7 @@ On Workspaces with RBAC enabled, tokens are scoped to specific Environments. See
 
 Workspace Managers can prevent deployments in an Environment from exposing unauthenticated URLs — Endpoints created with `--unauthenticated`, Servers with `unauthenticated=True`, and Web Functions without `requires_proxy_auth=True`.
 
-The control lives in [Settings → Environments](/settings/workspace-management/environments):
+The control lives in [Settings → Environments](/settings/workspace-management/environments/all):
 
 * **Workspace defaults** sets a default that applies to every Environment unless the Environment overrides it.
 * Each Environment can **Inherit** the workspace default, or explicitly **Block** or **Allow** unauthenticated URLs.

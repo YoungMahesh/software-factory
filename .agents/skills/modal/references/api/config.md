@@ -10,7 +10,8 @@ Client processes can authenticate in two ways:
 1. Modal API tokens use `MODAL_TOKEN_ID` and `MODAL_TOKEN_SECRET`. The
    `modal token set` command stores these values in `.modal.toml`.
 2. Third-party OAuth integrations typically inject `MODAL_OAUTH_REFRESH_TOKEN`,
-   `MODAL_OAUTH_CLIENT_ID`, and `MODAL_OAUTH_CLIENT_SECRET` into the process.
+   `MODAL_OAUTH_CLIENT_ID`, and `MODAL_OAUTH_JWT_KEY` (an unencrypted RSA private
+   key in PEM) into the process.
 
 The two authentication methods cannot be combined, and all values for the
 selected method must be provided.
@@ -85,6 +86,16 @@ Other possible configuration options are:
   Overrides the default `-dev` suffix added to URLs generated for Web Functions
   when the App is ephemeral (i.e., created via `modal serve`). Must be a short
   alphanumeric string.
+* `allow_pickle` (in the .toml file) / `MODAL_ALLOW_PICKLE` (as an env var).
+  Defaults to True. When False, calls made from this process (`.remote()`, `.spawn()`,
+  `.map()` and related methods) send their arguments without pickle, and raise
+  an error if the target Function can't accept inputs without pickle. Results
+  and exceptions returned by those calls are never unpickled: a pickled result
+  raises an error, and a remote exception is raised as a `modal.exception.FunctionCallError`
+  with its repr and traceback. `modal.Dict` and `modal.Queue` operations that
+  return stored keys or values (e.g. `Dict.get`, `Dict.keys`, `Queue.get`) raise an
+  error, since those are always pickled. Operations that only store or look up
+  keys and values (e.g. `Dict.put`, `Dict.contains`, `Queue.put`) still work.
 
 Meta-configuration
 ------------------

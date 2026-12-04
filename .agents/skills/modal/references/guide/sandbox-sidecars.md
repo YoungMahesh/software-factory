@@ -77,7 +77,8 @@ updated when a sidecar is created or terminated.
 import modal
 
 app = modal.App.lookup("sidecar-example", create_if_missing=True)
-image = modal.Image.debian_slim().build(app)
+# prefer named Images in Sandboxes to ensure they are never built during Sandbox launch
+image = modal.Image.from_name("sandbox-runtime")
 
 sb = modal.Sandbox.create("sleep", "600", app=app, image=image, timeout=300)
 
@@ -113,7 +114,8 @@ const modal = new ModalClient();
 const app = await modal.apps.fromName("sidecar-example", {
   createIfMissing: true,
 });
-const image = await modal.images.fromRegistry("python:3.13-slim").build(app);
+// prefer named Images in Sandboxes to ensure they are never built during Sandbox launch
+const image = await modal.images.fromName("sandbox-runtime");
 
 const sb = await modal.sandboxes.create(app, image, {
   command: ["sleep", "600"],
@@ -159,7 +161,8 @@ func main() {
 	app, _ := mc.Apps.FromName(ctx, "sidecar-example", &modal.AppFromNameParams{
 		CreateIfMissing: true,
 	})
-	image, _ := mc.Images.FromRegistry("python:3.13-slim", nil).Build(ctx, app, nil)
+	// prefer named Images in Sandboxes to ensure they are never built during Sandbox launch
+	image, _ := mc.Images.FromName(ctx, "sandbox-runtime", nil)
 
 	sb, _ := mc.Sandboxes.Create(ctx, app, image, &modal.SandboxCreateParams{
 		Command: []string{"sleep", "600"},
@@ -447,29 +450,25 @@ The main Sandbox container is reachable by the hostname `main`, and each
 Sidecar is reachable by the `name` it was created with. These hostnames are
 listed in `/etc/hosts`.
 
-Traffic between containers in the same Sandbox is not subject to any
-container's outbound allowlists, whether CIDR or domain. For example, a main
-container with an `outbound_domain_allowlist` can connect to a Sidecar by name,
-and a Sidecar with an empty `outbound_cidr_allowlist` can still reach `main`.
-This applies only to containers in the same Sandbox; other private IP addresses
+Traffic between the `main` Sandbox container and Sidecars is not subject to the Sandbox `OutboundPolicy`,
+and similarly a Sidecar's `outbound_cidr_allowlist` and `outbound_domain_allowlist` do not apply to traffic to the main container or other Sidecars. Other private IP addresses
 remain blocked.
 
 ### Outbound access control
 
-Each Sidecar has its own outbound network policy, independent of the main
+Each Sidecar has its own outbound network access control, independent of the main
 container's and open by default. A Sidecar does not inherit the Sandbox's
-`outbound_cidr_allowlist` or `outbound_domain_allowlist`, and restricting one
+Outbound Policy or allowlists, and restricting one
 Sidecar does not affect the main container or other Sidecars.
 
-Set a Sidecar's outbound allowlists when you create it. These options behave
-like the Sandbox options of the same name:
+Set a Sidecar's outbound allowlists when you create it:
 
-* `outbound_cidr_allowlist` only allows traffic to the listed IP ranges, using
-  any protocol.
+* `outbound_cidr_allowlist` only allows traffic to the listed IPv4 ranges, using
+  any protocol or port.
 * `outbound_domain_allowlist` only allows TLS traffic on port 443 to the listed
   domains, matched on
-  [SNI](/docs/guide/sandbox-networking#how-domain-filtering-works). Wildcard
-  prefixes such as `*.example.com` are supported.
+  [SNI](https://en.wikipedia.org/wiki/Server_Name_Indication). Wildcard
+  prefixes such as `*.example.com` are supported, and also match `example.com`.
 * When both allowlists are set, traffic that matches either one is allowed.
 
 <CodeTabs>
@@ -530,20 +529,18 @@ unless you include them in the allowlist.
 </Callout>
 
 A Sidecar's outbound network policy is fixed when the Sidecar is created.
-Updating the Sandbox's network policy at runtime
-(`_experimental_set_outbound_network_policy` in Python, `updateNetworkPolicy` in
-JavaScript, `UpdateNetworkPolicy` in Go) only changes the main container's
+Updating the Sandbox's Outbound Policy at runtime only changes the main container's
 policy and never affects Sidecars. To change a Sidecar's policy, terminate it
 and create a replacement.
 
-| Option                                                  | Sandbox (main container) | Sidecar                                               |
-| ------------------------------------------------------- | ------------------------ | ----------------------------------------------------- |
-| `block_network`                                         | Supported                | Not supported. Use an empty `outbound_cidr_allowlist` |
-| `outbound_cidr_allowlist`                               | Supported                | Supported, set per Sidecar                            |
-| `outbound_domain_allowlist` *(Beta)*                    | Supported                | Supported, set per Sidecar                            |
-| Modal Proxy (`proxy`)                                   | Supported                | Supported, set per Sidecar (not on GPU Sandboxes)     |
-| [Outbound Policy](/docs/guide/sandbox-secret-injection) | Supported                | Not supported                                         |
-| Updating the policy at runtime                          | Supported (experimental) | Not supported; create a replacement Sidecar           |
+| Option                                                               | Sandbox (main container) | Sidecar                                               |
+| -------------------------------------------------------------------- | ------------------------ | ----------------------------------------------------- |
+| `block_network`                                                      | Supported                | Not supported. Use an empty `outbound_cidr_allowlist` |
+| [Outbound Policy](/docs/guide/outbound-policies) (`outbound_policy`) | Supported                | Not supported. Use the allowlists below               |
+| `outbound_cidr_allowlist`                                            | Deprecated               | Supported, set per Sidecar                            |
+| `outbound_domain_allowlist`                                          | Deprecated               | Supported, set per Sidecar                            |
+| Modal Proxy (`proxy`)                                                | Supported                | Supported, set per Sidecar (not on GPU Sandboxes)     |
+| Updating the policy at runtime                                       | Supported                | Not supported; create a replacement Sidecar           |
 
 ### Modal Proxy
 
@@ -635,22 +632,19 @@ over the relay.
 
 #### Interaction with egress controls
 
-* An `outbound_cidr_allowlist` on the Sandbox governs every port other than
-  443, but relayed traffic on port 443 passes regardless of what the allowlist
-  contains.
-* Relayed traffic is governed by the proxy Sidecar's own egress controls, which
-  default to open. Unless you pass `outbound_cidr_allowlist` or
-  `outbound_domain_allowlist` to the proxy Sidecar, relayed traffic can reach any
-  destination the proxy Sidecar connects to.
+On the main container, `proxy_traffic_via_sidecar` interacts with [Outbound Policies](/docs/guide/outbound-policies): the (HTTPS, port 443) connection first has to be allowed by the `OutboundPolicy` or it never reaches the Sidecar. `allow_tls_decryption` (required for HTTPS routes) can't be used with `proxy_traffic_via_sidecar`.
 
-`proxy_traffic_via_sidecar` cannot be combined with `block_network`,
-`outbound_domain_allowlist`, a Modal Proxy (`proxy`), or an
-[Outbound Policy](/docs/guide/sandbox-secret-injection) on the Sandbox. A
-Sandbox `outbound_cidr_allowlist` is allowed.
+It also can't be combined with `block_network`, the deprecated `outbound_domain_allowlist`,
+or a Modal Proxy (`proxy`).
 
-For `proxy_traffic_via_sidecar`, the Sidecar name can't be empty or `main`, must
+The `proxy_traffic_via_sidecar` Sidecar name can't be empty or `main`, must
 be at most 64 characters long, and may contain only letters, digits, dashes,
 and underscores.
+
+On the Sidecar, relayed traffic is governed by the proxy Sidecar's own egress controls, which
+default to open. Unless you pass `outbound_cidr_allowlist` or
+`outbound_domain_allowlist` to the proxy Sidecar, relayed traffic can reach any
+destination the proxy Sidecar connects to.
 
 ### Connect Tokens
 
@@ -784,7 +778,7 @@ The main sandbox supports the same features as a regular sandbox, but some featu
 for sidecars:
 
 * **Pre-built images only**: Sidecar images must already exist: pre-built with `image.build()`, a
-  [named image](/docs/guide/named-images) via `Image.from_name()`, an
+  [named image](/docs/guide/named-images) via `Image.from_name()` after resolving it with `.build(app)`, an
   ID via `Image.from_id()`, or created from [filesystem](/docs/guide/sandbox-snapshots#filesystem-snapshots)/[directory](/docs/guide/sandbox-snapshots#directory-snapshots) snapshots. Lazy image
   building is not supported for sidecars. See also
   [Separating Image builds from Sandbox creation](/docs/guide/sandboxes#separating-image-builds-from-sandbox-creation).
@@ -797,4 +791,5 @@ for sidecars:
 * **No `block_network` for Sidecars**: Sidecars can't be fully network-blocked,
   and their outbound network policy can't be changed after creation. See
   [Outbound access control](#outbound-access-control).
+* Domain allowlists are at risk of [domain fronting](https://en.wikipedia.org/wiki/Domain_fronting), since they are applied by looking at unencrypted SNI headers.
 * **Changes to /etc/hosts are not preserved**: `/etc/hosts` is rewritten on sidecar create/terminate and user changes are not preserved.

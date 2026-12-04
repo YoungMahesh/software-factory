@@ -5,7 +5,7 @@ Public data types returned by Modal APIs.
 ## AppInfo
 
 
-Information about a modal App, including its lifecycle and member functions and servers.
+Information about a modal App, including its lifecycle and member Functions and Servers.
 
 **Attributes**
 
@@ -52,6 +52,192 @@ The possible values are:
 * `STOPPED`
 * `INITIALIZING`
 * `DISABLED`
+## AppStats
+
+
+App-wide statistics over [since, until), with current Functions and Servers indexed by name.
+
+Lifecycle metadata describes the App when queried, including for historical windows.
+
+**Attributes**
+
+<Parameter name="since" type="datetime" description="" />
+<Parameter name="until" type="datetime" description="" />
+<Parameter name="functions" type="FunctionStatsGroup" description="">
+
+
+
+
+Totals across current Functions, with individual Function stats keyed by name.
+
+<Parameter name="total" type="AppStats.FunctionCounts" description="" />
+<Parameter name="by_name" type="dict[str, AppStats.FunctionStats]" description="" />
+
+
+</Parameter>
+<Parameter name="servers" type="ServerStatsGroup" description="">
+
+
+
+
+Totals across current Servers, with individual Server stats keyed by name.
+
+<Parameter name="total" type="AppStats.ServerCounts" description="" />
+<Parameter name="by_name" type="dict[str, AppStats.ServerStats]" description="" />
+
+
+</Parameter>
+<Parameter name="sandboxes" type="SandboxCounts" description="">
+
+
+
+
+Sandboxes that finished in the window and those that are live as of the until cutoff.
+
+Total is finished + live.
+
+<Parameter name="total" type="int" description="" />
+<Parameter name="finished" type="int" description="" />
+<Parameter name="live" type="int" description="" />
+
+
+</Parameter>
+<Parameter name="lifecycle" type="AppLifecycle" description="" />
+<Parameter name="deployment_count" type="int | None" description="" />
+
+<Collapsible title="CallCounts">
+
+Completed Function inputs; each map item counts separately.
+
+**Attributes**
+
+<Parameter name="total" type="int" description="" />
+<Parameter name="succeeded" type="int" description="" />
+<Parameter name="failed" type="int" description="" />
+
+</Collapsible>
+
+<Collapsible title="ContainerCounts">
+
+Terminal container errors and distinct containers reporting resource activity in the window.
+
+**Attributes**
+
+<Parameter name="errors" type="int" description="" />
+<Parameter name="total" type="int" description="" />
+
+</Collapsible>
+
+<Collapsible title="FunctionCounts">
+
+Function call and container counts.
+
+**Attributes**
+
+<Parameter name="calls" type="AppStats.CallCounts" description="" />
+<Parameter name="containers" type="AppStats.ContainerCounts" description="" />
+
+</Collapsible>
+
+<Collapsible title="FunctionStats">
+
+Object ID and counts for a Function.
+
+**Attributes**
+
+<Parameter name="object_id" type="str" description="" />
+<Parameter name="counts" type="AppStats.FunctionCounts" description="" />
+
+</Collapsible>
+
+<Collapsible title="RequestCounts">
+
+Server requests split into HTTP 1xx/2xx/3xx and all other outcomes, including status zero.
+
+**Attributes**
+
+<Parameter name="total" type="int" description="" />
+<Parameter name="ok" type="int" description="" />
+<Parameter name="failed" type="int" description="" />
+
+</Collapsible>
+
+<Collapsible title="ServerCounts">
+
+Server request and container counts.
+
+**Attributes**
+
+<Parameter name="requests" type="AppStats.RequestCounts" description="" />
+<Parameter name="containers" type="AppStats.ContainerCounts" description="" />
+
+</Collapsible>
+
+<Collapsible title="ServerStats">
+
+Object ID and counts for a Server.
+
+**Attributes**
+
+<Parameter name="object_id" type="str" description="" />
+<Parameter name="counts" type="AppStats.ServerCounts" description="" />
+
+</Collapsible>
+
+## AuditEvent
+
+
+An audit event. Metadata is the decoded JSON object, or the original text if it cannot be decoded.
+
+**Attributes**
+
+<Parameter name="id" type="str" description="" />
+<Parameter name="timestamp" type="datetime" description="" />
+<Parameter name="action" type="str" description="" />
+<Parameter name="status" type="str" description="" />
+<Parameter name="actor" type="Actor" description="">
+
+
+
+
+The actor responsible for an audit log event.
+
+<Parameter name="type" type="str" description="" />
+<Parameter name="id" type="str" description="" />
+<Parameter name="name" type="str" description="" />
+<Parameter name="email" type="str" description="" />
+
+
+</Parameter>
+<Parameter name="targets" type="list[Target]" description="">
+
+
+
+
+An object affected by an audit log event.
+
+<Parameter name="type" type="str" description="" />
+<Parameter name="id" type="str" description="" />
+
+
+</Parameter>
+<Parameter name="context" type="Context" description="">
+
+
+
+
+The workspace and request context of an audit log event.
+
+<Parameter name="workspace_id" type="str" description="" />
+<Parameter name="environment_id" type="str" description="" />
+<Parameter name="source" type="str" description="" />
+<Parameter name="ip_address" type="ipaddress.IPv4Address | ipaddress.IPv6Address | None" description="" />
+<Parameter name="environment_name" type="str" description="" />
+
+
+</Parameter>
+<Parameter name="metadata" type="dict[str, Any] | str" description="" />
+
 ## BillingReportItem
 
 
@@ -395,6 +581,20 @@ for a function log entry, this will contain the function call ID, the input ID, 
 <Parameter name="object_id" type="str" description="" />
 <Parameter name="context_ids" type="list[str]" description="" />
 
+## MemberTokenInfo
+
+
+**Attributes**
+
+<Parameter name="name" type="str | None" description="" />
+<Parameter name="token_id" type="str" description="" />
+<Parameter name="user_id" type="str" description="" />
+<Parameter name="username" type="str" description="" />
+<Parameter name="created_at" type="datetime" description="" />
+<Parameter name="last_used_at" type="datetime | None" description="" />
+<Parameter name="expires_at" type="datetime | None" description="" />
+<Parameter name="disabled" type="bool" description="" />
+
 ## MetricDefinition
 
 
@@ -443,6 +643,19 @@ Exported metrics over the effective, UTC-aligned [since, until) range.
 <Parameter name="point_count" type="int" description="" />
 <Parameter name="series" type="dict[str, MetricSeries]" description="" />
 
+## OutboundHeaderReplacement
+
+
+```python
+class OutboundHeaderReplacement(dict)
+```
+
+Headers to set on requests matched by an HTTPS route of an `OutboundPolicy`.
+
+Header values support templating with keys in `secret`: a `$`-prefixed key
+name in the secret is replaced with the secret value. Literal `$`
+characters are written `$$`.
+
 ## ProxyTokenInfo
 
 
@@ -477,6 +690,33 @@ Simple data structure storing credentials for making HTTP connections to a sandb
 <Parameter name="url" type="str" description="" />
 <Parameter name="token" type="str" description="" />
 
+## SandboxGroupStats
+
+
+Statistics for a group of Sandboxes over a time range.
+
+**Attributes**
+
+<Parameter name="tags" type="dict[str, str | None]" description="" />
+<Parameter name="cost" type="Decimal" description="" />
+<Parameter name="cost_by_resource" type="dict[str, Decimal]" description="" />
+
+## SandboxStats
+
+
+Statistics for a single Sandbox over a time range.
+
+**Attributes**
+
+<Parameter name="since" type="datetime" description="" />
+<Parameter name="until" type="datetime" description="" />
+<Parameter name="duration" type="timedelta" description="" />
+<Parameter name="percentile_stats" type="dict[str, StatsPercentileDistribution]" description="" />
+<Parameter name="cost" type="Decimal | None" description="" />
+<Parameter name="cost_by_resource" type="dict[str, Decimal]" description="" />
+<Parameter name="billed_cpu_core_seconds" type="float" description="" />
+<Parameter name="billed_memory_gib_seconds" type="float" description="" />
+
 ## SecretInfo
 
 
@@ -488,6 +728,7 @@ Information about a Secret object.
 <Parameter name="environment_name" type="str" description="" />
 <Parameter name="created_at" type="datetime" description="" />
 <Parameter name="created_by" type="str | None" description="" />
+<Parameter name="last_used" type="datetime | None" description="" />
 
 ## ServerAutoscalerSettings
 
@@ -613,12 +854,28 @@ A lightweight dataclass containing metadata about a Modal Service User.
 
 <Parameter name="service_user_id" type="str" description="" />
 <Parameter name="name" type="str" description="" />
-<Parameter name="token_id" type="str" description="" />
 <Parameter name="created_by" type="str" description="" />
 <Parameter name="created_at" type="datetime" description="" />
 <Parameter name="last_used_at" type="datetime | None" description="" />
 <Parameter name="expires_at" type="datetime | None" description="" />
 <Parameter name="environment_roles" type="dict[str, str]" description="" />
+<Parameter name="tokens" type="list[TokenMetadata]" description="">
+
+
+
+
+<Parameter name="token_id" type="str" description="" />
+<Parameter name="expires_at" type="datetime | None" description="" />
+
+
+</Parameter>
+
+
+### token_id
+
+```python
+token_id(self)
+```
 
 ## StatsPercentile
 
@@ -657,6 +914,7 @@ A token ID / secret pair.
 
 <Parameter name="token_id" type="str" description="" />
 <Parameter name="token_secret" type="str" description="" />
+<Parameter name="expires_at" type="datetime | None" description="" />
 
 ## VolumeCreateOptions
 

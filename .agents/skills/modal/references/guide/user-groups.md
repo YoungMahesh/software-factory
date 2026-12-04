@@ -2,10 +2,8 @@
 
 <Callout variant="gated-feature">
 User groups require <a href="/docs/guide/rbac">Role-Based Access Control
-(RBAC)</a>, which is available on the <a href="/pricing">Team and Enterprise
-plans</a>. Creating and managing groups requires the Workspace Owner or
-Workspace Manager Role. Visit <a href="/settings/plans">Workspace settings</a>
-to upgrade.
+(RBAC)</a>, which is available on all plans. Creating and managing groups
+requires the Workspace Owner or Workspace Manager Role.
 </Callout>
 
 User groups let you manage access for multiple Workspace Members at once. Add
@@ -108,7 +106,7 @@ may still have access through other RBAC settings.
 
 ### From Environment settings
 
-1. Open [Environment settings](/settings/workspace-management/environments).
+1. Open [Environment settings](/settings/workspace-management/environments/all).
 2. Click **Manage** for a Restricted Environment, then open the **Access
    Restrictions** tab.
 3. Select the **Groups** tab and click **Add Group**.

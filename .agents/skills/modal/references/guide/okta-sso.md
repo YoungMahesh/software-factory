@@ -1,13 +1,14 @@
 # Okta SSO
 
 <Callout variant="gated-feature">
-Okta SSO is available on the <a href="/pricing">Enterprise plan</a>. Contact <a href="mailto:sales@modal.com">sales@modal.com</a> for more information.
+Okta SSO is available on the <a href="/pricing">Team and Enterprise plans</a>. Visit <a href="/settings/plans">workspace settings</a> to upgrade.
 </Callout>
 
 ## Prerequisites
 
-* A Workspace that's on an [Enterprise](/pricing) plan
-* Admin access to the Workspace you want to configure with Okta Single-Sign-On (SSO)
+* A Workspace that's on a [Team or Enterprise](/pricing) plan
+* The Workspace Owner or Workspace Manager Role in the Workspace you want to configure with Okta Single-Sign-On (SSO)
+* [Verified email domains](/docs/guide/domain-verification) for the users your IdP will provision
 * Admin privileges for your Okta Organization
 
 ## Supported features
@@ -23,9 +24,13 @@ For more information on the listed features, visit the
 
 ### Read this before you enable "Require SSO"
 
-Enabling "Require SSO" will force all users to sign in via Okta. Ensure that you
-have admin access to your Modal Workspace through an Okta account before
-enabling.
+Sign in to Modal through Okta first. Modal won't let you enable "Require SSO"
+until you have.
+
+Enabling "Require SSO" signs out all members, and only members who sign in
+through Okta can then access the Workspace. Existing API tokens keep working
+until you revoke them on the
+[Member API tokens](/settings/tokens/member-tokens) page.
 
 ### Configuration steps
 
@@ -41,21 +46,29 @@ enabling.
 4. Select the "Sign On" tab and click "Edit".
    ![Okta sign on edit](../../assets/docs/okta-sign-on-edit.png)
 
-5. Fill out Workspace field to configure for your specific Modal Workspace. See
-   [Step 2](/docs/guide/okta-sso#step-2-link-your-workspace-to-okta-modal-application)
-   if you're unsure what this is.
+5. Enter your Modal Workspace name in the "Workspace" field. Your Workspace
+   name is shown under "Workspace name" on the
+   [Identity & provisioning](/settings/workspace-management/identity-and-provisioning)
+   page in your Workspace settings. If you later
+   [rename your Workspace](/docs/guide/workspaces#renaming-a-workspace), update
+   this field to the new name.
    ![Okta add workspace](../../assets/docs/okta-add-workspace-username.png)
 
+6. Leave "Default Relay State" empty.
+
 #### Step 2: Link your Workspace to Okta Modal application
+
+If you haven't already, [verify a domain](/docs/guide/domain-verification)
+before you link your Workspace.
 
 1. Navigate to your application on the Okta Admin page.
 
 2. Copy the Metadata URL from the Okta Admin Console (It's under the "Sign On"
    tab). ![Okta metadata url](../../assets/docs/okta-metadata-url.png)
 
-3. Sign in to https://modal.com and visit your [Workspace Management](/settings/workspace-management/identity-and-provisioning) page's `Identity and Provisioning` tab.
+3. Sign in to https://modal.com and open the [Identity & provisioning](/settings/workspace-management/identity-and-provisioning) page in your Workspace settings.
 
-4. Paste the Metadata URL in the input and click "Save Changes"
+4. Paste the Metadata URL in the input and click "Save"
 
 #### Step 3: Assign users / groups and test the integration
 
@@ -66,6 +79,9 @@ enabling.
 
 3. To test the integration, sign in as one of the users you assigned in the previous step.
 4. Click on the Modal application on the Okta Dashboard to initiate Single Sign-On.
+
+Users who already have a Modal account with the same email address get an email
+to connect it. Connecting removes them from their other Workspaces.
 
 #### Notes
 
@@ -81,5 +97,5 @@ The following SAML attributes are used by the integration:
 
 The sign-in process is initiated from https://modal.com/login/sso
 
-1. Enter your workspace name in the input
-2. Click "continue with SSO" to authenticate with Okta
+1. Enter your Workspace name in the input
+2. Click "Continue with SSO" to authenticate with Okta

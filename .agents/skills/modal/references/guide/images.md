@@ -274,6 +274,25 @@ image = (
 )
 ```
 
+## Choose the Image platform
+
+Modal builds Images for `linux/amd64` platform by default. To build an Image for a
+different platform, such as `linux/arm64`, pass a `platform` argument to your Image
+constructor. (`debian_slim`, `micromamba`, `from_registry`, `from_dockerfile`,
+`from_scratch`)
+
+Modal currently supports:
+
+* `linux/amd64` (default)
+* `linux/arm64`
+
+```python
+image = modal.Image.debian_slim(platform="linux/arm64").uv_pip_install("numpy")
+```
+
+Subsequent build steps, as well as Functions or Sandboxes started with the Image
+run on machines which support the given `platform`.
+
 ## Use `mamba` instead of `pip` with `micromamba_install`
 
 `pip` installs Python packages, but some Python workloads require the
@@ -345,8 +364,8 @@ things are baked into these definitions, like the specific versions of the Image
 OS, the included Python, and the Modal client dependencies.
 
 We provide a separate mechanism for keeping base images up-to-date without
-causing unpredictable rebuilds: the "Image Builder Version". This is a workspace
-level-configuration that will be used for every Image built in your workspace.
+causing unpredictable rebuilds: the "Image Builder Version". The Workspace sets
+the default, which you can override in an [Environment's settings](/settings/workspace-management/environments/all).
 We release a new Image Builder Version every few months but allow you to update
 your workspace's configuration when convenient. After updating, your next
 deployment will take longer, because your Images will rebuild. You may also

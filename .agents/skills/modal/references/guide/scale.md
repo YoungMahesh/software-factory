@@ -31,17 +31,18 @@ decorators:
   even when the Function is inactive.
 * `buffer_containers`: The size of the buffer to maintain while the Function is
   active, so that additional inputs will not need to queue for a new container.
-* `scaledown_window`: The maximum duration (in seconds) that individual
-  containers can remain idle when scaling down.
+* `scaledown_window`: Seconds of recent demand considered when deciding whether
+  to scale down containers.
 
 In general, these settings allow you to trade off cost and latency. Maintaining
 a larger warm pool or idle buffer will increase costs but reduce the chance that
 inputs will need to wait for a new container to start.
 
-Similarly, a longer scaledown window will let containers idle for longer, which
-might help avoid unnecessary churn for Apps that receive regular but infrequent
-inputs. Note that containers may not wait for the entire scaledown window before
-shutting down if the App is substantially overprovisioned.
+Similarly, a longer scaledown window lets Modal hold capacity for longer after
+load drops, which might help avoid unnecessary churn for Apps that receive
+regular but infrequent inputs. Note that containers may not wait for the entire
+scaledown window before shutting down if the App is substantially
+overprovisioned.
 
 ## Dynamic autoscaler updates
 

@@ -220,6 +220,11 @@ This is a lazy method that defers hydrating the local
 object with metadata from Modal servers until the first
 time it is actually used.
 
+If the ID belongs to a Cls, the Function only supports the following APIs:
+`.name`, `.logs`, `.metrics`, `.info()`, `.stats()`, `.get_current_stats()`,
+`.get_web_url()`, `.autoscaler` and `.update_autoscaler()`. Use `modal.Cls.from_name(...)`
+to invoke all other methods.
+
 **Parameters**
 
 <Parameter name="function_id" type="str" description="ID of the function." />
@@ -289,6 +294,22 @@ or if `refresh=True`.
 
 This returns a [`modal.types.FunctionInfo`](https://modal.com/docs/sdk/py/latest/types#FunctionInfo)
 dataclass.
+
+## name
+
+```python
+name(self)
+```
+Name of the Function object.
+
+For Functions referenced with `Function.from_id()`, this is None until the Function is hydrated.
+
+**Usage**
+
+```python
+f = modal.Function.from_name("my-app", "my-function")
+print(f.name)
+```
 
 ## get_web_url
 

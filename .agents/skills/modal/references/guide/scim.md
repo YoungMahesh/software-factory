@@ -1,7 +1,7 @@
 # SCIM Integration
 
 <Callout variant="gated-feature">
-SCIM support is available on the <a href="/pricing">Enterprise plan</a>. Contact <a href="mailto:sales@modal.com">sales@modal.com</a> for more information.
+SCIM support is available on the <a href="/pricing">Team and Enterprise plans</a>. Visit <a href="/settings/plans">workspace settings</a> to upgrade.
 </Callout>
 
 [SCIM (System for Cross-domain Identity Management)](https://datatracker.ietf.org/doc/html/rfc7643)
@@ -13,23 +13,25 @@ Modal supports SCIM for automatic provisioning and deprovisioning of users and
 
 ## Prerequisites
 
-* A Workspace that's on an [Enterprise](/pricing) plan, with SCIM enabled
+* A Workspace that's on a [Team or Enterprise](/pricing) plan
 * The Workspace Owner or Workspace Manager Role in the Workspace you want to
   configure with SCIM
+* [Verified email domains](/docs/guide/domain-verification) for the users your IdP will provision
 * Admin privileges for your IdP
 
 ## Connecting an IdP
 
 ### Step 1: Generate a SCIM token
 
-1. Open the **Identity and Provisioning** tab on the
-   [Workspace Management settings page](/settings/workspace-management/identity-and-provisioning).
-   If SCIM is enabled for your Workspace, a **SCIM Tokens** section appears
-   below the **Single Sign-On (SSO)** section. If you don't see it, contact
+1. Open the
+   [Identity & provisioning](/settings/workspace-management/identity-and-provisioning)
+   page in your Workspace settings and find the **SCIM tokens** section. If it
+   shows an upgrade prompt, contact
    <support@modal.com> to enable SCIM for your
-   Workspace.
-2. Click **New SCIM Token**, then click **Create Token**.
-3. Copy the value from the **Token Secret** box and store it somewhere secure.
+   Workspace. If it asks you to verify a domain,
+   [verify a domain](/docs/guide/domain-verification) first.
+2. Click **New SCIM token**, then click **Create token**.
+3. Copy the value under **Token secret** and store it somewhere secure.
    The dialog also shows the **SCIM Endpoint** URL for your Workspace, which
    some IdPs require.
 
@@ -40,48 +42,79 @@ Modal supports SCIM for automatic provisioning and deprovisioning of users and
 
 #### Okta
 
-1. Create a new SCIM integration or select your existing custom app.
+**Supported features**
 
-   If you use the [Modal catalog app](https://www.okta.com/integrations/modal/)
-   for [Okta SSO](/docs/guide/okta-sso), create a separate private SCIM
-   integration. Your existing Modal app can continue to handle SSO; don't add
-   SSO to the new SCIM integration.
+The [Modal app](https://www.okta.com/integrations/modal/) in the Okta
+Integration Network (OIN) supports the following provisioning features:
 
-   If you use a custom app for SSO, you can reuse it for SCIM provisioning.
-   Select your existing app in the Okta Admin Console and continue to step 2.
+* Create users
+* Update user attributes
+* Deactivate users
+* Group push
 
-   To create a new integration in the Okta Admin Console:
+The Modal app doesn't support the following features:
 
-   1. Go to **Applications > Applications**.
-   2. Click **Create a new app integration**.
-   3. Select **Okta Integration Wizard**.
-   4. Choose **Provisioning** as the capability.
-   5. Choose **SCIM 2.0** as the provisioning method.
+* Import users
+* Import groups
+* Sync password
+* Profile sourcing
 
-2. Configure the integration with your Modal SCIM credentials.
+For more information on the listed features, visit the
+[Okta Glossary](https://help.okta.com/okta_help.htm?type=oie\&id=ext_glossary).
 
-   In the new integration wizard or your existing custom app's provisioning
-   settings, enter the following values. Replace `<workspace>` with your
-   Modal Workspace name.
+Pushed groups appear as [user groups](/docs/guide/user-groups) in Modal. Group
+names must be unique within a Workspace, ignoring case, across both custom and
+SCIM groups, so a group push fails if a group with the same name already exists.
+See [Group name conflicts](/docs/guide/user-groups#group-name-conflicts) for
+how to resolve this.
 
-   | Okta setting                      | Modal value                                           |
-   | --------------------------------- | ----------------------------------------------------- |
-   | SCIM connector base URL           | `https://modal.com/api/<workspace>/scim/v2`           |
-   | Unique identifier field for users | `userName`                                            |
-   | Authentication mode               | HTTP Header                                           |
-   | Authorization                     | The full SCIM token generated in step 1               |
-   | Supported provisioning actions    | Push New Users, Push Profile Updates, and Push Groups |
+**Configuration steps**
 
-   Click **Test API Credentials**. If you created a new integration, review and
-   deploy it. When prompted, add an app instance from your organization's
-   **Private apps** catalog.
+1. Add the Modal app to Okta.
 
-   In the app instance's **Provisioning > To App** settings, enable
-   **Create Users**, **Update User Attributes**, and **Deactivate Users**.
-   Assign the people and groups that Okta should provision to Modal.
+   If you already use the Modal app for [Okta SSO](/docs/guide/okta-sso),
+   select it in the Okta Admin Console under **Applications > Applications** and
+   continue to step 2. Otherwise, add it from the Okta Integration Network:
+
+   1. In the Okta Admin Console, go to **Applications > Applications** and click
+      **Browse App Catalog**.
+   2. Select **Modal** and click **Done**.
+   3. Select the **Sign On** tab and click **Edit**.
+   4. Enter your Modal Workspace name in the **Workspace** field and click
+      **Save**. Your Workspace name is shown under **Workspace name** on the
+      [Identity & provisioning](/settings/workspace-management/identity-and-provisioning)
+      page in your Workspace settings.
+
+2. Configure the app with your Modal SCIM credentials.
+
+   Select the **Provisioning** tab, click **Configure API Integration**, select
+   **Enable API integration**, and enter:
+
+   | Okta setting | Modal value                             |
+   | ------------ | --------------------------------------- |
+   | API Token    | The full SCIM token generated in step 1 |
+
+   Click **Test API Credentials**, then click **Save**.
+
+3. Enable provisioning to Modal.
+
+   On the **Provisioning** tab, select **To App** and click **Edit**. Enable
+   **Create Users**, **Update User Attributes**, and **Deactivate Users**, then
+   click **Save**.
+
+4. Assign users and groups.
+
+   Select the **Assignments** tab and assign the people and groups that Okta
+   should provision to Modal. Modal identifies users by email address, so keep
+   the **Application username format** on the **Sign On** tab set to **Email**.
+
+5. Push groups.
+
+   Select the **Push Groups** tab, click **Push Groups**, and select the groups
+   whose membership Okta should sync to Modal.
 
    For more information, see Okta's
-   [Okta Integration Wizard documentation](https://help.okta.com/en-us/Content/Topics/Apps/oiw/create-app-integration.htm).
+   [provisioning documentation](https://help.okta.com/en-us/content/topics/provisioning/lcm/lcm-provision-application.htm).
 
 #### Microsoft Entra ID
 
@@ -144,6 +177,19 @@ Modal supports SCIM for automatic provisioning and deprovisioning of users and
    provisioning. Test the connection, assign the users and groups that your IdP
    should provision, and start provisioning.
 
+   If your IdP doesn't have a connection test, send a request yourself:
+
+   ```bash
+   curl https://modal.com/api/<workspace>/scim/v2/ServiceProviderConfig \
+     -H "Authorization: Bearer <token>"
+   ```
+
+   A `200` response confirms that the base URL and token are correct.
+
+   Modal doesn't have a tested SCIM integration for Google Workspace.
+   [Google Workspace SSO](/docs/guide/google-sso) adds users when they first
+   sign in instead.
+
 Modal supports the following SCIM capabilities:
 
 | Capability                         | Supported | Notes                         |
@@ -157,17 +203,17 @@ Modal supports the following SCIM capabilities:
 
 Your IdP may also ask which user attributes Modal supports:
 
-| SCIM user attribute | Modal support | Notes                                           |
-| ------------------- | ------------- | ----------------------------------------------- |
-| externalId          | Yes           |                                                 |
-| userName            | Yes           | Required; must contain the user's email address |
-| displayName         | Yes           |                                                 |
-| name.familyName     | Yes           |                                                 |
-| name.givenName      | Yes           |                                                 |
-| emails              | Read-only     | The primary email is derived from `userName`    |
-| active              | Yes           |                                                 |
-| addresses           | No            |                                                 |
-| profileUrl          | No            |                                                 |
+| SCIM user attribute | Modal support | Notes                                          |
+| ------------------- | ------------- | ---------------------------------------------- |
+| externalId          | Yes           |                                                |
+| userName            | Yes           | Required; the user's email. Can't be changed   |
+| displayName         | Yes           | Not displayed in the UI                        |
+| name.familyName     | Yes           | Not displayed in the UI                        |
+| name.givenName      | Yes           | Not displayed in the UI                        |
+| emails              | Read-only     | The primary email is derived from `userName`   |
+| active              | Yes           | Ignored on create; new users are always active |
+| addresses           | No            |                                                |
+| profileUrl          | No            |                                                |
 
 ## Managing tokens
 

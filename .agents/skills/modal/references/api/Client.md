@@ -17,6 +17,16 @@ Check if the client is closed.
 
 True if the client is closed, False otherwise.
 
+## close
+
+```python
+close(self)
+```
+Close this client and release its connections and background tasks.
+
+Calling this method more than once is safe. The client cannot be used for requests after closing.
+Clients can also be used as context managers to close them automatically on exit.
+
 ## hello
 
 ```python
@@ -62,8 +72,7 @@ modal.Sandbox.create("echo", "hi", client=client, app=app)
 ## from_oauth_credentials
 
 ```python
-from_oauth_credentials(cls, refresh_token, *, oauth_client_id,
-    oauth_client_secret)
+from_oauth_credentials(cls, refresh_token, *, oauth_client_id, oauth_jwt_key)
 ```
 Constructor based on OAuth credentials; useful for managing Modal on behalf of third-party users.
 
@@ -71,7 +80,7 @@ Constructor based on OAuth credentials; useful for managing Modal on behalf of t
 
 <Parameter name="refresh_token" type="str" description="OAuth refresh token returned by Modal&#x27;s token endpoint." />
 <Parameter name="oauth_client_id" type="str" description="Modal-issued OAuth client ID, with an `oc-` prefix." />
-<Parameter name="oauth_client_secret" type="str" description="Modal-issued OAuth client secret, with an `ov-` prefix." />
+<Parameter name="oauth_jwt_key" type="str" description="Unencrypted RSA private key encoded as PEM, with literal or escaped newlines. Requires `modal[oauth]`." />
 
 **Returns**
 
@@ -83,7 +92,7 @@ An authenticated `Client` with its connection opened.
 client = modal.Client.from_oauth_credentials(
     refresh_token,
     oauth_client_id=oauth_client_id,
-    oauth_client_secret=oauth_client_secret,
+    oauth_jwt_key=oauth_jwt_key,
 )
 
 modal.Sandbox.create("echo", "hi", client=client, app=app)

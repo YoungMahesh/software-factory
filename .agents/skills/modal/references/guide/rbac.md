@@ -1,10 +1,6 @@
 # Role-Based Access Control (RBAC)
 
-<Callout variant="gated-feature">
-RBAC is available on the <a href="/pricing">Team and Enterprise plans</a>. Visit <a href="/settings/plans">Workspace settings</a> to upgrade.
-</Callout>
-
-Role-Based Access Control (RBAC) gives Workspace administrators more granular control over who can access and modify resources.
+Role-Based Access Control (RBAC) gives Workspace administrators more granular control over who can access and modify resources. RBAC is available on all plans.
 
 This is especially useful for protecting production while allowing broader access to development and staging.
 
@@ -30,7 +26,7 @@ Modal [Environments](/docs/guide/environments) isolate Modal Apps and other reso
 Every Environment has three Environment Roles that determine access to it:
 
 * **Contributor** — Full read and write access to the Environment. Workspace Owners and Managers always have Contributor access.
-* **Viewer** — Read-only access to resources in the Environment, including dashboards, logs, metrics, app and function configuration.
+* **Viewer** — Read-only access to both data and metadata for resources in the Environment, such as dashboards, logs, metrics, App and Function configuration, and Volume contents.
 * **No Access** — No read or write access to the Environment.
 
 Workspace Members default to **Contributor** in regular Environments. In a **Restricted** Environment, Members other than Workspace Owners and Managers use the Environment's default member Role, which can be **Contributor**, **Viewer**, or **No Access**. Workspace Owners and Managers always have **Contributor** access.
@@ -41,7 +37,7 @@ Service users do not use the member default: they default to **No Access** in ev
 
 ## Setting up Restricted Environments
 
-Create and manage Restricted Environments from [Environment settings](/settings/workspace-management/environments).
+Create and manage Restricted Environments from [Environment settings](/settings/workspace-management/environments/all).
 
 You can also create a Restricted Environment with [`modal environment create --restricted NAME`](/docs/cli/latest/environment#modal-environment-create).
 
@@ -56,7 +52,7 @@ Changing the default updates access only for Members who use it. Roles assigned 
 | Workspace Member             | Contributor                      | Contributor                         | Viewer                         | No Access                         |
 | Service user / service token | No Access                        | No Access                           | No Access                      | No Access                         |
 
-Workspace Members can only be assigned an Environment Role in Restricted Environments. Service users can be given a Role on **any** Environment — Restricted or not — from their [tokens settings](/settings/tokens/service-users) or an Environment's Roles.
+Workspace Members can only be assigned an Environment Role in Restricted Environments. Service users can be given a Role on **any** Environment — Restricted or not — from the [service users settings](/settings/workspace-management/service-users) or an Environment's Roles.
 
 ### No Access and Workspace defaults
 

@@ -56,6 +56,16 @@ snapshot = sb.snapshot_directory("/project", ttl=None)
 {#snippet javascript()}
 
 ```javascript notest
+import { ModalClient } from "modal";
+
+const modal = new ModalClient();
+const app = await modal.apps.fromName("sandbox-snapshots", {
+  createIfMissing: true,
+});
+const baseImage = modal.images.fromRegistry("python:3.13-slim");
+const sb = await modal.sandboxes.create(app, baseImage);
+await (await sb.exec(["mkdir", "-p", "/project"])).wait();
+
 // Filesystem snapshot with custom TTL of 7 days
 let image = await sb.snapshotFilesystem({ ttlMs: 7 * 24 * 3600 * 1000 });
 
@@ -69,36 +79,64 @@ let snapshot = await sb.snapshotDirectory("/project", {
 
 // Directory snapshot with no expiry
 snapshot = await sb.snapshotDirectory("/project", { ttlMs: null });
+await sb.terminate();
 ```
 
 {/snippet}
 {#snippet go()}
 
 ```go notest
-// Filesystem snapshot with custom TTL of 7 days
-image, _ := sb.SnapshotFilesystem(ctx, &modal.SandboxSnapshotFilesystemParams{
-    TTL: 7 * 24 * time.Hour,
-})
+package main
 
-// Filesystem snapshot with no expiry (retain indefinitely, like the pre-v0.8.0 default)
-image, _ = sb.SnapshotFilesystem(ctx, &modal.SandboxSnapshotFilesystemParams{
-    TTL: modal.NoExpiryTTL,
-})
+import (
+	"context"
+	"fmt"
+	"time"
 
-// Directory snapshot with custom TTL of 7 days
-snapshot, _ := sb.SnapshotDirectory(ctx, "/project", &modal.SandboxSnapshotDirectoryParams{
-    TTL: 7 * 24 * time.Hour,
-})
+	modal "github.com/modal-labs/modal-client/go"
+)
 
-// Directory snapshot with no expiry
-snapshot, _ = sb.SnapshotDirectory(ctx, "/project", &modal.SandboxSnapshotDirectoryParams{
-    TTL: modal.NoExpiryTTL,
-})
+func main() {
+	ctx := context.Background()
+	mc, _ := modal.NewClient()
+	app, _ := mc.Apps.FromName(ctx, "sandbox-snapshots", &modal.AppFromNameParams{
+		CreateIfMissing: true,
+	})
+	baseImage := mc.Images.FromRegistry("python:3.13-slim", nil)
+	sb, _ := mc.Sandboxes.Create(ctx, app, baseImage, nil)
+	p, _ := sb.Exec(ctx, []string{"mkdir", "-p", "/project"}, nil)
+	p.Wait(ctx, nil)
+
+	// Filesystem snapshot with custom TTL of 7 days
+	image, _ := sb.SnapshotFilesystem(ctx, &modal.SandboxSnapshotFilesystemParams{
+		TTL: 7 * 24 * time.Hour,
+	})
+	fmt.Println(image.ImageID)
+
+	// Filesystem snapshot with no expiry (retain indefinitely, like the pre-v0.8.0 default)
+	image, _ = sb.SnapshotFilesystem(ctx, &modal.SandboxSnapshotFilesystemParams{
+		TTL: modal.NoExpiryTTL,
+	})
+	fmt.Println(image.ImageID)
+
+	// Directory snapshot with custom TTL of 7 days
+	snapshot, _ := sb.SnapshotDirectory(ctx, "/project", &modal.SandboxSnapshotDirectoryParams{
+		TTL: 7 * 24 * time.Hour,
+	})
+	fmt.Println(snapshot.ImageID)
+
+	// Directory snapshot with no expiry
+	snapshot, _ = sb.SnapshotDirectory(ctx, "/project", &modal.SandboxSnapshotDirectoryParams{
+		TTL: modal.NoExpiryTTL,
+	})
+	fmt.Println(snapshot.ImageID)
+	sb.Terminate(ctx, nil)
+}
 ```
 
 {/snippet} </CodeTabs>
 
-If you try to use an expired snapshot, Modal will raise a `NotFoundError` — immediately when mounting the Image into a running Sandbox, or upon first interaction (e.g. `exec` or `wait`) when starting a new Sandbox from the expired Image. Note that `Image.from_id()` is itself lazy and will not raise an error on construction even if the provided Image ID has been deleted.
+If you try to use an expired snapshot, Modal will raise a `NotFoundError` — immediately when mounting the Image into a running Sandbox, or upon first interaction (e.g. `exec` or `wait`) when starting a new Sandbox from the expired Image. Referencing an Image by ID is lazy and will not raise an error on construction even if the provided Image ID has been deleted.
 
 To manage storage for long-lived snapshots, you can delete them programmatically when no longer needed. See [Deleting Snapshots](#deleting-snapshots) for details.
 
@@ -107,8 +145,10 @@ To manage storage for long-lived snapshots, you can delete them programmatically
 Filesystem Snapshots are copies of the Sandbox's root filesystem at a given point in time.
 These Snapshots are [Images](/docs/sdk/py/latest/Image) and can be used to create new Sandboxes.
 
-To create a Filesystem Snapshot, you can use the
-[`Sandbox.snapshot_filesystem()`](/docs/sdk/py/latest/Sandbox#snapshot_filesystem) method:
+Snapshot a running Sandbox's filesystem, then start a new Sandbox from the resulting Image:
+
+<CodeTabs>
+  {#snippet python()}
 
 ```python notest
 import modal
@@ -126,6 +166,45 @@ sb2 = modal.Sandbox.create(image=image, app=app)
 p2 = sb2.exec("bash", "-c", "cat /test")
 assert p2.stdout.read().strip() == "test"
 ```
+
+{/snippet}
+
+{#snippet javascript()}
+
+```javascript notest
+const sb = await modal.sandboxes.create(app, image);
+const p = await sb.exec(["bash", "-c", "echo 'test' > /test"]);
+await p.wait();
+const snapshotImage = await sb.snapshotFilesystem();
+await sb.terminate();
+
+const sb2 = await modal.sandboxes.create(app, snapshotImage);
+const p2 = await sb2.exec(["bash", "-c", "cat /test"], { stdout: "pipe" });
+console.assert((await p2.stdout.readText()).trim() === "test");
+await sb2.terminate();
+```
+
+{/snippet}
+
+{#snippet go()}
+
+```go notest
+sb, _ := mc.Sandboxes.Create(ctx, app, image, nil)
+p, _ := sb.Exec(ctx, []string{"bash", "-c", "echo 'test' > /test"}, nil)
+p.Wait(ctx, nil)
+snapshotImage, _ := sb.SnapshotFilesystem(ctx, nil)
+sb.Terminate(ctx, nil)
+
+sb2, _ := mc.Sandboxes.Create(ctx, app, snapshotImage, nil)
+p2, _ := sb2.Exec(ctx, []string{"bash", "-c", "cat /test"}, &modal.SandboxExecParams{
+	Stdout: modal.Pipe,
+})
+stdout, _ := io.ReadAll(p2.Stdout)
+fmt.Println(strings.TrimSpace(string(stdout)))
+sb2.Terminate(ctx, nil)
+```
+
+{/snippet} </CodeTabs>
 
 Filesystem Snapshots are optimized for performance: they are calculated as the difference
 from your base image, so only modified files are stored. Restoring a Filesystem Snapshot
@@ -370,23 +449,77 @@ A number of known [limitations](#limitations) currently apply.
 
 Sandbox memory snapshots are copies of a Sandbox’s entire state, both in memory and on the filesystem. These Snapshots can be restored later to create a new Sandbox, which is an exact clone of the original Sandbox.
 
-To snapshot a Sandbox, create it with `_experimental_enable_snapshot` set to `True`, and use the `_experimental_snapshot` method, which returns a `SandboxSnapshot` object:
+Memory snapshots are supported on both [runtimes](/docs/guide/sandboxes#runtimes), and we recommend using memory snapshots with `runtime="vm"`.
+
+To take a memory snapshot, create a Sandbox with memory snapshots enabled, then call its experimental snapshot method, which returns a `SandboxSnapshot`:
+
+<CodeTabs>
+  {#snippet python()}
 
 ```python notest
-image = modal.Image.debian_slim().apt_install("curl", "procps")
 app = modal.App.lookup("sandbox-snapshot", create_if_missing=True)
 
-with modal.enable_output():
-    sb = modal.Sandbox.create(
-        "python3", "-m", "http.server", "8000",
-        app=app, image=image, _experimental_enable_snapshot=True
-    )
+# The named Image was built and published ahead of time with `curl` and `procps`
+# installed, which the checks below rely on:
+#
+#     modal.Image.debian_slim().apt_install("curl", "procps").build(app).publish("sandbox-snapshot-base")
+
+sb = modal.Sandbox.create(
+    "python3", "-m", "http.server", "8000",
+    app=app,
+    # prefer named Images in Sandboxes to ensure they are never built during Sandbox launch
+    image=modal.Image.from_name("sandbox-snapshot-base"),
+    runtime="vm",
+    _experimental_enable_snapshot=True,
+)
 
 print(f"Performing snapshot of {sb.object_id} ...")
 snapshot = sb._experimental_snapshot()
 ```
 
-Create a new Sandbox from the returned SandboxSnapshot with `Sandbox._experimental_from_snapshot`:
+{/snippet}
+
+{#snippet javascript()}
+
+```javascript notest
+const snapshotImage = modal.images
+  .fromRegistry("python:3.13-slim")
+  .dockerfileCommands(["RUN apt-get update && apt-get install -y curl procps"]);
+
+const sb = await modal.sandboxes.create(app, snapshotImage, {
+  command: ["python3", "-m", "http.server", "8000"],
+  runtime: "vm",
+  experimentalEnableSnapshot: true,
+});
+console.log(`Performing snapshot of ${sb.sandboxId} ...`);
+const snapshot = await sb.experimentalSnapshot();
+```
+
+{/snippet}
+
+{#snippet go()}
+
+```go notest
+snapshotImage := mc.Images.FromRegistry("python:3.13-slim", nil).DockerfileCommands([]string{
+	"RUN apt-get update && apt-get install -y curl procps",
+}, nil)
+
+sb, _ := mc.Sandboxes.Create(ctx, app, snapshotImage, &modal.SandboxCreateParams{
+	Command:                    []string{"python3", "-m", "http.server", "8000"},
+	Runtime:                    modal.SandboxRuntimeVM,
+	ExperimentalEnableSnapshot: true,
+})
+fmt.Printf("Performing snapshot of %s ...\n", sb.SandboxID)
+snapshot, _ := sb.ExperimentalSnapshot(ctx, nil)
+fmt.Printf("Snapshot ID: %s\n", snapshot.SnapshotID)
+```
+
+{/snippet} </CodeTabs>
+
+Create a new Sandbox from the returned `SandboxSnapshot`:
+
+<CodeTabs>
+  {#snippet python()}
 
 ```python notest
 print(f"Restoring from snapshot {sb.object_id} ...")
@@ -402,9 +535,56 @@ reply = p.stdout.read()
 print(reply)  # <!DOCTYPE HTML><html lang...
 ```
 
+{/snippet}
+
+{#snippet javascript()}
+
+```javascript notest
+console.log(`Restoring from snapshot ${snapshot.snapshotId} ...`);
+const sb2 = await modal.sandboxes.experimentalFromSnapshot(snapshot);
+
+console.log("Let's see that the http.server is still running...");
+let p = await sb2.exec(["ps", "aux"], { stdout: "pipe" });
+console.log(await p.stdout.readText());
+
+// Talk to snapshotted Sandbox http.server
+p = await sb2.exec(["curl", "http://localhost:8000/"], { stdout: "pipe" });
+console.log(await p.stdout.readText());
+await sb2.terminate();
+```
+
+{/snippet}
+
+{#snippet go()}
+
+```go notest
+fmt.Printf("Restoring from snapshot %s ...\n", snapshot.SnapshotID)
+sb2, _ := mc.Sandboxes.ExperimentalFromSnapshot(ctx, snapshot, nil)
+
+fmt.Println("Let's see that the http.server is still running...")
+p, _ := sb2.Exec(ctx, []string{"ps", "aux"}, &modal.SandboxExecParams{
+	Stdout: modal.Pipe,
+})
+stdout, _ := io.ReadAll(p.Stdout)
+fmt.Print(string(stdout))
+
+// Talk to snapshotted Sandbox http.server
+p, _ = sb2.Exec(ctx, []string{"curl", "http://localhost:8000/"}, &modal.SandboxExecParams{
+	Stdout: modal.Pipe,
+})
+stdout, _ = io.ReadAll(p.Stdout)
+fmt.Print(string(stdout))
+sb2.Terminate(ctx, nil)
+```
+
+{/snippet} </CodeTabs>
+
 The new Sandbox will be a duplicate of your original Sandbox. All running processes will still be running, in the same state as when they were snapshotted, and any changes made to the filesystem will be visible.
 
-You can retrieve the ID of any Sandbox Snapshot with `snapshot.object_id` . To restore from a snapshot by ID, first rehydrate the Snapshot with `SandboxSnapshot.from_id` and then restore from it:
+To restore from a Snapshot later, save its ID. Then look up the Snapshot by that ID and restore from it:
+
+<CodeTabs>
+  {#snippet python()}
 
 ```python notest
 snapshot_id = snapshot.object_id
@@ -413,6 +593,32 @@ snapshot_id = snapshot.object_id
 snapshot = modal.SandboxSnapshot.from_id(snapshot_id)
 sandbox = modal.Sandbox._experimental_from_snapshot(snapshot)
 ```
+
+{/snippet}
+
+{#snippet javascript()}
+
+```javascript notest
+const snapshotId = snapshot.snapshotId;
+// ... save the snapshot ID for later
+// sometime in the future...
+const savedSnapshot = await modal.sandboxSnapshots.fromId(snapshotId);
+const sandbox = await modal.sandboxes.experimentalFromSnapshot(savedSnapshot);
+```
+
+{/snippet}
+
+{#snippet go()}
+
+```go notest
+snapshotID := snapshot.SnapshotID
+// ... save the snapshot ID for later
+// sometime in the future...
+savedSnapshot, _ := mc.SandboxSnapshots.FromID(ctx, snapshotID, nil)
+sandbox, _ := mc.Sandboxes.ExperimentalFromSnapshot(ctx, savedSnapshot, nil)
+```
+
+{/snippet} </CodeTabs>
 
 Note that these methods are *experimental*, and we may change them in the future.
 
@@ -423,8 +629,11 @@ This means a "chain" of snapshotted state can only ever become as old as the exp
 
 For example, snapshot\_2 in the following example would only be valid for 3 days after creation:
 
+<CodeTabs>
+  {#snippet python()}
+
 ```python notest
-sandbox_1 = modal.Sandbox.create(_experimental_enable_snapshot=True)
+sandbox_1 = modal.Sandbox.create(runtime="vm", _experimental_enable_snapshot=True)
 
 # snapshot_1 has a lifetime of 7 days from creation
 snapshot_1 = sandbox_1._experimental_snapshot()
@@ -436,25 +645,67 @@ snapshot_2 = sandbox_2._experimental_snapshot()
 # snapshot_2 now has a lifetime of 7 - 4 = 3 days from creation
 ```
 
+{/snippet}
+
+{#snippet javascript()}
+
+```javascript notest
+const sandbox1 = await modal.sandboxes.create(app, image, {
+  runtime: "vm",
+  experimentalEnableSnapshot: true,
+});
+// snapshot1 has a lifetime of 7 days from creation
+const snapshot1 = await sandbox1.experimentalSnapshot();
+
+// 4 days later, restore and snapshot again
+console.log(`Restoring from snapshot ${snapshot1.snapshotId} ...`);
+const sandbox2 = await modal.sandboxes.experimentalFromSnapshot(snapshot1);
+const snapshot2 = await sandbox2.experimentalSnapshot();
+// The new snapshot now has a lifetime of 7 - 4 = 3 days from creation
+```
+
+{/snippet}
+
+{#snippet go()}
+
+```go notest
+sandbox1, _ := mc.Sandboxes.Create(ctx, app, image, &modal.SandboxCreateParams{
+	Runtime:                    modal.SandboxRuntimeVM,
+	ExperimentalEnableSnapshot: true,
+})
+// snapshot1 has a lifetime of 7 days from creation
+snapshot1, _ := sandbox1.ExperimentalSnapshot(ctx, nil)
+
+// 4 days later, restore and snapshot again
+fmt.Printf("Restoring from snapshot %s ...\n", snapshot1.SnapshotID)
+sandbox2, _ := mc.Sandboxes.ExperimentalFromSnapshot(ctx, snapshot1, nil)
+snapshot2, _ := sandbox2.ExperimentalSnapshot(ctx, nil)
+// snapshot2 now has a lifetime of 7 - 4 = 3 days from creation
+```
+
+{/snippet} </CodeTabs>
+
 ### Limitations
 
 * Sandbox Memory Snapshots expire 7 days after creation (see [Snapshot Retention](#snapshot-retention)). For longer persisting snapshots, try [Filesystem Snapshots](#filesystem-snapshots).
 * Open TCP connections will be closed automatically when a Snapshot is taken, and will need to be reopened when the Snapshot is restored.
 * Snapshotting a Sandbox will currently cause it to terminate. We intend to remove this limitation soon.
-* Sandboxes created with `_experimental_enable_snapshot=True` or restored from Snapshots cannot run with GPUs.
-* It is not possible to snapshot a Sandbox while a `Sandbox.exec` command is still running. Furthermore, any background processes launched by a call to `Sandbox.exec` will not be properly restored after a snapshot.
-* A Sandbox created with `_experimental_enable_snapshot=True` can only be restored on the same exact instance type that the original Sandbox was run on. Given Modal's diverse fleet of capacity, this can sometimes lead to scheduling delays.
-* A Sandbox created with `_experimental_enable_snapshot=True` cannot pin its `region`, and a Sandbox restored from a Memory Snapshot is scheduled wherever the original instance type is available.
-* Sandboxes that specify `runtime="vm"` cannot mount Volumes when created with `_experimental_enable_snapshot=True`.
+* Sandboxes created with memory snapshots enabled or restored from Snapshots cannot run with GPUs.
+* It is not possible to snapshot a Sandbox while an exec command is still running. Furthermore, any background processes launched by an exec call will not be properly restored after a snapshot.
+* A Sandbox created with memory snapshots enabled can only be restored on the same exact instance type that the original Sandbox was run on. Given Modal's diverse fleet of capacity, this can sometimes lead to scheduling delays.
+* A Sandbox created with memory snapshots enabled cannot pin its region, and a Sandbox restored from a Memory Snapshot is scheduled wherever the original instance type is available.
 
 ## Persisting Sandbox State
 
 To persist state across Sandbox sessions, you need to:
 
 1. **Trigger the snapshot.** Snapshots are triggered from outside the Sandbox, typically just before termination. A common pattern is to run an exec process inside the Sandbox and wait for it to exit. Once it does, the controller takes a snapshot and terminates the Sandbox.
-2. **Store the snapshot ID.** The `object_id` string must be persisted so you can restore from it later. This is typically keyed by a session or user ID, and can be stored in your database, an external key-value store, or a [Modal Dict](/docs/guide/dicts).
+2. **Store the snapshot ID.** You need this ID to restore from the snapshot later. It is typically keyed by a session or user ID, and can be stored in your database, an external key-value store, or a [Modal Dict](/docs/guide/dicts).
 
 The following example shows this pattern. This code would typically run in a Modal Function or your own backend, orchestrating the Sandbox:
+
+<CodeTabs>
+  {#snippet python()}
 
 ```python notest
 import modal
@@ -463,11 +714,12 @@ app = modal.App.lookup("sandbox-snapshot-lifecycle", create_if_missing=True)
 snapshot_store = modal.Dict.from_name("sandbox-snapshots", create_if_missing=True)
 session_id = "sess_a1b2c3d4"
 
-# Restore from snapshot, or use base image
+# Restore from snapshot, or use the base image
 if session_id in snapshot_store:
     image = modal.Image.from_id(snapshot_store[session_id])
 else:
-    image = modal.Image.debian_slim()
+    # prefer named Images in Sandboxes to ensure they are never built during Sandbox launch
+    image = modal.Image.from_name("sandbox-session-base")
 
 sb = modal.Sandbox.create(image=image, app=app)
 
@@ -479,6 +731,63 @@ p.wait()
 snapshot_store[session_id] = sb.snapshot_filesystem().object_id
 sb.terminate()
 ```
+
+{/snippet}
+
+{#snippet javascript()}
+
+```javascript notest
+// Replace this in-process map with your database or key-value store.
+const snapshotStore = new Map();
+const sessionId = "sess_a1b2c3d4";
+
+// Restore from snapshot, or use the base Image.
+let restoredImage = image;
+const snapshotId = snapshotStore.get(sessionId);
+if (snapshotId) {
+  restoredImage = await modal.images.fromId(snapshotId);
+}
+
+const sb = await modal.sandboxes.create(app, restoredImage);
+
+// Run agent which exits when ready to be snapshotted.
+const p = await sb.exec(["python", "agent.py"]);
+await p.wait();
+
+// Snapshot and store the Image ID.
+const snapshot = await sb.snapshotFilesystem();
+snapshotStore.set(sessionId, snapshot.imageId);
+await sb.terminate();
+```
+
+{/snippet}
+
+{#snippet go()}
+
+```go notest
+// Replace this in-process map with your database or key-value store.
+snapshotStore := map[string]string{}
+sessionID := "sess_a1b2c3d4"
+
+// Restore from snapshot, or use the base Image.
+restoredImage := image
+if snapshotID, ok := snapshotStore[sessionID]; ok {
+	restoredImage, _ = mc.Images.FromID(ctx, snapshotID, nil)
+}
+
+sb, _ := mc.Sandboxes.Create(ctx, app, restoredImage, nil)
+
+// Run agent which exits when ready to be snapshotted.
+p, _ := sb.Exec(ctx, []string{"python", "agent.py"}, nil)
+p.Wait(ctx, nil)
+
+// Snapshot and store the Image ID.
+snapshot, _ := sb.SnapshotFilesystem(ctx, nil)
+snapshotStore[sessionID] = snapshot.ImageID
+sb.Terminate(ctx, nil)
+```
+
+{/snippet} </CodeTabs>
 
 ## Deleting Snapshots
 
@@ -523,9 +832,9 @@ await modal.images.delete(imageId);
 
 ```go notest
 // Get the image ID from a filesystem or directory snapshot
-image, _ := sb.SnapshotFilesystem(ctx, nil)
-// or: image, _ := sb.SnapshotDirectory(ctx, "/project", nil)
-imageId := image.ImageID // e.g., "im-abc123"
+snapshotImage, _ := sb.SnapshotFilesystem(ctx, nil)
+// or: snapshotImage, _ := sb.SnapshotDirectory(ctx, "/project", nil)
+imageId := snapshotImage.ImageID // e.g., "im-abc123"
 
 // Later, delete the snapshot when no longer needed
 mc.Images.Delete(ctx, imageId, nil)

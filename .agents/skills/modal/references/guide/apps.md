@@ -141,9 +141,3 @@ Running [`modal run script.py`](/docs/cli/latest/run) will execute the `main`
 function locally, which would call the `f` function remotely. However you can
 instead run `modal run script.py::app.f` or `modal run script.py::app.g` to
 execute `f` or `g` directly.
-
-## Apps were once Stubs
-
-The `modal.App` class in the client was previously called `modal.Stub`. The
-old name was kept as an alias for some time, but from Modal 1.0.0 onwards,
-using `modal.Stub` will result in an error.

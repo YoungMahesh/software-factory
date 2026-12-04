@@ -21,6 +21,22 @@ class MyServer:
 ```
 
 
+## name
+
+```python
+name(self)
+```
+Name of the Server object.
+
+For Servers referenced with `Server.from_id()`, this is None until the Server is hydrated.
+
+**Usage**
+
+```python notest
+server = modal.Server.from_name("my-app", "MyServer")
+print(server.name)
+```
+
 ## object_id
 
 ```python

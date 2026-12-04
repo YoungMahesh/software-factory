@@ -40,6 +40,11 @@ Egress costs are also included in the Modal CLI and SDK, for example:
 In the SDK, use [`Workspace.billing`](/docs/sdk/py/latest/Workspace#billing)
 and [`Environment.billing`](/docs/sdk/py/latest/Environment#billing).
 
+The [Datadog](/docs/guide/datadog-integration) and
+[OpenTelemetry](/docs/guide/otel-integration) integrations also export
+`modal.network.egress.bytes` and `modal.network.ingress.bytes` per container,
+from the same counters used for billing.
+
 ## Is the allowance applied separately to each Environment?
 
 No. The allowance applies once to total egress across the entire Workspace.
