@@ -95,6 +95,7 @@ from ._tools import (
     REMOTE_T3_USAGE_LAYOUT,
     REMOTE_T3_USAGE_SLIM,
     REMOTE_WRITING_MODEL,
+    restore_refresh_files,
 )
 from ._versions import (
     CLAUDE_CODE_VERSION,
@@ -191,6 +192,7 @@ __all__ = [
     "REMOTE_T3_WRAPPER",
     "REMOTE_WRITING_MODEL",
     "REPO_ROOT",
+    "restore_refresh_files",
     "RUFF_INSTALL_COMMAND",
     "RUFF_VERSION",
     "SHARED_DIR",

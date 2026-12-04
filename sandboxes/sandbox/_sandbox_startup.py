@@ -1,4 +1,4 @@
-"""Apply factory-owned agent defaults before fresh or snapshot services start."""
+"""Apply factory-owned agent defaults, and a snapshot's usage-sync tools, before services start."""
 
 import json
 from typing import Any, Callable
@@ -6,6 +6,7 @@ from typing import Any, Callable
 from sandbox._t3_snapshot import snapshot_startup_args
 from sandbox.agent_config._compiler import CLAUDE_PATH, CODEX_PATH, compile_files
 from sandbox.agent_config._core import load_default
+from shared.image import restore_refresh_files
 
 
 CODEX_SYSTEM_CONFIG = CODEX_PATH
@@ -66,7 +67,8 @@ def _sandbox_has_t3(sandbox: Any) -> bool | None:
 
 # Passed by the launcher, rather than baked into startup.sh, so historical
 # snapshots receive current defaults too. No profile volume is modified, and a
-# failed write exits before any service starts. argv: JSON {path: text}, command...
+# failed write exits before any service starts. argv: JSON {path: text or
+# [text, mode]} (a bare text is written 0644), command...
 INSTALL_DEFAULTS = """
 import json
 import os
@@ -74,12 +76,13 @@ from pathlib import Path
 import shutil
 import sys
 
-for name, text in json.loads(sys.argv[1]).items():
+for name, value in json.loads(sys.argv[1]).items():
+    text, mode = (value, 0o644) if isinstance(value, str) else value
     path = Path(name)
     path.parent.mkdir(parents=True, exist_ok=True)
     temporary = path.with_name(path.name + '.tmp')
     temporary.write_text(text, encoding='utf-8')
-    temporary.chmod(0o644)
+    temporary.chmod(mode)
     temporary.replace(path)
 if os.environ.get('RESUME_SNAPSHOT') == '1' and not (Path('/opt/t3/t3').is_file() or shutil.which('t3')):
     for name in ('ENABLE_T3', 'ENABLE_BROWSER', 'ENABLE_T3_PERSISTENCE', 'T3_PORT', 'T3_USAGE_VOLUME'):
@@ -96,9 +99,15 @@ def sandbox_defaults(spec: dict[str, Any] | None = None) -> dict[str, str]:
 def sandbox_startup_args(
     branch: str, startup_script: str, *, from_snapshot: bool = False, defaults: dict[str, str] | None = None,
 ) -> tuple[str, ...]:
-    """Install system agent defaults, reset cloned identity, then start services."""
+    """Install system agent defaults, reset cloned identity, then start services.
+
+    A snapshot launch also reinstalls the usage-sync tools (`restore_refresh_files`): the image holds
+    the build the snapshot was captured from, whose sync may not know the volume's layout marker."""
     command = (
         snapshot_startup_args(branch, startup_script)
         if from_snapshot else ("bash", startup_script, branch)
     )
-    return ("python3", "-c", INSTALL_DEFAULTS, json.dumps(defaults or sandbox_defaults()), *command)
+    files: dict[str, Any] = dict(defaults or sandbox_defaults())
+    if from_snapshot:
+        files.update(restore_refresh_files())
+    return ("python3", "-c", INSTALL_DEFAULTS, json.dumps(files), *command)
