@@ -5,12 +5,12 @@ from collections.abc import Callable
 
 from sandbox.host_config import HostConfig
 
-from . import _factory, _fallback, _format, _host, _quota
+from . import _factory, _format, _host, _orchestration, _quota
 from ._plan import InvalidFile, SectionPlan, require_object
 
 logger = logging.getLogger(__name__)
 # Order of the sections in a file, a preview, and the dashboard.
-SECTION_IDS = (_host.ID, _factory.ID, _fallback.ID, _quota.ID)
+SECTION_IDS = (_host.ID, _factory.ID, _orchestration.ID, _quota.ID)
 
 
 class SettingsTransfer:
@@ -25,7 +25,7 @@ class SettingsTransfer:
         return {
             _host.ID: lambda incoming: _host.plan(self.config, incoming),
             _factory.ID: lambda incoming: _factory.plan(self.store, incoming),
-            _fallback.ID: lambda incoming: _fallback.plan(self.store, incoming),
+            _orchestration.ID: lambda incoming: _orchestration.plan(self.store, incoming),
             _quota.ID: lambda incoming: _quota.plan(self.store, incoming),
         }
 
@@ -34,14 +34,15 @@ class SettingsTransfer:
         return _format.build({
             _host.ID: _host.export(self.config),
             _factory.ID: _factory.export(self.store),
-            _fallback.ID: _fallback.export(self.store),
+            _orchestration.ID: _orchestration.export(self.store),
             _quota.ID: _quota.export(self.store),
         })
 
     def _plans(self, document, selected: list[str] | None = None) -> tuple[list[SectionPlan], list[str]]:
         sections = _format.read(document)
         planners = self._planners()
-        labels = {_host.ID: _host.LABEL, _factory.ID: _factory.LABEL, _fallback.ID: _fallback.LABEL, _quota.ID: _quota.LABEL}
+        labels = {_host.ID: _host.LABEL, _factory.ID: _factory.LABEL,
+                  _orchestration.ID: _orchestration.LABEL, _quota.ID: _quota.LABEL}
         wanted = [name for name in SECTION_IDS if name in sections and (selected is None or name in selected)]
         plans = [planners[name](require_object(labels[name], sections[name])) for name in wanted]
         return plans, [name for name in sections if name not in planners]

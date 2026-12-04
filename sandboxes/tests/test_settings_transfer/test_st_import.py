@@ -8,6 +8,7 @@ from st_support import CREDENTIAL, catalog, document
 
 HOST = "host_settings"
 FACTORY = "factory_settings"
+ORCHESTRATION = "orchestration_spec"
 QUOTA = "quota_refresher"
 NOT_IN_CATALOG = "Connect GitHub and refresh the Repository Catalog, then import again."
 
@@ -89,7 +90,7 @@ def test_import_never_reads_or_writes_the_credentials_record(target, make_transf
     file = document(host_settings={"git_name": "Ada", "test_token": "x"}, factory_settings={"writing_model": "codex-luna"},
                     quota_refresher={"interval_minutes": 60})
     make_transfer(target).preview(file)
-    make_transfer(target).apply(file, [HOST, FACTORY, QUOTA])
+    make_transfer(target).apply(file, [HOST, FACTORY, ORCHESTRATION, QUOTA])
     assert _state.CREDENTIALS_RECORD not in touched
     assert HostConfig(target).resolve("test_token") == CREDENTIAL
 
@@ -117,10 +118,11 @@ def test_default_repository_outside_the_catalog_is_skipped_telling_the_operator_
     target.save_factory_settings("antigravity-hydrogen-low", "acme/keep", None, None)
     catalog(target, "acme/keep")
     file = document(factory_settings={"writing_model": "codex-luna", "default_repository": "other/elsewhere"})
-    plan = section(make_transfer(target).apply(file, [FACTORY]), FACTORY)
+    plan = section(make_transfer(target).apply(file, [FACTORY, ORCHESTRATION]), FACTORY)
     assert NOT_IN_CATALOG in skipped(plan)["Default Repository"]
     saved = target.get_factory_settings()
-    assert saved.writing_model == "codex-luna" and saved.default_repository == "acme/keep"
+    assert target.get_agent_config()[0]["writing_model"]["selected"] == "codex-luna"
+    assert saved.default_repository == "acme/keep"
 
 
 def test_default_repository_inside_the_catalog_is_applied_with_the_catalogs_spelling(target, make_transfer):
@@ -143,35 +145,76 @@ def test_an_unsaved_default_repository_resets_the_target_to_never_configured(tar
 
 def test_writing_model_without_a_sign_in_is_applied_with_a_warning(target, make_transfer, monkeypatch):
     monkeypatch.delenv("CODEX_PROFILE_VOLUME_PREFIX", raising=False)
-    plan = section(make_transfer(target).apply(document(factory_settings={"writing_model": "codex-luna"}), [FACTORY]), FACTORY)
+    plan = section(make_transfer(target).apply(document(factory_settings={"writing_model": "codex-luna"}), [ORCHESTRATION]), ORCHESTRATION)
     assert plan["outcome"] == "applied" and plan["skipped"] == []
     assert len(plan["warnings"]) == 1 and "Codex" in plan["warnings"][0]
-    assert target.get_factory_settings().writing_model == "codex-luna"
+    assert target.get_agent_config()[0]["writing_model"]["selected"] == "codex-luna"
 
 
 def test_an_unknown_writing_model_is_skipped_and_the_current_one_stays(target, make_transfer):
     target.save_factory_settings("codex-luna", None, None, None)
-    plan = section(make_transfer(target).apply(document(factory_settings={"writing_model": "retired-model"}), [FACTORY]), FACTORY)
+    plan = section(make_transfer(target).apply(document(factory_settings={"writing_model": "retired-model"}), [ORCHESTRATION]), ORCHESTRATION)
     assert "Writing Model" in skipped(plan)
-    assert target.get_factory_settings().writing_model == "codex-luna"
+    assert target.get_agent_config()[0]["writing_model"]["selected"] == "codex-luna"
 
 
 def test_prompts_follow_the_default_when_null_and_an_invalid_one_is_skipped(target, make_transfer):
     target.save_factory_settings("codex-luna", None, "Custom template {{issues}}", "Custom prompt")
     file = document(factory_settings={"writing_model": "codex-luna", "work_on_issues_template": None, "issue_improvement_prompt": "  "})
-    plan = section(make_transfer(target).apply(file, [FACTORY]), FACTORY)
-    assert "Issue Improvement Prompt" in skipped(plan)
-    saved = target.get_factory_settings()
-    assert saved.work_on_issues_template is None and saved.issue_improvement_prompt == "Custom prompt"
+    plan = section(make_transfer(target).apply(file, [ORCHESTRATION]), ORCHESTRATION)
+    assert "Prompts" in skipped(plan)
+    assert "improvement_prompt" in skipped(plan)["Prompts"]
+    saved = target.get_agent_config()[0]["prompts"]
+    assert saved["work_on_issues_template"] == "Custom template {{issues}}"
+    assert saved["issue_improvement_prompt"] == "Custom prompt"
 
 
 def test_factory_section_statuses(target, make_transfer):
-    file = document(factory_settings={"writing_model": "codex-luna", "default_repository": None})
+    file = document(factory_settings={"default_repository": None})
     assert section(make_transfer(target).preview(file), FACTORY)["status"] == "new"
     make_transfer(target).apply(file, [FACTORY])
     assert section(make_transfer(target).preview(file), FACTORY)["status"] == "unchanged"
-    changed = document(factory_settings={"writing_model": "claude-haiku", "default_repository": None})
+    catalog(target, "acme/example")
+    changed = document(factory_settings={"default_repository": "acme/example"})
     assert section(make_transfer(target).preview(changed), FACTORY)["status"] == "changed"
+
+
+def test_customized_spec_round_trips_and_reports_status(target, make_transfer):
+    from sandbox.agent_config._core import load_default
+
+    spec = load_default()
+    spec["writing_model"] = {"selected": "codex-luna"}
+    file = {
+        "kind": "software-factory-settings-export", "schema_version": 2,
+        "sections": {ORCHESTRATION: {"customized": {"writing_model": spec["writing_model"]},
+                                     "following": [name for name in spec if name != "writing_model"]}},
+    }
+    assert section(make_transfer(target).preview(file), ORCHESTRATION)["status"] == "new"
+    make_transfer(target).apply(file, [ORCHESTRATION])
+    assert target.get_agent_config()[0]["writing_model"] == spec["writing_model"]
+    assert section(make_transfer(target).preview(file), ORCHESTRATION)["status"] == "unchanged"
+
+
+def test_a_literal_secret_in_the_spec_is_skipped_without_echoing_it(target, make_transfer):
+    from copy import deepcopy
+    from sandbox.agent_config._core import load_default
+
+    token = "secret-value-never-exported"
+    opencode = deepcopy(load_default()["opencode"])
+    opencode["settings"]["mcp"]["exa"]["headers"]["x-api-key"] = token
+    file = {
+        "kind": "software-factory-settings-export", "schema_version": 2,
+        "sections": {ORCHESTRATION: {"customized": {"opencode": opencode},
+                                     "following": [name for name in load_default() if name != "opencode"]}},
+    }
+
+    preview = section(make_transfer(target).preview(file), ORCHESTRATION)
+    assert "OpenCode" in skipped(preview)
+    assert token not in str(preview)
+    applied = section(make_transfer(target).apply(file, [ORCHESTRATION]), ORCHESTRATION)
+    assert "OpenCode" in skipped(applied)
+    assert token not in str(applied)
+    assert target.get_agent_config()[0]["opencode"] != opencode
 
 
 # --- Quota Refresher ---------------------------------------------------------------------------------------------
@@ -231,17 +274,21 @@ def test_selecting_nothing_or_an_absent_section_is_refused(target, make_transfer
 
 def test_a_newer_schema_version_is_refused_with_a_clear_message(target, make_transfer):
     file = {**document(), "schema_version": 99}
-    with pytest.raises(InvalidFile, match="schema version 99.*up to version 1.*Update this Factory"):
+    with pytest.raises(InvalidFile, match="schema version 99.*up to version 2.*Update this Factory"):
         make_transfer(target).preview(file)
     with pytest.raises(InvalidFile):
         make_transfer(target).apply(file, [HOST])
 
 
 def test_an_older_schema_version_is_migrated(target, make_transfer, monkeypatch):
-    monkeypatch.setattr("sandbox.settings_transfer._format.SCHEMA_VERSION", 2)
+    monkeypatch.setattr("sandbox.settings_transfer._format.SCHEMA_VERSION", 3)
     monkeypatch.setitem(
         __import__("sandbox.settings_transfer._format", fromlist=["MIGRATIONS"]).MIGRATIONS, 1,
         lambda doc: {**doc, "schema_version": 2, "sections": {HOST: {"git_name": doc["sections"]["name"]}}},
+    )
+    monkeypatch.setitem(
+        __import__("sandbox.settings_transfer._format", fromlist=["MIGRATIONS"]).MIGRATIONS, 2,
+        lambda doc: {**doc, "schema_version": 3},
     )
     old = {**document(name="Ada"), "schema_version": 1}
     assert section(make_transfer(target).apply(old, [HOST]), HOST)["outcome"] == "applied"
@@ -270,7 +317,7 @@ def test_export_from_one_host_imports_cleanly_on_another(store, target, make_tra
     store.save_factory_settings("codex-luna", None, "Do {{issues}}", None)
     make_transfer(store).apply(document(quota_refresher=POLICY), [QUOTA])
     exported = make_transfer(store).export()
-    result = make_transfer(target).apply(exported, ["host_settings", "factory_settings", "quota_refresher"])
-    assert [item["outcome"] for item in result["sections"]] == ["applied"] * 3
+    result = make_transfer(target).apply(exported, ["host_settings", "factory_settings", "orchestration_spec", "quota_refresher"])
+    assert [item["outcome"] for item in result["sections"]] == ["applied"] * 4
     assert all(item["skipped"] == [] for item in result["sections"])
     assert make_transfer(target).export()["sections"] == exported["sections"]
