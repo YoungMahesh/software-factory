@@ -39,6 +39,19 @@ def test_stages_only_available_entries_and_preserves_selection(tmp_path):
     assert (state / "profiles" / codex / "auth.json").exists()
 
 
+def test_characterizes_run_start_files_before_spec_delivery(tmp_path):
+    store = HostSignInStore(str(tmp_path / "factory.sqlite"))
+    task = SimpleNamespace(models=[])
+    state = tmp_path / "run-state"
+
+    with RuntimeCredentials(SimpleNamespace(db_path=store.path), task, "run-1", state, 300):
+        settings = json.loads((state / "t3/userdata/settings.json").read_text())
+        assert settings == RuntimeCredentials._base_settings()
+        assert not (state / "etc/codex/config.toml").exists()
+        assert not (state / "etc/claude-code/CLAUDE.md").exists()
+        assert not (state / "etc/claude-code/managed-settings.json").exists()
+
+
 def test_save_rejects_missing_malformed_or_symlinked_auth_without_publishing(tmp_path):
     store = HostSignInStore(str(tmp_path / "factory.sqlite"))
     codex = _ready(store, "codex", "A", {"auth.json": b'{"tokens":{"access_token":"a","refresh_token":"r"}}'})
