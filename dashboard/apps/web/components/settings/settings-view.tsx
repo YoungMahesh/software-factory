@@ -9,6 +9,7 @@ import { ConnectionsSection } from "./connections-section";
 import { GeneralSettingsSection } from "./general-section";
 import { HostDefaultsSection } from "./host-defaults-section";
 import { ModelFallbackSection } from "./model-fallback-section";
+import { OrchestrationSection } from "./orchestration-section";
 import { PromptsSection } from "./prompts-section";
 import { QuotaRefresherSection } from "./quota-refresher-section";
 import {
@@ -22,6 +23,7 @@ import { SettingsSidebar } from "./settings-sidebar";
 
 const SECTION_PANELS: Record<SettingsSectionId, ComponentType> = {
   general: GeneralSettingsSection,
+  orchestration: OrchestrationSection,
   prompts: PromptsSection,
   "host-defaults": HostDefaultsSection,
   connections: ConnectionsSection,
@@ -81,6 +83,7 @@ function SettingsContent({ initialSection }: { initialSection?: SettingsSectionI
   const lastSavedText = settings?.updated_at ? formatDate(settings.updated_at) : "not saved yet — using defaults";
   const dirtySections = drafts?.dirtySections ?? {
     general: false,
+    orchestration: false,
     prompts: false,
     "host-defaults": false,
     connections: false,

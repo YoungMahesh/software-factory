@@ -37,6 +37,12 @@ export interface ModelFallbackDraftState {
 }
 
 export interface SettingsDraftsValue {
+  orchestration: Record<string, unknown> | null;
+  setOrchestration: (value: Record<string, unknown> | null, dirty?: boolean) => void;
+  orchestrationDirty: boolean;
+  orchestrationYaml: string | null;
+  setOrchestrationYaml: (value: string | null, dirty?: boolean) => void;
+  orchestrationYamlDirty: boolean;
   general: GeneralDraft;
   setGeneral: (patch: GeneralDraft) => void;
   clearGeneral: () => void;
@@ -77,6 +83,10 @@ export function SettingsDraftsProvider({ children }: { children: ReactNode }) {
   const fallback = useModelFallback();
 
   const [general, setGeneralState] = useState<GeneralDraft>({});
+  const [orchestration, setOrchestration] = useState<Record<string, unknown> | null>(null);
+  const [orchestrationDirty, setOrchestrationDirty] = useState(false);
+  const [orchestrationYaml, setOrchestrationYamlState] = useState<string | null>(null);
+  const [orchestrationYamlDirty, setOrchestrationYamlDirty] = useState(false);
   const [applyResults, setApplyResults] = useState<ApplyWritingModelResult[] | null>(null);
   const [prompts, setPromptsState] = useState<PromptsDraft>({});
   const [hostValues, setHostValues] = useState<Record<string, string>>({});
@@ -164,6 +174,18 @@ export function SettingsDraftsProvider({ children }: { children: ReactNode }) {
   const quotaDirty = !!quotaSaved && !!quotaDraft && !policiesEqual(quotaDraft, quotaSaved);
 
   const value: SettingsDraftsValue = {
+    orchestration,
+    setOrchestration: (next, dirty = true) => {
+      setOrchestration(next);
+      setOrchestrationDirty(dirty);
+    },
+    orchestrationDirty,
+    orchestrationYaml,
+    setOrchestrationYaml: (next, dirty = true) => {
+      setOrchestrationYamlState(next);
+      setOrchestrationYamlDirty(dirty);
+    },
+    orchestrationYamlDirty,
     general,
     setGeneral,
     clearGeneral,
@@ -199,6 +221,7 @@ export function SettingsDraftsProvider({ children }: { children: ReactNode }) {
     },
     dirtySections: {
       general: generalDirty,
+      orchestration: orchestrationDirty || orchestrationYamlDirty,
       prompts: promptsDirty,
       "host-defaults": hostDefaultsDirty,
       connections: connectionsDirty,

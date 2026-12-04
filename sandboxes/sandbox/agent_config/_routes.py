@@ -6,6 +6,7 @@ from pydantic import BaseModel, ConfigDict
 import yaml
 
 from ._core import parse_yaml, validate_document, yaml_text
+from ._core import load_default
 from ._models import REGISTRY, SECTION_MODELS
 
 router = APIRouter(prefix="/api/agent-config", tags=["agent-config"])
@@ -49,10 +50,24 @@ def _validation_errors(message: str):
     return {"valid": False, "errors": errors}
 
 
+def _response(document, sections):
+    """Keep the original response contract and add editor-friendly structured data."""
+    defaults = load_default()
+    return {
+        "yaml": yaml_text(document),
+        "sections": sections,
+        "document": document,
+        "default_yaml": yaml_text(defaults),
+        "default_document": defaults,
+        "section_yaml": {name: yaml_text({name: value}) for name, value in document.items()},
+        "default_section_yaml": {name: yaml_text({name: value}) for name, value in defaults.items()},
+    }
+
+
 @router.get("")
 def get_agent_config():
     document, sections = _store().get_agent_config()
-    return {"yaml": yaml_text(document), "sections": sections}
+    return _response(document, sections)
 
 
 @router.get("/schema")
@@ -91,7 +106,7 @@ def put_agent_config(payload: YamlDocument | SectionsDocument):
             effective, sections = _store().save_agent_config(payload.sections, replace=payload.replace)
         except ValueError as exc:
             raise HTTPException(400, _validation_errors(str(exc))) from None
-    return {"yaml": yaml_text(effective), "sections": sections}
+    return _response(effective, sections)
 
 
 @router.post("/sections/{name}/reset")
@@ -100,7 +115,7 @@ def reset_agent_config_section(name: str):
         raise HTTPException(404, f"Unknown section '{name}'")
     _store().reset_agent_config_section(name)
     effective, sections = _store().get_agent_config()
-    return {"yaml": yaml_text(effective), "sections": sections}
+    return _response(effective, sections)
 
 
 @router.post("/apply")

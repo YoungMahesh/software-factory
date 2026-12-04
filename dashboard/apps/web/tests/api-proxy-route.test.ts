@@ -20,6 +20,25 @@ describe("dashboard API proxy route", () => {
     expect(proxyToControlPlane).toHaveBeenCalledWith(request, ["settings"]);
   });
 
+  it("forwards the Orchestration Spec read, write, validate, reset, and Apply routes", async () => {
+    const context = (...path: string[]) => ({ params: Promise.resolve({ path }) });
+    const read = new Request("http://localhost:3000/api/agent-config");
+    const schema = new Request("http://localhost:3000/api/agent-config/schema");
+    const write = new Request("http://localhost:3000/api/agent-config", { method: "PUT", body: JSON.stringify({ sections: {} }) });
+    const validate = new Request("http://localhost:3000/api/agent-config/validate", { method: "POST", body: JSON.stringify({ yaml: "" }) });
+    const reset = new Request("http://localhost:3000/api/agent-config/sections/prompts/reset", { method: "POST" });
+    const apply = new Request("http://localhost:3000/api/agent-config/apply", { method: "POST" });
+    await GET(read, context("agent-config"));
+    await GET(schema, context("agent-config", "schema"));
+    await PUT(write, context("agent-config"));
+    await POST(validate, context("agent-config", "validate"));
+    await POST(reset, context("agent-config", "sections", "prompts", "reset"));
+    await POST(apply, context("agent-config", "apply"));
+    for (const [request, path] of [[read, ["agent-config"]], [schema, ["agent-config", "schema"]], [write, ["agent-config"]], [validate, ["agent-config", "validate"]], [reset, ["agent-config", "sections", "prompts", "reset"]], [apply, ["agent-config", "apply"]]] as const) {
+      expect(proxyToControlPlane).toHaveBeenCalledWith(request, path);
+    }
+  });
+
   it("routes the OpenCode Sign-in PUT, check POST, and DELETE requests to the control plane proxy", async () => {
     const context = (...path: string[]) => ({ params: Promise.resolve({ path }) });
     const put = new Request("http://localhost:3000/api/opencode-admin", { method: "PUT", body: JSON.stringify({ key: "k" }) });

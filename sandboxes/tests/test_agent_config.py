@@ -111,6 +111,23 @@ def test_legacy_values_equal_to_builtin_remain_following(tmp_path):
     assert states["fallback"]["state"] == "following"
 
 
+def test_legacy_writing_model_prompts_and_fallback_saves_update_the_spec(tmp_path):
+    store = FactoryStateStore(db_path=tmp_path / "factory.db")
+    store.get_agent_config()
+    store.save_factory_settings("codex-luna", None, "Updated work template", "Updated issue prompt")
+    policy = Policy(enabled=True, rules=[{
+        "provider": "codex", "model": "primary",
+        "sequence": [{"provider": "codex", "instance_id": "codex", "model": "secondary"}],
+    }])
+    store.save_fallback_policy(policy)
+
+    document, _ = store.get_agent_config()
+    assert document["writing_model"]["selected"] == "codex-luna"
+    assert document["prompts"]["work_on_issues_template"] == "Updated work template"
+    assert document["prompts"]["issue_improvement_prompt"] == "Updated issue prompt"
+    assert document["fallback"] == policy.model_dump(mode="json")
+
+
 def test_noop_save_follows_default_and_hash_drift_is_reported(tmp_path, monkeypatch):
     store = FactoryStateStore(db_path=tmp_path / "factory.db")
     default = load_default()
@@ -152,7 +169,14 @@ def test_http_routes_read_validate_save_atomically_and_reset(tmp_path, monkeypat
     app = FastAPI()
     app.include_router(_routes.router)
     client = TestClient(app)
-    assert client.get("/api/agent-config").status_code == 200
+    read = client.get("/api/agent-config")
+    assert read.status_code == 200
+    read_body = read.json()
+    assert read_body["yaml"] and read_body["sections"]
+    assert read_body["document"]["subagents"]
+    assert read_body["default_document"]["subagents"]
+    assert "subagents:" in read_body["default_yaml"]
+    assert "subagents:" in read_body["section_yaml"]["subagents"]
     payload = {
         "sections": {
             "writing_model": {"selected": "codex-luna"},
@@ -168,7 +192,18 @@ def test_http_routes_read_validate_save_atomically_and_reset(tmp_path, monkeypat
     valid = client.put("/api/agent-config", json={"sections": {"writing_model": {"selected": "codex-luna"}}})
     assert valid.status_code == 200
     assert valid.json()["sections"]["writing_model"]["state"] == "customized"
-    assert client.post("/api/agent-config/sections/writing_model/reset").json()["sections"]["writing_model"]["state"] == "following"
+    assert valid.json()["document"]["writing_model"]["selected"] == "codex-luna"
+    reset = client.post("/api/agent-config/sections/writing_model/reset").json()
+    assert reset["sections"]["writing_model"]["state"] == "following"
+    assert reset["document"]["writing_model"] == reset["default_document"]["writing_model"]
+
+    from sandbox.agent_config import _apply
+    results = [{
+        "sandbox": {"id": "sbx-1", "name": "builder"}, "ok": True, "applied": ["writing_model"],
+        "needs_new_session": ["subagents"], "needs_relaunch": ["opencode"], "needs_new_sandbox": ["t3"],
+    }]
+    monkeypatch.setattr(_apply, "apply_to_running", lambda document: results)
+    assert client.post("/api/agent-config/apply").json() == {"results": results}
 
 
 def _stored_record(store):

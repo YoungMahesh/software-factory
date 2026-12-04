@@ -2,6 +2,7 @@ export type SettingsGroupId = "workspace" | "integrations" | "data";
 
 export type SettingsSectionId =
   | "general"
+  | "orchestration"
   | "prompts"
   | "host-defaults"
   | "connections"
@@ -79,6 +80,24 @@ export const SETTINGS_SECTIONS: readonly SettingsSectionMeta[] = [
         description: "Instructions followed by the Writing Model when improving a Scratchpad Issue Draft.",
         keywords: ["improve", "prompt", "scratchpad", "draft"],
       },
+    ],
+  },
+  {
+    id: "orchestration",
+    group: "workspace",
+    label: "Orchestration",
+    description: "Agent roles, model catalogs, prompts, and runtime defaults for new sandboxes.",
+    entries: [
+      { id: "settings-orchestration-structured", label: "Structured controls", description: "Schema-driven controls for every Orchestration Spec section.", keywords: ["agents", "subagents", "roles", "delegate", "models", "t3", "opencode"] },
+      { id: "settings-orchestration-schema-subagents", label: "Subagents", description: "Agent roles, delegate provider/model/effort, native models, ordered fallbacks, and model enforcement.", keywords: ["roles", "default", "lookup", "add", "edit", "remove", "provider", "model", "effort", "native", "fallback", "force_subagent_model", "off"] },
+      { id: "settings-orchestration-schema-t3", label: "T3 defaults", description: "Default T3 Code thread and runtime settings.", keywords: ["thread", "environment", "mode", "sandbox", "default", "worktree"] },
+      { id: "settings-orchestration-schema-models", label: "Model catalogs", description: "Writing and provider model catalog entries.", keywords: ["catalog", "writing", "provider", "model", "effort", "antigravity", "codex", "claude", "opencode"] },
+      { id: "settings-orchestration-schema-writing_model", label: "Writing Model spec", description: "Selected Writing Model catalog entry.", keywords: ["writing", "selected", "model", "scratchpad", "builder"] },
+      { id: "settings-orchestration-schema-fallback", label: "Model Fallback spec", description: "Ordered model fallback defaults for new enrollments.", keywords: ["fallback", "rules", "provider", "model", "sequence", "quota"] },
+      { id: "settings-orchestration-schema-prompts", label: "Prompt spec", description: "Work on Issues and Issue Improvement prompts.", keywords: ["prompts", "template", "work_on_issues_template", "issue_improvement_prompt", "scratchpad", "builder"] },
+      { id: "settings-orchestration-schema-opencode", label: "OpenCode spec", description: "OpenCode defaults and configuration.", keywords: ["opencode", "default", "provider", "model", "configuration"] },
+      { id: "settings-orchestration-yaml", label: "Raw YAML editor", description: "Edit, validate, compare, upload, and download the Orchestration Spec.", keywords: ["yaml", "validate", "diff", "upload", "download"] },
+      { id: "settings-orchestration-apply", label: "Apply to running sandboxes", description: "Apply the saved Orchestration Spec to running sandboxes.", keywords: ["apply", "running", "sandbox", "session", "relaunch"] },
     ],
   },
   {
@@ -231,6 +250,16 @@ const HASH_TO_SECTION: Record<string, SettingsSectionId> = {
   "settings-apply-results": "general",
   "settings-apply-btn": "general",
   "settings-prompts": "prompts",
+  "settings-orchestration-structured": "orchestration",
+  "settings-orchestration-schema-subagents": "orchestration",
+  "settings-orchestration-schema-t3": "orchestration",
+  "settings-orchestration-schema-models": "orchestration",
+  "settings-orchestration-schema-writing_model": "orchestration",
+  "settings-orchestration-schema-fallback": "orchestration",
+  "settings-orchestration-schema-prompts": "orchestration",
+  "settings-orchestration-schema-opencode": "orchestration",
+  "settings-orchestration-yaml": "orchestration",
+  "settings-orchestration-apply": "orchestration",
   "settings-work-on-issues": "prompts",
   "settings-issue-improvement": "prompts",
   "settings-host-defaults": "host-defaults",
