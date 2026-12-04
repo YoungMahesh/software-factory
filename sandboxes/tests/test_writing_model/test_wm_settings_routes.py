@@ -2,7 +2,6 @@
 
 import base64
 import json
-from types import SimpleNamespace
 from unittest.mock import MagicMock, patch
 
 from fastapi.testclient import TestClient
@@ -38,6 +37,17 @@ def test_requires_basic_auth(client):
         assert anonymous.get("/api/settings").status_code == 401
         assert anonymous.put("/api/settings", json={"writing_model": "codex-luna"}).status_code == 401
         assert anonymous.post("/api/settings/apply").status_code == 401
+        assert anonymous.post("/api/agent-config/apply").status_code == 401
+
+
+def test_generic_apply_route_uses_saved_effective_spec(client):
+    from sandbox.agent_config import _apply as agent_apply
+
+    with patch.object(agent_apply, "apply_to_running", return_value=[]) as run:
+        response = client.post("/api/agent-config/apply")
+    assert response.status_code == 200
+    assert response.json() == {"results": []}
+    run.assert_called_once_with(client.store.get_agent_config()[0])
 
 
 def test_defaults_seed_the_repository_and_offer_only_configured_providers(client):
@@ -99,6 +109,7 @@ def test_apply_endpoint_reports_each_running_sandbox(client):
 def sandbox_returning(output):
     process = MagicMock()
     process.stdout.read.return_value = output
+    process.wait.return_value = 0
     sandbox = MagicMock()
     sandbox.exec.return_value = process
     return sandbox
@@ -118,25 +129,54 @@ def test_apply_to_sandbox_runs_the_shared_script_and_parses_the_last_line():
     assert garbled["ok"] is False
 
 
-def test_apply_to_running_classifies_every_outcome():
+def test_apply_to_running_classifies_every_outcome(client):
     infos = [{"id": f"sb-{i}", "name": f"n{i}", "profile": "p", "running": True} for i in range(5)]
     infos.append({"id": "stopped", "name": "x", "profile": "p", "running": False})
     results = {
-        "sb-0": {"ok": True, "changed": True, "message": "set"},
-        "sb-1": {"ok": True, "changed": False, "message": "same"},
-        "sb-2": {"ok": False, "changed": False, "message": "T3 settings.json does not exist yet"},
-        "sb-3": {"ok": False, "changed": False, "message": "Writing Model X is not usable"},
+        "sb-0": {"ok": True, "changed": True, "message": "set", "applied": ["writing_model"]},
+        "sb-1": {"ok": True, "changed": False, "message": "same", "applied": ["/etc/codex/config.toml"]},
+        "sb-2": {"ok": False, "changed": False, "message": "T3 settings.json does not exist yet", "applied": []},
+        "sb-3": {"ok": False, "changed": False, "message": "Writing Model X is not usable", "applied": []},
     }
 
     def lookup(sandbox_id, profile):
-        return (None, profile, "gone") if sandbox_id == "sb-4" else (SimpleNamespace(id=sandbox_id), profile, None)
+        if sandbox_id == "sb-4":
+            return None, profile, "gone"
+        return sandbox_returning(json.dumps(results[sandbox_id])), profile, None
 
     with patch("sandbox.lifecycle.get_sandboxes", return_value=infos), \
-         patch("sandbox.lifecycle.lookup_sandbox", side_effect=lookup), \
-         patch.object(_apply, "apply_to_sandbox", side_effect=lambda sb, entry: results[sb.id]):
+         patch("sandbox.lifecycle.lookup_sandbox", side_effect=lookup):
         rows = _apply.apply_to_running("codex-luna")
     assert {r["sandbox_id"]: r["status"] for r in rows} == {
         "sb-0": "applied", "sb-1": "unchanged", "sb-2": "no_t3", "sb-3": "skipped", "sb-4": "unreachable"}
+
+
+def test_legacy_settings_apply_route_preserves_response_shape(client):
+    """The legacy route adapter must preserve these row fields and messages."""
+    cases = [
+        ({"ok": True, "changed": True, "message": "Writing Model Codex selected", "applied": ["writing_model"]}, "applied"),
+        ({"ok": True, "changed": False, "message": "Writing Model already selected", "applied": []}, "unchanged"),
+        ({"ok": False, "changed": False, "message": "T3 settings.json does not exist yet", "applied": []}, "no_t3"),
+        ({"ok": False, "changed": False, "message": "Writing Model X is not usable", "applied": []}, "skipped"),
+    ]
+    infos = [{"id": "sb-1", "name": "dev", "profile": "p", "running": True}]
+    for result, status in cases:
+        with patch("sandbox.lifecycle.get_sandboxes", return_value=infos), \
+             patch("sandbox.lifecycle.lookup_sandbox", return_value=(sandbox_returning(json.dumps(result)), "p", None)):
+            response = client.post("/api/settings/apply")
+        assert response.status_code == 200
+        assert response.json() == {"results": [{
+            "sandbox_id": "sb-1", "name": "dev", "profile": "p",
+            "status": status, "message": result["message"],
+        }]}
+    with patch("sandbox.lifecycle.get_sandboxes", return_value=infos), \
+         patch("sandbox.lifecycle.lookup_sandbox", return_value=(None, "p", "gone")):
+        response = client.post("/api/settings/apply")
+    assert response.status_code == 200
+    assert response.json() == {"results": [{
+        "sandbox_id": "sb-1", "name": "dev", "profile": "p",
+        "status": "unreachable", "message": "gone",
+    }]}
 
 
 def test_launch_entry_is_read_directly_inside_the_backend(client, monkeypatch):
