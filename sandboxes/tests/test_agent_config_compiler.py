@@ -30,6 +30,7 @@ When you call the T3 `delegate_task` tool and the user has not named a model or 
 
 OPENCODE_GOLDEN = {
     "$schema": "https://opencode.ai/config.json",
+    "websearch": {"provider": "exa"},
     "lsp": True,
     "provider": {"opencode-go": {"env": ["OPENCODE_GO_API_KEY"]}},
     "formatter": {"prettier": {
