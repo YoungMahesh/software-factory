@@ -241,6 +241,10 @@ A VM Sandbox with an XFCE graphical desktop available through noVNC Web Ingress.
 **Shared Base Image**:
 The factory-maintained starting filesystem shared by Standard Sandboxes and VM Sandboxes.
 
+**Image Manifest**:
+The YAML file `sandboxes/shared/image/manifest.yaml` that declares the Shared Base Image's pinned versions, apt packages, environment, install steps, staged tools and optional layers. A typed loader validates it and small interpreters compile it into the Modal image calls (ADR 0162).
+_Avoid_: Dockerfile, image config
+
 ### Snapshots and persistence
 
 **Filesystem Snapshot**:
@@ -430,7 +434,7 @@ The deployment-time configuration (the root `.env` file): the dashboard login, A
 _Avoid_: Factory Environment Configuration, environment configuration
 
 **Factory Registry**:
-A plain typed table in code that states one kind of fact the factory needs exactly once (the Host Configuration keys, the Provider Registry, the Launch Options, the Deploy Kinds). Everything else that needs the fact derives from it or is checked against it (ADR 0148, principle 12 of `VISION.md`).
+A plain typed table in code that states one kind of fact the factory needs exactly once (the Host Configuration keys, the Provider Registry, the Launch Options, the Deploy Kinds). Everything else that needs the fact derives from it or is checked against it (ADR 0148, principle 12 of `VISION.md`). The Orchestration Spec and the Image Manifest are recorded YAML exceptions (ADR 0155, ADR 0162).
 _Avoid_: Config table, constants file, Snapshot Registry (a different thing)
 
 **Generated Block**:

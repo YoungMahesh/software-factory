@@ -5,6 +5,7 @@ from __future__ import annotations
 from typing import Annotated, get_args, get_origin
 
 from pydantic import BaseModel
+
 from sandbox.agent_config._models import REGISTRY
 from sandbox.credentials_map import render_credentials_map
 from sandbox.host_config._docs import render_host_config_keys
@@ -36,6 +37,32 @@ def _nested_models(annotation, path: str, in_collection: bool = False):
         yield from _nested_models(arg, path, in_collection=in_collection)
 
 
+def render_image_tools() -> str:
+    """Render the pinned tooling of the Shared Base Image from its manifest."""
+    from shared.image._manifest import manifest
+
+    versions = manifest.versions
+    rows = (
+        ("Node.js", str(versions.node_major), "NodeSource"),
+        ("pnpm", versions.pnpm, "corepack"),
+        ("ruff", versions.ruff, "uv tool"),
+        ("uv", "latest", "Astral installer"),
+        ("SOPS", versions.sops, "GitHub release"),
+        ("cloudflared", "latest", "GitHub release"),
+        ("T3 Code", versions.t3_version, "GitHub release"),
+        ("Codex CLI", versions.codex_version, "npm"),
+        ("Claude Code", versions.claude_code_version, "npm"),
+        ("Antigravity", versions.antigravity_version, "Google release"),
+    )
+    lines = ["| Tool | Version | Provided by |", "| :--- | :--- | :--- |"]
+    lines += [f"| {name} | `{version}` | {source} |" for name, version, source in rows]
+    packages = ", ".join(f"`{package}`" for package in manifest.base.apt)
+    lines += ["", f"The base image also installs these apt packages: {packages}."]
+    layers = ", ".join(f"`{layer.id}`" for layer in manifest.layers)
+    lines += ["", f"Optional layers declared in the same manifest: {layers}."]
+    return "\n".join(lines)
+
+
 def render_orchestration_sections() -> str:
     """Render the Orchestration Spec section and field catalog from its schema registry."""
     lines = ["| Section | Field | Description |", "| --- | --- | --- |"]
@@ -63,6 +90,7 @@ GENERATORS: tuple[Generator, ...] = (
         "docs/reference/environment.md", "host-config-keys", render_host_config_keys
     ),
     Generator("docs/guides/cli.md", "launch-options", render_launch_options_table),
+    Generator("docs/architecture/runtimes.md", "image-tools", render_image_tools),
     Generator(
         "docs/guides/ai-tooling.md",
         "orchestration-sections",

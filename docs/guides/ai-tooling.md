@@ -54,7 +54,7 @@ T3 uses port `3775`, the sandbox instance name as its SSH alias, and the `t3code
 
 ### Changing the pinned T3 version
 
-The T3 version, release URL, and SHA-256 are pinned together in `sandboxes/shared/image/_versions.py` (`T3_VERSION`, `T3_TAR_URL`, and `T3_SHA256`; see [ADR 0152](../adr/0152-t3-code-is-part-of-every-development-sandbox.md)). Before changing them, make sure no sandbox is running and run `t3-usage-sync compact` under the old T3 version. This merges same-version usage-cache deltas into the base cache and deletes the compacted deltas. Then update the pin; T3's own cache migration can carry the history across versions.
+The T3 version and SHA-256 are pinned in `sandboxes/shared/image/manifest.yaml` under `versions` and exposed as `T3_VERSION`, `T3_TAR_URL`, and `T3_SHA256` by `sandboxes/shared/image/_versions.py` (see [ADR 0152](../adr/0152-t3-code-is-part-of-every-development-sandbox.md) and [ADR 0162](../adr/0162-the-sandbox-image-is-declared-in-one-manifest.md)). Before changing them, make sure no sandbox is running and run `t3-usage-sync compact` under the old T3 version. This merges same-version usage-cache deltas into the base cache and deletes the compacted deltas. Then update the pin; T3's own cache migration can carry the history across versions.
 
 ### Codex subagent configuration
 
