@@ -54,3 +54,58 @@ def test_stage_credentials_are_required_and_named_without_a_value(monkeypatch):
 def test_the_modal_check_reads_the_cloned_repository_venv():
     _label, check = live.STAGE_CHECKS["modal"]
     assert "$TARGET_DIR/.venv/bin/modal" in check
+
+class _FakeStdout:
+    def __init__(self, text: str):
+        self._text = text
+
+    def read(self) -> str:
+        return self._text
+
+
+class _FakeProc:
+    def __init__(self, text: str):
+        self.stdout = _FakeStdout(text)
+
+
+class _FakeSandbox:
+    def __init__(self, *outputs: str):
+        self.outputs = list(outputs)
+        self.calls: list[tuple] = []
+
+    def exec(self, *args):
+        self.calls.append(args)
+        return _FakeProc(self.outputs.pop(0))
+
+
+def test_wait_for_stages_polls_until_each_stage_is_ready(monkeypatch):
+    monkeypatch.setattr(live.time, "sleep", lambda _seconds: None)
+    sandbox = _FakeSandbox("STAGE_MISSING", "STAGE_READY")
+    missing = live.wait_for_stages(
+        sandbox,
+        "/root/software-factory",
+        {"t3": ("T3 Code", "check-t3")},
+        timeout=5,
+        poll_interval=0,
+    )
+    assert missing == []
+    assert len(sandbox.calls) == 2
+    assert "TARGET_DIR=/root/software-factory;" in sandbox.calls[0][2]
+
+
+def test_wait_for_stages_reports_stages_that_never_became_ready(monkeypatch):
+    monkeypatch.setattr(live.time, "sleep", lambda _seconds: None)
+    sandbox = _FakeSandbox("STAGE_MISSING")
+    missing = live.wait_for_stages(
+        sandbox,
+        "/root/software-factory",
+        {"t3": ("T3 Code", "check-t3")},
+        timeout=0,
+        poll_interval=0,
+    )
+    assert missing == ["T3 Code"]
+
+
+def test_the_parser_accepts_a_stage_timeout():
+    args = live.create_parser().parse_args(["--stage-timeout", "42"])
+    assert args.stage_timeout == 42

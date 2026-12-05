@@ -1,0 +1,393 @@
+# The Shared Base Image and its optional layers, declared once (ADR 0162).
+#
+# `base` is the image every Development Sandbox starts from. `layers` are the
+# optional images applied by `build_sandbox_image`; their ids and order are the
+# Launch Option registry's `image_layers` and their `rank` is the order Modal
+# has cached. Edit this file, then run `pytest`; the golden tests pin the
+# compiled command text and order.
+#
+# A `run` step is literal shell. A `template` step substitutes `{{ name }}`
+# from `_versions.py`'s VERSION_CONTEXT. The typed steps render the common
+# versioned installs so a pin appears only under `versions`.
+version: 1
+
+versions:
+  node_major: 24
+  pnpm: "12.25.1"
+  ruff: "0.17.6"
+  sops: "v3.13.3"
+  t3_version: "0.1.11"
+  t3_sha256: "2b691c07f5bcb5adea4a863d5324aae7db21bd6d82280cec7787836dcaa013e1"
+  codex_version: "0.171.0"
+  claude_code_version: "2.1.332"
+  antigravity_version: "1.5.15"
+  antigravity_build: "5514532022517760"
+  antigravity_sha512: "af3f0be58b8475940d79f9abea19e762ecc3d265ea9f56cff8dd805e27ba299b44a305a79504a7ffe6ebdfa29a294c56edc4caed1875990bfaf2fef1508ec8b0"
+  antigravity_bytes: 273879752
+
+base:
+  image:
+    registry: ubuntu:24.04
+    python: "3.12"
+
+  env:
+    DEBIAN_FRONTEND: noninteractive
+    UV_TOOL_DIR: /opt/uv-tools
+    UV_TOOL_BIN_DIR: /usr/local/bin
+    IS_SANDBOX: "1"
+
+  apt:
+    - curl
+    - git
+    - gh
+    - htop
+    - jq
+    - openssh-server
+    - wget
+    - docker.io
+    - docker-buildx
+    - docker-compose-v2
+    - unzip
+    - ripgrep
+    - age
+    - tree
+    - lsof
+    - psmisc
+    - fd-find
+    - python3
+    - python3-pip
+    - python3-venv
+    - python-is-python3
+    # Core POSIX, archive, and text utilities
+    - file
+    - bsdextrautils
+    - bc
+    - gettext-base
+    - xxd
+    - dos2unix
+    - zip
+    - zstd
+    # Network and process debugging
+    - dnsutils
+    - iputils-ping
+    - rsync
+    - socat
+    - strace
+    # Database clients matching Resource Plane and local state workflows
+    - postgresql-client
+    - sqlite3
+    # Shell formatting and minimal SSH ergonomics
+    - shfmt
+    - tmux
+    - nano
+    # System libraries and fonts required by headless Chromium/Chrome and T3 Code browser
+    - libnss3
+    - libatk1.0-0t64
+    - libatk-bridge2.0-0t64
+    - libatspi2.0-0t64
+    - libdbus-1-3
+    - libx11-6
+    - libxcb1
+    - libxcomposite1
+    - libxdamage1
+    - libxext6
+    - libxfixes3
+    - libxrandr2
+    - libxkbcommon0
+    - libgbm1
+    - libasound2t64
+    - libexpat1
+    - fontconfig
+    - fonts-liberation
+
+  install:
+    - kind: node
+      major: node_major
+    - kind: corepack
+      pnpm: pnpm
+    - kind: download
+      repo: getsops/sops
+      version: sops
+      asset: "sops-{version}.linux.amd64"
+      destination: /usr/local/bin/sops
+      chmod: true
+    - kind: download
+      url: "https://github.com/cloudflare/cloudflared/releases/latest/download/cloudflared-linux-amd64"
+      destination: /usr/local/bin/cloudflared
+      chmod: true
+    - kind: uv
+      install_dir: /usr/local/bin
+    - kind: uv_tool
+      name: ruff
+      version: ruff
+      python: python3
+    - kind: symlink
+      target: /usr/bin/fdfind
+      link: /usr/local/bin/fd
+    # Configure global pip defaults to allow non-venv installs when needed
+    - kind: run
+      command: >-
+        mkdir -p /etc && printf '[global]\nbreak-system-packages = true\n' > /etc/pip.conf
+    # Configure SSH daemon
+    - kind: run
+      command: mkdir -p /run/sshd /root/.ssh /etc/ssh/sshd_config.d
+    - kind: run
+      command: echo 'PermitRootLogin prohibit-password' > /etc/ssh/sshd_config.d/modal.conf
+    - kind: run
+      command: echo 'PubkeyAuthentication yes' >> /etc/ssh/sshd_config.d/modal.conf
+    - kind: run
+      command: echo 'PasswordAuthentication no' >> /etc/ssh/sshd_config.d/modal.conf
+    - kind: run
+      command: ssh-keygen -A
+
+  tools:
+    - name: startup
+      source: shared/startup.sh
+      install: /root/.startup/startup.sh
+    - name: aliases-bash
+      source: shared/aliases.bash
+      install: /root/.bash_aliases
+    - name: gitconfig
+      source: shared/gitconfig
+      install: /root/.gitconfig
+    - name: setup
+      source: scripts/setup.sh
+      install: /root/.scripts/setup.sh
+      chmod: group_last
+    - name: ghls
+      source: scripts/ghls
+      install: /usr/local/bin/ghls
+      chmod: group
+      in_scripts_dir: true
+    - name: ghpr
+      source: scripts/ghpr
+      install: /usr/local/bin/ghpr
+      chmod: group
+      in_scripts_dir: true
+    - name: ghclone
+      source: scripts/ghclone
+      install: /usr/local/bin/ghclone
+      chmod: group
+      in_scripts_dir: true
+    - name: push-repo-env
+      source: scripts/push_repo_env.py
+      install: /usr/local/bin/push-repo-env
+      chmod: group
+      in_scripts_dir: true
+      bin_aliases: [push_repo_env.py]
+    - name: pull-repo-env
+      source: scripts/pull_repo_env.py
+      install: /usr/local/bin/pull-repo-env
+      chmod: group
+      in_scripts_dir: true
+      bin_aliases: [pull_repo_env.py]
+    - name: create-db
+      source: scripts/create_db.py
+      install: /usr/local/bin/create-db
+      chmod: group
+      in_scripts_dir: true
+      bin_aliases: [create_db.py]
+    - name: create-s3
+      source: scripts/create_s3.py
+      install: /usr/local/bin/create-s3
+      chmod: group
+      in_scripts_dir: true
+      bin_aliases: [create_s3.py]
+    - name: create-app
+      source: scripts/create_app.py
+      install: /usr/local/bin/create-app
+      chmod: group
+      in_scripts_dir: true
+      bin_aliases: [create_app.py]
+    - name: t3-usage-sync
+      source: shared/t3_usage_sync.py
+      install: /usr/local/bin/t3-usage-sync
+      chmod: group
+      in_scripts_dir: true
+      bin_aliases: [t3_usage_sync]
+      refresh_on_restore: true
+    - name: t3-usage-layout
+      source: shared/t3_usage_layout.py
+      install: /usr/local/bin/t3_usage_layout.py
+      refresh_on_restore: true
+    - name: t3-usage-slim
+      source: shared/t3_usage_slim.py
+      install: /usr/local/bin/t3_usage_slim.py
+      refresh_on_restore: true
+    - name: t3-usage-roots
+      source: shared/t3_usage_roots.py
+      install: /usr/local/bin/t3_usage_roots.py
+      refresh_on_restore: true
+    - name: writing-model
+      source: shared/writing_model.py
+      install: /usr/local/lib/factory/writing_model.py
+    - name: post-checkout
+      source: shared/git-hooks/post-checkout
+      install: /root/.git-hooks/post-checkout
+      chmod: after_links
+    - name: desktop-service
+      source: shared/desktop-service
+      install: /usr/local/bin/desktop-service
+      chmod: group
+
+  startup_stages:
+    source: shared/startup.d
+    install: /root/.startup/startup.d
+
+  skills:
+    source: shared/skills
+    install: /root/.agents/skills
+    prepare: mkdir -p /root/.gemini/config
+    links:
+      - target: /root/.agents/skills
+        link: /root/.gemini/config/skills
+
+layers:
+  - id: react_native
+    rank: 10
+    env:
+      DEBIAN_FRONTEND: noninteractive
+      ANDROID_HOME: /opt/android-sdk
+      ANDROID_SDK_ROOT: /opt/android-sdk
+      JAVA_HOME: /usr/lib/jvm/java-17-openjdk-amd64
+    apt:
+      - openjdk-17-jdk
+      - watchman
+    install:
+      - kind: npm_global
+        ignore_scripts: true
+        packages:
+          - {name: "@expo/ngrok"}
+      - kind: run
+        command: mkdir -p /opt/android-sdk/cmdline-tools
+      - kind: run
+        command: >-
+          curl -fsSL https://dl.google.com/android/repository/commandlinetools-linux-11076708_latest.zip -o /tmp/cmdline-tools.zip
+      - kind: run
+        command: unzip -q /tmp/cmdline-tools.zip -d /opt/android-sdk/cmdline-tools
+      - kind: run
+        command: mv /opt/android-sdk/cmdline-tools/cmdline-tools /opt/android-sdk/cmdline-tools/latest
+      - kind: run
+        command: rm -f /tmp/cmdline-tools.zip
+      - kind: run
+        command: >-
+          yes | /opt/android-sdk/cmdline-tools/latest/bin/sdkmanager --licenses > /dev/null || true
+      - kind: run
+        command: >-
+          /opt/android-sdk/cmdline-tools/latest/bin/sdkmanager 'platform-tools' 'platforms;android-34' 'build-tools;34.0.0' 'cmake;3.22.1' 'ndk;26.1.10909125'
+      - kind: run
+        command: mkdir -p /root/.gradle /run/user/0
+    path_prefixes:
+      - /opt/android-sdk/cmdline-tools/latest/bin
+      - /opt/android-sdk/platform-tools
+
+  - id: t3_opencode
+    rank: 20
+    install:
+      - kind: run
+        command: curl -fsSL https://opencode.ai/v2/install | bash
+    files:
+      - name: codexprofile
+        source: scripts/codexprofile
+        install: /usr/local/bin/codexprofile
+      - name: claudeprofile
+        source: scripts/claudeprofile
+        install: /usr/local/bin/claudeprofile
+    path_prefixes:
+      - /root/.opencode/bin
+
+  - id: browser
+    rank: 30
+    install:
+      - kind: run
+        command: uvx playwright install --with-deps chromium
+      - kind: run
+        command: chmod -R 777 /root/.cache/ms-playwright 2>/dev/null || true
+
+  - id: modal_tooling
+    rank: 40
+    install:
+      - kind: run
+        command: python3 -m venv /opt/modal-env
+      - kind: run
+        command: /opt/modal-env/bin/pip install --upgrade modal
+      - kind: run
+        command: mkdir -p /root/.modal
+    path_prefixes:
+      - /opt/modal-env/bin
+
+  - id: t3_runtime
+    rank: 50
+    install:
+      - kind: run
+        command: chmod 755 /usr/local/bin/codexprofile
+      - kind: run
+        command: chmod 755 /usr/local/bin/claudeprofile
+      - kind: npm_global
+        packages:
+          - {name: "@openai/codex", version: codex_version}
+          - {name: "@anthropic-ai/claude-code", version: claude_code_version}
+      - kind: run
+        command: mkdir -p /opt/t3
+      - kind: template
+        command: curl -fsSL {{ t3_tar_url }} -o /tmp/t3.tar.gz
+      - kind: template
+        command: echo '{{ t3_sha256 }}  /tmp/t3.tar.gz' | sha256sum -c -
+      - kind: run
+        command: tar -xzf /tmp/t3.tar.gz -C /opt/t3 --strip-components=1
+      - kind: run
+        command: rm -f /tmp/t3.tar.gz
+      - kind: symlink
+        target: /opt/t3/t3
+        link: /usr/local/bin/t3
+      - kind: python_constant
+        name: T3_PATCH_SCRIPT
+      - kind: template
+        command: mkdir -p {{ t3_antigravity_version_dir }}
+      - kind: template
+        command: curl -fsSL {{ t3_antigravity_url }} | tar -xz -C {{ t3_antigravity_version_dir }}
+      - kind: template
+        command: chmod 0755 {{ t3_antigravity_version_dir }}/antigravity
+      - kind: template
+        command: >-
+          echo '{{ t3_install_complete_json }}' > {{ t3_antigravity_version_dir }}/.install-complete.json
+      - kind: template
+        command: >-
+          echo '{{ t3_active_json }}' > {{ t3_antigravity_managed_dir }}/active.json
+      - kind: run
+        command: /opt/t3/t3 browser setup
+    files:
+      - name: t3-keybindings
+        source: shared/t3-keybindings.json
+        install: /root/.t3/userdata/keybindings.json
+      - name: t3-wrapper
+        source: shared/t3-wrapper.sh
+        install: /usr/local/bin/t3
+
+  - id: xfce
+    rank: 60
+    apt:
+      - xfce4
+      - xfce4-terminal
+      - dbus-x11
+      - tigervnc-standalone-server
+      - tigervnc-tools
+      - novnc
+      - websockify
+      - xdotool
+      - scrot
+    install:
+      - kind: run
+        command: >-
+          wget -q -O /tmp/chrome.deb https://dl.google.com/linux/direct/google-chrome-stable_current_amd64.deb
+      - kind: run
+        command: apt-get install -y /tmp/chrome.deb && rm -f /tmp/chrome.deb
+      - kind: run
+        command: >-
+          sed -i 's/CLEANUP => 1/CLEANUP => 0/' /usr/share/perl5/TigerVNC/Wrapper.pm 2>/dev/null || true
+      - kind: run
+        command: >-
+          sed -i 's|"$HERE/chrome"|"$HERE/chrome" --no-sandbox --disable-dev-shm-usage|' /opt/google/chrome/google-chrome 2>/dev/null || true
+      - kind: run
+        command: >-
+          sed -i 's|Exec=/usr/bin/google-chrome-stable|Exec=/usr/bin/google-chrome-stable --no-sandbox --disable-dev-shm-usage|' /usr/share/applications/google-chrome.desktop 2>/dev/null || true

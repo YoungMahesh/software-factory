@@ -222,9 +222,9 @@ def test_the_template_pins_one_pnpm_version_everywhere():
         assert f"corepack prepare pnpm@{PNPM} --activate" in text, dockerfile
     # The sandbox image activates the same pnpm, so a sandbox can reinstall the factory's URL tarballs (`create-app`,
     # `projects verify`'s gate) without a download. Repos that pin their own `packageManager` keep it through corepack.
-    # The sandbox image builds its `corepack prepare` command from PNPM_VERSION in shared/image/_versions.py.
-    image_versions = (REPO / "sandboxes/shared/image/_versions.py").read_text(encoding="utf-8")
-    assert f'PNPM_VERSION = "{PNPM}"' in image_versions
+    # The sandbox image builds its `corepack prepare` command from the pnpm pin in shared/image/manifest.yaml.
+    image_manifest = yaml.safe_load((REPO / "sandboxes/shared/image/manifest.yaml").read_text(encoding="utf-8"))
+    assert image_manifest["versions"]["pnpm"] == PNPM
     for workflow in sorted(WORKFLOWS.glob("app-template-*.yml")):
         text = workflow.read_text(encoding="utf-8")
         versions = re.findall(r"npm install --global pnpm@(\S+)", text)
