@@ -195,6 +195,7 @@ The API retains its existing `/api/apps` routes and `app_id` fields for Builder 
 | `POST` | `/api/automations/{task_id}/enable` | Basic | Enable or pause the daily schedule; enabling requires a ready task and Provider Sign-ins |
 | `POST` | `/api/automations/{task_id}/run` | Basic | Queue a manual Automation Run |
 | `GET` | `/api/automation-runs/{run_id}` | Basic | Read one run, including attempts, logs, and publication state |
+| `GET` | `/api/automation-runs/{run_id}/canvas` | Basic | Read the run, its task, and the normalized T3 orchestrator and subagent snapshot for the run canvas |
 | `POST` | `/api/automation-runs/{run_id}/cancel` | Basic | Cancel an active Automation Run |
 | `POST` | `/api/automation-runs/{run_id}/resume` | Basic | Create an explicit continuation for a resumable run state |
 | `GET` | `/api/automations/credentials` | Basic | List registration credential IDs and repository scopes without secrets |

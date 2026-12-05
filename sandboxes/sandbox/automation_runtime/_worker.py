@@ -113,12 +113,13 @@ class AutomationWorker:
         except AutomationConflict:
             # The lease expired or a successor fenced this worker. Do not write over it.
             pass
-        except Exception:
+        except Exception as exc:
             latest = self.store.get_run(run.id)
             if latest and latest.status not in {"cancelled", "cancel_requested"}:
                 try:
                     self.store.update_run(run.id, fence=fence, status="failed",
-                                          error="Automation runtime failed", finished_at=datetime.now(timezone.utc).isoformat())
+                                          error=f"Automation runtime failed: {type(exc).__name__}: {exc}",
+                                          finished_at=datetime.now(timezone.utc).isoformat())
                 except AutomationConflict:
                     pass
         finally:

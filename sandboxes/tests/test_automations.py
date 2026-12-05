@@ -296,3 +296,20 @@ def test_skill_validation_next_run_and_bad_credential_status(tmp_path):
                             headers={"X-Automation-Credential-Id": "bad", "X-Automation-Credential": "bad"})
     assert bad_check.status_code == 403
 
+
+
+def test_run_list_omits_orchestration_but_canvas_returns_it(tmp_path):
+    store, svc = setup(tmp_path)
+    task = ready(svc, draft(svc))
+    run = svc.run_now(task.id)
+    store.update_run(run.id, orchestration={
+        "captured_at": "2026-12-05T12:00:00+00:00",
+        "subtasks": [{"id": "thread-child", "title": "Inspect", "status": "running"}],
+    })
+
+    listed = svc.list()["runs"][0]
+    assert "orchestration" not in listed
+
+    canvas = svc.canvas(run.id)
+    assert canvas["task"]["name"] == "Nightly"
+    assert canvas["run"]["orchestration"]["subtasks"][0]["title"] == "Inspect"
