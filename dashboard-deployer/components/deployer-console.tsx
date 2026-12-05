@@ -29,6 +29,11 @@ import {
   type DocsDeployRecord,
   type ResourcesDeployRecord,
 } from "@/lib/deploy-types";
+import {
+  getDeploymentBlockers,
+  type DeploymentTarget,
+} from "@/lib/deployment-controls";
+import { useDeploymentWebMcp } from "@/lib/webmcp/use-deployment-webmcp";
 import { CommitComparisonPanel } from "./commit-comparison-panel";
 
 type ConfirmTarget = "dashboard" | "resources" | "docs" | "retry" | null;
@@ -336,6 +341,8 @@ export function DeployerConsole() {
   const [confirmTarget, setConfirmTarget] = useState<ConfirmTarget>(null);
   const [bannerError, setBannerError] = useState<string | null>(null);
 
+  useDeploymentWebMcp();
+
   const loadStatus = useCallback(async (withSpinner = false) => {
     if (withSpinner) setLoading(true);
     try {
@@ -470,6 +477,20 @@ export function DeployerConsole() {
   const dashboardDeployRunning = submittingDashboard || isActiveDashboardDeploy(activeDeploy);
   const resourcesDeployRunning = submittingResources || isActiveResourcesDeploy(activeResourcesDeploy);
   const docsDeployRunning = submittingDocs || isActiveDocsDeploy(activeDocsDeploy);
+  const latestDeployments = {
+    dashboard: activeDeploy,
+    resources: activeResourcesDeploy,
+    docs: activeDocsDeploy,
+  };
+  const deploymentBlockers = (target: DeploymentTarget) =>
+    getDeploymentBlockers(target, status, latestDeployments, {
+      loading,
+      submitting: {
+        dashboard: submittingDashboard,
+        resources: submittingResources,
+        docs: submittingDocs,
+      },
+    });
   const targetDomain = status?.apps_base_domain ?? "App Base Domain";
   const resourcesDomain = status?.apps_base_domain
     ? `resources.${status.apps_base_domain}`
@@ -481,7 +502,6 @@ export function DeployerConsole() {
   const resourcesTargetUrl = status?.resources_target_url ?? activeResourcesDeploy?.target_url ?? null;
   const docsTargetUrl = status?.docs_target_url ?? activeDocsDeploy?.target_url ?? null;
   const cpVersion = status?.control_plane_version;
-  const cpDisabled = loading || status?.deployment_backend_configured === false;
 
   return (
     <div className="min-h-screen flex flex-col bg-canvas text-ink">
@@ -547,7 +567,7 @@ export function DeployerConsole() {
             </>
           }
           buttonLabel="Deploy Factory Dashboard"
-          buttonDisabled={dashboardDeployRunning || resourcesDeployRunning || Boolean(activeDeploy?.recovery_required || activeResourcesDeploy?.recovery_required) || cpDisabled}
+          buttonDisabled={deploymentBlockers("dashboard").length > 0}
           deployRunning={dashboardDeployRunning}
           activeDeploy={activeDeploy}
           onDeployClick={() => setConfirmTarget("dashboard")}
@@ -590,7 +610,7 @@ export function DeployerConsole() {
             </>
           }
           buttonLabel="Deploy Resources Dashboard"
-          buttonDisabled={resourcesDeployRunning || dashboardDeployRunning || Boolean(activeDeploy?.recovery_required || activeResourcesDeploy?.recovery_required) || cpDisabled}
+          buttonDisabled={deploymentBlockers("resources").length > 0}
           deployRunning={resourcesDeployRunning}
           activeDeploy={activeResourcesDeploy}
           onDeployClick={() => setConfirmTarget("resources")}
@@ -619,7 +639,7 @@ export function DeployerConsole() {
             </>
           }
           buttonLabel="Deploy Factory Docs"
-          buttonDisabled={docsDeployRunning || Boolean(activeDocsDeploy?.recovery_required) || cpDisabled}
+          buttonDisabled={deploymentBlockers("docs").length > 0}
           deployRunning={docsDeployRunning}
           activeDeploy={activeDocsDeploy}
           onDeployClick={() => setConfirmTarget("docs")}

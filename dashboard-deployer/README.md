@@ -27,6 +27,18 @@ The **Factory Dashboard** card shows the **Live Dashboard Commit** (what the run
 
 Loading or reloading the page never contacts GitHub. Only the card's **Refresh from GitHub** button does, then Deployment Backend saves the result with the time of the last successful lookup. A failed lookup keeps the saved result and shows when the latest attempt failed and why (a rate-limit failure includes GitHub's reset time). If the live dashboard commit changes after a deployment, its card shows "Not checked for this commit" until the next refresh. Against a Deployment Backend that predates this feature, the card shows "Deployment Backend needs upgrading"; upgrade Deployment Backend first, then this dashboard.
 
+## WebMCP tools (experimental)
+
+When the browser exposes `document.modelContext` (or the legacy `navigator.modelContext`), the console registers three read-only WebMCP tools:
+
+- **`get_deployment_status`** — domains, deployer and Factory Backend versions, live commits and reachability, each target's latest deployment summary, `deployable`/`blocked_reasons`, backend errors, and `poll_after_ms` (2500 while a job is active).
+- **`get_deployment`** — one target's latest or specified deployment, with status, current step, commit, error, recovery flag, and optional bounded logs (`include_logs`, `log_tail` capped at 200).
+- **`get_commit_comparison`** — the saved live-vs-main comparison and lookup freshness. It never contacts GitHub.
+
+The tools are read-only: they cannot deploy, retry, or refresh commits. They use the page's existing Basic Auth session, return the same facts the console renders, and share `getDeploymentBlockers` with the deploy buttons so an agent's blocked reason matches the disabled state. Tool results mark logs, backend errors, commit messages, and recovery commands as untrusted content; the recovery command is for operator review, not execution.
+
+WebMCP is an early-preview draft, not a W3C standard. Chrome runs it as an origin trial from Chrome 149, and this dashboard deliberately ships no origin-trial token, so ordinary Chrome users see no change. For local verification, launch a headed Chrome for Testing 159 with `--enable-features=WebMCP` (the API was absent in the headless probe) and inspect `document.modelContext.getTools()`; with the flag, the list should contain the three tools above. The T3 desktop browser cannot be launched with that flag and only exercises the no-API fallback.
+
 ## Local Development
 
 Install workspace dependencies from the repository root:
