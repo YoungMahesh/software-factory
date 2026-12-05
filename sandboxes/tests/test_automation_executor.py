@@ -221,7 +221,7 @@ def test_cancel_and_deadline_are_stops():
 def test_recovery_uses_saved_active_attempt_without_dispatch():
     value, container = executor(), Container([projection("running")])
     value._load_meta = lambda *_args: {"attempts": [], "thread_id": "thread-1", "active_run_id": "t3-1"}
-    value._wait = lambda *_args: projection("completed")
+    value._wait = lambda *_args: (projection("completed"), "t3-1")
     value._record_attempt = lambda _run, _fence, _container, attempts, _index, outcome, run_id: attempts.append(
         {"run_id": run_id, "status": outcome.status, "quota_exhausted": outcome.quota_exhausted})
     value._save_meta = lambda *_args: None

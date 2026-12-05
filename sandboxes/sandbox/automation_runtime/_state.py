@@ -1,4 +1,5 @@
 """Controller-owned checkpoints, outside all mounts writable by an agent."""
+
 import json
 from pathlib import Path
 import re
@@ -7,7 +8,11 @@ import uuid
 
 
 def get_attr_or_key(value, name, default=None):
-    return value.get(name, default) if isinstance(value, dict) else getattr(value, name, default)
+    return (
+        value.get(name, default)
+        if isinstance(value, dict)
+        else getattr(value, name, default)
+    )
 
 
 def verification_tail(result, limit=400) -> str:
@@ -37,35 +42,51 @@ def stage_task_inputs(task, container, eligible_issues=None):
         target.chmod(0o600)
     if eligible_issues is not None:
         issues_path = root / "eligible-issues.json"
-        issues_path.write_text(json.dumps(eligible_issues, ensure_ascii=False), encoding="utf-8")
+        issues_path.write_text(
+            json.dumps(eligible_issues, ensure_ascii=False), encoding="utf-8"
+        )
         issues_path.chmod(0o600)
 
 
 def build_prompt(task, attempts) -> str:
     """Format the authorized task goal, invoked skill, attempt progress, and JSON contract."""
-    context = "\n".join(f"Attempt {x['index']}: {x['status']} ({x.get('failure_class') or 'no structured failure'})." for x in attempts)
-    continuation = "Continue the existing checkout and preserve useful edits from earlier attempts." if attempts else "Start from the checked out task branch."
+    context = "\n".join(
+        f"Attempt {x['index']}: {x['status']} ({x.get('failure_class') or 'no structured failure'})."
+        for x in attempts
+    )
+    continuation = (
+        "Continue the existing checkout and preserve useful edits from earlier attempts."
+        if attempts
+        else "Start from the checked out task branch."
+    )
     skill_text = (getattr(task, "skill", "") or "").strip()
     skill_block = f"Invoked skill:\n{skill_text}\n\n" if skill_text else ""
-    return ("You are implementing an authorized Software Factory automation task.\n"
-            f"{skill_block}"
-            f"Original task goal:\n{task.prompt}\n\n{continuation}\n"
-            f"Prior attempt progress:\n{context or 'No prior attempts.'}\n\n"
-            "Read applicable AGENTS.md and task supporting instructions in /state/task-inputs. "
-            "Stay within this repository and task scope. Do not create a PR, merge, deploy, or ask an external system to publish. "
-            "You may decide implement, no_change, or needs_decision. If implementing, include nonempty verification_commands as argv arrays. "
-            'End with a JSON object: {"decision":"implement|no_change|needs_decision",'
-            '"summary":"...","verification_commands":[["command","arg"]]}')
+    return (
+        "You are implementing an authorized Software Factory automation task.\n"
+        f"{skill_block}"
+        f"Original task goal:\n{task.prompt}\n\n{continuation}\n"
+        f"Prior attempt progress:\n{context or 'No prior attempts.'}\n\n"
+        "Read applicable AGENTS.md and task supporting instructions in /state/task-inputs. "
+        "Stay within this repository and task scope. Do not create a PR, merge, deploy, or ask an external system to publish. "
+        "Before delegating, publish a plan as a fenced JSON block with this shape: "
+        '{"subtasks":[{"id":"...","title":"...","phase":"discover|implement|verify","depends_on":[],"role":"..."}]} '
+        "Then use delegate_task for each subtask and keep the title identical so the dashboard can map the subagent thread. "
+        "You may decide implement, no_change, or needs_decision. If implementing, include nonempty verification_commands as argv arrays. "
+        'End with a JSON object: {"decision":"implement|no_change|needs_decision",'
+        '"summary":"...","verification_commands":[["command","arg"]]}'
+    )
 
 
 def bundle_script(base: str) -> str:
     """Return the verification-free shell script that bundles committed/staged changes."""
-    return ("set -eu; git -C /workspace -c core.hooksPath=/dev/null add -A; "
-            "if ! git -C /workspace diff --cached --quiet; then "
-            "git -C /workspace -c core.hooksPath=/dev/null -c user.name='Software Factory' "
-            "-c user.email='automation@localhost' commit --no-verify -m 'Factory automation change'; fi; "
-            f"if git -C /workspace diff --quiet {base} HEAD; then exit 3; fi; "
-            "git -C /workspace bundle create /output/result.bundle HEAD")
+    return (
+        "set -eu; git -C /workspace -c core.hooksPath=/dev/null add -A; "
+        "if ! git -C /workspace diff --cached --quiet; then "
+        "git -C /workspace -c core.hooksPath=/dev/null -c user.name='Software Factory' "
+        "-c user.email='automation@localhost' commit --no-verify -m 'Factory automation change'; fi; "
+        f"if git -C /workspace diff --quiet {base} HEAD; then exit 3; fi; "
+        "git -C /workspace bundle create /output/result.bundle HEAD"
+    )
 
 
 def request_id(run_id, index, kind):
@@ -104,14 +125,22 @@ def copy_resume(root, run, container):
     if source.is_symlink() or workspace.is_symlink() or not workspace.is_dir():
         raise ValueError("Saved workspace is unavailable")
     if not any(container.workspace.iterdir()):
-        shutil.copytree(workspace, container.workspace, dirs_exist_ok=True, symlinks=True)
+        shutil.copytree(
+            workspace, container.workspace, dirs_exist_ok=True, symlinks=True
+        )
     checkpoint = source / "executor.json"
     if checkpoint.is_symlink() or not checkpoint.is_file():
         raise ValueError("Saved controller checkpoint is unavailable")
     previous = json.loads(checkpoint.read_text(encoding="utf-8"))
     # A resume receives fresh credentials and a new T3 thread. Only portable work survives.
-    save_meta(container, {"base_commit": previous.get("base_commit"),
-                          "attempts": previous.get("attempts", []), "attempt_start": 0})
+    save_meta(
+        container,
+        {
+            "base_commit": previous.get("base_commit"),
+            "attempts": previous.get("attempts", []),
+            "attempt_start": 0,
+        },
+    )
 
 
 def final_response(projection, run_id):
@@ -129,6 +158,10 @@ def final_response(projection, run_id):
                 value, _ = decoder.raw_decode(text[index:])
             except ValueError:
                 continue
-            if isinstance(value, dict) and value.get("decision") in {"implement", "no_change", "needs_decision"}:
+            if isinstance(value, dict) and value.get("decision") in {
+                "implement",
+                "no_change",
+                "needs_decision",
+            }:
                 return value
     return {}

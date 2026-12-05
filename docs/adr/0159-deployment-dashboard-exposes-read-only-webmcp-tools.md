@@ -1,6 +1,6 @@
 # Deployment Dashboard Exposes Read-Only WebMCP Tools
 
-**Status**: Accepted; implementation delivered. Applies [ADR 0148](0148-factory-facts-are-declared-once-in-tables.md) to the read-only agent surface of the Deployment Dashboard.
+**Status**: Accepted; implementation delivered. Applies [ADR 0148](0148-factory-facts-are-declared-once-in-tables.md) to the read-only agent surface of the Deployment Dashboard; Phase 2 mutations follow [ADR 0158](0158-operator-decisions-live-in-the-factory-dashboard.md).
 
 WebMCP is a draft browser API that lets a page expose JavaScript tools to browser agents through `document.modelContext`. The Deployment Dashboard already renders the same facts an agent needs to understand a deployment: configured domains, live commits, the latest job for each target, disabled-button reasons, and bounded logs. An agent driving the page through screenshots or the DOM must re-read that surface on every step, which is slower, more expensive, and more fragile. The dashboard can expose the same facts directly without giving the agent any authority the page does not already have.
 
@@ -30,4 +30,4 @@ WebMCP is a draft browser API that lets a page expose JavaScript tools to browse
 - An agent cannot deploy, retry, or refresh commits through WebMCP. The operator keeps those actions in the console.
 - The console and the agent share one blocker rule. A future deployment target or conflict rule must update `getDeploymentBlockers`, not a second copy.
 - The tool surface is dormant wherever the browser lacks the API or the origin trial, including ordinary Chrome stable and the current T3 browser.
-- Phase 2 mutations need a request/approval design: the tool asks, the operator approves in the dashboard, and only the approved request executes.
+- Phase 2 mutations need a request/approval design following [ADR 0158](0158-operator-decisions-live-in-the-factory-dashboard.md): the tool asks, the operator approves in the dashboard, and only the approved request executes.

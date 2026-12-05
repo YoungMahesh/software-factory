@@ -1,4 +1,5 @@
 """Automation task and run contracts (public views never include private snapshots)."""
+
 from __future__ import annotations
 
 from datetime import datetime, timezone
@@ -7,8 +8,39 @@ from typing import Any, Literal
 from pydantic import BaseModel, Field, field_validator
 
 Provider = Literal["codex", "claude", "antigravity"]
-RunStatus = Literal["queued", "preparing", "running", "checking", "publishing", "cancel_requested", "completed", "no_change", "needs_decision", "quota_blocked", "failed", "timed_out", "cancelled", "interrupted", "missed", "skipped", "needs_verification"]
-TERMINAL = {"completed", "no_change", "needs_decision", "quota_blocked", "failed", "timed_out", "cancelled", "interrupted", "missed", "skipped", "needs_verification"}
+RunStatus = Literal[
+    "queued",
+    "preparing",
+    "running",
+    "checking",
+    "publishing",
+    "cancel_requested",
+    "completed",
+    "no_change",
+    "needs_decision",
+    "quota_blocked",
+    "failed",
+    "timed_out",
+    "cancelled",
+    "interrupted",
+    "missed",
+    "skipped",
+    "needs_verification",
+]
+TERMINAL = {
+    "completed",
+    "no_change",
+    "needs_decision",
+    "quota_blocked",
+    "failed",
+    "timed_out",
+    "cancelled",
+    "interrupted",
+    "missed",
+    "skipped",
+    "needs_verification",
+}
+
 
 def resolve_catalog_repository(
     catalog: Any,
@@ -20,6 +52,7 @@ def resolve_catalog_repository(
 ) -> tuple[str, str]:
     """Validate and resolve a target repository against the persisted Repository Catalog."""
     from sandbox.apps._github_repos import EXCLUDED_INFRA_REPOS, normalize_repo_spec
+
     org = allowed_org or getattr(catalog, "org", None)
     full, owner, name = normalize_repo_spec(raw, default_org=org)
     if org and owner.casefold() != org.casefold():
@@ -32,18 +65,22 @@ def resolve_catalog_repository(
         raise ValueError(missing_error)
     return match.full_name, match.default_branch
 
+
 def now_iso() -> str:
     return datetime.now(timezone.utc).isoformat()
+
 
 def _validate_schedule_time(value: str) -> str:
     if not re.fullmatch(r"(?:[01]\d|2[0-3]):[0-5]\d", value):
         raise ValueError("schedule_time must use strict HH:MM format")
     return value
 
+
 class ToolRequirement(BaseModel):
     name: str
     command: list[str] = Field(min_length=1)
     expected: str | None = None
+
 
 class ModelSelection(BaseModel):
     provider: Provider
@@ -51,10 +88,12 @@ class ModelSelection(BaseModel):
     model: str
     options: dict[str, Any] = Field(default_factory=dict)
 
+
 class Readiness(BaseModel):
     ready: bool = False
     detail: str = "Not checked"
     checks: list[dict[str, Any]] = Field(default_factory=list)
+
 
 class Task(BaseModel):
     id: str
@@ -84,6 +123,7 @@ class Task(BaseModel):
     def validate_time(cls, value: str) -> str:
         return _validate_schedule_time(value)
 
+
 class TaskCreate(BaseModel):
     name: str
     repo: str
@@ -104,8 +144,10 @@ class TaskCreate(BaseModel):
     def validate_time(cls, value: str) -> str:
         return _validate_schedule_time(value)
 
+
 class TaskUpdate(TaskCreate):
     expected_revision: int
+
 
 class Run(BaseModel):
     id: str
@@ -128,4 +170,5 @@ class Run(BaseModel):
     error: str | None = None
     pr_url: str | None = None
     resume_of: str | None = None
-
+    # Normalized T3 shell projection for the run canvas. Kept out of list responses.
+    orchestration: dict[str, Any] | None = None

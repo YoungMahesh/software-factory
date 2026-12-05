@@ -2,18 +2,23 @@
 import fs from "node:fs";
 import { execFileSync } from "node:child_process";
 const input = JSON.parse(fs.readFileSync(0, "utf8"));
-const tokenPath = input.rpc ? "/state/rpc-client-token" : "/state/mcp-client-token";
-// Reuse the client session: MCP request idempotency is scoped to that session.
-const token = fs.existsSync(tokenPath) ? fs.readFileSync(tokenPath, "utf8") :
-  execFileSync("t3", ["auth", "session", "issue", "--base-dir", "/state/t3",
-    "--ttl", "24h", "--token-only", ...(input.rpc ? [] : ["--subject", "mcp-client"])],
-    { encoding: "utf8" }).trim();
-if (!fs.existsSync(tokenPath)) fs.writeFileSync(tokenPath, token, { mode: 0o600 });
+const rpcTransport = Boolean(input.rpc) || input.action === "threads";
+const tokenPath = rpcTransport ? "/state/rpc-client-token" : "/state/mcp-client-token";
+// MCP request idempotency is scoped to its session, so reuse that token. RPC and
+// the shell snapshot use a short-lived session token and never the MCP subject.
+const token = input.action === "threads"
+  ? execFileSync("t3", ["auth", "session", "issue", "--base-dir", "/state/t3",
+    "--ttl", "2m", "--token-only"], { encoding: "utf8" }).trim()
+  : fs.existsSync(tokenPath) ? fs.readFileSync(tokenPath, "utf8") :
+    execFileSync("t3", ["auth", "session", "issue", "--base-dir", "/state/t3",
+      "--ttl", "24h", "--token-only", ...(rpcTransport ? [] : ["--subject", "mcp-client"])],
+      { encoding: "utf8" }).trim();
+if (input.action !== "threads" && !fs.existsSync(tokenPath)) fs.writeFileSync(tokenPath, token, { mode: 0o600 });
 const origin = "http://127.0.0.1:3775";
 const headers = { authorization: `Bearer ${token}`, "content-type": "application/json",
   accept: "application/json, text/event-stream" };
 
-async function rpc(tag, payload) {
+async function rpc(tag, payload, stream = false) {
   const response = await fetch(`${origin}/api/auth/websocket-ticket/rpc`, { method: "POST", headers });
   if (!response.ok) throw new Error(`Ticket request failed: ${response.status}`);
   const { ticket } = await response.json();
@@ -26,7 +31,11 @@ async function rpc(tag, payload) {
     ws.addEventListener("message", ({ data }) => {
       const value = JSON.parse(String(data));
       for (const frame of Array.isArray(value) ? value : [value]) {
-        if (frame._tag !== "Exit" || String(frame.requestId) !== "1") continue;
+        if (String(frame.requestId) !== "1") continue;
+        if (stream && frame._tag === "Chunk") {
+          clearTimeout(timer); ws.close(); resolve(frame.values?.[0]); return;
+        }
+        if (frame._tag !== "Exit") continue;
         clearTimeout(timer); ws.close();
         if (frame.exit._tag === "Success") resolve(frame.exit.value);
         else reject(new Error(JSON.stringify(frame.exit)));
@@ -57,7 +66,15 @@ async function mcp(method, params) {
 }
 
 let result;
-if (input.rpc) result = await rpc(input.rpc, input.payload);
+if (input.action === "threads") {
+  const shell = await rpc("orchestration.subscribeShell", {}, true);
+  const snapshot = shell?.snapshot;
+  if (!snapshot?.threads) throw new Error("T3 shell snapshot is unavailable");
+  const fields = ["id", "title", "status", "providerInstanceId", "modelSelection", "lineage",
+    "latestRunId", "activeRunId", "branch", "worktreePath", "lastErrorClass", "createdAt",
+    "updatedAt", "pendingRuntimeRequest"];
+  result = { threads: snapshot.threads.map(thread => Object.fromEntries(fields.map(key => [key, thread[key]]))) };
+} else if (input.rpc) result = await rpc(input.rpc, input.payload);
 else {
   await mcp("initialize", { protocolVersion: "2024-11-05", capabilities: {},
     clientInfo: { name: "factory-automation-verification", version: "1" } });
