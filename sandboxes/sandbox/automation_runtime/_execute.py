@@ -15,6 +15,7 @@ from ._docker import DockerError, RunContainer
 from ._images import ImageChecker
 from ._outcome import ACTIVE, RuntimeProtocolError, inspect_attempt
 from ._dispatch import dispatch, ensure_project, prepare_branch, wait_t3_ready
+from ._orchestration import capture_and_persist, handle_terminal
 from ._state import (
     build_prompt,
     bundle_script,
@@ -155,10 +156,10 @@ class RuntimeExecutor:
             self._quiesce(container, credential_context)
             credential_context = None
             return self._finish(run, fence, stop.status, error=stop.detail)
-        except (DockerError, RuntimeProtocolError, ValueError, OSError):
+        except (DockerError, RuntimeProtocolError, ValueError, OSError) as exc:
             self._quiesce(container, credential_context)
             credential_context = None
-            return self._finish(run, fence, "failed", error="Automation runtime failed; inspect the run logs")
+            return self._finish(run, fence, "failed", error=f"Automation runtime failed: {type(exc).__name__}: {exc}")
         except RuntimeError:
             self._quiesce(container, credential_context)
             credential_context = None
@@ -199,9 +200,10 @@ class RuntimeExecutor:
             saved_active = self._load_meta(container).get("active_run_id")
             if pending:
                 t3_run = pending.get("id")
-                result = self._wait(container, thread_id, t3_run, run, fence) if pending.get("status") in ACTIVE else projection
-                outcome = inspect_attempt(result, t3_run)
                 selection = task.models[start_at] if 0 <= start_at < len(task.models) else None
+                chosen = credentials.selection(selection) if selection is not None else None
+                result, t3_run = self._wait(container, thread_id, t3_run, run, fence, chosen) if pending.get("status") in ACTIVE else (projection, t3_run)
+                outcome = inspect_attempt(result, t3_run)
                 self._record_attempt(run, fence, container, attempts, start_at, outcome, t3_run)
                 attempts = self._load_meta(container).get("attempts") or attempts
                 if selection is not None and attempts and not attempts[-1].get("provider"):
@@ -259,7 +261,7 @@ class RuntimeExecutor:
             self._save_meta(container, {"thread_id": thread_id, "active_run_id": t3_run,
                                         "attempts": attempts, "base_commit": base, "project_id": project})
             self._persist(run, fence, status="running", thread_id=thread_id)
-            projection = self._wait(container, thread_id, t3_run, run, fence)
+            projection, t3_run = self._wait(container, thread_id, t3_run, run, fence, chosen)
             outcome = inspect_attempt(projection, t3_run)
             self._record_attempt(run, fence, container, attempts, index, outcome, t3_run, selection)
             attempts = self._load_meta(container)["attempts"]
@@ -341,7 +343,9 @@ class RuntimeExecutor:
             return self._finish(run, fence, "needs_verification", error="Publication response is uncertain; reconcile before retrying")
         return self._finish(run, fence, "failed", error="Publication did not produce a verified result")
 
-    def _wait(self, container, thread_id, t3_run, run, fence):
+    def _wait(self, container, thread_id, t3_run, run, fence, selection=None):
+        next_capture = 0.0
+        continuations = 0
         while True:
             try:
                 self._check(run, fence)
@@ -355,9 +359,20 @@ class RuntimeExecutor:
                         pass
                 raise
             projection = container.projection(thread_id)
+            if time.monotonic() >= next_capture:
+                capture_and_persist(self, container, run, thread_id, projection, fence)
+                next_capture = time.monotonic() + 5
             outcome = inspect_attempt(projection, t3_run)
             if outcome.terminal or outcome.needs_input:
-                return projection
+                capture_and_persist(self, container, run, thread_id, projection, fence)
+                projection, t3_run, again = handle_terminal(
+                    self, container, run, thread_id, t3_run, projection, outcome, fence, selection, continuations,
+                )
+                if again:
+                    continuations += 1
+                    capture_and_persist(self, container, run, thread_id, projection, fence)
+                    continue
+                return projection, t3_run
             self.sleep(min(self.poll_seconds, max(0.05, self._remaining(run))))
 
     def _skip_attempt(self, run, fence, container, attempts, index, selection, reason, quota_exhausted):

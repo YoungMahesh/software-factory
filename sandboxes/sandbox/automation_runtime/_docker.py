@@ -25,28 +25,49 @@ class RunContainer:
     def __init__(self, root_dir, run_id, *, runner=subprocess.run, host_root=None):
         if not re.fullmatch(r"[a-f0-9]{32}", run_id):
             raise ValueError("Invalid automation run identity")
-        self.root_dir, self.run_id, self.runner = Path(root_dir).resolve(), run_id, runner
+        self.root_dir, self.run_id, self.runner = (
+            Path(root_dir).resolve(),
+            run_id,
+            runner,
+        )
         configured = host_root or os.environ.get("FACTORY_AUTOMATION_HOST_STATE_DIR")
         if not configured and Path("/.dockerenv").exists():
-            raise DockerError("Configure FACTORY_AUTOMATION_HOST_STATE_DIR for the worker's host data mount")
+            raise DockerError(
+                "Configure FACTORY_AUTOMATION_HOST_STATE_DIR for the worker's host data mount"
+            )
         self.host_root = Path(configured or self.root_dir)
         if not self.host_root.is_absolute() or "," in str(self.host_root):
-            raise DockerError("Automation host data mapping must be an absolute path without commas")
+            raise DockerError(
+                "Automation host data mapping must be an absolute path without commas"
+            )
         self.directory = self.root_dir / "automations" / "runs" / run_id
-        self.state, self.workspace = self.directory / "state", self.directory / "workspace"
+        self.state, self.workspace = (
+            self.directory / "state",
+            self.directory / "workspace",
+        )
         self.output = self.directory / "output"
         self.name = "factory-automation-" + run_id
 
     def command(self, *args, data=None, timeout=30, check=True):
         try:
-            result = self.runner(["docker", *args], input=json.dumps(data) if data is not None else None,
-                                 capture_output=True, text=True, timeout=max(1, timeout))
+            result = self.runner(
+                ["docker", *args],
+                input=json.dumps(data) if data is not None else None,
+                capture_output=True,
+                text=True,
+                timeout=max(1, timeout),
+            )
         except subprocess.TimeoutExpired:
-            raise DockerTimeout("Automation container command exceeded its deadline") from None
+            raise DockerTimeout(
+                "Automation container command exceeded its deadline"
+            ) from None
         except OSError:
-            raise DockerError("Docker is unavailable to the automation worker") from None
+            raise DockerError(
+                "Docker is unavailable to the automation worker"
+            ) from None
         if check and result.returncode:
-            raise DockerError("Automation container operation failed; check image and worker configuration")
+            detail = (result.stderr or result.stdout or "").strip()[-800:]
+            raise DockerError("Automation container operation failed" + (f": {detail}" if detail else ""))
         return result
 
     def _mount(self, local, destination):
@@ -55,13 +76,35 @@ class RunContainer:
 
     @staticmethod
     def _limits():
-        return ["--user", "10001:10001", "--cpus", "1", "--memory", "2g", "--pids-limit", "256",
-                "--cap-drop", "ALL", "--security-opt", "no-new-privileges", "--read-only",
-                "--tmpfs", "/tmp:rw,nosuid,nodev,size=256m", "--env", "HOME=/state/home"]
+        return [
+            "--user",
+            "10001:10001",
+            "--cpus",
+            "1",
+            "--memory",
+            "2g",
+            "--pids-limit",
+            "256",
+            "--cap-drop",
+            "ALL",
+            "--security-opt",
+            "no-new-privileges",
+            "--read-only",
+            "--tmpfs",
+            "/tmp:rw,nosuid,nodev,size=256m",
+            "--env",
+            "HOME=/state/home",
+        ]
 
     def prepare(self):
         self.directory.mkdir(parents=True, exist_ok=True, mode=0o700)
-        for target in (self.state, self.workspace, self.output, self.state / "home", self.state / "t3"):
+        for target in (
+            self.state,
+            self.workspace,
+            self.output,
+            self.state / "home",
+            self.state / "t3",
+        ):
             if target.is_symlink():
                 raise DockerError("Automation mount roots must not be symlinks")
             target.mkdir(parents=True, exist_ok=True, mode=0o700)
@@ -75,11 +118,18 @@ class RunContainer:
                     os.chown(Path(parent) / name, 10001, 10001, follow_symlinks=False)
 
     def inspect(self):
-        result = self.command("inspect", "--format", "{{json .}}", self.name, check=False)
+        result = self.command(
+            "inspect", "--format", "{{json .}}", self.name, check=False
+        )
         if result.returncode:
             return None
         info = json.loads(result.stdout)
-        if info.get("Config", {}).get("Labels", {}).get("software-factory.automation-run") != self.run_id:
+        if (
+            info.get("Config", {})
+            .get("Labels", {})
+            .get("software-factory.automation-run")
+            != self.run_id
+        ):
             raise DockerError("Container name is already used by a different workload")
         return info
 
@@ -87,28 +137,70 @@ class RunContainer:
         existing = self.inspect()
         if existing:
             if not existing["State"]["Running"]:
-                raise DockerError("The saved runtime container has stopped; explicitly resume the run")
+                raise DockerError(
+                    "The saved runtime container has stopped; explicitly resume the run"
+                )
             return existing["Id"]
-        running = self.command("ps", "--filter", "label=software-factory.automation-run", "--format", "{{.Names}}")
+        running = self.command(
+            "ps",
+            "--filter",
+            "label=software-factory.automation-run",
+            "--format",
+            "{{.Names}}",
+        )
         if any(name != self.name for name in running.stdout.splitlines() if name):
-            raise DockerError("Another automation runtime is still running; recover it before starting new work")
+            raise DockerError(
+                "Another automation runtime is still running; recover it before starting new work"
+            )
         self.make_accessible()
         args = [
-            "run", "-d", "--name", self.name, "--label",
-            f"software-factory.automation-run={self.run_id}", *self._limits(),
-            "--mount", self._mount(self.state, "/state"),
-            "--mount", self._mount(self.workspace, "/workspace"),
+            "run",
+            "-d",
+            "--name",
+            self.name,
+            "--label",
+            f"software-factory.automation-run={self.run_id}",
+            *self._limits(),
+            "--mount",
+            self._mount(self.state, "/state"),
+            "--mount",
+            self._mount(self.workspace, "/workspace"),
         ]
         for destination, relative in RUN_DEFAULT_FILES.items():
-            args.extend(("--mount", self._mount(self.state / relative, destination) + ",readonly"))
-        args.extend(("--entrypoint", "t3", image, "serve", "--base-dir", "/state/t3",
-                     "--host", "127.0.0.1", "--port", "3775", "/workspace"))
+            args.extend(
+                (
+                    "--mount",
+                    self._mount(self.state / relative, destination) + ",readonly",
+                )
+            )
+        args.extend(
+            (
+                "--entrypoint",
+                "t3",
+                image,
+                "serve",
+                "--base-dir",
+                "/state/t3",
+                "--host",
+                "127.0.0.1",
+                "--port",
+                "3775",
+                "/workspace",
+            )
+        )
         result = self.command(*args)
         return result.stdout.strip()
 
     def control(self, *, timeout=25, **request):
-        result = self.command("exec", "-i", self.name, "node", "/opt/factory-runtime/control.mjs",
-                              data=request, timeout=timeout)
+        result = self.command(
+            "exec",
+            "-i",
+            self.name,
+            "node",
+            "/opt/factory-runtime/control.mjs",
+            data=request,
+            timeout=timeout,
+        )
         try:
             return json.loads(result.stdout)
         except ValueError:
@@ -118,7 +210,13 @@ class RunContainer:
         return self.control(tool=tool, arguments=arguments, timeout=timeout)
 
     def projection(self, thread_id):
-        return self.control(rpc="orchestration.getThreadProjection", payload={"threadId": thread_id})
+        return self.control(
+            rpc="orchestration.getThreadProjection", payload={"threadId": thread_id}
+        )
+
+    def threads(self):
+        """Read the T3 shell thread list, including orchestrator and subagent lineage."""
+        return self.control(action="threads", timeout=20)
 
     def stop(self):
         info = self.inspect()
@@ -126,7 +224,9 @@ class RunContainer:
             self.command("stop", "--time", "10", self.name, timeout=20)
             info = self.inspect()
             if info and info["State"]["Running"]:
-                raise DockerError("Runtime could not be quiesced; publication is blocked")
+                raise DockerError(
+                    "Runtime could not be quiesced; publication is blocked"
+                )
 
     def remove(self):
         if self.inspect():
@@ -135,8 +235,18 @@ class RunContainer:
     def stage(self, image, argv, *, timeout=60, output=False, check_cancel=None):
         """Run verification or Git bundling without Provider credentials or host sockets."""
         name = self.name + "-stage-" + uuid4().hex[:8]
-        args = ["run", "--name", name, *self._limits(), "--env", "HOME=/tmp",
-                "--workdir", "/workspace", "--mount", self._mount(self.workspace, "/workspace")]
+        args = [
+            "run",
+            "--name",
+            name,
+            *self._limits(),
+            "--env",
+            "HOME=/tmp",
+            "--workdir",
+            "/workspace",
+            "--mount",
+            self._mount(self.workspace, "/workspace"),
+        ]
         if output:
             args += ["--mount", self._mount(self.output, "/output")]
         try:
@@ -145,13 +255,26 @@ class RunContainer:
                 deadline = time.monotonic() + timeout
                 while time.monotonic() < deadline:
                     check_cancel()
-                    state = json.loads(self.command("inspect", "--format", "{{json .State}}", name).stdout)
+                    state = json.loads(
+                        self.command(
+                            "inspect", "--format", "{{json .State}}", name
+                        ).stdout
+                    )
                     if not state["Running"]:
                         logs = self.command("logs", name, timeout=15, check=False)
-                        return subprocess.CompletedProcess(argv, state["ExitCode"], logs.stdout, logs.stderr)
+                        return subprocess.CompletedProcess(
+                            argv, state["ExitCode"], logs.stdout, logs.stderr
+                        )
                     time.sleep(0.25)
                 raise DockerTimeout("Independent verification exceeded its deadline")
-            return self.command(*args, "--entrypoint", argv[0], image, *argv[1:],
-                                timeout=timeout, check=False)
+            return self.command(
+                *args,
+                "--entrypoint",
+                argv[0],
+                image,
+                *argv[1:],
+                timeout=timeout,
+                check=False,
+            )
         finally:
             self.command("rm", "-f", name, timeout=20, check=False)

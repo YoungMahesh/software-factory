@@ -49,6 +49,8 @@ Codex and Claude credentials for automation use separately named **Factory Host 
 
 Runs can be cancelled while active. **Resume** creates an explicit continuation for quota-blocked, interrupted, failed, or timed-out runs and carries forward the preserved workspace when available. A worker restart reconnects to a surviving runtime; if its container is gone, the run is marked Interrupted and the host workspace remains for explicit resume. A run with uncertain GitHub publication may require verification before another publication attempt. The feature opens pull requests for review and does not merge or deploy them.
 
+Each run also has a **Run canvas** (`/automations/runs/<run-id>`) that shows the T3 orchestrator thread and the threads it delegated. The orchestrator publishes a plan with `discover`, `implement` and `verify` phases; when it does not, the canvas falls back to thread status instead of inventing phases. A completed parent turn is not treated as the end while a delegated child is still working: the worker waits for the child, then gives the orchestrator one continuation to collect the result and continue the next planned subtask. The final assistant message supplies the JSON decision. The canvas shows **Live** while the run container exists and **Snapshot** afterwards; thread deep links and transcript opening are not available in this build. `GET /api/automation-runs/<run-id>/canvas` returns the run, task and normalized shell snapshot; the run list omits the snapshot. `/automations/runs/demo` is a labeled design preview with seeded data.
+
 Offline runtime verification (no network and no live provider requests):
 
 ```bash

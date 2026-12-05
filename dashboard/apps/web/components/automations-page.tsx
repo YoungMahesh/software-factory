@@ -107,7 +107,10 @@ export default function AutomationsPage() {
         <h2 className="text-2xl font-bold">Automations</h2>
         <p className="mt-1 text-sm text-muted">Daily Factory Host tasks run at the saved time in Asia/Kolkata.</p>
       </div>
-      <button className={button} onClick={() => void auto.load(true)}>Refresh</button>
+      <div className="flex flex-wrap gap-2">
+        <a className={button} href="/automations/runs/demo">Preview orchestration</a>
+        <button className={button} onClick={() => void auto.load(true)}>Refresh</button>
+      </div>
     </header>
     {auto.error && <p role="alert" className="rounded-lg border border-error/40 p-3 text-sm text-error">{auto.error}</p>}
     {auto.catalogError && <p role="status" className="rounded-lg border border-warning/40 p-3 text-sm">Some Provider sign-in catalogs are unavailable: {auto.catalogError}. Tasks using missing sign-ins cannot be enabled.</p>}
@@ -223,6 +226,7 @@ export default function AutomationsPage() {
                   <span className="font-medium">{r.status}</span> · {r.source} · revision {r.task_revision}
                   <span className="block text-xs text-muted">{r.started_at ?? r.scheduled_at ?? "Not started"}{r.deadline_at ? ` · deadline ${r.deadline_at}` : ""}</span>
                 </button>
+                <a className="text-sm text-primary-active underline" href={`/automations/runs/${r.id}`}>Run canvas ↗</a>
                 {r.pr_url && <a className="text-sm text-primary-active underline" href={r.pr_url} target="_blank" rel="noreferrer">Pull request ↗</a>}
               </div>
             ))}
