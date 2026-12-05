@@ -1,6 +1,6 @@
 # Prompt Homepage and Durable T3 Launch Coordinator
 
-**Status**: Accepted (Amends [ADR 0045](0045-sandbox-runner-web-ui-and-snapshot-registry.md), [ADR 0049](0049-launch-fresh-sandboxes-from-web-control-plane.md), [ADR 0064](0064-default-antigravity-text-and-source-control-writer-model-in-t3-code.md), and [ADR 0087](0087-app-template-and-scaffolder-integration.md)).
+**Status**: Accepted (Amends [ADR 0045](0045-sandbox-runner-web-ui-and-snapshot-registry.md), [ADR 0049](0049-launch-fresh-sandboxes-from-web-control-plane.md), [ADR 0064](0064-default-antigravity-text-and-source-control-writer-model-in-t3-code.md), and [ADR 0087](0087-app-template-and-scaffolder-integration.md)). **Amended by**: [ADR 0094](0094-serialized-factory-state-authority.md), [ADR 0111](0111-factory-host-backend-and-sqlite-state.md) and [ADR 0121](0121-explicit-sandbox-selection-replaces-prime-sandbox.md) — the Modal volume state store and Prime Sandbox were retired.
 
 We extend the Hosted Sandbox Control Plane (`sandboxes/sandbox/`) with a prompt-first builder homepage and durable Launch Coordinator that turns a user prompt into a scaffolded, Git-initialized **Factory App** inside a fresh Modal sandbox and redirects the browser directly into the live **T3 Code Server** conversation (`https://<sandbox-t3-host>/<environmentId>/<encodedThreadId>#token=<one-time-token>`).
 

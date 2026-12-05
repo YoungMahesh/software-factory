@@ -1,6 +1,6 @@
 # T3 Code Browser Headless Shell and Sandbox Environment
 
-**Status**: Accepted (Amends [ADR 0003](0009-prebaked-chrome-for-browser-mcp-tooling.md) and [ADR 0025](0025-t3-code-server-and-agent-control-surface.md))
+**Status**: Accepted (Amends [ADR 0009](0009-prebaked-chrome-for-browser-mcp-tooling.md) and [ADR 0025](0025-t3-code-server-and-agent-control-surface.md))
 
 We pre-bake headless Chromium system libraries and fonts into the Shared Base Image, update `browser_enabled` to treat `--t3` as an active browser capability, pre-initialize T3 Code's browser during image build via `t3 browser setup`, and configure `T3CODE_SERVER_BROWSER_SANDBOX=0` inside the container startup script so T3 Code's built-in browser panel functions seamlessly in root sandbox containers.
 

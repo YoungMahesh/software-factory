@@ -1,5 +1,7 @@
 # SOPS-Decrypted Cloudflare Tunnel Token and Default share0 Mounting
 
+**Status**: Accepted. **Amended by**: [ADR 0053](0053-consolidate-secrets-to-single-dotenv-and-retire-legacy-staging.md) and [ADR 0057](0057-central-env-store-and-host-side-secret-injection.md) — the default `share0` mount and in-sandbox decryption were retired.
+
 Previously, `shared/startup.sh` configured Cloudflare Tunnel using a cleartext fallback tunnel token and accepted runtime overrides via the `CLOUDFLARE_TUNNEL_TOKEN` environment variable, while Modal secret `share0` was only mounted when explicit agent flags (`--agy`, `--modal`, `--opencode`) were passed (ADR 0005, ADR 0003). We decided to encrypt the tunnel credential at rest in `secrets/cloudflare.env`, bake the encrypted file into the Shared Base Image at `/root/secrets/cloudflare.env`, mount `share0` by default across all sandboxes unless `--no-cloudflare` is given, decrypt `CF_TOKEN` directly at container boot in Step 0 via SOPS without intermediate unencrypted files, completely eliminate cleartext fallback tokens and environment variable overrides, and unconditionally scrub `AGE_PRIVATE_KEY` and temporary SOPS state after sandbox bootstrap.
 
 ## Considered Options

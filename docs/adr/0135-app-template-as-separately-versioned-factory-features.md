@@ -1,6 +1,6 @@
 # The App Template Is a Set of Separately Versioned Factory Features
 
-**Status**: Accepted design; implementation pending. Supersedes the single `app-template` manifest entry and the Applied Template Baseline of [ADR 0102](0102-factory-project-inventory-and-app-template-releases.md); extends [ADR 0134](0134-factory-state-lives-only-in-the-central-config-store.md) and [ADR 0087](0087-app-template-and-scaffolder-integration.md). How features are delivered, and so what a Feature Version is, is amended by [ADR 0137](0137-factory-services-are-delivered-as-prebuilt-packages.md).
+**Status**: Accepted; implementation present; rollout/release remains operator-gated. Supersedes the single `app-template` manifest entry and the Applied Template Baseline of [ADR 0102](0102-factory-project-inventory-and-app-template-releases.md); extends [ADR 0134](0134-factory-state-lives-only-in-the-central-config-store.md) and [ADR 0087](0087-app-template-and-scaffolder-integration.md). How features are delivered, and so what a Feature Version is, is amended by [ADR 0137](0137-factory-services-are-delivered-as-prebuilt-packages.md).
 
 A Factory Project adopts, and the Project Feature Manifest records, individual Factory Features rather than one `app-template` baseline. Each feature carries its own version, and a project records only the features it has adopted. The App Template Release keeps identifying the starter content and project files that ship with `web`.
 

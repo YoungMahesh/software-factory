@@ -1,5 +1,7 @@
 # Antigravity Remote Control and Unattended Permissions
 
+**Status**: Superseded by [ADR 0075](0075-retire-herdr-pi-opencode-agy-in-favor-of-t3.md) — the Antigravity remote-control daemon was retired with the standalone Antigravity CLI.
+
 Previously, passing `--agy` installed the Antigravity CLI and decrypted the Antigravity OAuth token, but required an interactive terminal (SSH or `modal shell`) to operate. Users had no web-based graphical interface for Antigravity equivalent to OpenCode WebUI, and commands or file edits requested approval prompts by default. We decided to automatically launch the background Antigravity Remote Control daemon on container initialization when `--agy` is specified, assign the instance name to match the sandbox's unique Modal `app_name`, pre-configure wildcard permissions in `shared/antigravity-settings.json`, and alias `agy` in `~/.bashrc` to pass `--dangerously-skip-permissions` for fully unattended execution.
 
 ## Considered Options

@@ -1,5 +1,7 @@
 # Repository Environment Secrets and In-Sandbox Mapping (`env.map`)
 
+**Status**: Superseded by [ADR 0057](0057-central-env-store-and-host-side-secret-injection.md) and [ADR 0065](0065-retire-in-repo-env-map-and-standardize-ghclone-on-env-store.md) — in-repo `env.map` decryption was retired.
+
 Cloned applications—particularly monorepos—often require multiple repository environment files (`.env`, `.env.local`, etc.) positioned at specific paths across subpackages (e.g. `apps/web/.env`, `apps/mobile/.env`). Previously, the local repository secrets architecture (ADR 0003) only handled repository clone credentials via `secrets/<secret-name>/fetch.env`. We decided to introduce Repository Environment Secrets: co-located, SOPS-encrypted `.env` files stored under `secrets/<secret-name>/` and mapped to destination file paths in the cloned repository via an optional mapping manifest `secrets/<secret-name>/env.map`.
 
 The sandbox launcher (`sandbox/main.py`) stages the entire `secrets/<secret-name>/` directory into the container image at `/root/secrets/repo/`. During container boot, `shared/startup.sh` extracts clone credentials from `fetch.env`, clones the repository, and parses `env.map` to decrypt each mapped secret into its target file path with restrictive permissions (`chmod 600`), immediately purging `/root/secrets/repo/` from disk before scrubbing `AGE_PRIVATE_KEY` from memory.

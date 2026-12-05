@@ -1,6 +1,6 @@
 # Multi-Modal Account Profiles in .env and Native Sandbox Provisioning
 
-**Status**: Accepted (Amends [ADR 0003](0006-opt-in-modal-development-tooling-in-sandboxes.md), [ADR 0024](0045-sandbox-runner-web-ui-and-snapshot-registry.md), and [ADR 0053](0053-consolidate-secrets-to-single-dotenv-and-retire-legacy-staging.md))
+**Status**: Accepted (Amends [ADR 0006](0006-opt-in-modal-development-tooling-in-sandboxes.md), [ADR 0045](0045-sandbox-runner-web-ui-and-snapshot-registry.md), and [ADR 0053](0053-consolidate-secrets-to-single-dotenv-and-retire-legacy-staging.md))
 
 We introduce multi-account Modal credential configuration via `MODAL_TOKENS` in `.env` as a JSON array of profile objects, purge legacy single-account variables (`MODAL_TOKEN_ID` and `MODAL_TOKEN_SECRET`) with zero backward compatibility, and provision all configured workspace profiles directly into the sandbox container filesystem (`/root/.modal.toml`).
 

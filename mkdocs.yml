@@ -155,7 +155,6 @@ nav:
     - '0066: Multi-Tier Git Identity and Env-Store Authorship Separation': adr/0066-multi-tier-git-identity-and-env-store-separation.md
     - '0067: Git Worktree Environment Secret Propagation and Central env.map': adr/0067-git-worktree-environment-propagation-and-central-env-map.md
     - '0068: Migrate Documentation Generator to Zensical': adr/0068-migrate-documentation-generator-to-zensical.md
-    - '0069: Snapshot Workspace Target Persistence and Virtualenv Preservation': adr/0069-snapshot-workspace-target-persistence-and-venv-preservation.md
     - '0069: Control Plane Deployment Provenance and Clean Working Tree Enforcement': adr/0069-control-plane-deployment-provenance-and-clean-tree-enforcement.md
     - '0070: XFCE Desktop Environment and Google Chrome in VM Sandboxes': adr/0070-xfce-desktop-and-chrome-in-vm-sandboxes.md
     - '0071: Consolidate Filesystem Snapshot Lifecycle into Deep Snapshot Module': adr/0071-consolidate-filesystem-snapshot-lifecycle.md
@@ -247,6 +246,7 @@ nav:
     - '0157: Sandbox Startup Scripts Live in a Hidden Directory': adr/0157-sandbox-startup-scripts-live-in-a-hidden-directory.md
     - '0158: Operator Decisions Live in the Factory Dashboard': adr/0158-operator-decisions-live-in-the-factory-dashboard.md
     - '0159: Deployment Dashboard Exposes Read-Only WebMCP Tools': adr/0159-deployment-dashboard-exposes-read-only-webmcp-tools.md
+    - '0160: Snapshot Workspace Target Persistence and Virtualenv Preservation': adr/0160-snapshot-workspace-target-persistence-and-venv-preservation.md
 - Agent Guidelines:
   - Domain Documentation: agents/domain.md
   - Issue Tracker: agents/issue-tracker.md
