@@ -1,6 +1,6 @@
 # Device-local Codex Sign-ins managed through Factory Dashboard
 
-**Status**: Accepted design; the operator confirmed the complete design with T3 Connect as its sole transport. Factory integration and live verification remain to be implemented.
+**Status**: Accepted; implementation delivered (Factory Backend, native T3 transport, and Factory Dashboard integration verified against isolated native T3 v0.1.11 fixtures); live cloud T3 Connect and OpenAI Codex login verification remains pending.
 
 Non-Modal machines used through T3 Connect need their own Codex access. Factory Dashboard will manage a separate Device Sign-in for each operator-selected device instead of sharing a sandbox's saved credentials. Multiple Device Sign-ins may authenticate the same Provider Account and share its quota. This extends the management scope of [ADR 0114](0114-factory-dashboard-t3-connect.md), while retaining the separate purposes of the Modal Sign-in Pool and Factory Host Sign-ins.
 

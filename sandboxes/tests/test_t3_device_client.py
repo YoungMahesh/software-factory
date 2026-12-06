@@ -1,4 +1,6 @@
 import json
+import os
+import re
 import shutil
 import socket
 import subprocess
@@ -9,6 +11,26 @@ from urllib.request import urlopen
 
 import pytest
 from sandbox.t3_device_client import DeviceClient, RemoteError
+
+
+@pytest.mark.skipif(not shutil.which("node"), reason="Node.js is required")
+def test_node_transport_unit_and_native_protocol_suite():
+    test_file = Path(__file__).parent / "test_t3_device_transport.mjs"
+    env = {
+        key: value
+        for key, value in os.environ.items()
+        if not re.search(r"TOKEN|SECRET|PASSWORD|CREDENTIAL|API_KEY|PRIVATE_KEY", key, re.IGNORECASE)
+        and key not in {"T3CODE_HOME", "T3_HOME", "NODE_OPTIONS"}
+    }
+    result = subprocess.run(
+        ["node", "--test", str(test_file)],
+        capture_output=True,
+        text=True,
+        timeout=60,
+        env=env,
+        check=False,
+    )
+    assert result.returncode == 0, result.stdout[-4000:] + result.stderr[-2000:]
 
 
 def test_node_identity_contains_private_jwk_and_thumbprintable_public_key():

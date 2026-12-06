@@ -3,7 +3,6 @@ from __future__ import annotations
 
 import json
 import os
-from pathlib import Path
 import re
 import shutil
 import signal
@@ -11,17 +10,17 @@ import socket
 import ssl
 import subprocess
 import time
+from pathlib import Path
 
 import httpx
 import pytest
 from fastapi import Depends, FastAPI
 from fastapi.testclient import TestClient
-
 from sandbox._auth import check_authentication
 from sandbox.apps import FactoryStateStore
 from sandbox.device_signins import _store as device_store
-from sandbox.device_signins._models import DeviceRecord
 from sandbox.device_signins import create_router
+from sandbox.device_signins._models import DeviceRecord
 from sandbox.t3_connect import _state as connect_state
 from sandbox.t3_device_client import DeviceClient
 
@@ -168,27 +167,48 @@ def test_factory_device_refresh_uses_real_node_transport_and_isolated_native_t3(
             )
             device = enrolled.json()
             assert device["environment_id"] == environment_id
+            assert device["status"] == "ready"
             assert [row["instance_id"] for row in device["instances"]] == ["codex", "codex-manual"]
             assert next(row for row in device["instances"] if row["instance_id"] == "codex")["managed"] is True
             assert next(row for row in device["instances"] if row["instance_id"] == "codex-manual")["managed"] is False
 
+            manual_rejected = client.post(
+                f"/api/device-sign-ins/{device['id']}/login",
+                json={"instance_id": "codex-manual", "replace": True},
+            )
+            assert manual_rejected.status_code == 400
+
             def seed_stale_attempt(state):
                 row = state.devices[0]
                 row.session = session
-                row.attempt = {"id": "stale-local-attempt", "instance_id": "codex", "phase": "interrupted",
-                               "authorization_url": None, "expires_at": None, "error": None,
+                row.attempt = {"id": "stale-local-attempt", "instance_id": "codex", "phase": "waiting",
+                               "authorization_url": "https://auth.openai.com/authorize?state=stale",
+                               "expires_at": None, "error": None,
                                "remote_flow_id": "stale-native-flow"}
                 return state
 
             device_store.modify(store, seed_stale_attempt)
+            cancelled = client.post(
+                f"/api/device-sign-ins/{device['id']}/cancel",
+                json={"attempt_id": "stale-local-attempt"},
+            )
+            assert cancelled.status_code == 409
             refreshed = client.post(f"/api/device-sign-ins/{device['id']}/refresh")
             assert refreshed.status_code == 200, refreshed.text
             result = refreshed.json()
             assert result["environment_id"] == environment_id
             assert result["status"] == "ready"
-            # No native flow matches the retained local attempt; never claim success.
+            # Real T3 rejects cancel on inactive flow and subscribe returns safe idle; never claim success.
             assert result["attempt"]["phase"] == "interrupted"
             assert result["attempt"]["authorization_url"] is None
+
+            signed_out = client.post(
+                f"/api/device-sign-ins/{device['id']}/sign-out",
+                json={"instance_id": "codex", "confirmed": True},
+            )
+            assert signed_out.status_code == 200, signed_out.text
+            assert next(row for row in signed_out.json()["instances"] if row["instance_id"] == "codex")["signed_in"] is False
+
             removed = client.delete(f"/api/device-sign-ins/{device['id']}")
             assert removed.status_code == 200, removed.text
             assert removed.json()["status"] == "removed"
