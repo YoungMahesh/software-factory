@@ -4,6 +4,8 @@ import { Suspense, type ComponentType, type ReactNode } from "react";
 import { usePathname, useSearchParams } from "next/navigation";
 import { HostSignInsPage } from "@/components/host-sign-ins-page";
 import { ProviderSignInsPage } from "@/components/provider-sign-ins-page";
+import { DeviceSignInsSection } from "@/components/device-sign-ins-section";
+import { useProviderManifest } from "@/hooks/use-provider-manifest";
 import { PROVIDER_UI, type ProviderUi } from "@/components/provider-ui";
 
 export const PROVIDERS_PATH = "/providers";
@@ -20,7 +22,15 @@ export interface ProviderTab {
 
 /** A Provider's tab body: a Sign-in Pool page configured by its row, or the row's own page. */
 function panelFor(ui: ProviderUi): ComponentType {
-  return ui.kind === "pool" ? () => <ProviderSignInsPage ui={ui} /> : ui.Page;
+  if (ui.kind !== "pool") return ui.Page;
+  if (ui.id === "codex") return function CodexProviderPanel() {
+    const manifest = useProviderManifest();
+    const capability = manifest?.find((entry) => entry.id === "codex")?.device_signin;
+    return <div className="space-y-6"><ProviderSignInsPage ui={ui} />{capability !== false && <DeviceSignInsSection />}</div>;
+  };
+  return function PoolProviderPanel() {
+    return <ProviderSignInsPage ui={ui} />;
+  };
 }
 
 /** The tab registry: one tab per Provider in PROVIDER_UI, then the Factory Host. The first entry is the default. */

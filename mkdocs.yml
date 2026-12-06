@@ -250,6 +250,7 @@ nav:
     - '0160: Manually Selected GitHub Issues Drive Automation Runs': adr/0160-manually-selected-github-issues-drive-automation-runs.md
     - '0161: Sandbox Tooling Follows the Target Repository': adr/0161-sandbox-tooling-follows-the-target-repository.md
     - '0162: The Sandbox Image Is Declared in One Manifest': adr/0162-the-sandbox-image-is-declared-in-one-manifest.md
+    - '0163: Device-local Codex Sign-ins Managed Through Factory Dashboard': adr/0163-device-local-codex-sign-ins.md
 - Agent Guidelines:
   - Domain Documentation: agents/domain.md
   - Issue Tracker: agents/issue-tracker.md

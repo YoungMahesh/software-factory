@@ -264,6 +264,15 @@ The API retains its existing `/api/apps` routes and `app_id` fields for Builder 
 | `POST` | `/api/quotas/refresh` | Basic | Dispatch a cron, manual or check-only quota run; a cron tick before the Ping Interval has elapsed returns `skipped: not_due` and creates no run |
 | `PUT` | `/api/quotas/policy` | Basic | Replace the Quota Refresher settings (Ping Settings, Ping Interval, No-ping Period) and log the change |
 | `GET` | `/api/codex/profiles` | Scoped bearer credential | Codex Sign-in pool status |
+| `GET` | `/api/device-sign-ins` | Basic | Read enrolled Device Sign-ins without exposing private management access. |
+| `GET` | `/api/device-sign-ins/hosts` | Basic | Discover T3 hosts in the saved Connect account. |
+| `POST` | `/api/device-sign-ins` | Basic | Explicitly enroll a discovered host and inspect managed Codex instances without starting login. |
+| `POST` | `/api/device-sign-ins/{device_id}/refresh` | Basic | Refresh host status and reconcile the same authorization attempt. |
+| `POST` | `/api/device-sign-ins/{device_id}/login` | Basic | Start a device-local managed ChatGPT sign-in; an existing login requires explicit replacement. |
+| `POST` | `/api/device-sign-ins/{device_id}/complete` | Basic | Forward a loopback callback to the bound host, instance, and current flow without retaining it. |
+| `POST` | `/api/device-sign-ins/{device_id}/cancel` | Basic | Cancel the selected attempt and reconcile an uncertain result without signing Codex out. |
+| `POST` | `/api/device-sign-ins/{device_id}/sign-out` | Basic | Explicitly sign out of the selected managed Codex instance. |
+| `DELETE` | `/api/device-sign-ins/{device_id}` | Basic | Erase Factory management access while preserving the device's Codex login; target revocation remains unverified. |
 | `GET` | `/api/codex-admin` | Basic | Inspect the selected Modal Profile/environment and Codex Sign-ins, including login attempts and owners; `local_factory` is true in a Local Factory, where in-sandbox pool status has no public endpoint. |
 | `POST` | `/api/codex-admin/{label}/login` | Basic | Start or resume a device-code login for A/B/C, reserving the Sign-in until completion or expiry. |
 | `POST` | `/api/codex-admin/{label}/login/{attempt_id}/cancel` | Basic | Cancel the current attempt and fence later credential publication. |

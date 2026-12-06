@@ -34,6 +34,7 @@ class Provider:
     quota: str | None = None
     automation: Automation | None = None
     host_signin_files: tuple[str, ...] | None = None
+    device_signin: bool = False
 
 
 PROVIDERS: tuple[Provider, ...] = (
@@ -41,6 +42,7 @@ PROVIDERS: tuple[Provider, ...] = (
         id="codex", title="Codex", pool=_CODEX_POOL, quota="pool",
         automation=Automation(driver="codex", binary="codex"),
         host_signin_files=("auth.json",),
+        device_signin=True,
     ),
     Provider(
         id="claude", title="Claude", pool=_CLAUDE_POOL, quota="pool",

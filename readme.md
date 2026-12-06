@@ -152,6 +152,8 @@ Private GHCR pulls require a classic `GHCR_TOKEN` with `read:packages`; `GH_TOKE
 
 For the Sign-in Pool upgrade, deploy the Factory Backend first, refresh Caddy ingress with `modal-sandbox infra dashboard`, then upgrade CLI launchers. Both providers use authenticated `/api/<provider>-admin/sandbox/{reserve,bind,release}` endpoints so new launches bind their claims and failed launches can release them. See [ADR 0117](docs/adr/0117-profile-pool-behind-provider-adapters.md).
 
+**Providers → Codex → Device Sign-ins** requires Node.js 22+ on the Factory Backend (the Factory Host image supplies Node.js 24). It manages a separate Codex connection on each selected non-Modal T3 host in the saved T3 Connect account. Login runs on the target and its reusable credentials stay there; Modal Sign-in Pools and Factory Host Sign-ins retain their separate roles. T3 Connect is the sole transport. The device must be online, and its new-client approval setting may require a one-time approval in T3. These are T3-managed ChatGPT connections, separate from standalone Codex CLI login and without Fast/Ultrafast speed options. Removing Factory management preserves the Codex login; signing out of Codex is a separate action. See [device Sign-in setup and removal](docs/guides/ai-tooling.md#device-sign-ins-on-non-modal-t3-hosts).
+
 If upgrading from the retired Modal state volume (`factory-state-v1`), migrate records into SQLite before starting the host stack:
 
 ```bash
@@ -290,6 +292,8 @@ pnpm --dir dashboard-deployer build
 
 `pytest` runs the sandbox Python suite with four worker processes and work stealing (`pytest-xdist`, included in the `dev` extra). Use `pytest -n 0` for a serial run or debugging, and override the worker count with `-n 2` on smaller machines. For a focused module, use `pytest -n 0 sandboxes/tests/test_standards.py` to avoid worker startup overhead. Docker and native T3 integration checks still run when their tools are available; parallel execution does not exclude them.
 
+The Device Sign-in browser workflow check starts an isolated local dashboard with synthetic API responses and verifies discovery, approval, login callbacks, replacement, cancellation, sign-out, removal, and mobile layout. It needs an installed Chromium executable: `pnpm --dir dashboard/apps/web exec node scripts/verify-device-sign-ins.mjs --browser /path/to/chromium`. Add `--screenshots /path/to/output` to retain desktop/mobile images. It does not use real Connect or OpenAI credentials.
+
 For a fresh Software Factory repository sandbox with Modal tooling enabled, startup installs `requirements.txt`, including documentation dependencies. `--modal` requires valid `MODAL_TOKENS`. Existing or resumed sandboxes can install the current requirements manually.
 
 The [documentation homepage](docs/index.md) links the guides and architecture references. [Testing policy](testing.md), [Contributing](CONTRIBUTING.md), [security policy](SECURITY.md), [code of conduct](CODE_OF_CONDUCT.md), and [ADRs](docs/adr/index.md) describe project practices and decision history.
@@ -298,7 +302,7 @@ For every PR, follow the [PR evidence policy](https://github.com/YoungMahesh/sof
 
 ### Credentials Transfer and state backup
 
-Factory Settings → Backup and Transfer offers an encrypted **Credentials Transfer** for Connections and host-held Antigravity and OpenCode Sign-ins. Re-enter the dashboard password and choose a passphrase of at least 12 characters. Import verifies items independently and reports failures without storing those items. Remove successfully moved Antigravity Sign-ins from the source Factory. Codex and Claude Sign-ins stay in Modal Volumes; generated callback secrets stay with each Factory Backend.
+Factory Settings → Backup and Transfer offers an encrypted **Credentials Transfer** for Connections and host-held Antigravity and OpenCode Sign-ins. Re-enter the dashboard password and choose a passphrase of at least 12 characters. Import verifies items independently and reports failures without storing those items. Remove successfully moved Antigravity Sign-ins from the source Factory. Modal-backed Codex and Claude Sign-ins stay in their Modal Volumes; Device Sign-in provider credentials stay on their selected T3 hosts. Device management keys/sessions belong to protected Factory state backups, not Credentials Transfer. Generated callback secrets stay with each Factory Backend.
 
 For a move, import credentials first, refresh the Repository Catalog, then import the secret-free Settings Export. Keep the encrypted file private and send its passphrase separately.
 
