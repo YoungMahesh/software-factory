@@ -306,6 +306,9 @@ _Avoid_: Unqualified profile
 **Factory Host Sign-in**:
 A Codex or Claude Sign-in dedicated to Automation Runs on the Factory Host, independent of a Modal Profile's Sign-in Pool. It may authenticate the same Provider Account as another Sign-in and share that account's quota.
 
+**Device Sign-in**:
+A Codex Sign-in dedicated to one operator-selected device running a T3 Code Server, for coding work on that device. Each device has a separate Sign-in, which may authenticate the same Provider Account as other Sign-ins and share its quota.
+
 **Codex Sign-in**:
 One reusable ChatGPT sign-in session for the Codex Provider. Multiple Codex Sign-ins can belong to the same Provider Account, and each has a dedicated usage role. Sign-ins belonging to the same Provider Account share its quota.
 _Avoid_: Codex Profile, Codex Credential Profile, Unqualified profile
