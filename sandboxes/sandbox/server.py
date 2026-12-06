@@ -27,6 +27,7 @@ from sandbox.deployments._admission import start_background
 from sandbox.quotas import execute_refresh, set_refresh_dispatcher, start_quota_scheduler
 from sandbox.web import create_app
 from sandbox.t3_connect import start_worker as start_t3_connect_worker
+from sandbox.device_signins import start_worker as start_device_signins_worker
 from sandbox.antigravity import recover_interrupted_logins
 from sandbox.automation_runtime._integration import automation_store
 
@@ -89,12 +90,14 @@ def create_server_app(*, db_path: Path | str | None = None) -> FastAPI:
     async def _lifespan(_app: FastAPI):
         store = configure_host_backend(db_path=db_path)
         stop_connect = start_t3_connect_worker(store)
+        stop_device_signins = start_device_signins_worker(store)
         stop_quota_timer = start_quota_scheduler(store, _dispatch_quota_refresh)
         try:
             yield
         finally:
             import asyncio
             await asyncio.to_thread(stop_quota_timer)
+            await asyncio.to_thread(stop_device_signins)
             await asyncio.to_thread(stop_connect)
 
     return create_app(lifespan=_lifespan)

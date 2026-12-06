@@ -114,6 +114,11 @@ class ConnectWorker:
         _state.modify(self.store, update)
 
     def _access_token(self) -> str | None:
+        from ._account_access import serialized
+        with serialized(self.store):
+            return self._access_token_serialized()
+
+    def _access_token_serialized(self) -> str | None:
         state = _state.read(self.store)
         if not state.account_user_id or state.reauth_required or self.clock() < state.token_retry_at:
             return None
@@ -142,7 +147,7 @@ class ConnectWorker:
             return None
         # Serialized worker plus conditional refresh-token compare prevents stale rotation writes.
         def save(current: ConnectState) -> ConnectState:
-            if current.refresh_token != state.refresh_token:
+            if current.account_user_id != state.account_user_id or current.refresh_token != state.refresh_token:
                 return current
             current.access_token = token.access_token
             current.refresh_token = token.refresh_token or state.refresh_token
@@ -151,7 +156,8 @@ class ConnectWorker:
             current.token_retry_at = 0
             current.refresh_failures = 0
             return current
-        return _state.modify(self.store, save).access_token
+        updated = _state.modify(self.store, save)
+        return updated.access_token if updated.account_user_id == state.account_user_id else None
 
     def _mark_reauth(self) -> None:
         _state.modify(self.store, lambda state: state.model_copy(update={"reauth_required": True}))

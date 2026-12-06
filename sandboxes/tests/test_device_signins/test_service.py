@@ -1,0 +1,205 @@
+"""Durable device state and account/operation fences using a scripted transport."""
+
+import threading
+
+import pytest
+
+from sandbox.apps import FactoryStateStore
+from sandbox.device_signins import _service, _store
+from sandbox.t3_connect import _state as connect_state
+from sandbox.t3_connect._models import ConnectState
+
+
+class Protocol:
+    def refresh_token(self, _refresh):
+        raise AssertionError("fresh token should not renew")
+
+
+class Client:
+    def __init__(self):
+        self.operations = []
+        self.callback = None
+
+    def new_identity(self):
+        return {"private": "PROOF-SECRET"}
+
+    def discover(self, _token):
+        return [{"environment_id": "host-1", "name": "Device"},
+                {"environment_id": "host-2", "name": "Device"}]
+
+    def operate(self, token, environment_id, identity, session, operation, payload=None):
+        self.operations.append((operation, environment_id, payload))
+        assert token == "ACCESS-SECRET"
+        assert identity.get("private") == "PROOF-SECRET"
+        if self.callback:
+            self.callback()
+        if operation == "inspect":
+            return {"session": {"session_secret": "SESSION-SECRET"}, "instances": [
+                {"instanceId": "managed-1", "name": "Managed", "managed": True,
+                 "signedIn": True, "account": "acct@example.test"},
+                {"instanceId": "manual-1", "name": "Manual", "managed": False},
+            ]}
+        if operation == "start":
+            return {"session": {"session_secret": "SESSION-SECRET"},
+                    "auth": {"flowId": "flow-1", "phase": "waiting",
+                             "authorizationUrl": "https://auth.example/authorize"}}
+        if operation == "complete":
+            return {"session": {}, "auth": {"phase": "succeeded"}}
+        if operation == "cancel":
+            return {"session": {}, "auth": {"phase": "cancelled"}}
+        return {"session": {}}
+
+
+@pytest.fixture
+def ctx(tmp_path):
+    store = FactoryStateStore(db_path=tmp_path / "factory.db")
+    connect_state.modify(store, lambda state: state.model_copy(update={
+        "account_user_id": "connect-account-1", "access_token": "ACCESS-SECRET",
+        "refresh_token": "REFRESH-SECRET", "token_expires_at": 4_000_000_000,
+    }))
+    return store, Client(), Protocol()
+
+
+def _enroll(ctx):
+    return _service.enroll(*ctx[:1], "host-1", ctx[1], ctx[2])
+
+
+def test_enrollment_persists_private_per_target_identity_but_public_view_redacts_secrets(ctx):
+    store, client, protocol = ctx
+    device = _service.enroll(store, "host-1", client, protocol)
+    reopened = FactoryStateStore(db_path=store.db_path)
+    saved = _store.read(reopened).devices[0]
+    assert saved.identity["private"] == "PROOF-SECRET"
+    assert saved.session["session_secret"] == "SESSION-SECRET"
+    assert device["status"] == "ready"
+    assert device["instances"][0]["account"] == "acct@example.test"
+    assert "identity" not in device and "session" not in device
+    assert "PROOF-SECRET" not in str(device) and "SESSION-SECRET" not in str(device)
+    assert (store.db_path.stat().st_mode & 0o777) == 0o600
+
+
+def test_login_requires_explicit_replacement_and_never_starts_manual_instance(ctx):
+    store, client, protocol = ctx
+    device = _service.enroll(store, "host-1", client, protocol)
+    before = len([op for op, *_ in client.operations if op == "start"])
+    with pytest.raises(_service.DeviceSignInError, match="working login"):
+        _service.login(store, device["id"], "managed-1", client=client, protocol=protocol)
+    with pytest.raises(_service.DeviceSignInError, match="Manual"):
+        _service.login(store, device["id"], "manual-1", True, client, protocol)
+    assert len([op for op, *_ in client.operations if op == "start"]) == before
+    result = _service.login(store, device["id"], "managed-1", True, client, protocol)
+    assert result["attempt"]["phase"] == "waiting"
+    assert result["attempt"]["authorization_url"] == "https://auth.example/authorize"
+
+
+def test_complete_callback_is_bound_to_current_attempt_and_not_persisted(ctx):
+    store, client, protocol = ctx
+    device = _service.enroll(store, "host-1", client, protocol)
+    attempt = _service.login(store, device["id"], "managed-1", True, client, protocol)["attempt"]
+    with pytest.raises(_service.DeviceSignInError, match="no longer current"):
+        _service.complete(store, device["id"], "old-attempt", "https://auth.example/callback?code=LEAK", client, protocol)
+    result = _service.complete(store, device["id"], attempt["id"],
+                               "https://auth.example/callback?code=CALLBACK-SECRET", client, protocol)
+    assert result["attempt"]["phase"] == "succeeded"
+    assert "CALLBACK-SECRET" not in str(_store.read(store).model_dump())
+
+
+def test_cancel_rejects_stale_attempt_and_remove_erases_identity_and_fences_late_result(ctx):
+    store, client, protocol = ctx
+    device = _service.enroll(store, "host-1", client, protocol)
+    attempt = _service.login(store, device["id"], "managed-1", True, client, protocol)["attempt"]
+    with pytest.raises(_service.DeviceSignInError, match="no longer current"):
+        _service.cancel(store, device["id"], "stale", client, protocol)
+    _service.cancel(store, device["id"], attempt["id"], client, protocol)
+    removed = _service.remove(store, device["id"])
+    saved = _store.read(store).devices[0]
+    assert removed["status"] == "removed" and removed["revocation_status"] == "unverified"
+    assert saved.identity == {} and saved.session is None
+    generation = saved.generation
+    with pytest.raises(_service.DeviceSignInError, match="changed while"):
+        _service._update(store, saved.id, generation - 1, lambda row: setattr(row, "status", "ready"))
+    assert not any(op == "logout" for op, *_ in client.operations)
+
+
+def test_account_replacement_and_disconnect_block_existing_device_operations(ctx):
+    store, client, protocol = ctx
+    device = _service.enroll(store, "host-1", client, protocol)
+    connect_state.modify(store, lambda state: state.model_copy(update={"account_user_id": "account-2"}))
+    with pytest.raises(_service.DeviceSignInError, match="different T3 Connect account"):
+        _service.refresh(store, device["id"], client, protocol)
+    connect_state.modify(store, lambda state: state.model_copy(update={"account_user_id": "account-1", "disconnect_pending": True}))
+    with pytest.raises(_service.DeviceSignInError, match="Sign in to T3 Connect again"):
+        _service.refresh(store, device["id"], client, protocol)
+
+
+def test_offline_refresh_never_queues_or_starts_a_login(ctx):
+    store, client, protocol = ctx
+    device = _service.enroll(store, "host-1", client, protocol)
+    before = len(client.operations)
+    _service._update(store, device["id"], 0, lambda row: setattr(row, "status", "offline"))
+    with pytest.raises(_service.DeviceSignInError, match="online and ready"):
+        _service.login(store, device["id"], "managed-1", True, client, protocol)
+    assert [name for name, *_ in client.operations[before:]] == []
+
+
+def test_login_checks_live_connectivity_before_sending_a_start(ctx):
+    store, client, protocol = ctx
+    device = _service.enroll(store, "host-1", client, protocol)
+    class Offline(Exception):
+        code = "offline"
+    original = client.operate
+    def unavailable(token, environment, identity, session, operation, payload=None):
+        if operation == "inspect":
+            raise Offline("raw frame includes ACCESS-SECRET and callback data")
+        return original(token, environment, identity, session, operation, payload)
+    client.operate = unavailable
+    with pytest.raises(_service.DeviceSignInError, match="device is offline"):
+        _service.login(store, device["id"], "managed-1", True, client, protocol)
+    saved = _store.read(store).devices[0]
+    assert saved.status == "offline"
+    assert saved.attempt is None
+    assert not any(name == "start" for name, *_ in client.operations)
+    assert "ACCESS-SECRET" not in str(saved.model_dump())
+
+
+def test_target_serialization_remove_wins_after_inflight_operation(ctx):
+    store, client, protocol = ctx
+    device = _service.enroll(store, "host-1", client, protocol)
+    entered, release = threading.Event(), threading.Event()
+    def pause():
+        entered.set()
+        release.wait(2)
+    client.callback = pause
+    result = []
+    work = threading.Thread(target=lambda: result.append(_service.refresh(store, device["id"], client, protocol)))
+    work.start()
+    assert entered.wait(1)
+    deletion = threading.Thread(target=lambda: result.append(_service.remove(store, device["id"])))
+    deletion.start()
+    release.set()
+    work.join(2); deletion.join(2)
+    assert _store.read(store).devices[0].status == "removed"
+
+
+def test_device_and_connect_workers_share_refresh_token_rotation_lock(ctx):
+    import time
+    from sandbox.t3_connect._worker import ConnectWorker
+
+    store, _, _ = ctx
+    connect_state.modify(store, lambda state: state.model_copy(update={"token_expires_at": 0}))
+    calls = []
+    class RotatingProtocol:
+        def refresh_token(self, previous):
+            calls.append(previous)
+            time.sleep(0.03)
+            return type("Token", (), {"access_token": "ROTATED", "refresh_token": "ROTATED-REFRESH",
+                                       "expires_in": 3600})()
+    workers = [ConnectWorker(store, RotatingProtocol(), None) for _ in range(2)]
+    results = []
+    threads = [threading.Thread(target=lambda worker=worker: results.append(worker._access_token()))
+               for worker in workers]
+    for thread in threads: thread.start()
+    for thread in threads: thread.join(2)
+    assert results == ["ROTATED", "ROTATED"]
+    assert calls == ["REFRESH-SECRET"]
+

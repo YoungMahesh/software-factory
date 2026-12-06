@@ -33,9 +33,11 @@ def test_manifest_lists_providers_in_dashboard_order_with_structural_facts_only(
     assert response.status_code == 200
     assert response.json() == [
         {"id": "codex", "title": "Codex", "quota": True, "automation": True,
-         "pool": {**POOL, "prefix_setting_key": PREFIX_KEYS["codex"]}},
+         "device_signin": True, "pool": {**POOL, "prefix_setting_key": PREFIX_KEYS["codex"]}},
         {"id": "claude", "title": "Claude", "quota": True, "automation": True,
-         "pool": {**POOL, "prefix_setting_key": PREFIX_KEYS["claude"]}},
-        {"id": "antigravity", "title": "Antigravity", "quota": True, "automation": True, "pool": None},
-        {"id": "opencode", "title": "OpenCode", "quota": True, "automation": False, "pool": None},
+         "device_signin": False, "pool": {**POOL, "prefix_setting_key": PREFIX_KEYS["claude"]}},
+        {"id": "antigravity", "title": "Antigravity", "quota": True, "automation": True,
+         "device_signin": False, "pool": None},
+        {"id": "opencode", "title": "OpenCode", "quota": True, "automation": False,
+         "device_signin": False, "pool": None},
     ]
