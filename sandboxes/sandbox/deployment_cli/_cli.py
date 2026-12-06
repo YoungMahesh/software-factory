@@ -14,7 +14,7 @@ from types import SimpleNamespace
 from sandbox.infra_deploy import build_ssh_cmd, resolve_vps_ssh_config
 from sandbox.config import parse_env_file, resolve_factory_root
 from sandbox.app_deploy._config import serialize_dotenv
-from sandbox.host_key import HostKeyError
+from sandbox.host_key import HostKeyError, explain_ssh_failure
 from dotenv import dotenv_values
 
 REMOTE_DIR = "/opt/deployment-backend"
@@ -56,8 +56,14 @@ def _run(args: argparse.Namespace, remote_dir: str) -> int:
         if args.local_dir:
             return subprocess.run(command, shell=True, cwd=args.local_dir, input=input_bytes,
                                   capture_output=capture, check=False)
-        return subprocess.run(["ssh", *args.ssh_opts, args.ssh_target, command], input=input_bytes,
-                              capture_output=capture, check=False)
+        result = subprocess.run(build_ssh_cmd(args.ssh_config, command), input=input_bytes,
+                                capture_output=capture, check=False)
+        if result.returncode and capture:
+            stderr = result.stderr.decode("utf-8", "replace") if isinstance(result.stderr, bytes) else (result.stderr or "")
+            note = explain_ssh_failure(stderr, args.ssh_config.host, args.ssh_config.port)
+            if note:
+                raise HostKeyError(note)
+        return result
 
     compose = (f"docker compose --env-file {shlex.quote(remote_dir + '/.env')} "
                f"--project-name deployment-backend --file {shlex.quote(remote_dir + '/compose.yml')}")
@@ -162,7 +168,6 @@ def main(argv: list[str] | None = None) -> int:
             print(f"Exported {result['jobs']} deployment records and {result['snapshots']} configuration snapshots.")
             return 0
         if args.local_dir:
-            args.ssh_opts = []
             return _run(args, str(args.local_dir.resolve()))
         root = resolve_factory_root()
         env = {**parse_env_file(root / ".env"), **os.environ}
@@ -181,8 +186,7 @@ def main(argv: list[str] | None = None) -> int:
                                        port=int(env["RESOURCE_PLANE_SSH_PORT"]),
                                        key_path=ssh_key,
                                        private_key=env.get("RESOURCE_PLANE_SSH_PRIVATE_KEY"), dotenv=env)
-        args.ssh_opts = ["-p", str(config.port), "-i", str(config.key_path)]
-        args.ssh_target = f"{config.user}@{config.host}"
+        args.ssh_config = config
         return _run(args, REMOTE_DIR)
     except (HostKeyError, OSError, ValueError, subprocess.CalledProcessError) as exc:
         print(f"Deployment Backend command failed: {exc}", file=sys.stderr)
