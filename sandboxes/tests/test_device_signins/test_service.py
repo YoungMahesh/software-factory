@@ -44,9 +44,9 @@ class Client:
                     "auth": {"flowId": "flow-1", "phase": "waiting",
                              "authorizationUrl": "https://auth.example/authorize"}}
         if operation == "complete":
-            return {"session": {}, "auth": {"phase": "succeeded"}}
+            return {"session": {}, "auth": {"flowId": "flow-1", "phase": "succeeded"}}
         if operation == "cancel":
-            return {"session": {}, "auth": {"phase": "cancelled"}}
+            return {"session": {}, "auth": {"flowId": "flow-1", "phase": "cancelled"}}
         return {"session": {}}
 
 
@@ -171,7 +171,8 @@ def test_target_serialization_remove_wins_after_inflight_operation(ctx):
         release.wait(2)
     client.callback = pause
     result = []
-    work = threading.Thread(target=lambda: result.append(_service.refresh(store, device["id"], client, protocol)))
+    errors = []
+    work = threading.Thread(target=lambda: _capture(errors, _service.refresh, store, device["id"], client, protocol))
     work.start()
     assert entered.wait(1)
     deletion = threading.Thread(target=lambda: result.append(_service.remove(store, device["id"])))
@@ -179,6 +180,7 @@ def test_target_serialization_remove_wins_after_inflight_operation(ctx):
     release.set()
     work.join(2); deletion.join(2)
     assert _store.read(store).devices[0].status == "removed"
+    assert errors
 
 
 def test_device_and_connect_workers_share_refresh_token_rotation_lock(ctx):
@@ -202,4 +204,164 @@ def test_device_and_connect_workers_share_refresh_token_rotation_lock(ctx):
     for thread in threads: thread.join(2)
     assert results == ["ROTATED", "ROTATED"]
     assert calls == ["REFRESH-SECRET"]
+
+
+def test_poll_includes_bound_instance_and_flow_and_terminal_attempt_stops_polling(ctx):
+    store, client, protocol = ctx
+    device = _service.enroll(store, "host-1", client, protocol)
+    attempt = _service.login(store, device["id"], "managed-1", True, client, protocol)["attempt"]
+    client.operations.clear()
+    _service.refresh(store, device["id"], client, protocol)
+    poll = next(payload for op, _, payload in client.operations if op == "poll")
+    assert poll == {"flowId": "flow-1", "instanceId": "managed-1"}
+
+
+def test_waiting_native_auth_keeps_device_ready_and_auth_failure_allows_retry(ctx):
+    store, client, protocol = ctx
+    device = _service.enroll(store, "host-1", client, protocol)
+    result = _service.login(store, device["id"], "managed-1", True, client, protocol)
+    assert result["status"] == "ready"
+    assert result["attempt"]["phase"] == "waiting"
+    # A terminal authorization outcome is an attempt result, not a connection failure.
+    _service._apply_auth(store, _service._get(store, device["id"]), {"phase": "failed"})
+    assert _service.list_devices(store)["devices"][0]["status"] == "ready"
+
+
+def test_remove_finishes_while_remote_call_is_blocked_and_late_result_cannot_restore_state(ctx):
+    store, client, protocol = ctx
+    device = _service.enroll(store, "host-1", client, protocol)
+    entered, release, removed = threading.Event(), threading.Event(), threading.Event()
+    original = client.operate
+    def blocked(token, environment, identity, session, operation, payload=None):
+        if operation == "inspect":
+            entered.set()
+            assert release.wait(3)
+        return original(token, environment, identity, session, operation, payload)
+    client.operate = blocked
+    errors = []
+    work = threading.Thread(target=lambda: _capture(errors, _service.refresh, store, device["id"], client, protocol))
+    work.start()
+    assert entered.wait(1)
+    deletion = threading.Thread(target=lambda: (_service.remove(store, device["id"]), removed.set()))
+    deletion.start()
+    try:
+        assert removed.wait(1), "remove must not wait for an in-flight network operation"
+    finally:
+        release.set()
+    work.join(2); deletion.join(2)
+    saved = _store.read(store).devices[0]
+    assert saved.status == "removed" and saved.identity == {} and saved.session is None
+    assert [op for op, *_ in client.operations if op not in {"inspect"}] == []
+    assert errors
+
+
+def _capture(errors, fn, *args):
+    try:
+        fn(*args)
+    except Exception as exc:
+        errors.append(exc)
+
+
+def test_invalid_remote_instance_is_filtered_and_signed_in_requires_target_state(ctx):
+    store, client, protocol = ctx
+    original = client.operate
+    def malformed(token, environment, identity, session, operation, payload=None):
+        result = original(token, environment, identity, session, operation, payload)
+        if operation == "inspect":
+            result["instances"] = [{"managed": True, "signedIn": True},
+                                   {"instanceId": "codex", "managed": True, "signedIn": False}]
+        return result
+    client.operate = malformed
+    device = _service.enroll(store, "host-1", client, protocol)
+    assert device["status"] == "ready"
+    assert device["instances"] == [{"instance_id": "codex", "name": "codex", "managed": True,
+                                     "signed_in": False, "account": None}]
+
+
+def test_approval_required_enrollment_returns_persisted_waiting_record_with_validated_code(ctx):
+    store, client, protocol = ctx
+    class Approval(Exception):
+        code = "approval_required"
+        approval_code = "A1B2-C3D4"
+        access_url = "https://connect.example/approve"
+    def requires_approval(token, environment, identity, session, operation, payload=None):
+        if operation == "inspect":
+            raise Approval("untrusted raw transport content")
+        return client.operate(token, environment, identity, session, operation, payload)
+    client.operate = requires_approval
+    result = _service.enroll(store, "host-1", client, protocol)
+    saved = _store.read(store).devices[0]
+    assert result["status"] == saved.status == "waiting_for_approval"
+    assert result["approval_code"] == "A1B2-C3D4"
+    assert result["access_url"] == "https://connect.example/approve"
+    assert "untrusted raw" not in str(result)
+
+
+def test_terminal_attempt_stops_polling_and_active_attempt_blocks_duplicate_start(ctx):
+    store, client, protocol = ctx
+    device = _service.enroll(store, "host-1", client, protocol)
+    attempt = _service.login(store, device["id"], "managed-1", True, client, protocol)["attempt"]
+    with pytest.raises(_service.DeviceSignInError, match="already active"):
+        _service.login(store, device["id"], "managed-1", True, client, protocol)
+    saved = _store.read(store).devices[0]
+    _service._update(store, saved.id, saved.generation,
+                     lambda row: row.attempt.update(phase="failed", authorization_url=None))
+    before = len(client.operations)
+    _service.refresh(store, device["id"], client, protocol)
+    assert not any(name == "poll" for name, *_ in client.operations[before:])
+
+
+def test_uncertain_cancel_is_retried_on_refresh_and_cannot_become_succeeded(ctx):
+    store, client, protocol = ctx
+    device = _service.enroll(store, "host-1", client, protocol)
+    attempt = _service.login(store, device["id"], "managed-1", True, client, protocol)["attempt"]
+    original = client.operate
+    failed = [False]
+    cancel_calls = []
+    def uncertain(token, environment, identity, session, operation, payload=None):
+        if operation == "cancel":
+            cancel_calls.append(payload)
+        if operation == "cancel" and not failed[0]:
+            failed[0] = True
+            raise RuntimeError("uncertain transport failure")
+        if operation == "cancel":
+            return {"session": {"session_secret": "new"},
+                    "auth": {"flowId": "flow-1", "phase": "succeeded"}}
+        return original(token, environment, identity, session, operation, payload)
+    client.operate = uncertain
+    with pytest.raises(_service.DeviceSignInError):
+        _service.cancel(store, device["id"], attempt["id"], client, protocol)
+    assert _store.read(store).devices[0].attempt["phase"] == "cancelling"
+    result = _service.refresh(store, device["id"], client, protocol)
+    assert len(cancel_calls) == 2
+    assert result["attempt"]["phase"] == "cancelled"
+    assert result["status"] == "ready"
+    saved = _store.read(store).devices[0]
+    assert saved.session["session_secret"] == "new"
+    # Refresh reports the pre-existing target login; auth phase alone does not rewrite it.
+    assert saved.instances[0]["signed_in"]
+
+
+def test_account_change_during_remote_inspect_cannot_commit_stale_ready_state(ctx):
+    store, client, protocol = ctx
+    device = _service.enroll(store, "host-1", client, protocol)
+    entered, release = threading.Event(), threading.Event()
+    original = client.operate
+    def blocked(token, environment, identity, session, operation, payload=None):
+        if operation == "inspect":
+            entered.set()
+            assert release.wait(3)
+        return original(token, environment, identity, session, operation, payload)
+    client.operate = blocked
+    errors = []
+    work = threading.Thread(target=lambda: _capture(errors, _service.refresh, store, device["id"], client, protocol))
+    work.start()
+    assert entered.wait(1)
+    connect_state.modify(store, lambda state: state.model_copy(update={"account_user_id": "account-2"}))
+    release.set()
+    work.join(2)
+    saved = _store.read(store).devices[0]
+    assert errors
+    assert saved.account_user_id == "connect-account-1"
+    assert saved.status == "ready"
 

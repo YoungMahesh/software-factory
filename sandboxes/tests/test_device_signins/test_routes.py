@@ -61,6 +61,22 @@ def test_routes_validate_unknown_fields_and_callback_scheme(client):
     assert rejected.status_code == 400
 
 
+def test_complete_accepts_only_loopback_native_auth_callback(client):
+    client.auth = ("operator", "private")
+    device = client.post("/api/device-sign-ins", json={"environment_id": "env"}).json()
+    attempt = client.post(f"/api/device-sign-ins/{device['id']}/login", json={"instance_id": "codex"}).json()["attempt"]
+    base = f"/api/device-sign-ins/{device['id']}/complete"
+    body = {"attempt_id": attempt["id"], "callback_url": "http://127.0.0.1:43821/auth/callback?code=abc&state=xyz"}
+    assert client.post(base, json=body).status_code == 200
+    for url in ("https://127.0.0.1/auth/callback?code=x&state=y",
+                "http://localhost/auth/callback?code=x&state=y#fragment",
+                "http://user@127.0.0.1/auth/callback?code=x&state=y",
+                "http://example.com/auth/callback?code=x&state=y",
+                "http://127.0.0.1/auth/callback?state=y"):
+        invalid = client.post(base, json={"attempt_id": attempt["id"], "callback_url": url})
+        assert invalid.status_code == 400
+
+
 def test_get_devices_public_response_never_serializes_private_transport_state(client):
     client.auth = ("operator", "private")
     client.post("/api/device-sign-ins", json={"environment_id": "env"})

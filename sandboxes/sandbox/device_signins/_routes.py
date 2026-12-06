@@ -1,6 +1,7 @@
 """Basic-authenticated Device Sign-in HTTP contract (ADR 0163)."""
 
 from typing import Callable
+from urllib.parse import parse_qs, urlsplit
 
 from fastapi import APIRouter, HTTPException, Request, status
 from pydantic import BaseModel, ConfigDict, StrictBool, StrictStr
@@ -77,8 +78,8 @@ def create_router(store_getter: Callable | None = None, *, client_factory=None,
 
     @router.post("/api/device-sign-ins/{device_id}/complete")
     def complete(device_id: str, body: CompleteBody, request: Request):
-        if not body.callback_url.startswith("https://"):
-            raise HTTPException(status_code=400, detail="Callback URL must use HTTPS.")
+        if not _valid_callback(body.callback_url):
+            raise HTTPException(status_code=400, detail="Callback URL must be a valid loopback authorization callback.")
         return execute(request, _service.complete, device_id, body.attempt_id, body.callback_url)
 
     @router.post("/api/device-sign-ins/{device_id}/cancel")
@@ -99,3 +100,16 @@ def create_router(store_getter: Callable | None = None, *, client_factory=None,
             raise HTTPException(status_code=exc.status, detail=str(exc)) from None
 
     return router
+
+
+def _valid_callback(value: str) -> bool:
+    try:
+        parts = urlsplit(value)
+        host = (parts.hostname or "").lower()
+        query = parse_qs(parts.query, keep_blank_values=True, strict_parsing=True)
+        return (parts.scheme == "http" and host in {"127.0.0.1", "localhost", "::1"}
+                and parts.port is not None and parts.username is None and parts.password is None
+                and not parts.fragment and parts.path.rstrip("/").endswith("/auth/callback")
+                and bool(query.get("code", [""])[0]) and bool(query.get("state", [""])[0]))
+    except (ValueError, TypeError):
+        return False
