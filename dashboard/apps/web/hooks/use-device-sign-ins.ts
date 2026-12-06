@@ -12,8 +12,10 @@ export function useDeviceSignIns(api: DeviceSignInsApi = deviceSignInsApi) {
   const [hosts, setHosts] = useState<DeviceSignInHost[] | null>(null);
   const [loading, setLoading] = useState(true);
   const [discovering, setDiscovering] = useState(false);
+  const [enrolling, setEnrolling] = useState<Record<string, boolean>>({});
   const [busy, setBusy] = useState<Record<string, DeviceAction>>({});
   const [error, setError] = useState<string | null>(null);
+  const [loadError, setLoadError] = useState<string | null>(null);
   const live = useRef(true);
   const revision = useRef(0);
   const requestId = useRef(0);
@@ -26,11 +28,11 @@ export function useDeviceSignIns(api: DeviceSignInsApi = deviceSignInsApi) {
       const result = await api.list(signal);
       if (!signal?.aborted && live.current && id === requestId.current && startedAtRevision === revision.current && locks.current.size === 0) {
         setDevices(result.devices);
-        setError(null);
+        setLoadError(null);
       }
     } catch (cause) {
       if (!signal?.aborted && live.current && id === requestId.current && startedAtRevision === revision.current) {
-        setError(cause instanceof Error ? cause.message : "Device Sign-ins could not be loaded.");
+        setLoadError(cause instanceof Error ? cause.message : "Device Sign-ins could not be loaded.");
       }
     } finally {
       if (!signal?.aborted && live.current && id === requestId.current) setLoading(false);
@@ -67,18 +69,24 @@ export function useDeviceSignIns(api: DeviceSignInsApi = deviceSignInsApi) {
     if (locks.current.has(`host:${host.environment_id}`)) return;
     const lock = `host:${host.environment_id}`;
     locks.current.add(lock);
+    setEnrolling((current) => ({ ...current, [host.environment_id]: true }));
     revision.current++;
     setError(null);
     try {
       const device = await api.enroll(host.environment_id);
       revision.current++;
       if (live.current) setDevices((current) => [device, ...current.filter((item) => item.id !== device.id)]);
-      setHosts((current) => current?.filter((item) => item.environment_id !== host.environment_id) ?? null);
+      if (live.current) setHosts((current) => current?.filter((item) => item.environment_id !== host.environment_id) ?? null);
     } catch (cause) {
       if (live.current) setError(cause instanceof Error ? cause.message : "Device enrollment failed.");
     } finally {
       locks.current.delete(lock);
       revision.current++;
+      if (live.current) setEnrolling((current) => {
+        const next = { ...current };
+        delete next[host.environment_id];
+        return next;
+      });
     }
   }, [api]);
 
@@ -112,5 +120,5 @@ export function useDeviceSignIns(api: DeviceSignInsApi = deviceSignInsApi) {
     }
   }, [api]);
 
-  return { devices, hosts, loading, discovering, busy, error, discover, enroll, refresh: (id: string) => act(id, "refresh"), login: (id: string, instance: string, replace = false) => act(id, "login", instance, replace ? "replace" : ""), complete: (id: string, attempt: string, callback: string) => act(id, "complete", attempt, callback), cancel: (id: string, attempt: string) => act(id, "cancel", attempt), signOut: (id: string, instance: string) => act(id, "signOut", instance), remove: (id: string) => act(id, "remove") };
+  return { devices, hosts, loading, discovering, enrolling, busy, error: error ?? loadError, discover, enroll, refresh: (id: string) => act(id, "refresh"), login: (id: string, instance: string, replace = false) => act(id, "login", instance, replace ? "replace" : ""), complete: (id: string, attempt: string, callback: string) => act(id, "complete", attempt, callback), cancel: (id: string, attempt: string) => act(id, "cancel", attempt), signOut: (id: string, instance: string) => act(id, "signOut", instance), remove: (id: string) => act(id, "remove") };
 }

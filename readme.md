@@ -292,6 +292,8 @@ pnpm --dir dashboard-deployer build
 
 `pytest` runs the sandbox Python suite with four worker processes and work stealing (`pytest-xdist`, included in the `dev` extra). Use `pytest -n 0` for a serial run or debugging, and override the worker count with `-n 2` on smaller machines. For a focused module, use `pytest -n 0 sandboxes/tests/test_standards.py` to avoid worker startup overhead. Docker and native T3 integration checks still run when their tools are available; parallel execution does not exclude them.
 
+The Device Sign-in browser workflow check starts an isolated local dashboard with synthetic API responses and verifies discovery, approval, login callbacks, replacement, cancellation, sign-out, removal, and mobile layout. It needs an installed Chromium executable: `pnpm --dir dashboard/apps/web exec node scripts/verify-device-sign-ins.mjs --browser /path/to/chromium`. Add `--screenshots /path/to/output` to retain desktop/mobile images. It does not use real Connect or OpenAI credentials.
+
 For a fresh Software Factory repository sandbox with Modal tooling enabled, startup installs `requirements.txt`, including documentation dependencies. `--modal` requires valid `MODAL_TOKENS`. Existing or resumed sandboxes can install the current requirements manually.
 
 The [documentation homepage](docs/index.md) links the guides and architecture references. [Testing policy](testing.md), [Contributing](CONTRIBUTING.md), [security policy](SECURITY.md), [code of conduct](CODE_OF_CONDUCT.md), and [ADRs](docs/adr/index.md) describe project practices and decision history.
@@ -300,7 +302,7 @@ For every PR, follow the [PR evidence policy](https://github.com/YoungMahesh/sof
 
 ### Credentials Transfer and state backup
 
-Factory Settings → Backup and Transfer offers an encrypted **Credentials Transfer** for Connections and host-held Antigravity and OpenCode Sign-ins. Re-enter the dashboard password and choose a passphrase of at least 12 characters. Import verifies items independently and reports failures without storing those items. Remove successfully moved Antigravity Sign-ins from the source Factory. Codex and Claude Sign-ins stay in Modal Volumes; generated callback secrets stay with each Factory Backend.
+Factory Settings → Backup and Transfer offers an encrypted **Credentials Transfer** for Connections and host-held Antigravity and OpenCode Sign-ins. Re-enter the dashboard password and choose a passphrase of at least 12 characters. Import verifies items independently and reports failures without storing those items. Remove successfully moved Antigravity Sign-ins from the source Factory. Modal-backed Codex and Claude Sign-ins stay in their Modal Volumes; Device Sign-in provider credentials stay on their selected T3 hosts. Device management keys/sessions belong to protected Factory state backups, not Credentials Transfer. Generated callback secrets stay with each Factory Backend.
 
 For a move, import credentials first, refresh the Repository Catalog, then import the secret-free Settings Export. Keep the encrypted file private and send its passphrase separately.
 

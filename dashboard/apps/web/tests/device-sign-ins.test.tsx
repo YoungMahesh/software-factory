@@ -2,7 +2,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { DeviceSignInSchema, ProviderManifestSchema } from "@dashboard/types";
 import { deviceSignInsApi } from "@/lib/device-sign-ins-api";
 import { renderToStaticMarkup } from "react-dom/server";
-import { DeviceSignInsSection } from "@/components/device-sign-ins-section";
+import { DeviceSignInCard, DeviceSignInsSection } from "@/components/device-sign-ins-section";
 
 const device = {
   id: "device-1", environment_id: "env-1", name: "Laptop", status: "ready", error: null,
@@ -62,5 +62,32 @@ describe("Device Sign-ins section", () => {
     expect(html).toContain("Fast or Ultrafast");
     expect(html).toContain("min-h-10 w-full");
     expect(html).toContain("Connecting a device does not enable agent linking");
+  });
+
+  it.each(["waiting_for_approval", "offline", "unsupported"])("allows removal from %s before a managed instance is available", (status) => {
+    const row = DeviceSignInSchema.parse({ ...device, status, instances: [] });
+    const html = renderToStaticMarkup(<DeviceSignInCard device={row} onAction={() => {}} />);
+    expect(html).toContain(">Remove from Factory</button>");
+  });
+
+  it("permits an explicit retry of an interrupted attempt and hides its old authorization link", () => {
+    const row = DeviceSignInSchema.parse({ ...device, instances: [{ ...device.instances[0], signed_in: false }], attempt: {
+      id: "old-attempt", instance_id: "codex-1", phase: "interrupted",
+      authorization_url: "https://auth.openai.com/old-flow", expires_at: null, error: null,
+    } });
+    const html = renderToStaticMarkup(<DeviceSignInCard device={row} onAction={() => {}} />);
+    expect(html).toContain(">Sign in to Codex</button>");
+    expect(html).not.toMatch(/<button[^>]*\sdisabled(?:=|\s|>)[^>]*>Sign in to Codex/);
+    expect(html).not.toContain("https://auth.openai.com/old-flow");
+  });
+
+  it("never turns a malformed authorization URL into an executable link", () => {
+    const row = DeviceSignInSchema.parse({ ...device, attempt: {
+      id: "attempt", instance_id: "codex-1", phase: "waiting", authorization_url: "javascript:alert(1)",
+      expires_at: null, error: null,
+    } });
+    const html = renderToStaticMarkup(<DeviceSignInCard device={row} onAction={() => {}} />);
+    expect(html).not.toContain("javascript:");
+    expect(html).toContain("Authorization callback URL");
   });
 });

@@ -132,6 +132,8 @@ pnpm --dir dashboard typecheck
 pnpm --dir dashboard build
 ```
 
+For the Device Sign-in browser workflow check, run `pnpm --dir dashboard/apps/web exec node scripts/verify-device-sign-ins.mjs --browser /path/to/chromium`. It starts its own local dashboard and Chromium, uses synthetic API responses and Basic Auth, verifies explicit login/callback/replacement/cancellation/sign-out/removal behavior independently of Modal, checks desktop/mobile layouts, and cleans up its processes. `--screenshots /path/to/output` retains the images; otherwise they are temporary. This check does not establish a live Connect/OpenAI sign-in.
+
 ## Production Deployment
 
 Deploy the production **Factory Dashboard** and standalone **Deployment Dashboard** from `.env` configuration (`RESOURCE_PLANE_SSH_*`, `APPS_BASE_DOMAIN`, Cloudflare DNS-01 token):
