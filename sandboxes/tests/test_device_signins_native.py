@@ -186,7 +186,8 @@ def test_factory_device_refresh_uses_real_node_transport_and_isolated_native_t3(
             result = refreshed.json()
             assert result["environment_id"] == environment_id
             assert result["status"] == "ready"
-            assert result["attempt"]["phase"] == "idle"
+            # No native flow matches the retained local attempt; never claim success.
+            assert result["attempt"]["phase"] == "interrupted"
             assert result["attempt"]["authorization_url"] is None
             removed = client.delete(f"/api/device-sign-ins/{device['id']}")
             assert removed.status_code == 200, removed.text

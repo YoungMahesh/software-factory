@@ -179,6 +179,8 @@ For pool-wide status, set the HTTPS `MODAL_SANDBOX_ENDPOINT_URL`. The status sec
 
 ### Device Sign-ins on non-Modal T3 hosts
 
+The Factory Backend needs Node.js 22+ for its T3 transport; the Factory Host image includes Node.js 24.
+
 Open **Factory Dashboard → Providers → Codex → Device Sign-ins** to manage Codex on a laptop, workstation, or other non-Modal machine running a T3 Code Server. Device Sign-ins are independent of the selected Modal Profile and its A/B/C Sign-in Pool. Several Device Sign-ins may use the same ChatGPT Provider Account and share that account's quota.
 
 1. Sign into the Factory Dashboard's shared T3 Connect account if needed, then discover its hosts in Device Sign-ins. Select the intended host by its name and environment ID. The host must be running T3 Code and reachable through T3 Connect.

@@ -3,11 +3,9 @@
 import threading
 
 import pytest
-
 from sandbox.apps import FactoryStateStore
 from sandbox.device_signins import _service, _store
 from sandbox.t3_connect import _state as connect_state
-from sandbox.t3_connect._models import ConnectState
 
 
 class Protocol:
@@ -41,12 +39,14 @@ class Client:
             ]}
         if operation == "start":
             return {"session": {"session_secret": "SESSION-SECRET"},
-                    "auth": {"flowId": "flow-1", "phase": "waiting",
+                    "auth": {"instanceId": "managed-1", "flowId": "flow-1", "phase": "waiting",
                              "authorizationUrl": "https://auth.example/authorize"}}
         if operation == "complete":
-            return {"session": {}, "auth": {"flowId": "flow-1", "phase": "succeeded"}}
+            return {"session": {}, "auth": {"instanceId": "managed-1", "flowId": "flow-1", "phase": "succeeded"}}
+        if operation == "logout":
+            return {"session": {}, "auth": {"instanceId": "managed-1", "phase": "idle"}}
         if operation == "cancel":
-            return {"session": {}, "auth": {"flowId": "flow-1", "phase": "cancelled"}}
+            return {"session": {}, "auth": {"instanceId": "managed-1", "flowId": "flow-1", "phase": "cancelled"}}
         return {"session": {}}
 
 
@@ -185,6 +185,7 @@ def test_target_serialization_remove_wins_after_inflight_operation(ctx):
 
 def test_device_and_connect_workers_share_refresh_token_rotation_lock(ctx):
     import time
+
     from sandbox.t3_connect._worker import ConnectWorker
 
     store, _, _ = ctx
@@ -209,7 +210,7 @@ def test_device_and_connect_workers_share_refresh_token_rotation_lock(ctx):
 def test_poll_includes_bound_instance_and_flow_and_terminal_attempt_stops_polling(ctx):
     store, client, protocol = ctx
     device = _service.enroll(store, "host-1", client, protocol)
-    attempt = _service.login(store, device["id"], "managed-1", True, client, protocol)["attempt"]
+    _service.login(store, device["id"], "managed-1", True, client, protocol)
     client.operations.clear()
     _service.refresh(store, device["id"], client, protocol)
     poll = next(payload for op, _, payload in client.operations if op == "poll")
@@ -223,7 +224,7 @@ def test_waiting_native_auth_keeps_device_ready_and_auth_failure_allows_retry(ct
     assert result["status"] == "ready"
     assert result["attempt"]["phase"] == "waiting"
     # A terminal authorization outcome is an attempt result, not a connection failure.
-    _service._apply_auth(store, _service._get(store, device["id"]), {"phase": "failed"})
+    _service._apply_auth(store, _service._get(store, device["id"]), {"instanceId": "managed-1", "flowId": "flow-1", "phase": "failed"})
     assert _service.list_devices(store)["devices"][0]["status"] == "ready"
 
 
@@ -258,7 +259,7 @@ def test_remove_finishes_while_remote_call_is_blocked_and_late_result_cannot_res
 def _capture(errors, fn, *args):
     try:
         fn(*args)
-    except Exception as exc:
+    except Exception as exc:  # noqa: BLE001 - capture thread failure for assertions
         errors.append(exc)
 
 
@@ -300,7 +301,7 @@ def test_approval_required_enrollment_returns_persisted_waiting_record_with_vali
 def test_terminal_attempt_stops_polling_and_active_attempt_blocks_duplicate_start(ctx):
     store, client, protocol = ctx
     device = _service.enroll(store, "host-1", client, protocol)
-    attempt = _service.login(store, device["id"], "managed-1", True, client, protocol)["attempt"]
+    _service.login(store, device["id"], "managed-1", True, client, protocol)
     with pytest.raises(_service.DeviceSignInError, match="already active"):
         _service.login(store, device["id"], "managed-1", True, client, protocol)
     saved = _store.read(store).devices[0]
@@ -311,7 +312,7 @@ def test_terminal_attempt_stops_polling_and_active_attempt_blocks_duplicate_star
     assert not any(name == "poll" for name, *_ in client.operations[before:])
 
 
-def test_uncertain_cancel_is_retried_on_refresh_and_cannot_become_succeeded(ctx):
+def test_uncertain_cancel_reports_login_that_completed_before_cancellation(ctx):
     store, client, protocol = ctx
     device = _service.enroll(store, "host-1", client, protocol)
     attempt = _service.login(store, device["id"], "managed-1", True, client, protocol)["attempt"]
@@ -326,7 +327,7 @@ def test_uncertain_cancel_is_retried_on_refresh_and_cannot_become_succeeded(ctx)
             raise RuntimeError("uncertain transport failure")
         if operation == "cancel":
             return {"session": {"session_secret": "new"},
-                    "auth": {"flowId": "flow-1", "phase": "succeeded"}}
+                    "auth": {"instanceId": "managed-1", "flowId": "flow-1", "phase": "succeeded"}}
         return original(token, environment, identity, session, operation, payload)
     client.operate = uncertain
     with pytest.raises(_service.DeviceSignInError):
@@ -334,7 +335,8 @@ def test_uncertain_cancel_is_retried_on_refresh_and_cannot_become_succeeded(ctx)
     assert _store.read(store).devices[0].attempt["phase"] == "cancelling"
     result = _service.refresh(store, device["id"], client, protocol)
     assert len(cancel_calls) == 2
-    assert result["attempt"]["phase"] == "cancelled"
+    assert result["attempt"]["phase"] == "succeeded"
+    assert "before cancellation" in result["attempt"]["error"]
     assert result["status"] == "ready"
     saved = _store.read(store).devices[0]
     assert saved.session["session_secret"] == "new"
@@ -365,3 +367,81 @@ def test_account_change_during_remote_inspect_cannot_commit_stale_ready_state(ct
     assert saved.account_user_id == "connect-account-1"
     assert saved.status == "ready"
 
+
+
+@pytest.mark.parametrize("auth", [
+    {"flowId": "flow-1", "instanceId": "other", "phase": "succeeded"},
+    {"flowId": None, "instanceId": "managed-1", "phase": "waiting", "authorizationUrl": "https://auth.example/foreign"},
+    {"flowId": "flow-1", "instanceId": "managed-1", "phase": "invented"},
+])
+def test_foreign_or_malformed_auth_cannot_complete_bound_attempt_or_expose_link(ctx, auth):
+    store, client, protocol = ctx
+    device = _enroll(ctx)
+    _service.login(store, device["id"], "managed-1", True, client, protocol)
+    _service._apply_auth(store, _service._get(store, device["id"]), auth)
+    attempt = _store.read(store).devices[0].attempt
+    assert attempt["phase"] == "interrupted"
+    assert attempt["authorization_url"] is None
+
+
+def test_remote_expiry_cannot_extend_local_deadline_and_expiry_cancels_exact_flow(ctx):
+    store, client, protocol = ctx
+    device = _enroll(ctx)
+    attempt = _service.login(store, device["id"], "managed-1", True, client, protocol)["attempt"]
+    _service._apply_auth(store, _service._get(store, device["id"]), {
+        "flowId": "flow-1", "instanceId": "managed-1", "phase": "waiting",
+        "expiresAt": "2099-01-01T00:00:00+00:00", "authorizationUrl": "https://auth.example/authorize"})
+    assert _store.read(store).devices[0].attempt["expires_at"] == attempt["expires_at"]
+    row = _store.read(store).devices[0]
+    _service._update(store, row.id, row.generation,
+                     lambda current: current.attempt.update(expires_at="2000-01-01T00:00:00+00:00"))
+    result = _service.refresh(store, row.id, client, protocol)
+    assert result["attempt"]["phase"] == "expired"
+    assert result["attempt"]["authorization_url"] is None
+    assert client.operations[-1] == ("cancel", "host-1", {"flowId": "flow-1", "instanceId": "managed-1"})
+    assert not _store.read(store).devices[0].attempt.get("cancel_requested")
+
+
+@pytest.mark.parametrize("phase,instance_id", [("failed", "managed-1"), ("idle", "other")])
+def test_failed_or_wrong_instance_logout_does_not_report_signed_out(ctx, phase, instance_id):
+    store, client, protocol = ctx
+    device = _enroll(ctx)
+    original = client.operate
+    def logout_failure(token, environment, identity, session, operation, payload=None):
+        if operation == "logout":
+            return {"auth": {"instanceId": instance_id, "phase": phase}, "session": {}}
+        return original(token, environment, identity, session, operation, payload)
+    client.operate = logout_failure
+    with pytest.raises(_service.DeviceSignInError, match="could not confirm sign-out"):
+        _service.sign_out(store, device["id"], "managed-1", True, client, protocol)
+    assert _store.read(store).devices[0].instances[0]["signed_in"]
+
+
+def test_explicit_successful_logout_clears_only_selected_instance(ctx):
+    store, client, protocol = ctx
+    device = _enroll(ctx)
+    result = _service.sign_out(store, device["id"], "managed-1", True, client, protocol)
+    assert result["instances"][0]["signed_in"] is False
+    assert len(result["instances"]) == 2
+    assert _store.read(store).devices[0].identity
+
+
+@pytest.mark.parametrize("phase,flow", [("succeeded", "flow-1"), ("idle", None)])
+def test_cancel_rejection_reconciles_completed_or_disappeared_flow_without_loop(ctx, phase, flow):
+    store, client, protocol = ctx
+    device = _enroll(ctx)
+    attempt = _service.login(store, device["id"], "managed-1", True, client, protocol)["attempt"]
+    original = client.operate
+    def finished(token, environment, identity, session, operation, payload=None):
+        if operation == "cancel":
+            raise RuntimeError("T3 flow is no longer active")
+        if operation == "poll":
+            return {"auth": {"instanceId": "managed-1", "flowId": flow, "phase": phase}}
+        return original(token, environment, identity, session, operation, payload)
+    client.operate = finished
+    with pytest.raises(_service.DeviceSignInError):
+        _service.cancel(store, device["id"], attempt["id"], client, protocol)
+    result = _service.refresh(store, device["id"], client, protocol)
+    assert result["attempt"]["phase"] == ("succeeded" if flow else "interrupted")
+    assert not _store.read(store).devices[0].attempt.get("cancel_requested")
+    assert result["attempt"]["authorization_url"] is None

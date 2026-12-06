@@ -3,10 +3,9 @@
 import pytest
 from fastapi import Depends, FastAPI
 from fastapi.testclient import TestClient
-
-from sandbox.apps import FactoryStateStore
 from sandbox._auth import check_authentication
-from sandbox.device_signins import _service, create_router
+from sandbox.apps import FactoryStateStore
+from sandbox.device_signins import create_router
 from sandbox.t3_connect import _state as connect_state
 
 
@@ -17,7 +16,7 @@ class Transport:
         if operation == "inspect":
             return {"session": {"secret": "SESSION"}, "instances": [
                 {"instanceId": "codex", "managed": True, "signedIn": False}]}
-        return {"session": {}, "auth": {"flowId": "flow", "phase": "waiting",
+        return {"session": {}, "auth": {"instanceId": "codex", "flowId": "flow", "phase": "waiting",
                                          "authorizationUrl": "https://auth.example/login"}}
 
 
@@ -72,7 +71,10 @@ def test_complete_accepts_only_loopback_native_auth_callback(client):
                 "http://localhost/auth/callback?code=x&state=y#fragment",
                 "http://user@127.0.0.1/auth/callback?code=x&state=y",
                 "http://example.com/auth/callback?code=x&state=y",
-                "http://127.0.0.1/auth/callback?state=y"):
+                "http://127.0.0.1/auth/callback?state=y",
+                "http://127.0.0.1:43821/prefix/auth/callback?code=x&state=y",
+                "http://127.0.0.1:43821/auth/callback?code=x&code=z&state=y",
+                "http://127.0.0.1:0/auth/callback?code=x&state=y"):
         invalid = client.post(base, json={"attempt_id": attempt["id"], "callback_url": url})
         assert invalid.status_code == 400
 
@@ -84,3 +86,8 @@ def test_get_devices_public_response_never_serializes_private_transport_state(cl
     assert response.status_code == 200
     assert "PRIVATE" not in response.text and "SESSION" not in response.text
     assert "identity" not in response.text and "session" not in response.text
+
+
+def test_refresh_rejects_unknown_fields(client):
+    client.auth = ("operator", "private")
+    assert client.post("/api/device-sign-ins/env/refresh", json={"url": "https://foreign"}).status_code == 422

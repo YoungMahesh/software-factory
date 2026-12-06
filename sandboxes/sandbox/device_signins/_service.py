@@ -2,14 +2,26 @@
 
 from __future__ import annotations
 
-import threading
 import re
-from datetime import datetime, timedelta, timezone
-from urllib.parse import urlsplit
+import threading
+from datetime import UTC, datetime, timedelta
 from uuid import uuid4
 
 from . import _store
 from ._models import DeviceRecord, DeviceState, now_iso, public_device
+from ._state_machine import (
+    TERMINAL,
+    _apply_inspect,
+    _approval_metadata,
+    _cancel_pending,
+    _expire_attempt,
+    _hold_uncertain_attempt,
+    _interrupt,
+    _is_expired,
+    _mark_remote_failure,
+    _safe_access_url,
+    apply_auth,
+)
 
 _locks_guard = threading.Lock()
 _locks: dict[tuple[str, str], threading.RLock] = {}
@@ -47,8 +59,8 @@ def _account(store, protocol=None):
         protocol = T3ConnectProtocol()
     worker = ConnectWorker(store, protocol, None)
     try:
-        from sandbox.t3_connect._account_access import serialized
         from sandbox.t3_connect import _state
+        from sandbox.t3_connect._account_access import serialized
         with serialized(store):
             before = _state.read(store)
             token = worker._access_token()
@@ -58,7 +70,7 @@ def _account(store, protocol=None):
             protocol.close()
     if (not token or not state.account_user_id or state.disconnect_pending or state.reauth_required
             or state.account_user_id != before.account_user_id):
-        raise DeviceSignInError("Sign in to T3 Connect again before managing devices.", 409)
+        raise DeviceSignInError("Sign in to T3 Connect again before managing devices.", 409, "unauthorized")
     return token, state.account_user_id
 
 
@@ -66,7 +78,7 @@ def _remote(client, token, row, operation, payload=None):
     try:
         return client.operate(token, row.environment_id, row.identity, row.session,
                               operation, payload)
-    except Exception as exc:
+    except Exception as exc:  # noqa: BLE001 - sanitize untrusted transport failures
         code = getattr(exc, "code", "")
         safe = {
             "approval_required": "Waiting for device approval in T3 Sharing & access.",
@@ -106,49 +118,6 @@ def _update(store, device_id, generation, mutate):
         raise DeviceSignInError("This device changed while the operation was in progress. Refresh it.")
 
 
-def _apply_inspect(row: DeviceRecord, result: dict) -> None:
-    rows = result.get("instances", [])
-    row.instances = [parsed for item in rows if isinstance(item, dict)
-                     if (parsed := _instance(item)) is not None]
-    approval = result.get("approval")
-    if isinstance(approval, dict):
-        row.status = "waiting_for_approval"
-        code = approval.get("code")
-        row.approval_code = code if isinstance(code, str) and re.fullmatch(r"[A-Z0-9]{4}-[A-Z0-9]{4}", code) else None
-        row.access_url = _safe_access_url(approval.get("url"))
-        row.error = "Waiting for device approval in T3 Sharing & access."
-    else:
-        row.approval_code = row.access_url = None
-        row.error = None
-        row.status = "ready" if any(item.get("managed") for item in row.instances) else "unsupported"
-    if isinstance(result.get("session"), dict):
-        row.session = result["session"]
-
-
-def _instance(item: dict) -> dict:
-    # Allowlist remote fields and recognize native camelCase response keys.
-    ident = item.get("instance_id", item.get("instanceId"))
-    if not isinstance(ident, str) or not ident:
-        return None
-    return {
-        "instance_id": ident,
-        "name": item.get("name") if isinstance(item.get("name"), str) else ident,
-        "managed": item.get("managed") is True,
-        "signed_in": item.get("signed_in", item.get("signedIn")) is True,
-        "account": item.get("account") if isinstance(item.get("account"), str) else None,
-    }
-
-
-def _safe_access_url(value):
-    if not isinstance(value, str):
-        return None
-    try:
-        parts = urlsplit(value)
-        return value if parts.scheme == "https" and parts.hostname and not parts.username and not parts.password and not parts.fragment else None
-    except ValueError:
-        return None
-
-
 def list_devices(store) -> dict:
     return {"devices": [public_device(row) for row in _store.read(store).devices]}
 
@@ -157,7 +126,7 @@ def discover(store, client=None, protocol=None) -> dict:
     token, _ = _account(store, protocol)
     try:
         hosts = _client(client).discover(token)
-    except Exception as exc:
+    except Exception as exc:  # noqa: BLE001 - sanitize untrusted transport failures
         if getattr(exc, "code", None) == "unauthorized":
             raise DeviceSignInError("Sign in to T3 Connect again before discovering devices.", 409) from None
         raise DeviceSignInError("T3 could not discover linked devices.") from None
@@ -168,7 +137,7 @@ def discover(store, client=None, protocol=None) -> dict:
 
 def enroll(store, environment_id: str, client=None, protocol=None) -> dict:
     with _lock(store, "enroll:" + environment_id):
-        token, account_id = _account(store, protocol)
+        _token, account_id = _account(store, protocol)
         discovered = discover(store, client, protocol)["hosts"]
         host = next((item for item in discovered if item["environment_id"] == environment_id), None)
         if not host:
@@ -179,7 +148,7 @@ def enroll(store, environment_id: str, client=None, protocol=None) -> dict:
         transport = _client(client)
         try:
             identity = transport.new_identity()
-        except Exception:
+        except Exception:  # noqa: BLE001 - no transport details escape this boundary
             raise DeviceSignInError("Could not create a private device management identity.") from None
         row = DeviceRecord(id=uuid4().hex, environment_id=environment_id, name=host["name"],
                            identity=identity, account_user_id=account_id)
@@ -197,7 +166,7 @@ def _get(store, device_id, protocol=None):
 def _account_for_row(store, row, protocol=None):
     token, account_id = _account(store, protocol)
     if account_id != row.account_user_id:
-        raise DeviceSignInError("This device belongs to a different T3 Connect account. Remove it and enroll again.")
+        raise DeviceSignInError("This device belongs to a different T3 Connect account. Remove it and enroll again.", code="unauthorized")
     return token
 
 
@@ -212,9 +181,9 @@ def refresh(store, device_id: str, client=None, protocol=None) -> dict:
         except DeviceSignInError as exc:
             mapped = {"offline": "offline", "unauthorized": "reauth_required",
                       "unsupported": "unsupported", "approval_required": "waiting_for_approval"}.get(exc.code, "error")
-            _update(store, row.id, row.generation, lambda current: _mark_remote_failure(current, mapped, str(exc)))
+            _update(store, row.id, row.generation, lambda current, error=exc: _mark_remote_failure(current, mapped, str(error)))
             if exc.code in {"offline", "approval_required"}:
-                _update(store, row.id, row.generation, lambda current: _approval_metadata(current, exc))
+                _update(store, row.id, row.generation, lambda current, error=exc: _approval_metadata(current, error))
                 return public_device(_get(store, row.id, protocol))
             raise
         _update(store, row.id, row.generation, lambda current: _apply_inspect(current, result))
@@ -228,53 +197,29 @@ def _reconcile_attempt(store, row, token, client):
     attempt = row.attempt
     if not attempt or not attempt.get("remote_flow_id"):
         return
-    if attempt.get("phase") in {"succeeded", "failed", "cancelled", "expired"}:
+    if attempt.get("phase") in TERMINAL and not attempt.get("cancel_requested"):
         return
     if _is_expired(attempt.get("expires_at")):
-        _update(store, row.id, row.generation, lambda current: _expire_attempt(current))
-        return
-    operation = "cancel" if attempt.get("phase") == "cancelling" else "poll"
+        _update(store, row.id, row.generation, _expire_attempt)
+        row = _get(store, row.id)
+        attempt = row.attempt
+    operation = "cancel" if attempt.get("cancel_requested") or attempt.get("phase") == "cancelling" else "poll"
     try:
         result = _remote(client, token, row, operation, {"flowId": attempt["remote_flow_id"],
                                                         "instanceId": attempt["instance_id"]})
     except DeviceSignInError as exc:
-        if operation == "cancel" and exc.code in {"protocol", "unsupported"}:
-            _update(store, row.id, row.generation, lambda current: _hold_uncertain_attempt(current, "interrupted"))
-            return
-        raise
+        if operation != "cancel" or exc.code not in {"protocol", "unsupported"}:
+            raise
+        # T3 rejects cancel once a flow has completed or disappeared. A read is
+        # safe after this ambiguous write and preserves the actual final outcome.
+        result = _remote(client, token, row, "poll", {"flowId": attempt["remote_flow_id"],
+                                                      "instanceId": attempt["instance_id"]})
     auth = result.get("auth", {})
-    reported_flow = auth.get("flowId", auth.get("flow_id")) if isinstance(auth, dict) else None
-    if reported_flow != attempt["remote_flow_id"]:
-        _update(store, row.id, row.generation, lambda current: _hold_uncertain_attempt(current, "interrupted"))
-    elif operation == "cancel":
-        _apply_auth(store, row, {**auth, "phase": "cancelled"}, result.get("session"))
-    else:
-        _apply_auth(store, row, auth, result.get("session"))
+    _apply_auth(store, row, auth, result.get("session"))
 
 
 def _apply_auth(store, row, auth, session=None):
-    if not isinstance(auth, dict):
-        return
-    def update(current):
-        if not current.attempt:
-            return
-        bound_flow = current.attempt.get("remote_flow_id")
-        reported_flow = auth.get("flowId", auth.get("flow_id"))
-        mismatch = reported_flow is not None and reported_flow != bound_flow
-        phase = "interrupted" if mismatch else (auth.get("phase") or "interrupted")
-        current.attempt["phase"] = phase
-        current.attempt["error"] = "The device could not complete this authorization." if phase in {"failed", "interrupted", "expired"} else None
-        # Only a currently bound flow can expose the URL. Never store submitted callback URLs.
-        needs_url = phase in {"waiting", "starting", "verifying"}
-        url = auth.get("authorizationUrl", auth.get("authorization_url"))
-        current.attempt["authorization_url"] = url if needs_url and isinstance(url, str) and not mismatch else None
-        current.attempt["expires_at"] = auth.get("expiresAt", auth.get("expires_at")) or current.attempt.get("expires_at")
-        if isinstance(session, dict):
-            current.session = session
-        if phase == "succeeded":
-            current.status = "ready"
-        # Connection health is owned by inspect; OAuth phase never changes it.
-    _update(store, row.id, row.generation, update)
+    _update(store, row.id, row.generation, lambda current: apply_auth(current, auth, session))
 
 
 def login(store, device_id: str, instance_id: str, replace=False, client=None, protocol=None) -> dict:
@@ -282,7 +227,7 @@ def login(store, device_id: str, instance_id: str, replace=False, client=None, p
         row = _get(store, device_id, protocol)
         if row.status != "ready":
             raise DeviceSignInError("Device must be online and ready before starting sign-in.")
-        if row.attempt and row.attempt.get("phase") in {"starting", "waiting", "verifying", "cancelling"}:
+        if row.attempt and (row.attempt.get("cancel_requested") or row.attempt.get("phase") in {"starting", "waiting", "verifying", "cancelling"}):
             raise DeviceSignInError("A login attempt is already active. Refresh or cancel it before retrying.")
         token = _account_for_row(store, row, protocol)
         transport = _client(client)
@@ -291,9 +236,9 @@ def login(store, device_id: str, instance_id: str, replace=False, client=None, p
         except DeviceSignInError as exc:
             mapped = {"offline": "offline", "unauthorized": "reauth_required",
                       "unsupported": "unsupported", "approval_required": "waiting_for_approval"}.get(exc.code, "error")
-            _update(store, row.id, row.generation, lambda current: _mark_remote_failure(current, mapped, str(exc)))
+            _update(store, row.id, row.generation, lambda current, error=exc: _mark_remote_failure(current, mapped, str(error)))
             if exc.code == "approval_required":
-                _update(store, row.id, row.generation, lambda current: _approval_metadata(current, exc))
+                _update(store, row.id, row.generation, lambda current, error=exc: _approval_metadata(current, error))
             raise
         _update(store, row.id, row.generation, lambda current: _apply_inspect(current, snapshot))
         row = _get(store, device_id, protocol)
@@ -309,7 +254,7 @@ def login(store, device_id: str, instance_id: str, replace=False, client=None, p
         attempt_id = uuid4().hex
         generation = row.generation + 1
         row.attempt = {"id": attempt_id, "instance_id": instance_id, "phase": "starting",
-                       "authorization_url": None, "expires_at": (datetime.now(timezone.utc) + timedelta(minutes=10)).isoformat(), "error": None,
+                       "authorization_url": None, "expires_at": (datetime.now(UTC) + timedelta(minutes=10)).isoformat(), "error": None,
                        "remote_flow_id": None}
         row.status = "ready"
         row.generation = generation
@@ -350,51 +295,6 @@ def _save_row(store, row, expected_generation=None):
         raise DeviceSignInError("This device changed while the operation was in progress. Refresh it.")
 
 
-def _interrupt(row, message):
-    if row.attempt:
-        if row.attempt.get("phase") != "cancelling":
-            row.attempt["phase"] = "interrupted"
-            row.attempt["authorization_url"] = None
-        row.attempt["error"] = message
-
-
-def _mark_remote_failure(row, status, message):
-    row.status = status
-    row.error = message
-    if status == "waiting_for_approval":
-        row.approval_code = None
-    if row.attempt and status in {"offline", "reauth_required", "error"} and row.attempt.get("phase") != "cancelling":
-        row.attempt["phase"] = "interrupted"
-        row.attempt["authorization_url"] = None
-
-
-def _approval_metadata(row, exc):
-    row.status = "waiting_for_approval" if exc.code == "approval_required" else "offline"
-    row.approval_code = exc.approval_code
-    row.access_url = exc.access_url
-
-
-def _is_expired(value):
-    try:
-        deadline = datetime.fromisoformat(value.replace("Z", "+00:00"))
-        if deadline.tzinfo is None:
-            deadline = deadline.replace(tzinfo=timezone.utc)
-        return datetime.now(timezone.utc) >= deadline
-    except (AttributeError, TypeError, ValueError):
-        return False
-
-
-def _expire_attempt(row):
-    if row.attempt:
-        row.attempt.update(phase="expired", authorization_url=None, error="This authorization attempt expired. Retry sign-in.")
-
-
-def _cancel_pending(row):
-    if row.attempt:
-        row.attempt["phase"] = "cancelling"
-        row.attempt["authorization_url"] = None
-
-
 def complete(store, device_id, attempt_id, callback_url, client=None, protocol=None):
     return _attempt_action(store, device_id, attempt_id, "complete", {"callbackUrl": callback_url}, client, protocol)
 
@@ -409,7 +309,7 @@ def _attempt_action(store, device_id, attempt_id, operation, payload, client, pr
         attempt = row.attempt
         if not attempt or attempt.get("id") != attempt_id or not attempt.get("remote_flow_id"):
             raise DeviceSignInError("This login attempt is no longer current.", 409)
-        if _is_expired(attempt.get("expires_at")):
+        if operation != "cancel" and _is_expired(attempt.get("expires_at")):
             _update(store, row.id, row.generation, _expire_attempt)
             raise DeviceSignInError("This login attempt expired. Retry sign-in.", 409)
         token = _account_for_row(store, row, protocol)
@@ -418,7 +318,8 @@ def _attempt_action(store, device_id, attempt_id, operation, payload, client, pr
         data["instanceId"] = attempt["instance_id"]
         generation = row.generation
         if operation == "cancel":
-            _update(store, row.id, generation, _cancel_pending)
+            _update(store, row.id, generation, lambda current: (
+                _cancel_pending(current), current.attempt.update(cancel_requested="operator")))
             row = _get(store, device_id, protocol)
         try:
             result = _remote(_client(client), token, row, operation, data)
@@ -429,20 +330,8 @@ def _attempt_action(store, device_id, attempt_id, operation, payload, client, pr
         _update(store, row.id, generation, lambda current: setattr(current, "session", result["session"])
                 if isinstance(result.get("session"), dict) else None)
         auth = result.get("auth", {})
-        reported_flow = auth.get("flowId", auth.get("flow_id")) if isinstance(auth, dict) else None
-        if reported_flow != attempt["remote_flow_id"]:
-            _update(store, row.id, generation, lambda current: _hold_uncertain_attempt(current, "interrupted"))
-        elif operation == "cancel":
-            _apply_auth(store, row, {**auth, "phase": "cancelled"}, result.get("session"))
-        else:
-            _apply_auth(store, row, auth, result.get("session"))
+        _apply_auth(store, row, auth, result.get("session"))
         return public_device(_get(store, row.id, protocol))
-
-
-def _hold_uncertain_attempt(row, phase):
-    if row.attempt:
-        row.attempt["phase"] = phase
-        row.attempt["authorization_url"] = None
 
 
 def sign_out(store, device_id, instance_id, confirmed, client=None, protocol=None):
@@ -455,7 +344,9 @@ def sign_out(store, device_id, instance_id, confirmed, client=None, protocol=Non
             raise DeviceSignInError("Select a managed instance on this device.", 400)
         token = _account_for_row(store, row, protocol)
         result = _remote(_client(client), token, row, "logout", {"instanceId": instance_id})
-        auth = result.get("auth", {})
+        auth = result.get("auth")
+        if not isinstance(auth, dict) or auth.get("instanceId", auth.get("instance_id")) != instance_id or auth.get("phase") != "idle":
+            raise DeviceSignInError("The device could not confirm sign-out. Refresh its status before retrying.")
         generation = row.generation
         def clear(current):
             for target in current.instances:

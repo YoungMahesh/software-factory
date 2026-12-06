@@ -1,12 +1,12 @@
 """Worker lifecycle and its no-new-flow reconciliation boundary."""
 
+import threading
+import time
+
 from sandbox.apps import FactoryStateStore
 from sandbox.device_signins import _service, _store
 from sandbox.device_signins._models import DeviceRecord
-from sandbox.device_signins._worker import DeviceWorker
-from sandbox.device_signins._worker import start_worker
-import threading
-import time
+from sandbox.device_signins._worker import DeviceWorker, start_worker
 
 
 def test_worker_observes_only_enrolled_live_records_and_never_starts_or_revives_removed(tmp_path, monkeypatch):
@@ -32,3 +32,27 @@ def test_started_worker_stops_cleanly_on_server_lifespan_shutdown(tmp_path, monk
     started = time.monotonic()
     stop()
     assert time.monotonic() - started < 1
+
+
+def test_worker_uses_slower_idle_cadence_and_preserves_terminal_outcome_on_disconnect(tmp_path, monkeypatch):
+    store = FactoryStateStore(db_path=tmp_path / "factory.db")
+    row = DeviceRecord(id="ready", environment_id="env", name="Device", status="ready",
+                       attempt={"phase": "succeeded", "authorization_url": None})
+    _store.modify(store, lambda state: (state.devices.append(row) or state))
+    clock, calls = [100.0], []
+    def unavailable(*args):
+        calls.append(True)
+        raise _service.DeviceSignInError("Sign in to T3 Connect again.", code="unauthorized")
+    monkeypatch.setattr("sandbox.device_signins._worker.time.monotonic", lambda: clock[0])
+    monkeypatch.setattr(_service, "refresh", unavailable)
+    worker = DeviceWorker(store)
+    worker.step()
+    clock[0] += 3
+    worker.step()
+    assert len(calls) == 1
+    clock[0] += 30
+    worker.step()
+    assert len(calls) == 2
+    saved = _store.read(store).devices[0]
+    assert saved.status == "reauth_required"
+    assert saved.attempt["phase"] == "succeeded"

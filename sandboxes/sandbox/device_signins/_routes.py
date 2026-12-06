@@ -1,6 +1,6 @@
 """Basic-authenticated Device Sign-in HTTP contract (ADR 0163)."""
 
-from typing import Callable
+from collections.abc import Callable
 from urllib.parse import parse_qs, urlsplit
 
 from fastapi import APIRouter, HTTPException, Request, status
@@ -69,7 +69,7 @@ def create_router(store_getter: Callable | None = None, *, client_factory=None,
         return execute(request, _service.enroll, body.environment_id)
 
     @router.post("/api/device-sign-ins/{device_id}/refresh")
-    def refresh(device_id: str, request: Request):
+    def refresh(device_id: str, request: Request, body: _Body | None = None):
         return execute(request, _service.refresh, device_id)
 
     @router.post("/api/device-sign-ins/{device_id}/login")
@@ -107,9 +107,10 @@ def _valid_callback(value: str) -> bool:
         parts = urlsplit(value)
         host = (parts.hostname or "").lower()
         query = parse_qs(parts.query, keep_blank_values=True, strict_parsing=True)
-        return (parts.scheme == "http" and host in {"127.0.0.1", "localhost", "::1"}
-                and parts.port is not None and parts.username is None and parts.password is None
-                and not parts.fragment and parts.path.rstrip("/").endswith("/auth/callback")
-                and bool(query.get("code", [""])[0]) and bool(query.get("state", [""])[0]))
+        return (len(value) <= 16384 and parts.scheme == "http" and host in {"127.0.0.1", "localhost", "::1"}
+                and parts.port is not None and parts.port > 0 and parts.username is None and parts.password is None
+                and not parts.fragment and parts.path == "/auth/callback"
+                and len(query.get("code", [])) == 1 and bool(query["code"][0])
+                and len(query.get("state", [])) == 1 and bool(query["state"][0]))
     except (ValueError, TypeError):
         return False
