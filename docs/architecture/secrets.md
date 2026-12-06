@@ -32,6 +32,8 @@ Modal documents [Secrets as environment injection](https://modal.com/docs/guide/
 | T3 usage records | Stored in the `t3code-usage-v2` volume mounted at `/root/.t3-storage`; it keeps usage records only, not conversation history, and `--testing` launches do not mount it |
 | T3 Connect account OAuth credentials | Factory Host's `factory.db` and its backups; not copied into sandboxes or returned to the browser |
 | T3 Connect sandbox credential | Only that sandbox's scoped environment credential and managed connector configuration, stored by its T3 Code Server |
+| Device Sign-in provider credentials | The selected non-Modal host's T3-managed ChatGPT secret store; Factory never imports reusable provider credentials or copies a sandbox Sign-in to the device |
+| Device Sign-in management access | A separate proof key and scoped T3 session per enrolled host, retained in Factory Host `factory.db` and its protected backups; omitted from public views and erased by Remove from Factory. This is separate from the target's Codex login and from cross-device agent delegation |
 
 The Host Configuration Staging Key is injected as `STAGING_AGE_PRIVATE_KEY` only into new sandboxes launched for the `software-factory` repository. With SOPS enabled, startup appends it to the existing age identity file alongside `AGE_PRIVATE_KEY`; it is not persisted to shell startup files or `/etc/environment`. Other sandboxes keep only the default age key. Fresh dashboard launches of the `software-factory` repository enable SOPS retention by default; other repositories and standalone launches keep the ephemeral default ([ADR 0161](../adr/0161-sandbox-tooling-follows-the-target-repository.md)).
 

@@ -152,6 +152,8 @@ Private GHCR pulls require a classic `GHCR_TOKEN` with `read:packages`; `GH_TOKE
 
 For the Sign-in Pool upgrade, deploy the Factory Backend first, refresh Caddy ingress with `modal-sandbox infra dashboard`, then upgrade CLI launchers. Both providers use authenticated `/api/<provider>-admin/sandbox/{reserve,bind,release}` endpoints so new launches bind their claims and failed launches can release them. See [ADR 0117](docs/adr/0117-profile-pool-behind-provider-adapters.md).
 
+**Providers → Codex → Device Sign-ins** manages a separate Codex connection on each selected non-Modal T3 host in the saved T3 Connect account. Login runs on the target and its reusable credentials stay there; Modal Sign-in Pools and Factory Host Sign-ins retain their separate roles. T3 Connect is the sole transport. The device must be online, and its new-client approval setting may require a one-time approval in T3. These are T3-managed ChatGPT connections, separate from standalone Codex CLI login and without Fast/Ultrafast speed options. Removing Factory management preserves the Codex login; signing out of Codex is a separate action. See [device Sign-in setup and removal](docs/guides/ai-tooling.md#device-sign-ins-on-non-modal-t3-hosts).
+
 If upgrading from the retired Modal state volume (`factory-state-v1`), migrate records into SQLite before starting the host stack:
 
 ```bash
