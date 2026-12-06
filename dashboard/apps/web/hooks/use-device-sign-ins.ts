@@ -21,35 +21,43 @@ export function useDeviceSignIns(api: DeviceSignInsApi = deviceSignInsApi) {
   const requestId = useRef(0);
   const locks = useRef(new Set<string>());
 
-  const load = useCallback(async (signal?: AbortSignal) => {
-    const id = ++requestId.current;
-    const startedAtRevision = revision.current;
-    try {
-      const result = await api.list(signal);
-      if (!signal?.aborted && live.current && id === requestId.current && startedAtRevision === revision.current && locks.current.size === 0) {
-        setDevices(result.devices);
-        setLoadError(null);
-      }
-    } catch (cause) {
-      if (!signal?.aborted && live.current && id === requestId.current && startedAtRevision === revision.current) {
-        setLoadError(cause instanceof Error ? cause.message : "Device Sign-ins could not be loaded.");
-      }
-    } finally {
-      if (!signal?.aborted && live.current && id === requestId.current) setLoading(false);
-    }
-  }, [api]);
-
   useEffect(() => {
     live.current = true;
     const controller = new AbortController();
-    void load(controller.signal);
-    const poll = setInterval(() => void load(controller.signal), 5000);
+    const run = () => {
+      const id = ++requestId.current;
+      const startedAtRevision = revision.current;
+      const currentAttempt = (cb: () => void) => {
+        if (!controller.signal.aborted && live.current && id === requestId.current) cb();
+      };
+      void api.list(controller.signal).then(
+        (result) => {
+          currentAttempt(() => {
+            if (startedAtRevision === revision.current && locks.current.size === 0) {
+              setDevices(result.devices);
+              setLoadError(null);
+            }
+            setLoading(false);
+          });
+        },
+        (cause: unknown) => {
+          currentAttempt(() => {
+            if (startedAtRevision === revision.current) {
+              setLoadError(cause instanceof Error ? cause.message : "Device Sign-ins could not be loaded.");
+            }
+            setLoading(false);
+          });
+        },
+      );
+    };
+    run();
+    const poll = setInterval(run, 5000);
     return () => {
       live.current = false;
       controller.abort();
       clearInterval(poll);
     };
-  }, [load]);
+  }, [api]);
 
   const discover = useCallback(async () => {
     if (discovering) return;

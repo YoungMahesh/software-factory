@@ -31,7 +31,7 @@ export async function browser(executable = 'chromium') {
     let sequence = 0; const pending = new Map(); const handlers=new Map(); const eventErrors=[];
     ws.onmessage = event => {
       const frame=JSON.parse(event.data); const waiter=pending.get(frame.id);
-      if(waiter) {pending.delete(frame.id);frame.error ? waiter.reject(new Error(frame.error.message)) : waiter.resolve(frame.result);}
+      if(waiter) {pending.delete(frame.id);if(frame.error) waiter.reject(new Error(frame.error.message)); else waiter.resolve(frame.result);}
       else if(frame.method && handlers.has(frame.method)) Promise.resolve(handlers.get(frame.method)(frame.params)).catch(error=>eventErrors.push(error));
     };
     const call=(method,params={})=>new Promise((resolve,reject)=>{

@@ -28,7 +28,9 @@ function panelFor(ui: ProviderUi): ComponentType {
     const capability = manifest?.find((entry) => entry.id === "codex")?.device_signin;
     return <div className="space-y-6"><ProviderSignInsPage ui={ui} />{capability !== false && <DeviceSignInsSection />}</div>;
   };
-  return () => <ProviderSignInsPage ui={ui} />;
+  return function PoolProviderPanel() {
+    return <ProviderSignInsPage ui={ui} />;
+  };
 }
 
 /** The tab registry: one tab per Provider in PROVIDER_UI, then the Factory Host. The first entry is the default. */
