@@ -109,11 +109,10 @@ class TestT3CodeStartup(unittest.TestCase):
             self.assertIn("writing_model.apply", content)
             self.assertIn("FACTORY_WRITING_MODEL", content)
             self.assertIn("/run/factory/t3-defaults.json", content)
-            self.assertIn("gemini-3.8-flash-high", content)
+            self.assertNotIn("gemini-3.8-flash", content)
+            self.assertNotIn("Gemini 3.8 Flash", content)
             self.assertNotIn("claude-sonnet-4-6", content)
             self.assertNotIn("gpt-oss-120b-medium", content)
-            self.assertNotIn("gemini-3.8-flash-medium", content)
-            self.assertNotIn("Gemini 3.8 Flash (Low)", content)
             self.assertNotIn("sourceControlWriterModelSelection", content)  # moved to the shared module
             self.assertIn("existing_tok", content)
             self.assertIn("candidate_file", content)
@@ -158,6 +157,11 @@ class TestT3CodeStartup(unittest.TestCase):
             )
             self.assertEqual(settings_data["defaultThreadEnvMode"], "worktree")
             self.assertEqual(settings_data["favorites"], FAVORITES)
+
+            cache_path = home_dir / ".t3" / "caches" / "antigravity.json"
+            self.assertTrue(cache_path.exists(), "antigravity.json cache was not generated")
+            cache_data = json.loads(cache_path.read_text())
+            self.assertEqual([m["slug"] for m in cache_data["models"]], ["gemini-4-hydrogen"])
 
     def test_setup_script_defaults_and_preserves_saved_values(self):
         startup_content = self.startup_sh.read_text()

@@ -1144,29 +1144,6 @@ for instance_id, display_name, slug, refresh_token, is_primary, account_client_i
                         }
                     ]
                 }
-            },
-            {
-                "slug": "gemini-3.8-flash",
-                "name": "Gemini 3.8 Flash",
-                "isCustom": False,
-                "isDefault": False,
-                "aliases": ["gemini-3.8-flash-high"],
-                "capabilities": {
-                    "optionDescriptors": [
-                        {
-                            "id": "thought_level",
-                            "label": "Thinking Level",
-                            "type": "select",
-                            "options": [
-                                {"id": "low", "label": "Low"},
-                                {"id": "medium", "label": "Medium"},
-                                {"id": "high", "label": "High"}
-                            ],
-                            "currentValue": "high",
-                            "role": "reasoning"
-                        }
-                    ]
-                }
             }
         ]
         cache_data = {
