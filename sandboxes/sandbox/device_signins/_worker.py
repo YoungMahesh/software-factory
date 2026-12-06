@@ -10,7 +10,7 @@ from . import _service, _store
 class DeviceWorker:
     def __init__(self, store, client=None, protocol=None, stopping=lambda: False):
         self.store, self.client, self.protocol, self.stopping = store, client, protocol, stopping
-        self._next_checks = {}
+        self._last_checks = {}
 
     def step(self):
         # No discovery or login starts occur in the worker. It only observes retained rows.
@@ -18,14 +18,16 @@ class DeviceWorker:
             if self.stopping():
                 break
             if row.status == "removed":
-                self._next_checks.pop(row.id, None)
+                self._last_checks.pop(row.id, None)
                 continue
             now = time.monotonic()
-            if now < self._next_checks.get(row.id, 0):
-                continue
             active = row.attempt and (row.attempt.get("cancel_requested") or
                                       row.attempt.get("phase") not in _service.TERMINAL)
-            self._next_checks[row.id] = now + (3 if active or row.status == "waiting_for_approval" else 30)
+            interval = 3 if active or row.status == "waiting_for_approval" else 30
+            last, generation = self._last_checks.get(row.id, (0, None))
+            if generation == row.generation and now < last + interval:
+                continue
+            self._last_checks[row.id] = (now, row.generation)
             try:
                 _service.refresh(self.store, row.id, self.client, self.protocol)
             except _service.DeviceSignInError as exc:

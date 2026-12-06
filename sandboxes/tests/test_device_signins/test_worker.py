@@ -56,3 +56,8 @@ def test_worker_uses_slower_idle_cadence_and_preserves_terminal_outcome_on_disco
     saved = _store.read(store).devices[0]
     assert saved.status == "reauth_required"
     assert saved.attempt["phase"] == "succeeded"
+    # An explicit new attempt is observed promptly even during the idle interval.
+    _store.modify(store, lambda state: (setattr(state.devices[0], "generation", 1) or state))
+    clock[0] += 3
+    worker.step()
+    assert len(calls) == 3
