@@ -23,6 +23,14 @@ _MARKER_PREFIX = "<!-- software-factory-automation:"
 _SAFE_ERROR = "GitHub publication could not be verified; inspect the run before retrying."
 
 
+class GitHubRequestError(RuntimeError):
+    """A non-success GitHub response with its HTTP status preserved for callers."""
+
+    def __init__(self, message: str, status_code: int | None = None):
+        super().__init__(message)
+        self.status_code = status_code
+
+
 class AutomationGitHub:
     """Performs bounded repository operations using the saved Factory Host GitHub connection.
 
@@ -78,15 +86,21 @@ class AutomationGitHub:
     def _clean_repo(repo: str) -> str:
         return "/".join(quote(part, safe="") for part in repo.split("/", 1))
 
+    def get_repo_json(self, repo: str, suffix: str, **kwargs):
+        """Read one authorized repository API path (for example ``/issues/9``)."""
+        return self._api("GET", f"/repos/{self._clean_repo(repo)}{suffix}", **kwargs)
+
     def _api(self, method: str, path: str, **kwargs):
+        client = self._client()
         try:
-            with self._client() as client:
+            with client as client:
                 response = client.request(method, _API + path, **kwargs)
         except Exception:
             raise RuntimeError("GitHub request failed") from None
         if not response.is_success:
             # Never forward response body or transport exception text; either can contain secrets.
-            raise RuntimeError(f"GitHub request failed with HTTP {response.status_code}")
+            raise GitHubRequestError(f"GitHub request failed with HTTP {response.status_code}",
+                                     response.status_code)
         try:
             return response.json()
         except (ValueError, json.JSONDecodeError):
