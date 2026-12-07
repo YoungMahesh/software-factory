@@ -20,6 +20,7 @@ from ._models import (
     VerificationSession,
     now_iso,
 )
+from ._receipts import ActionReceiptMixin
 
 # States that own (or are about to own) a verification run. Starting another
 # session while one of these is current would duplicate work, so POST /sessions
@@ -44,7 +45,7 @@ POLLING_STATES = (
 )
 
 
-class IssueWorkspaceStore:
+class IssueWorkspaceStore(ActionReceiptMixin):
     """Sessions share ``factory.db`` with automations and its host lease row."""
 
     def __init__(
@@ -79,6 +80,7 @@ class IssueWorkspaceStore:
                     ON issue_verification_sessions(state);
                 """
             )
+            self._ensure_action_tables(c)
 
     @contextmanager
     def _tx(self):

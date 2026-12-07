@@ -10,6 +10,8 @@ import type {
   IssueWorkspace,
   IssueWorkspaceDeps,
   IssueWorkspaceState,
+  ReviewedActionInput,
+  ReviewedActionOutcome,
   SessionProgress,
   VerificationSession,
 } from "./issue-workspace-types";
@@ -17,6 +19,7 @@ import type { AutomationSelection } from "./automations";
 
 export * from "./issue-workspace-types";
 export * from "./issue-workspace-rounds";
+export * from "./issue-workspace-actions";
 export * from "./issue-workspace-implementation";
 
 const message = (error: unknown) =>
@@ -49,6 +52,9 @@ export function createIssueWorkspace(
     implementing: false,
     implementationError: "",
     implementationAnswering: false,
+    actionBusy: null,
+    actionError: "",
+    lastAction: null,
     ...initial,
   });
   let generation = 0;
@@ -177,6 +183,9 @@ export function createIssueWorkspace(
           implementationAnswering: false,
           sessionAnswering: false,
           sessionAsking: false,
+          actionBusy: null,
+          actionError: "",
+          lastAction: null,
         });
         return;
       }
@@ -202,6 +211,9 @@ export function createIssueWorkspace(
           sessionLoading: false,
           sessionAnswering: false,
           sessionAsking: false,
+          actionBusy: null,
+          actionError: "",
+          lastAction: null,
         });
       }
       const own = ++generation;
@@ -384,6 +396,62 @@ export function createIssueWorkspace(
           store.set({ sessionAsking: false, sessionError: message(error) });
         }
         return false;
+      }
+    },
+    async applyAction(sessionId, input: ReviewedActionInput) {
+      if (store.snapshot().actionBusy) return null;
+      if (store.snapshot().session?.id !== sessionId) return null;
+      const own = sessionGeneration;
+      store.set({ actionBusy: input.action, actionError: "" });
+      try {
+        const outcome = await json<ReviewedActionOutcome>(
+          `/api/issue-workspace/sessions/${encodeURIComponent(sessionId)}/actions`,
+          {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({
+              action: input.action,
+              expected_version: input.expectedVersion,
+              ...(input.comment !== undefined
+                ? { comment: input.comment }
+                : {}),
+              ...(input.title !== undefined ? { title: input.title } : {}),
+              ...(input.body !== undefined ? { body: input.body } : {}),
+            }),
+          },
+        );
+        if (own !== sessionGeneration) return null;
+        store.set({ actionBusy: null, actionError: "", lastAction: outcome });
+        const { repo, number } = store.snapshot();
+        if (repo && number) {
+          const refresh = ++generation;
+          await read(repo, number, refresh, true);
+        }
+        return outcome;
+      } catch (error) {
+        if (own !== sessionGeneration) return null;
+        store.set({ actionBusy: null, actionError: message(error) });
+        const { repo, number } = store.snapshot();
+        if (repo && number) {
+          const refresh = ++sessionGeneration;
+          try {
+            const params = new URLSearchParams({
+              repo,
+              number: String(number),
+            });
+            const session = await json<VerificationSession | null>(
+              `/api/issue-workspace/sessions?${params}`,
+            );
+            if (refresh === sessionGeneration) {
+              store.set({ session, sessionLoading: false });
+              if (isVerificationPolling(session)) startPolling();
+              else stopPolling();
+            }
+          } catch {
+            // Keep the action error visible even when the session refresh fails.
+          }
+        }
+        return null;
       }
     },
     pollSession,

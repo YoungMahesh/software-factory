@@ -46,6 +46,8 @@ const issueFor=(number,repoName)=>({
 let verificationSession=null;
 let verificationPolls=0;
 let verificationPending=null;
+let issueOverride=null;
+const reviewedActionPosts=[];
 let implementationRun=null;
 let implementationPolls=0;
 let implementationAnswered=false;
@@ -89,13 +91,14 @@ const advanceImplementation=()=>{
   }
   implementationPolls+=1;
 };
-const findingsFor=(summary,questions=[])=>({
-  recommendation:'valid',summary,
+const findingsFor=(summary,questions=[],extra={})=>({
+  recommendation:extra.recommendation??'valid',summary,
   evidence:[
     {file:'dashboard/apps/web/app/automations/issues/[number]/page.tsx',lines:'1-16',code:'return <IssueWorkspacePage repo={repo} number={number} />;',note:'The internal Issue route already exists.'},
     {file:'dashboard/apps/web/components/issue-workspace-page.tsx',lines:'80-120',note:'The page loads only the selected Issue and its retained graph.'},
   ],
-  proposed_title:null,proposed_body:null,close_comment:null,questions,
+  proposed_title:extra.proposed_title??null,proposed_body:extra.proposed_body??null,
+  close_comment:extra.close_comment??null,questions,
 });
 const questionFor=(round,index,text,recommended)=>({
   id:`r${round}-${index}`,round,text,recommended_answer:recommended,state:'pending',answer:null,
@@ -107,6 +110,15 @@ const roundQuestions={
   ],
   2:[questionFor(2,1,'Keep the regression test for round history?','Yes, keep the test')],
 };
+const reviewedCloseComment='The verification workflow is complete; close after the reviewed update is recorded.';
+const reviewedTitle='Add reviewed verification actions';
+const reviewedBody='## Verification\n\nThis Issue records the reviewed Close and Update actions.';
+const actionFindings=summary=>findingsFor(summary,[],{
+  recommendation:'update',
+  close_comment:reviewedCloseComment,
+  proposed_title:reviewedTitle,
+  proposed_body:reviewedBody,
+});
 const roundFor=(index,state='awaiting',questions=roundQuestions[index])=>({
   index,state,questions,
   findings:findingsFor(`Findings that opened round ${index}.`),
@@ -146,7 +158,7 @@ const settleContinuation=()=>{
   if(!pending)return;
   if(pending.kind==='question'){
     verificationSession={...verificationSession,state:'ready',continue_pending:false,pending_question_id:null,
-      findings:findingsFor('The operator question is answered.',[]),finished_at:'2026-12-07T03:00:00Z',
+      findings:actionFindings('The operator question is answered.'),finished_at:'2026-12-07T03:00:00Z',
       operator_questions:verificationSession.operator_questions.map(row=>row.state==='queued'
         ?{...row,state:'answered',reply:'Yes, the regression test covers this round.',answered_at:'2026-12-07T03:00:00Z'}
         :row)};
@@ -162,7 +174,7 @@ const settleContinuation=()=>{
   }
   verificationSession=verificationSessionFor('ready',{
     rounds:verificationSession.rounds,
-    findings:findingsFor('The answers confirm the current implementation.',[]),
+    findings:actionFindings('The answers confirm the current implementation.'),
     verified_at:'2026-12-07T03:00:00Z',finished_at:'2026-12-07T03:00:00Z',remaining_seconds:4200,
   });
 };
@@ -222,6 +234,32 @@ try {
       verificationSession=verificationSessionFor('queued',{id:verificationSession?'b'.repeat(32):'a'.repeat(32),model:body.model});
       verificationPolls=0;verificationPending=null;implementationRun=null;implementationAnswered=false;
       result=verificationSession;
+    }
+    else if(url.pathname.startsWith('/api/issue-workspace/sessions/')&&url.pathname.endsWith('/actions')) {
+      const body=JSON.parse(event.request.postData??'{}');
+      reviewedActionPosts.push(body);
+      const baseIssue=issueOverride??issueFor(12,'org/repo');
+      if(body.action==='update'){
+        const receipt={id:'receipt-update',session_id:verificationSession.id,action:'update',reviewed_version:body.expected_version,
+          state:'update_applied',payload:{...(body.title!==undefined?{title:body.title}:{}),...(body.body!==undefined?{body:body.body}:{})},
+          marker:null,detail:'the reviewed title/body are confirmed on the Issue',
+          created_at:'2026-12-07T04:00:00Z',updated_at:'2026-12-07T04:00:00Z'};
+        issueOverride={...baseIssue,title:body.title??baseIssue.title,body:body.body??baseIssue.body};
+        verificationSession={...verificationSession,action_receipts:[receipt]};
+        result={action:'update',receipt,applied:true,partial:false,message:'The reviewed Issue title/body were applied.'};
+      } else if(verificationSession.action_receipts?.some(row=>row.state==='update_applied')){
+        const reason='The Issue changed since this verification session reviewed it. Start a new verification session and review refreshed findings.';
+        verificationSession={...verificationSession,stale:true,stale_reason:reason,
+          reviewed_actions:{...(verificationSession.reviewed_actions??{}),stale:true,stale_reason:reason}};
+        status=409;result={detail:reason};
+      } else {
+        const receipt={id:'receipt-close',session_id:verificationSession.id,action:'close',reviewed_version:body.expected_version,
+          state:'closed',payload:{comment:body.comment},marker:null,detail:'closing comment posted and the Issue is closed',
+          created_at:'2026-12-07T04:00:00Z',updated_at:'2026-12-07T04:00:00Z'};
+        issueOverride={...baseIssue,state:'closed'};
+        verificationSession={...verificationSession,action_receipts:[receipt]};
+        result={action:'close',receipt,applied:true,partial:false,message:'Issue closed with the reviewed explanation.'};
+      }
     }
     else if(url.pathname.startsWith('/api/issue-workspace/sessions/')&&url.pathname.endsWith('/implement')) {
       const body=JSON.parse(event.request.postData??'{}');
@@ -283,7 +321,7 @@ try {
       const number=Number(url.searchParams.get('number')),repoName=url.searchParams.get('repo');
       if(number===404){status=404;result={detail:`Issue #404 was not found in ${repoName}.`};}
       else if(number===403){status=403;result={detail:`GitHub did not allow reading Issue #403 in ${repoName}.`};}
-      else result=issueFor(number,repoName);
+      else result=(number===12&&issueOverride)?issueOverride:issueFor(number,repoName);
     }
     else if(url.pathname==='/api/automations') result={tasks:[],runs:[],next_runs:{},models:[]};
     else if(url.pathname==='/api/automations/credentials') result={credentials:[]};
@@ -398,6 +436,7 @@ try {
   const verificationPosts=()=>calls.filter(c=>c.method==='POST'&&c.path==='/api/issue-workspace/sessions').length;
   const answerPosts=()=>calls.filter(c=>c.method==='POST'&&c.path.endsWith('/answers')).length;
   const questionPosts=()=>calls.filter(c=>c.method==='POST'&&c.path.endsWith('/questions')).length;
+  const actionPosts=()=>calls.filter(c=>c.method==='POST'&&c.path.endsWith('/actions')).length;
   assert.equal(verificationPosts(),1,'starting verification posts exactly one session');
   assert.equal(answerPosts(),1,'one round submission posts once');
   const sessionReads=()=>calls.filter(c=>c.method==='GET'&&c.path==='/api/issue-workspace/sessions').length;
@@ -428,6 +467,33 @@ try {
   assert.equal(await text('Round history'),true);
   assert.equal(await text('Does the regression test cover this round?'),true);
   await capture('verification-history-reloaded-desktop',{selector:'section[aria-label="Verification round history"]'});
+  await until(()=>text('Reviewed actions'),'reviewed actions panel',40000);
+  assert.equal(await b.evaluate(`document.querySelector('textarea[aria-label="Closing explanation"]').value`),reviewedCloseComment,'close explanation is displayed');
+  assert.equal(await text(reviewedTitle),true,'update title preview is displayed');
+  assert.equal(await text(reviewedBody),true,'update body preview is displayed');
+  assert.equal(await b.evaluate(`Boolean(document.querySelector('section[aria-label="Reviewed actions"] button[aria-label="Implement"]'))`),false,'Implement belongs to the S6 panel');
+  await capture('reviewed-actions-desktop',{selector:'section[aria-label="Reviewed actions"]'});
+  await capture('reviewed-actions-mobile',{mobile:true,selector:'section[aria-label="Reviewed actions"]'});
+  await b.call('Emulation.setDeviceMetricsOverride',{width:1440,height:1000,deviceScaleFactor:1,mobile:false});
+  const clickReviewButton=async label=>b.evaluate(`[...document.querySelectorAll('button')].find(b=>b.getAttribute('aria-label')===${JSON.stringify(label)}).click()`);
+  const clickDialogButton=async label=>b.evaluate(`(()=>{const d=document.querySelector('[role="dialog"]');[...d.querySelectorAll('button')].find(b=>b.textContent.includes(${JSON.stringify(label)})).click();})()`);
+  await clickReviewButton('Update issue');
+  await until(()=>b.evaluate(`Boolean(document.querySelector('[role="dialog"]'))`),'update confirmation dialog');
+  assert.equal(await text('This applies exactly the reviewed title/body payload'),true);
+  await clickDialogButton('Update issue');
+  await until(()=>text('Update applied'),'update receipt',40000);
+  assert.equal(await text(reviewedTitle),true,'updated Issue title is visible');
+  assert.equal(actionPosts(),1,'Update issue posts exactly one action');
+  await capture('reviewed-actions-applied-desktop',{selector:'section[aria-label="Reviewed actions"]'});
+  await clickReviewButton('Close issue');
+  await until(()=>b.evaluate(`Boolean(document.querySelector('[role="dialog"]'))`),'close confirmation dialog');
+  await clickDialogButton('Close issue');
+  await until(()=>text('Refreshed verification is required'),'stale close error',40000);
+  assert.equal(await text('The Issue changed since this verification session reviewed it. Start a new verification session and review refreshed findings.'),true);
+  assert.equal(await b.evaluate(`Boolean(document.querySelector('button[aria-label="Close issue"]'))`),false,'stale actions are inactive');
+  assert.equal(actionPosts(),2,'Close issue posts exactly one action request');
+  await capture('reviewed-actions-stale-desktop',{selector:'section[aria-label="Reviewed actions"]'});
+  await capture('reviewed-actions-stale-mobile',{mobile:true,selector:'section[aria-label="Reviewed actions"]'});
   await clickButton('Implement');
   await until(()=>b.evaluate(`Boolean(document.querySelector('[aria-label="Implementation setup"]'))`),'Implement opens the on-page setup form',40000);
   assert.equal(await b.evaluate(`document.querySelector('select[aria-label="Orchestrator model"]').value`),'gpt-6.2-sol','verification model prefills the orchestrator');
@@ -515,6 +581,9 @@ try {
     'submission opens the next round and the same-session history survives reload',
     'ready findings offer Verify again and an operator question that receives a reply',
     'operator reply and round history survive reload; Verify again starts a new session',
+    'reviewed Close and Update actions show the exact explanation and title/body diff',
+    'explicit Update confirmation applies the reviewed payload and shows a durable receipt',
+    'a changed Issue makes Close stale, removes the mutation controls, and shows refresh-required guidance',
     'Implement opens the on-page form, prefills the verification model, and gates Start until both roles are valid',
     'Start implementation posts once and shows the durable plan and subtask state',
     'implementation progress and questions survive reload on the same run',

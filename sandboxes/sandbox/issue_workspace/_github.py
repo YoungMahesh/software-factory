@@ -33,15 +33,50 @@ def _fingerprint(row: dict[str, Any], labels: list[str]) -> str:
     return hashlib.sha256(spec.encode()).hexdigest()
 
 
+def _labels(row: dict[str, Any]) -> list[str]:
+    return [
+        str(item.get("name", ""))
+        for item in row.get("labels", [])
+        if isinstance(item, dict)
+    ]
+
+
 def _issue_row(github: AutomationGitHub, repo: str, number: int) -> dict[str, Any]:
-    row = github.get_repo_json(repo, f"/issues/{number}")
-    if (
-        not isinstance(row, dict)
-        or "pull_request" in row
-        or row.get("number") != number
-    ):
+    row = github.read_issue(repo, number)
+    if not isinstance(row, dict):
         raise ValueError("Selected item is not a GitHub issue")
     return row
+
+
+def _current_from_row(repo: str, number: int, row: dict[str, Any]) -> IssueDetail:
+    labels = _labels(row)
+    return IssueDetail(
+        repo=repo,
+        number=number,
+        title=str(row.get("title") or ""),
+        body=str(row.get("body") or ""),
+        state=str(row.get("state") or "unknown"),
+        labels=labels,
+        url=str(row.get("html_url") or issue_url(repo, number)),
+        updated_at=str(row.get("updated_at") or ""),
+        fingerprint=_fingerprint(row, labels),
+        fetched_at=now_iso(),
+    )
+
+
+def read_issue_current(github: AutomationGitHub, repo: str, number: int) -> IssueDetail:
+    """Read one Issue without its dependency context, for action freshness checks."""
+    try:
+        row = _issue_row(github, repo, number)
+    except GitHubRequestError as error:
+        raise _read_failure(error, repo, number) from None
+    except ValueError as error:
+        if str(error) == "Selected item is not a GitHub issue":
+            raise IssueNotFound(
+                f"Issue #{number} in {repo} was not found or is a pull request."
+            ) from None
+        raise IssueUnavailable(str(error)) from None
+    return _current_from_row(repo, number, row)
 
 
 def _dependencies(
