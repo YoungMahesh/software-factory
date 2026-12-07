@@ -127,6 +127,18 @@ class RuntimeExecutor:
             self._save_meta(container, meta)
             self._persist(run, fence, status="preparing", container_id=existing.get("Id") if existing else container.name,
                           workspace_path=str(container.workspace), branch=meta["branch"], base_commit=base)
+            if issue_page_run(run) and not recovering and not run.resume_of:
+                bootstrapped = container.stage(
+                    task.image_digest,
+                    ["repo-bootstrap", "--directory", "/workspace", "--include", "python"],
+                    timeout=min(900, self._remaining(run)),
+                    check_cancel=lambda: self._check(run, fence),
+                )
+                if bootstrapped.returncode:
+                    return self._finish(run, fence, "failed",
+                                        error="Repository dependency preparation failed; no pull request was created",
+                                        failed_stage="preparation")
+                self._check(run, fence)
             credential_context = self.credentials_factory(
                 self.factory_store, task, run.id, container.state,
                 self._remaining(run), run=run,
@@ -292,7 +304,8 @@ class RuntimeExecutor:
                 log(self, run, fence, f"Switching fallback to {selection.provider}/{selection.model}")
             chosen = credentials.selection(selection)
             thread_id, t3_run = dispatch(container, run, index, project, self._branch(run),
-                                          chosen, build_prompt(task, attempts, delegation_target=delegation_target),
+                                          chosen, build_prompt(task, attempts, delegation_target=delegation_target,
+                                                               repository_checks=issue_page_run(run)),
                                           self._save_meta)
             if not t3_run:
                 raise RuntimeProtocolError("T3 dispatch did not return an attempt identifier")

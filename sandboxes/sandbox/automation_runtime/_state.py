@@ -48,7 +48,9 @@ def stage_task_inputs(task, container, eligible_issues=None):
         issues_path.chmod(0o600)
 
 
-def build_prompt(task, attempts, delegation_target=None) -> str:
+def build_prompt(
+    task, attempts, delegation_target=None, *, repository_checks=False
+) -> str:
     """Format the authorized task goal, invoked skill, attempt progress, and JSON contract."""
     context = "\n".join(
         f"Attempt {x['index']}: {x['status']} ({x.get('failure_class') or 'no structured failure'})."
@@ -81,9 +83,16 @@ def build_prompt(task, attempts, delegation_target=None) -> str:
         "Before delegating, publish a plan as a fenced JSON block with this shape: "
         '{"subtasks":[{"id":"...","title":"...","phase":"discover|implement|verify","depends_on":[],"role":"..."}]} '
         "Then use delegate_task for each subtask and keep the title identical so the dashboard can map the subagent thread. "
-        "You may decide implement, no_change, or needs_decision. If implementing, include nonempty verification_commands as argv arrays. "
-        'End with a JSON object: {"decision":"implement|no_change|needs_decision",'
-        '"summary":"...","verification_commands":[["command","arg"]]}'
+        "You may decide implement, no_change, or needs_decision. "
+        + (
+            ""
+            if repository_checks
+            else "If implementing, include nonempty verification_commands as argv arrays. "
+        )
+        + 'End with a JSON object: {"decision":"implement|no_change|needs_decision",'
+        '"summary":"..."'
+        + ("" if repository_checks else ',"verification_commands":[["command","arg"]]')
+        + "}"
     )
 
 

@@ -155,10 +155,20 @@ def test_automation_runtime_image_declares_the_same_tooling_pins():
     assert "chmod 0755 /usr/local/bin/repo-bootstrap" in dockerfile
 
 
+def _docker_unavailable(detail: str) -> None:
+    """Skip locally; fail when Docker integration is required (CI sets this)."""
+    if os.environ.get("REQUIRE_DOCKER_INTEGRATION") == "1":
+        pytest.fail(
+            "REQUIRE_DOCKER_INTEGRATION=1 but the automation runtime image is "
+            "unavailable: " + detail
+        )
+    pytest.skip(detail)
+
+
 def _docker_image() -> str:
     docker = shutil.which("docker")
     if docker is None:
-        pytest.skip("Docker is not installed")
+        _docker_unavailable("Docker is not installed")
     image = os.environ.get(
         "FACTORY_AUTOMATION_BASE_IMAGE", "factory-automation-runtime:local"
     )
@@ -183,7 +193,7 @@ def _docker_image() -> str:
             timeout=1800,
         )
         if built.returncode:
-            pytest.skip(
+            _docker_unavailable(
                 "the automation runtime image is unavailable and could not be built: "
                 + (built.stderr or built.stdout)[-800:]
             )

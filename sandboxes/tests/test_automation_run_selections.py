@@ -355,3 +355,13 @@ def test_child_without_a_reported_identity_is_rejected(missing):
         child["modelSelection"].pop("model")
     issue = subagent_issue({"threads": [child]}, "parent", _expected())
     assert issue is not None and issue[0] == "failed"
+
+
+def test_issue_page_prompt_uses_repository_checks_not_agent_commands():
+    from sandbox.automation_runtime._state import build_prompt
+
+    plain = build_prompt(task(), [])
+    repository = build_prompt(task(), [], repository_checks=True)
+    assert "verification_commands" in plain
+    assert "verification_commands" not in repository
+    assert '"summary":"..."' in repository
