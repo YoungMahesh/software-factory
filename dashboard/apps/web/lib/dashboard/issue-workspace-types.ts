@@ -107,6 +107,62 @@ export interface OperatorQuestion {
   answered_at?: string | null;
 }
 
+export type ActionName = "close" | "update";
+
+export type ActionReceiptState =
+  | "intent"
+  | "comment_posted"
+  | "closed"
+  | "update_applied"
+  | "failed"
+  | "needs_verification";
+
+/** The exact reviewed payloads the backend will apply on explicit confirmation. */
+export interface ReviewedActions {
+  close_comment: string | null;
+  update_title: string | null;
+  update_body: string | null;
+  stale: boolean;
+  stale_reason: string | null;
+}
+
+/** Durable idempotency receipt for one reviewed action and version. */
+export interface ActionReceipt {
+  id: string;
+  session_id: string;
+  action: ActionName;
+  reviewed_version: string;
+  state: ActionReceiptState;
+  payload: Record<string, string>;
+  marker: string | null;
+  detail: string | null;
+  created_at: string;
+  updated_at: string;
+}
+
+export interface ReviewedActionOutcome {
+  action: ActionName;
+  receipt: ActionReceipt;
+  applied: boolean;
+  partial: boolean;
+  message: string;
+}
+
+export interface ReviewedActionInput {
+  action: ActionName;
+  expectedVersion: string;
+  comment?: string;
+  title?: string;
+  body?: string;
+}
+
+export interface UpdatePreview {
+  field: "title" | "body";
+  before: string;
+  after: string;
+  changed: boolean;
+}
+
 export interface VerificationSession {
   id: string;
   repo: string;
@@ -122,6 +178,10 @@ export interface VerificationSession {
   questions: VerificationQuestion[];
   rounds: VerificationRound[];
   operator_questions: OperatorQuestion[];
+  stale?: boolean;
+  stale_reason?: string | null;
+  reviewed_actions?: ReviewedActions | null;
+  action_receipts?: ActionReceipt[];
   image_digest?: string | null;
   error: string | null;
   failure_stage: "preparation" | "execution" | null;
@@ -264,6 +324,9 @@ export interface IssueWorkspaceState {
   implementationError: string;
   implementationAnswering: boolean;
   resumingPublication: boolean;
+  actionBusy: ActionName | null;
+  actionError: string;
+  lastAction: ReviewedActionOutcome | null;
 }
 
 export interface IssueWorkspaceDeps {
@@ -293,6 +356,11 @@ export interface IssueWorkspace extends Observable<IssueWorkspaceState> {
   ): Promise<void>;
   /** Ask an operator question or challenge against ready findings. */
   askQuestion(sessionId: string, text: string): Promise<boolean>;
+  /** Apply exactly one explicitly confirmed reviewed Close or Update action. */
+  applyAction(
+    sessionId: string,
+    input: ReviewedActionInput,
+  ): Promise<ReviewedActionOutcome | null>;
   /** Explicitly authorize one implementation run with both role selections. */
   implement(
     sessionId: string,

@@ -5,7 +5,7 @@ from __future__ import annotations
 from datetime import datetime, timezone
 from typing import Literal
 
-from pydantic import BaseModel, Field, model_validator
+from pydantic import BaseModel, Field, computed_field, model_validator
 
 from sandbox.automations._models import ModelSelection
 
@@ -29,6 +29,15 @@ FailureStage = Literal["preparation", "execution"]
 Recommendation = Literal["valid", "close", "update"]
 RoundState = Literal["pending", "awaiting", "submitted"]
 AnswerMode = Literal["yes", "custom"]
+ActionName = Literal["close", "update"]
+ActionState = Literal[
+    "intent",
+    "comment_posted",
+    "closed",
+    "update_applied",
+    "failed",
+    "needs_verification",
+]
 
 
 def now_iso() -> str:
@@ -90,6 +99,14 @@ class SessionNotFound(IssueWorkspaceError):
 
 class SessionConflict(ValueError):
     """The session changed while a caller held an older view of it."""
+
+
+class InvalidAction(ValueError):
+    """A reviewed action request is incomplete, contradictory, or a no-op."""
+
+
+class ReceiptNotFound(IssueWorkspaceError):
+    """No durable action receipt has this identity."""
 
 
 class ImplementationBlocked(IssueWorkspaceError):
@@ -183,6 +200,41 @@ class OperatorQuestion(BaseModel):
     answered_at: str | None = None
 
 
+class ReviewedActions(BaseModel):
+    """The exact Close/Update payload the operator reviews for a ready session."""
+
+    close_comment: str | None = None
+    update_title: str | None = None
+    update_body: str | None = None
+    stale: bool = False
+    stale_reason: str | None = None
+
+
+class ActionReceipt(BaseModel):
+    """Durable idempotency record for one reviewed action and reviewed version."""
+
+    id: str
+    session_id: str
+    action: ActionName
+    reviewed_version: str
+    state: ActionState = "intent"
+    payload: dict[str, str] = Field(default_factory=dict)
+    marker: str | None = None
+    detail: str | None = None
+    created_at: str = Field(default_factory=now_iso)
+    updated_at: str = Field(default_factory=now_iso)
+
+
+class ActionOutcome(BaseModel):
+    """The confirmed or partial result of applying one reviewed action."""
+
+    action: ActionName
+    receipt: ActionReceipt
+    applied: bool = False
+    partial: bool = False
+    message: str = ""
+
+
 class VerificationSession(BaseModel):
     """Durable Issue Verification Session state, independent of Automation Runs."""
 
@@ -201,6 +253,9 @@ class VerificationSession(BaseModel):
     questions: list[VerificationQuestion] = Field(default_factory=list)
     rounds: list[VerificationRound] = Field(default_factory=list)
     operator_questions: list[OperatorQuestion] = Field(default_factory=list)
+    stale: bool = False
+    stale_reason: str | None = None
+    action_receipts: list[ActionReceipt] = Field(default_factory=list)
     image_digest: str | None = None
     error: str | None = None
     failure_stage: FailureStage | None = None
@@ -248,6 +303,19 @@ class VerificationSession(BaseModel):
         ]
         self.questions = list(self.rounds[0].questions)
         return self
+
+    @computed_field
+    @property
+    def reviewed_actions(self) -> ReviewedActions:
+        """The exact action payloads displayed for review, independent of receipts."""
+        findings = self.findings
+        return ReviewedActions(
+            close_comment=findings.close_comment if findings else None,
+            update_title=findings.proposed_title if findings else None,
+            update_body=findings.proposed_body if findings else None,
+            stale=self.stale,
+            stale_reason=self.stale_reason,
+        )
 
 
 class SessionProgress(BaseModel):

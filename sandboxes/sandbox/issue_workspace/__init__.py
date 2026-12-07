@@ -2,7 +2,10 @@
 
 from ._baseline import GitBaseline
 from ._models import (
+    ActionOutcome,
+    ActionReceipt,
     ImplementationBlocked,
+    InvalidAction,
     InvalidModel,
     IssueAccessDenied,
     IssueDependency,
@@ -12,6 +15,8 @@ from ._models import (
     IssueVersion,
     OperatorQuestion,
     PreparationError,
+    ReceiptNotFound,
+    ReviewedActions,
     SessionConflict,
     SessionNotFound,
     SessionProgress,
@@ -28,8 +33,11 @@ from ._service import IssueWorkspaceService
 from ._store import IssueWorkspaceStore
 
 __all__ = [
+    "ActionOutcome",
+    "ActionReceipt",
     "GitBaseline",
     "ImplementationBlocked",
+    "InvalidAction",
     "InvalidModel",
     "IssueAccessDenied",
     "IssueDependency",
@@ -41,6 +49,8 @@ __all__ = [
     "IssueWorkspaceStore",
     "OperatorQuestion",
     "PreparationError",
+    "ReceiptNotFound",
+    "ReviewedActions",
     "SessionConflict",
     "SessionNotFound",
     "SessionProgress",

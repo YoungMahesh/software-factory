@@ -8,6 +8,7 @@ from typing import Any, Literal
 from fastapi import APIRouter, HTTPException, Query, Request, Response
 from pydantic import BaseModel, Field
 
+from ._action_routes import create_action_router
 from ._models import (
     ImplementationBlocked,
     InvalidModel,
@@ -15,6 +16,7 @@ from ._models import (
     IssueDetail,
     IssueNotFound,
     IssueUnavailable,
+    ReceiptNotFound,
     SessionConflict,
     SessionNotFound,
     SessionProgress,
@@ -66,6 +68,8 @@ def create_router(
         except IssueAccessDenied as error:
             raise HTTPException(403, str(error)) from None
         except (IssueNotFound, SessionNotFound) as error:
+            raise HTTPException(404, str(error)) from None
+        except ReceiptNotFound as error:
             raise HTTPException(404, str(error)) from None
         except (ImplementationBlocked, SessionConflict) as error:
             raise HTTPException(409, str(error)) from None
@@ -195,4 +199,7 @@ def create_router(
         response.headers["Cache-Control"] = "no-store"
         return session
 
+    router.include_router(
+        create_action_router(service_getter, authorized=authorized, invoke=invoke)
+    )
     return router

@@ -10,6 +10,8 @@ from ._github import read_issue_detail
 from ._implementation import start_implementation
 from ._implementation_progress import read_implementation_progress
 from ._models import (
+    ActionName,
+    ActionOutcome,
     InvalidModel,
     IssueAccessDenied,
     IssueDetail,
@@ -130,11 +132,37 @@ class IssueWorkspaceService:
         if self.store is None:
             raise IssueUnavailable("Issue verification storage is not configured.")
         try:
-            return self.store.require(session_id)
+            session = self.store.require(session_id)
         except SessionNotFound:
             raise
         except Exception as error:
             raise IssueUnavailable(str(error)) from None
+        return session.model_copy(
+            update={"action_receipts": self.store.receipts(session_id)}
+        )
+
+    def apply_action(
+        self,
+        session_id: str,
+        action: ActionName,
+        expected_version: str,
+        *,
+        comment: str | None = None,
+        title: str | None = None,
+        body: str | None = None,
+    ) -> ActionOutcome:
+        """Apply one reviewed Close/Update after an explicit authenticated request."""
+        from ._actions import apply_reviewed_action
+
+        return apply_reviewed_action(
+            self,
+            session_id,
+            action,
+            expected_version,
+            comment=comment,
+            title=title,
+            body=body,
+        )
 
     def implement(self, session_id: str, orchestrator: dict, subagent: dict,
                   brief: str | None = None) -> SessionProgress:

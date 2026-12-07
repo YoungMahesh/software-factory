@@ -17,6 +17,7 @@ import httpx
 
 from ._comments import AutomationComments
 from ._graph import build_issue_graph, repository_from_url
+from ._issue_actions import IssueActionMixin
 from ._models import (
     Blocker,
     IssueDependencyGraph,
@@ -39,7 +40,7 @@ class GitHubRequestError(RuntimeError):
         self.status_code = status_code
 
 
-class AutomationGitHub(AutomationComments):
+class AutomationGitHub(AutomationComments, IssueActionMixin):
     """Performs bounded repository operations using the saved Factory Host GitHub connection.
 
     ``git_runner`` follows ``subprocess.run``'s keyword signature. ``http_transport`` is
