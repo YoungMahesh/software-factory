@@ -7,6 +7,8 @@ import uuid
 from sandbox.automations._models import ModelSelection, resolve_catalog_repository
 
 from ._github import read_issue_detail
+from ._implementation import start_implementation
+from ._implementation_progress import read_implementation_progress
 from ._models import (
     ActionName,
     ActionOutcome,
@@ -40,7 +42,7 @@ class IssueWorkspaceService:
         store: IssueWorkspaceStore | None = None,
         model_catalog=None,
         sign_in_ready=None,
-        baseline=None,
+        baseline_factory=None,
     ):
         self.catalog = catalog
         self.allowed_org = allowed_org
@@ -48,7 +50,7 @@ class IssueWorkspaceService:
         self.store = store
         self.model_catalog = model_catalog
         self.sign_in_ready = sign_in_ready
-        self.baseline = baseline
+        self._baseline_factory = baseline_factory or _default_baseline
 
     def repository(self, raw: str) -> str:
         try:
@@ -162,8 +164,15 @@ class IssueWorkspaceService:
             body=body,
         )
 
+    def implement(self, session_id: str, orchestrator: dict, subagent: dict,
+                  brief: str | None = None) -> SessionProgress:
+        return start_implementation(self, session_id, orchestrator, subagent, brief)
+
     def progress(self, session_id: str) -> SessionProgress:
-        return SessionProgress(session=self.session(session_id))
+        session = self.session(session_id)
+        if session.run_id:
+            return read_implementation_progress(self, session)
+        return SessionProgress(session=session)
 
     def _valid_model(self, model: dict | ModelSelection) -> ModelSelection:
         try:
@@ -222,6 +231,14 @@ class IssueWorkspaceService:
             raise IssueUnavailable(
                 "The Provider model catalog is unavailable."
             ) from None
+
+
+def _default_baseline(root_dir):
+    from sandbox.host_config import github_token
+
+    from ._baseline import GitBaseline
+
+    return GitBaseline(root_dir, token_resolver=github_token)
 
 
 __all__ = ["IssueWorkspaceService"]

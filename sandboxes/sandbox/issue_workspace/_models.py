@@ -15,6 +15,11 @@ VerificationState = Literal[
     "verifying",
     "awaiting_answers",
     "ready",
+    "implementing",
+    "checking",
+    "publishing",
+    "completed",
+    "partial",
     "needs_decision",
     "quota_blocked",
     "failed",
@@ -102,6 +107,10 @@ class InvalidAction(ValueError):
 
 class ReceiptNotFound(IssueWorkspaceError):
     """No durable action receipt has this identity."""
+
+
+class ImplementationBlocked(IssueWorkspaceError):
+    """A reviewed implementation precondition no longer holds; no run was dispatched."""
 
 
 class PreparationError(IssueWorkspaceError):
@@ -237,6 +246,8 @@ class VerificationSession(BaseModel):
     baseline: VerificationBaseline | None = None
     model: ModelSelection
     findings: VerificationResult | None = None
+    # The explicit issue-page implementation run, once the operator authorizes it.
+    run_id: str | None = None
     # The legacy flat list of the current round. It is kept in sync with ``rounds``
     # so sessions written before rounds existed still load and serialize as round 1.
     questions: list[VerificationQuestion] = Field(default_factory=list)

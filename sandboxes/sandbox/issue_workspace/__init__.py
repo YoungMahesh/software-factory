@@ -4,6 +4,7 @@ from ._baseline import GitBaseline
 from ._models import (
     ActionOutcome,
     ActionReceipt,
+    ImplementationBlocked,
     InvalidAction,
     InvalidModel,
     IssueAccessDenied,
@@ -35,6 +36,7 @@ __all__ = [
     "ActionOutcome",
     "ActionReceipt",
     "GitBaseline",
+    "ImplementationBlocked",
     "InvalidAction",
     "InvalidModel",
     "IssueAccessDenied",

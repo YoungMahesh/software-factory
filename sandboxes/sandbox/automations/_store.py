@@ -113,7 +113,10 @@ class AutomationStore:
 
     def claim_issue_run(self, task: Task, issue: IssueSnapshot, *, source: str = "manual",
                         resume_of: str | None = None, orchestrator=None,
-                        subagent=None) -> tuple[Run | None, Run | None, dict | None]:
+                        subagent=None, source_session_id: str | None = None,
+                        issue_authorized: bool = False,
+                        verification_context: dict | None = None,
+                        ) -> tuple[Run | None, Run | None, dict | None]:
         """Atomically prevent duplicate issue runs and issue PRs across processes."""
         with self._tx() as c:
             active = ("queued", "preparing", "running", "checking", "publishing", "awaiting_input", "cancel_requested")
@@ -130,6 +133,9 @@ class AutomationStore:
             snapshot = task.model_copy(update={"orchestrator": orchestrator, "subagent": subagent})
             run = Run(id=uuid.uuid4().hex, task_id=task.id, task_revision=task.revision,
                       source=source, resume_of=resume_of, issue=issue,
+                      source_session_id=source_session_id,
+                      issue_authorized=issue_authorized,
+                      verification_context=verification_context,
                       orchestrator=orchestrator, subagent=subagent)
             c.execute("INSERT INTO automation_runs VALUES(?,?,?,?,?,?)", (run.id, run.task_id, run.status, run.scheduled_at, run.model_dump_json(), snapshot.model_dump_json()))
             return run, None, None

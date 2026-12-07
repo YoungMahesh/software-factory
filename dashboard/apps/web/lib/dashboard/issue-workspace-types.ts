@@ -34,6 +34,11 @@ export type VerificationState =
   | "verifying"
   | "awaiting_answers"
   | "ready"
+  | "implementing"
+  | "checking"
+  | "publishing"
+  | "completed"
+  | "partial"
   | "needs_decision"
   | "quota_blocked"
   | "failed"
@@ -167,6 +172,8 @@ export interface VerificationSession {
   baseline: VerificationBaseline | null;
   model: AutomationSelection;
   findings: VerificationFindings | null;
+  /** The linked implementation run, once the operator explicitly authorizes it. */
+  run_id?: string | null;
   /** The current round's questions, kept in sync by the backend. */
   questions: VerificationQuestion[];
   rounds: VerificationRound[];
@@ -194,6 +201,92 @@ export interface VerificationSession {
   deadline_at: string | null;
 }
 
+export interface ImplementationPendingInput {
+  id: string;
+  question_id?: string;
+  question: string;
+  state?: string;
+  required?: boolean;
+  header?: string;
+  options?: Array<{ label: string; description?: string }>;
+}
+
+export interface ImplementationSubtask {
+  id: string;
+  title: string;
+  status: string;
+  phase?: string | null;
+  role?: string;
+  model?: string;
+  provider?: string;
+  thread_id?: string;
+  duration?: string;
+  depends_on?: string[];
+  summary?: string;
+}
+
+export interface ImplementationEvent {
+  at: string;
+  kind: string;
+  actor: string;
+  text: string;
+}
+
+export interface ImplementationOrchestration {
+  orchestrator?: {
+    thread_id?: string;
+    status?: string;
+    model?: string;
+    provider?: string;
+    title?: string;
+  };
+  plan?: { subtasks?: Array<Record<string, unknown>> } | null;
+  subtasks?: ImplementationSubtask[];
+  events?: ImplementationEvent[];
+  captured_at?: string;
+  live?: boolean;
+}
+
+export interface ImplementationRun {
+  id: string;
+  status: string;
+  started_at?: string | null;
+  finished_at?: string | null;
+  deadline_at?: string | null;
+  error?: string | null;
+  summary?: string | null;
+  pr_url?: string | null;
+  pending_inputs?: ImplementationPendingInput[];
+  input_answers?: Array<Record<string, unknown>>;
+  awaiting_input_since?: string | null;
+  remaining_seconds?: number | null;
+  continue_pending?: boolean;
+  logs?: string[];
+  orchestration?: ImplementationOrchestration | null;
+  orchestrator?: AutomationSelection | null;
+  subagent?: AutomationSelection | null;
+  issue_authorized?: boolean;
+  source_session_id?: string | null;
+  attempts?: Array<Record<string, unknown>>;
+  base_commit?: string | null;
+  branch?: string | null;
+  thread_id?: string | null;
+}
+
+export interface PublicationReceipt {
+  state?: string;
+  branch?: string | null;
+  commit_sha?: string | null;
+  pr_url?: string | null;
+  detail?: string | null;
+}
+
+export interface SessionProgress {
+  session: VerificationSession;
+  run: ImplementationRun | null;
+  publication: PublicationReceipt | null;
+}
+
 export interface AnswerDraft {
   mode: "yes" | "custom";
   custom: string;
@@ -217,6 +310,11 @@ export interface IssueWorkspaceState {
   sessionAnswering: boolean;
   sessionAsking: boolean;
   sessionError: string;
+  progress: SessionProgress | null;
+  progressError: string;
+  implementing: boolean;
+  implementationError: string;
+  implementationAnswering: boolean;
   actionBusy: ActionName | null;
   actionError: string;
   lastAction: ReviewedActionOutcome | null;
@@ -254,7 +352,20 @@ export interface IssueWorkspace extends Observable<IssueWorkspaceState> {
     sessionId: string,
     input: ReviewedActionInput,
   ): Promise<ReviewedActionOutcome | null>;
-  /** Fetch one progress update while a verification is queued, preparing, or verifying. */
+  /** Explicitly authorize one implementation run with both role selections. */
+  implement(
+    sessionId: string,
+    orchestrator: AutomationSelection,
+    subagent: AutomationSelection,
+    brief?: string,
+  ): Promise<void>;
+  /** Answer one pending implementation question through the existing run route. */
+  answerImplementation(
+    runId: string,
+    requestId: string,
+    answers: Record<string, string>,
+  ): Promise<void>;
+  /** Fetch one progress update while verification or implementation is active. */
   pollSession(): Promise<void>;
   stopPolling(): void;
 }

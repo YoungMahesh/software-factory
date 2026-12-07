@@ -48,6 +48,49 @@ let verificationPolls=0;
 let verificationPending=null;
 let issueOverride=null;
 const reviewedActionPosts=[];
+let implementationRun=null;
+let implementationPolls=0;
+let implementationAnswered=false;
+const implementationQuestion={
+  id:'req-1',question_id:'scope',question:'Keep the legacy route in this implementation?',
+  header:'Implementation decision',state:'pending',required:true,
+  options:[{label:'Keep it',description:'Leave the current route in place.'}],
+};
+const implementationRunFor=(status='queued',patch={})=>({
+  id:'run-impl-1',task_id:'task',task_revision:1,source:'manual',status,
+  started_at:'2026-12-07T04:00:00Z',finished_at:null,deadline_at:'2026-12-07T05:30:00Z',
+  error:null,summary:null,pr_url:null,pending_inputs:[],input_answers:[],
+  awaiting_input_since:null,remaining_seconds:3600,continue_pending:false,
+  logs:['Run queued','Run preparing','Run running'],
+  orchestration:{
+    orchestrator:{thread_id:'orchestrator',status:'running',model:'gpt-6.2-sol',provider:'codex',title:'Implement the Issue'},
+    plan:{subtasks:[{id:'route',title:'Update the internal route',phase:'implement',depends_on:[]}]},
+    subtasks:[{id:'child-route',title:'Update the internal route',status:'running',phase:'implement',role:'Subagent',provider:'claude',model:'claude-opus-5-5',thread_id:'child-route',duration:'1m',depends_on:[],summary:'Editing the route and tests.'}],
+    events:[{at:'2026-12-07T04:00:00Z',kind:'spawn',actor:'Orchestrator',text:'Implementation plan published.'}],
+  },
+  orchestrator:{provider:'codex',sign_in_id:'sign-in-codex',model:'gpt-6.2-sol',options:{reasoningEffort:'low'}},
+  subagent:{provider:'claude',sign_in_id:'sign-in-claude',model:'claude-opus-5-5',options:{effort:'high'}},
+  issue_authorized:true,source_session_id:'a'.repeat(32),...patch,
+});
+const advanceImplementation=()=>{
+  if(!implementationRun)return;
+  const status=implementationRun.status;
+  if(status==='queued')implementationRun={...implementationRun,status:'preparing'};
+  else if(status==='preparing')implementationRun={...implementationRun,status:'running'};
+  else if(status==='running'){
+    if(!implementationAnswered&&implementationPolls>=2){
+      implementationRun={...implementationRun,status:'awaiting_input',pending_inputs:[implementationQuestion],awaiting_input_since:'2026-12-07T04:01:00Z'};
+    }else if(implementationAnswered){
+      implementationRun={...implementationRun,status:'checking'};
+    }
+  }
+  else if(status==='checking')implementationRun={...implementationRun,status:'publishing'};
+  else if(status==='publishing'){
+    implementationRun={...implementationRun,status:'completed',finished_at:'2026-12-07T04:05:00Z',
+      summary:'Published the reviewed implementation.',pr_url:'https://github.com/org/repo/pull/30'};
+  }
+  implementationPolls+=1;
+};
 const findingsFor=(summary,questions=[],extra={})=>({
   recommendation:extra.recommendation??'valid',summary,
   evidence:[
@@ -189,7 +232,7 @@ try {
     else if(url.pathname==='/api/issue-workspace/sessions'&&method==='POST') {
       const body=JSON.parse(event.request.postData??'{}');
       verificationSession=verificationSessionFor('queued',{id:verificationSession?'b'.repeat(32):'a'.repeat(32),model:body.model});
-      verificationPolls=0;verificationPending=null;
+      verificationPolls=0;verificationPending=null;implementationRun=null;implementationAnswered=false;
       result=verificationSession;
     }
     else if(url.pathname.startsWith('/api/issue-workspace/sessions/')&&url.pathname.endsWith('/actions')) {
@@ -218,6 +261,24 @@ try {
         result={action:'close',receipt,applied:true,partial:false,message:'Issue closed with the reviewed explanation.'};
       }
     }
+    else if(url.pathname.startsWith('/api/issue-workspace/sessions/')&&url.pathname.endsWith('/implement')) {
+      const body=JSON.parse(event.request.postData??'{}');
+      implementationPolls=0;implementationAnswered=false;
+      implementationRun=implementationRunFor('queued',{
+        orchestrator:body.orchestrator,subagent:body.subagent,
+        logs:[`Operator brief: ${body.brief||'(none)'}`],
+      });
+      verificationSession={...verificationSession,state:'implementing',run_id:implementationRun.id};
+      result={session:verificationSession,run:implementationRun,publication:null};
+    }
+    else if(url.pathname==='/api/automation-runs/run-impl-1/answer') {
+      const body=JSON.parse(event.request.postData??'{}');
+      implementationAnswered=true;
+      implementationRun={...implementationRun,status:'queued',pending_inputs:[],
+        input_answers:[{request_id:body.request_id,answers:body.answers,answered_at:'2026-12-07T04:03:00Z'}],
+        awaiting_input_since:null,logs:[...implementationRun.logs,'Run queued after the operator answer']};
+      result=implementationRun;
+    }
     else if(url.pathname.startsWith('/api/issue-workspace/sessions/')&&url.pathname.endsWith('/answers')) {
       const body=JSON.parse(event.request.postData??'{}');
       verificationSession={...verificationSession,state:'queued',rounds:submitRound(verificationSession,body),
@@ -234,16 +295,26 @@ try {
       result=verificationSession;
     }
     else if(url.pathname.startsWith('/api/issue-workspace/sessions/')&&url.pathname.endsWith('/progress')) {
-      if(verificationPending){
-        if(verificationSession.state==='queued')verificationSession={...verificationSession,state:'verifying'};
-        else{settleContinuation();verificationPolls=0;}
+      if(implementationRun){
+        advanceImplementation();
+        const runState=implementationRun.status==='completed'?'completed'
+          :implementationRun.status==='checking'?'checking'
+          :implementationRun.status==='publishing'?'publishing':'implementing';
+        verificationSession={...verificationSession,state:runState,run_id:implementationRun.id};
+        result={session:verificationSession,run:implementationRun,
+          publication:implementationRun.status==='completed'?{state:'published',pr_url:implementationRun.pr_url}:null};
+      }else{
+        if(verificationPending){
+          if(verificationSession.state==='queued')verificationSession={...verificationSession,state:'verifying'};
+          else{settleContinuation();verificationPolls=0;}
+        }
+        else if(verificationSession.state==='queued')verificationSession={...verificationSession,state:'verifying'};
+        else if(verificationSession.state==='verifying'){
+          verificationPolls+=1;
+          if(verificationPolls>=3)verificationSession=awaitingRoundOne();
+        }
+        result={session:verificationSession,run:null,publication:null};
       }
-      else if(verificationSession.state==='queued')verificationSession={...verificationSession,state:'verifying'};
-      else if(verificationSession.state==='verifying'){
-        verificationPolls+=1;
-        if(verificationPolls>=3)verificationSession=awaitingRoundOne();
-      }
-      result={session:verificationSession,run:null,publication:null};
     }
     else if(url.pathname.startsWith('/api/issue-workspace/sessions/')) result=verificationSession;
     else if(url.pathname==='/api/issue-workspace/issue') {
@@ -254,7 +325,10 @@ try {
     }
     else if(url.pathname==='/api/automations') result={tasks:[],runs:[],next_runs:{},models:[]};
     else if(url.pathname==='/api/automations/credentials') result={credentials:[]};
-    else if(url.pathname==='/api/host-sign-ins') result={sign_ins:[{id:'sign-in-codex',name:'Codex Fixture',provider:'codex',ready:true,account:'fixture@example.test',busy:false,detail:null}]};
+    else if(url.pathname==='/api/host-sign-ins') result={sign_ins:[
+      {id:'sign-in-codex',name:'Codex Fixture',provider:'codex',ready:true,account:'fixture@example.test',busy:false,detail:null},
+      {id:'sign-in-claude',name:'Claude Fixture',provider:'claude',ready:true,account:'claude@example.test',busy:false,detail:null},
+    ]};
     else if(url.pathname==='/api/antigravity-admin') result={accounts:[]};
     else if(url.pathname==='/api/host-config') result={settings:[],credentials:[]};
     else if(url.pathname==='/api/host-config/tools') result={tools:[],available:false};
@@ -340,6 +414,11 @@ try {
   const clickRadio=async(questionId,index)=>b.evaluate(`document.querySelectorAll('input[name="answer-${questionId}"]')[${index}].click()`);
   const clickButton=async label=>b.evaluate(`[...document.querySelectorAll('button')].find(b=>b.textContent.includes(${JSON.stringify(label)})).click()`);
   const setField=async(selector,value)=>b.evaluate(`(()=>{const el=document.querySelector(${JSON.stringify(selector)});const setter=Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype,'value').set;setter.call(el,${JSON.stringify(value)});el.dispatchEvent(new Event('input',{bubbles:true}));})()`);
+  const setSelect=async(label,value)=>b.evaluate(`(()=>{const el=document.querySelector('select[aria-label=${JSON.stringify(label)}]');const setter=Object.getOwnPropertyDescriptor(HTMLSelectElement.prototype,'value').set;setter.call(el,${JSON.stringify(value)});el.dispatchEvent(new Event('change',{bubbles:true}));})()`);
+  const startImplementationDisabled=async()=>b.evaluate(`[...document.querySelectorAll('button')].find(b=>b.textContent.includes('Start implementation')).disabled`);
+  const implementationPosts=()=>calls.filter(c=>c.method==='POST'&&c.path.endsWith('/implement')).length;
+  const implementationAnswers=()=>calls.filter(c=>c.method==='POST'&&c.path==='/api/automation-runs/run-impl-1/answer').length;
+  const progressReads=()=>calls.filter(c=>c.method==='GET'&&c.path.endsWith('/progress')).length;
   const submitDisabled=async()=>b.evaluate(`[...document.querySelectorAll('button')].find(b=>b.textContent.includes('Submit answers')).disabled`);
   assert.equal(await submitDisabled(),true,'Submit is disabled before any answer');
   await capture('verification-round1-desktop',{selector:'section[aria-label="Verification round 1 answers"]'});
@@ -392,7 +471,7 @@ try {
   assert.equal(await b.evaluate(`document.querySelector('textarea[aria-label="Closing explanation"]').value`),reviewedCloseComment,'close explanation is displayed');
   assert.equal(await text(reviewedTitle),true,'update title preview is displayed');
   assert.equal(await text(reviewedBody),true,'update body preview is displayed');
-  assert.equal(await text('Implement'),false,'Implement belongs to the S6 form');
+  assert.equal(await b.evaluate(`Boolean(document.querySelector('section[aria-label="Reviewed actions"] button[aria-label="Implement"]'))`),false,'Implement belongs to the S6 panel');
   await capture('reviewed-actions-desktop',{selector:'section[aria-label="Reviewed actions"]'});
   await capture('reviewed-actions-mobile',{mobile:true,selector:'section[aria-label="Reviewed actions"]'});
   await b.call('Emulation.setDeviceMetricsOverride',{width:1440,height:1000,deviceScaleFactor:1,mobile:false});
@@ -415,6 +494,37 @@ try {
   assert.equal(actionPosts(),2,'Close issue posts exactly one action request');
   await capture('reviewed-actions-stale-desktop',{selector:'section[aria-label="Reviewed actions"]'});
   await capture('reviewed-actions-stale-mobile',{mobile:true,selector:'section[aria-label="Reviewed actions"]'});
+  await clickButton('Implement');
+  await until(()=>b.evaluate(`Boolean(document.querySelector('[aria-label="Implementation setup"]'))`),'Implement opens the on-page setup form',40000);
+  assert.equal(await b.evaluate(`document.querySelector('select[aria-label="Orchestrator model"]').value`),'gpt-6.2-sol','verification model prefills the orchestrator');
+  assert.equal(await b.evaluate(`document.querySelector('select[aria-label="Orchestrator Sign-in"]').value`),'sign-in-codex');
+  assert.equal(await startImplementationDisabled(),true,'Start is disabled before the subagent is chosen');
+  await setSelect('Subagent Provider','claude');
+  await until(async()=>!(await startImplementationDisabled()),'Start enables after a valid subagent model and Sign-in');
+  assert.equal(await b.evaluate(`document.querySelector('select[aria-label="Subagent Sign-in"]').value`),'sign-in-claude');
+  await capture('implementation-form-desktop',{selector:'section[aria-label="Implement Issue"]'});
+  await capture('implementation-form-mobile',{mobile:true,selector:'section[aria-label="Implement Issue"]'});
+  await b.call('Emulation.setDeviceMetricsOverride',{width:1440,height:1000,deviceScaleFactor:1,mobile:false});
+  await clickButton('Start implementation');
+  await until(()=>implementationPosts()===1,'Start implementation posts exactly once');
+  await until(()=>text('Implementation progress'),'implementation progress panel appears');
+  await until(()=>text('Update the internal route'),'the orchestration plan and subtask are visible');
+  await capture('implementation-running-desktop',{selector:'section[aria-label="Implementation progress"]'});
+  const beforeRunReload=progressReads();
+  await b.call('Page.reload');
+  await until(()=>progressReads()>beforeRunReload,'reload restores linked implementation progress');
+  await until(()=>text('Implementation progress'),'implementation progress survives reload');
+  await until(()=>text('Keep the legacy route in this implementation?'),'implementation question resumes the same run');
+  await b.evaluate(`document.querySelector('input[name="req-1:scope"]').click()`);
+  await clickButton('Send answer');
+  await until(()=>implementationAnswers()===1,'implementation answer posts once to the existing run route');
+  await until(()=>text('Open pull request'),'publication shows the PR link after checks finish',60000);
+  assert.equal(await b.evaluate(`Boolean(document.querySelector('a[href="https://github.com/org/repo/pull/30"]'))`),true);
+  assert.equal(await text('Publication receipt: published'),true);
+  assert.equal((await calls.filter(c=>c.method==='POST'&&c.path.endsWith('/implement'))).length,1,'reload and answers never restart implementation');
+  assert.equal((await calls.filter(c=>c.method==='POST'&&c.path.startsWith('/api/issue-workspace/sessions')&&c.path.endsWith('/implement'))).length,1);
+  await capture('implementation-completed-desktop',{selector:'section[aria-label="Implementation progress"]'});
+  await capture('implementation-completed-mobile',{mobile:true,selector:'section[aria-label="Implementation progress"]'});
   await b.call('Emulation.setDeviceMetricsOverride',{width:1440,height:1000,deviceScaleFactor:1,mobile:false});
   await clickButton('Verify again');
   await until(()=>verificationPosts()===2,'Verify again starts a new session',40000);
@@ -474,6 +584,11 @@ try {
     'reviewed Close and Update actions show the exact explanation and title/body diff',
     'explicit Update confirmation applies the reviewed payload and shows a durable receipt',
     'a changed Issue makes Close stale, removes the mutation controls, and shows refresh-required guidance',
+    'Implement opens the on-page form, prefills the verification model, and gates Start until both roles are valid',
+    'Start implementation posts once and shows the durable plan and subtask state',
+    'implementation progress and questions survive reload on the same run',
+    'answering an implementation question uses the existing run route and resumes the same run',
+    'completed publication shows the PR link and receipt on the issue page',
     'desktop and mobile screenshots captured',
   ],screenshots:captured,apiCalls:calls.length,issueReads:issueCalls(),graphReads:graphReads(),graphRefreshes:graphRefreshes(),inboxFetches:inboxFetches()}));
 } finally {

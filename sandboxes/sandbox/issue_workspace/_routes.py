@@ -10,6 +10,7 @@ from pydantic import BaseModel, Field
 
 from ._action_routes import create_action_router
 from ._models import (
+    ImplementationBlocked,
     InvalidModel,
     IssueAccessDenied,
     IssueDetail,
@@ -44,6 +45,12 @@ class QuestionBody(BaseModel):
     text: str = Field(min_length=1, max_length=4000)
 
 
+class ImplementBody(BaseModel):
+    orchestrator: dict[str, Any]
+    subagent: dict[str, Any]
+    brief: str | None = Field(default=None, max_length=20000)
+
+
 def create_router(
     service_getter: Callable, *, management_permission: Callable | None
 ) -> APIRouter:
@@ -64,7 +71,7 @@ def create_router(
             raise HTTPException(404, str(error)) from None
         except ReceiptNotFound as error:
             raise HTTPException(404, str(error)) from None
-        except SessionConflict as error:
+        except (ImplementationBlocked, SessionConflict) as error:
             raise HTTPException(409, str(error)) from None
         except InvalidModel as error:
             raise HTTPException(400, str(error)) from None
@@ -159,6 +166,28 @@ def create_router(
         )
         response.headers["Cache-Control"] = "no-store"
         return session
+
+    @router.post(
+        "/api/issue-workspace/sessions/{session_id}/implement",
+        response_model=SessionProgress,
+    )
+    def implement_session(
+        request: Request,
+        response: Response,
+        session_id: str,
+        payload: ImplementBody,
+    ):
+        authorized(request)
+        progress = invoke(
+            lambda: service_getter().implement(
+                session_id,
+                payload.orchestrator,
+                payload.subagent,
+                payload.brief,
+            )
+        )
+        response.headers["Cache-Control"] = "no-store"
+        return progress
 
     @router.get(
         "/api/issue-workspace/sessions/{session_id}",

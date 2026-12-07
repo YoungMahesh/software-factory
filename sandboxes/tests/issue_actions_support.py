@@ -176,7 +176,7 @@ def service_for(
         "acme",
         github,
         store=store,
-        baseline=baseline,
+        baseline_factory=(lambda _root: baseline) if baseline is not None else None,
         model_catalog=lambda: MODELS,
         sign_in_ready=lambda provider, sign_in: sign_in == "sign-in-1",
     )

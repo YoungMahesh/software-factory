@@ -6,6 +6,7 @@ import os
 import re
 import subprocess
 import tempfile
+import threading
 from collections.abc import Callable
 from pathlib import Path
 
@@ -13,6 +14,14 @@ from ._models import PreparationError, VerificationBaseline
 
 _SAFE_REPO = re.compile(r"[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+")
 _SHA = re.compile(r"[0-9a-f]{40,64}")
+_RESOLVE_LOCKS: dict[str, threading.Lock] = {}
+_RESOLVE_LOCKS_GUARD = threading.Lock()
+
+
+def _resolve_lock(path: Path) -> threading.Lock:
+    key = str(path)
+    with _RESOLVE_LOCKS_GUARD:
+        return _RESOLVE_LOCKS.setdefault(key, threading.Lock())
 
 
 def _safe_repo(repo: str) -> str:
@@ -46,6 +55,29 @@ class GitBaseline:
         self.token_resolver = token_resolver
         self.timeout = timeout
 
+    def resolve(self, repo: str) -> str:
+        """Fetch the cache and return the latest remote main commit without a checkout.
+
+        Reviewed actions call this immediately before dispatch so a moved main is
+        detected instead of silently applying work to a newer codebase.
+        """
+        repo = _safe_repo(repo)
+        remote = self.remote_resolver(repo)
+        cache = self._cache(repo)
+        token = self._token()
+        with _resolve_lock(cache):
+            with tempfile.TemporaryDirectory(prefix="factory-baseline-") as home:
+                env = self._env(Path(home), token)
+                try:
+                    self._update_cache(cache, remote, env)
+                    return self._main_commit(cache, env)
+                except PreparationError:
+                    raise
+                except (OSError, subprocess.SubprocessError):
+                    raise PreparationError(
+                        "The latest remote main commit could not be resolved"
+                    ) from None
+
     def prepare(self, repo: str, destination: str | Path) -> VerificationBaseline:
         repo = _safe_repo(repo)
         dest = Path(destination)
@@ -78,27 +110,6 @@ class GitBaseline:
             commit=commit,
             verified_at=_now_iso(),
         )
-
-    def resolve(self, repo: str) -> str:
-        """Fetch the cache and return the current remote main commit without a checkout."""
-        repo = _safe_repo(repo)
-        remote = self.remote_resolver(repo)
-        cache = self._cache(repo)
-        token = self._token()
-        with tempfile.TemporaryDirectory(prefix="factory-baseline-") as home:
-            env = self._env(Path(home), token)
-            try:
-                self._update_cache(cache, remote, env)
-                commit = self._main_commit(cache, env)
-            except PreparationError:
-                raise
-            except (OSError, subprocess.SubprocessError):
-                raise PreparationError(
-                    "The latest remote main commit could not be resolved"
-                ) from None
-        if not _SHA.fullmatch(commit):
-            raise PreparationError("The remote main branch did not resolve to a commit")
-        return commit
 
     def _cache(self, repo: str) -> Path:
         owner, name = repo.split("/", 1)

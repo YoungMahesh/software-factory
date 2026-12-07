@@ -120,6 +120,20 @@ def test_an_arbitrary_remote_branch_is_never_substituted_for_main(tmp_path):
         git("rev-parse", "automation-branch", cwd=checkout)
 
 
+def test_resolve_reports_moved_main_without_creating_a_checkout(tmp_path):
+    remote, work, first = remote_with_main(tmp_path)
+    adapter = baseline_for(tmp_path, remote)
+    assert adapter.resolve("acme/widgets") == first
+
+    second = commit(work, "README.md", "moved\n")
+    git("push", "origin", "main", cwd=work)
+
+    assert adapter.resolve("acme/widgets") == second != first
+    assert list((tmp_path / "repository-cache").rglob("HEAD")) == [
+        tmp_path / "repository-cache" / "issue-workspace" / "repositories" / "acme" / "widgets.git" / "HEAD"
+    ]
+
+
 def test_missing_main_is_a_preparation_error_and_creates_no_assessment_checkout(
     tmp_path,
 ):

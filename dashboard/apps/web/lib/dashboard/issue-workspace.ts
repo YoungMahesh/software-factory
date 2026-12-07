@@ -12,6 +12,7 @@ import type {
   IssueWorkspaceState,
   ReviewedActionInput,
   ReviewedActionOutcome,
+  SessionProgress,
   VerificationSession,
 } from "./issue-workspace-types";
 import type { AutomationSelection } from "./automations";
@@ -19,6 +20,7 @@ import type { AutomationSelection } from "./automations";
 export * from "./issue-workspace-types";
 export * from "./issue-workspace-rounds";
 export * from "./issue-workspace-actions";
+export * from "./issue-workspace-implementation";
 
 const message = (error: unknown) =>
   error instanceof Error ? error.message : String(error);
@@ -45,6 +47,11 @@ export function createIssueWorkspace(
     sessionAnswering: false,
     sessionAsking: false,
     sessionError: "",
+    progress: null,
+    progressError: "",
+    implementing: false,
+    implementationError: "",
+    implementationAnswering: false,
     actionBusy: null,
     actionError: "",
     lastAction: null,
@@ -83,22 +90,30 @@ export function createIssueWorkspace(
 
   async function pollSession() {
     const current = store.snapshot().session;
-    if (!current || !isVerificationPolling(current)) {
+    if (!current || (!isVerificationPolling(current) && !current.run_id)) {
       stopPolling();
       return;
     }
     const own = sessionGeneration;
     try {
-      const progress = await json<{ session: VerificationSession }>(
+      const progress = await json<SessionProgress>(
         `/api/issue-workspace/sessions/${encodeURIComponent(current.id)}/progress`,
       );
+      if (!progress || !progress.session?.id) {
+        throw new Error("The progress response did not include a session");
+      }
       if (own !== sessionGeneration) return;
       if (store.snapshot().session?.id !== current.id) return;
-      store.set({ session: progress.session, sessionError: "" });
+      store.set({
+        session: progress.session,
+        progress,
+        progressError: "",
+        sessionError: "",
+      });
       if (!isVerificationPolling(progress.session)) stopPolling();
     } catch (error) {
       if (own === sessionGeneration) {
-        store.set({ sessionError: message(error) });
+        store.set({ progressError: message(error) });
       }
     }
   }
@@ -139,7 +154,7 @@ export function createIssueWorkspace(
       body: JSON.stringify(body),
     });
     if (own !== sessionGeneration) return null;
-    store.set({ session, sessionError: "" });
+    store.set({ session, sessionError: "", progress: null, progressError: "" });
     if (isVerificationPolling(session)) startPolling();
     else stopPolling();
     return session;
@@ -161,6 +176,11 @@ export function createIssueWorkspace(
           error: "A valid repository and Issue number are required.",
           session: null,
           sessionError: "",
+          progress: null,
+          progressError: "",
+          implementing: false,
+          implementationError: "",
+          implementationAnswering: false,
           sessionAnswering: false,
           sessionAsking: false,
           actionBusy: null,
@@ -183,6 +203,11 @@ export function createIssueWorkspace(
         store.set({
           session: null,
           sessionError: "",
+          progress: null,
+          progressError: "",
+          implementing: false,
+          implementationError: "",
+          implementationAnswering: false,
           sessionLoading: false,
           sessionAnswering: false,
           sessionAsking: false,
@@ -234,7 +259,8 @@ export function createIssueWorkspace(
         );
         if (own !== sessionGeneration) return;
         store.set({ session, sessionLoading: false });
-        if (isVerificationPolling(session)) startPolling();
+        if (session?.run_id) await pollSession();
+        if (isVerificationPolling(store.snapshot().session)) startPolling();
         else stopPolling();
       } catch (error) {
         if (own === sessionGeneration) {
@@ -282,6 +308,71 @@ export function createIssueWorkspace(
       } catch (error) {
         if (own === sessionGeneration) {
           store.set({ sessionAnswering: false, sessionError: message(error) });
+        }
+      }
+    },
+    async implement(sessionId, orchestrator, subagent, brief) {
+      if (!sessionId || store.snapshot().implementing) return;
+      const own = ++sessionGeneration;
+      stopPolling();
+      store.set({
+        implementing: true,
+        implementationError: "",
+        progressError: "",
+        sessionError: "",
+      });
+      try {
+        const progress = await json<SessionProgress>(
+          `/api/issue-workspace/sessions/${encodeURIComponent(sessionId)}/implement`,
+          {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ orchestrator, subagent, brief }),
+          },
+        );
+        if (own !== sessionGeneration) return;
+        store.set({
+          session: progress.session,
+          progress,
+          implementing: false,
+          implementationError: "",
+        });
+        if (isVerificationPolling(progress.session)) startPolling();
+        else stopPolling();
+      } catch (error) {
+        if (own === sessionGeneration) {
+          store.set({
+            implementing: false,
+            implementationError: message(error),
+          });
+        }
+      }
+    },
+    async answerImplementation(runId, requestId, answers) {
+      if (!runId || store.snapshot().implementationAnswering) return;
+      const own = sessionGeneration;
+      store.set({
+        implementationAnswering: true,
+        implementationError: "",
+        progressError: "",
+      });
+      try {
+        await json(`/api/automation-runs/${encodeURIComponent(runId)}/answer`, {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ request_id: requestId, answers }),
+        });
+        if (own !== sessionGeneration) return;
+        await pollSession();
+        if (own === sessionGeneration) {
+          store.set({ implementationAnswering: false });
+        }
+      } catch (error) {
+        if (own === sessionGeneration) {
+          store.set({
+            implementationAnswering: false,
+            implementationError: message(error),
+          });
         }
       }
     },

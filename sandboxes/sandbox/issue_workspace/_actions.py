@@ -210,7 +210,8 @@ def _reconcile_confirmed(
 
 def _resolve_main(service, repo: str) -> str:
     try:
-        return service.baseline.resolve(repo)
+        factory = service._baseline_factory
+        return factory(service.store.db_path.parent).resolve(repo)
     except PreparationError as error:
         raise IssueUnavailable(
             f"The latest main branch could not be resolved: {error}"

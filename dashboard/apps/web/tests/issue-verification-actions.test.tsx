@@ -261,7 +261,10 @@ describe("Reviewed actions panel", () => {
     expect(html).toContain('aria-label="title update preview"');
     expect(html).toContain('aria-label="body update preview"');
     expect(html).toContain("Closed on GitHub");
-    expect(html).not.toContain("Implement");
+    const reviewedActions = html
+      .split('aria-label="Reviewed actions"')[1]
+      .split('aria-label="Issue description"')[0];
+    expect(reviewedActions).not.toContain("Implement");
   });
 
   it("shows a stale alert instead of active GitHub actions", () => {

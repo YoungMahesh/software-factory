@@ -26,8 +26,23 @@ from ._receipts import ActionReceiptMixin
 # session while one of these is current would duplicate work, so POST /sessions
 # returns the current session. Ready and paused states are history from which a
 # new session may be started (concern: a changed main or unavailable model).
-BLOCKING_STATES = ("queued", "preparing", "verifying", "awaiting_answers")
-POLLING_STATES = ("queued", "preparing", "verifying")
+BLOCKING_STATES = (
+    "queued",
+    "preparing",
+    "verifying",
+    "awaiting_answers",
+    "implementing",
+    "checking",
+    "publishing",
+)
+POLLING_STATES = (
+    "queued",
+    "preparing",
+    "verifying",
+    "implementing",
+    "checking",
+    "publishing",
+)
 
 
 class IssueWorkspaceStore(ActionReceiptMixin):
