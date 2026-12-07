@@ -4,7 +4,6 @@ import {
 	timestamp,
 	integer,
 	uuid,
-	serial,
 } from "drizzle-orm/pg-core";
 
 export const projects = pgTable("projects", {
@@ -64,10 +63,4 @@ export const storageOperations = pgTable("storage_operations", {
 export const settings = pgTable("settings", {
 	key: text("key").primaryKey(),
 	value: text("value").notNull(),
-});
-
-export const todos = pgTable("todos", {
-	id: serial("id").primaryKey(),
-	title: text("title").notNull(),
-	createdAt: timestamp("created_at").defaultNow(),
 });

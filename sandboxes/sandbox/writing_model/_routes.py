@@ -80,7 +80,6 @@ def put_settings(payload: SettingsUpdate):
     if payload.writing_model not in {entry["id"] for entry in store.get_agent_config()[0]["models"]["writing"]}:
         raise HTTPException(400, f"Unknown Writing Model '{payload.writing_model}'")
     repository = _validated_repository(store, payload.default_repository, _org(store))
-    saved = store.get_factory_settings()
     current = store.get_agent_config()[0]["prompts"]
     template = current["work_on_issues_template"] if payload.work_on_issues_template is None else payload.work_on_issues_template
     prompt = current["issue_improvement_prompt"] if payload.issue_improvement_prompt is None else payload.issue_improvement_prompt

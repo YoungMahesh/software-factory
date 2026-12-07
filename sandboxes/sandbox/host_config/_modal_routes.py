@@ -7,7 +7,7 @@ from pydantic import BaseModel
 
 from ._errors import Conflict, Rejected, Unavailable, UnknownProfile
 from ._modal_profiles import ModalProfiles
-from ._routes import _NO_STORE, _fail, _no_cache
+from ._routes import _fail, _no_cache
 from ._validators import MAX_VALUE_LENGTH
 
 router = APIRouter(prefix="/api/host-config/modal-profiles", tags=["Host Configuration"], dependencies=[Depends(_no_cache)])

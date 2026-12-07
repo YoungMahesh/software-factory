@@ -3,7 +3,6 @@
 from __future__ import annotations
 
 import json
-import os
 from pathlib import Path
 import shutil
 import subprocess
@@ -163,47 +162,6 @@ def import_archive(store, snapshots, path: str | Path):
         db.execute("INSERT INTO control(key,value) VALUES('active_config',?) ON CONFLICT(key) DO UPDATE SET value=excluded.value", (active_config or "",))
         db.commit()
     return len(jobs)
-
-
-def import_legacy_directory(store, snapshots, root: str | Path, snapshot_root: str | Path | None = None):
-    """Import the pre-host JSON volume export plus separately exported config snapshots."""
-    root = Path(root)
-    directories = {"dashboard": "dashboard-deploys", "resources": "resources-deploys", "docs": "docs-deploys"}
-    jobs = []
-    for kind, dirname in directories.items():
-        for path in sorted((root / dirname).glob("*.json")):
-            record = json.loads(path.read_text())
-            if not isinstance(record, dict):
-                raise ValueError(f"Invalid legacy deployment record: {path.name}")
-            record["kind"] = kind
-            jobs.append({"kind": kind, "record": record})
-    snapshots_dir = Path(snapshot_root) if snapshot_root else root / "snapshots"
-    files = list(snapshots_dir.glob("factory-config-*.json"))
-    refs = {ref for item in jobs for ref in _references(item["record"])}
-    snapshot_entries = {}
-    for path in files:
-        snapshot_entries[path.stem] = json.loads(path.read_text())
-    missing = refs - snapshot_entries.keys()
-    if missing:
-        raise ValueError(f"Legacy export is missing configuration snapshots: {', '.join(sorted(missing))}")
-    admission = {}
-    admission_path = root / "admission.json"
-    if admission_path.exists():
-        admission = json.loads(admission_path.read_text())
-    if admission.get("owner"):
-        raise ValueError("Legacy export contains maintenance ownership; reconcile the old controller before import.")
-    if admission.get("claims") and any(item["record"].get("status") not in TERMINAL for item in jobs):
-        raise ValueError("Legacy export contains nonterminal execution claims; reconcile the old controller before import.")
-    manifest = {"schema_version": 1, "jobs": jobs, "control": {"enabled": False, "submissions": False},
-                "admission": {"owner": None}}
-    with tempfile.TemporaryDirectory() as directory:
-        archive = Path(directory) / "legacy.zip"
-        with zipfile.ZipFile(archive, "w", zipfile.ZIP_DEFLATED) as output:
-            output.writestr("manifest.json", json.dumps(manifest))
-            for identity in refs:
-                if identity in snapshot_entries:
-                    output.writestr(f"snapshots/{identity}.json", json.dumps(snapshot_entries[identity], sort_keys=True, separators=(",", ":")))
-        return import_archive(store, snapshots, archive)
 
 
 def _database(store):

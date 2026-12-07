@@ -4,7 +4,6 @@ import {
 	DeleteObjectCommand,
 	GetObjectCommand,
 } from "@aws-sdk/client-s3";
-import { z } from "zod";
 import { getAdminS3Client, getStorageCredentials } from "./storage";
 
 export interface BucketObject {
@@ -252,32 +251,4 @@ export async function getObjectContent(
 			`Failed to get object "${cleanKey}" from bucket "${storage.bucketName}": ${err.message}`,
 		);
 	}
-}
-
-// ==========================================
-// TanStack Start Server Functions
-// ==========================================
-
-export const listBucketObjectsSchema = z.object({
-	storageId: z.string().min(1, "Storage identifier is required"),
-});
-
-export async function listBucketObjectsFn(input: string | { data: string | { storageId: string } } | { storageId: string }): Promise<BucketObject[]> {
-	const storageId = typeof input === "string" ? input : typeof (input as any)?.data === "string" ? (input as any).data : (input as any)?.data?.storageId || (input as any)?.storageId;
-	return listBucketObjects(storageId);
-}
-
-export async function uploadBucketObjectFn(input: { data: UploadObjectInput } | UploadObjectInput): Promise<UploadObjectResult> {
-	const data = "data" in input ? input.data : input;
-	return uploadBucketObject(data);
-}
-
-export async function deleteBucketObjectFn(input: { data: { storageId: string; key: string } } | { storageId: string; key: string }): Promise<{ success: boolean; key: string }> {
-	const data = "data" in input ? input.data : input;
-	return deleteBucketObject(data.storageId, data.key);
-}
-
-export async function getObjectContentFn(input: { data: { storageId: string; key: string } } | { storageId: string; key: string }): Promise<DownloadObjectResult> {
-	const data = "data" in input ? input.data : input;
-	return getObjectContent(data.storageId, data.key);
 }

@@ -458,7 +458,7 @@ test('MCP Server Suite (HTTP & Stdio) Seam', async (t) => {
   })
 
   await t.test('Stdio CLI: rejects invalid or missing token and exits with code 1', async () => {
-    const proc = spawn('node', ['./node_modules/tsx/dist/cli.mjs', 'src/mcp/stdio.ts', '--token', 'wrong-token'], {
+    const proc = spawn('node', ['./node_modules/tsx/dist/cli.mjs', 'mcp/stdio.ts', '--token', 'wrong-token'], {
       cwd: process.cwd(),
       env: { ...process.env, ADMIN_TOKEN: '' },
     })
@@ -471,7 +471,7 @@ test('MCP Server Suite (HTTP & Stdio) Seam', async (t) => {
   })
 
   await t.test('Stdio CLI: accepts valid token and handles JSON-RPC request over stdio', async () => {
-    const proc = spawn('node', ['./node_modules/tsx/dist/cli.mjs', 'src/mcp/stdio.ts', '--token', adminToken], {
+    const proc = spawn('node', ['./node_modules/tsx/dist/cli.mjs', 'mcp/stdio.ts', '--token', adminToken], {
       cwd: process.cwd(),
       env: { ...process.env },
     })

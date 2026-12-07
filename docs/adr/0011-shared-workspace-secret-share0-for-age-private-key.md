@@ -1,5 +1,7 @@
 # Shared Workspace Secret (share0) for SOPS Age Key
 
+**Status**: Accepted. **Amended by**: [ADR 0053](0053-consolidate-secrets-to-single-dotenv-and-retire-legacy-staging.md) and [ADR 0057](0057-central-env-store-and-host-side-secret-injection.md) — `share0` stopped being the secrets path and host-side injection replaced it.
+
 Previously, `AGE_PRIVATE_KEY` was expected inside each repository's `--secret-collection`, duplicating the master Age private key across multiple secret collections and coupling repository cloning credentials with organizational encryption keys. We decided to decouple secret resolution: repository secret collections passed via `--secret-collection` provide only repository-scoped variables (`GH_REPO`, `GH_TOKEN`, `DOTENV_PRIVATE_KEY`), while a dedicated Modal secret collection named `share0` provides shared workspace credentials, specifically `AGE_PRIVATE_KEY`. Sandbox runners conditionally mount `modal.Secret.from_name("share0")` whenever credentials decryption is requested (`--agy`, `--modal`, or `--opencode`).
 
 ## Considered Options

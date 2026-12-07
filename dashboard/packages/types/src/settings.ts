@@ -30,14 +30,6 @@ export const FactorySettingsViewSchema = z.object({
 });
 export type FactorySettingsView = z.infer<typeof FactorySettingsViewSchema>;
 
-export const FactorySettingsUpdateSchema = z.object({
-  writing_model: z.string(),
-  default_repository: z.string().nullable(),
-  work_on_issues_template: z.string().optional(),
-  issue_improvement_prompt: z.string().optional(),
-});
-export type FactorySettingsUpdate = z.infer<typeof FactorySettingsUpdateSchema>;
-
 export const ApplyWritingModelStatusSchema = z.enum([
   "applied",
   "unchanged",

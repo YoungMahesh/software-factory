@@ -1,21 +1,22 @@
 """Independent deployment policy exercised through its durable state interface."""
 
-from pathlib import Path
-from unittest.mock import Mock, patch
+from unittest.mock import Mock
 
 import pytest
 
+from sandbox.deployment_host._store import DeploymentStore
 from sandbox.deployments._configuration import encode_configuration
 from sandbox.deployments._pipeline import execute
-from sandbox.deployments._state import DeploymentState, dispatch
-from sandbox.dashboard_self_deploy import DashboardDeployConflictError
 
 NEW, OLD = "a" * 40, "b" * 40
 
 
 @pytest.fixture
 def store(tmp_path):
-    return DeploymentState(root_dir=tmp_path)
+    host_store = DeploymentStore(root_dir=tmp_path)
+    host_store.set_submissions(True)
+    host_store.set_enabled(True)
+    return host_store
 
 
 def job(store):
@@ -116,7 +117,7 @@ def test_failed_restoration_preserves_maintenance_and_blocks_new_jobs(store):
     result, _ = run(store, job(store), fail_backend=True, fail_restore=True)
     assert "operator intervention" in result.error
     assert store.admission_status()["owner"] == result.deploy_id
-    with pytest.raises(DashboardDeployConflictError):
+    with pytest.raises(RuntimeError):
         store.jobs("dashboard").create()
 
 
@@ -134,7 +135,7 @@ def test_dashboard_failure_and_retry_never_redeploy_backend(store):
 def test_active_job_does_not_expire_during_long_build(store):
     first = job(store)
     store.jobs("dashboard").update(first.deploy_id, status="backend", updated_at="2000-01-01T00:00:00+00:00")
-    with pytest.raises(DashboardDeployConflictError):
+    with pytest.raises(RuntimeError):
         store.jobs("dashboard").create()
 
 
@@ -147,31 +148,25 @@ def test_duplicate_worker_delivery_does_not_execute_twice(store):
 
 
 def test_drain_timeout_preserves_old_backend_and_reports_blockers(store):
+    class BusyRuntime(Runtime):
+        def close_maintenance(self, owner):
+            self.events.append(("close_maintenance", owner))
+            return {}
+
+        def maintenance_status(self):
+            return {"owner": None, "active": {"busy": "Launch Request 123"}}
+
+        def open_maintenance(self, owner):
+            self.events.append(("open_maintenance", owner))
+
     record = job(store)
-    store.admit("busy", "Launch Request 123")
-    runtime = Runtime(lambda message: None)
+    runtime = BusyRuntime(lambda message: None)
     ticks = iter([0, 901])
     result = execute(record.deploy_id, store, runtime_factory=lambda log: runtime,
                      clock=lambda: next(ticks), sleep=lambda seconds: None)
     assert result.status == "failed" and "Launch Request 123" in result.error
     assert not any(event[0] == "stop" for event in runtime.events)
     assert store.admission_status()["owner"] is None
-    assert "busy" in store.admission_status()["active"]
-
-
-def test_gate_tracks_children_and_state_calls_but_denies_new_requests(store):
-    dispatch(store, "admit", ("http", "HTTP request"), {})
-    dispatch(store, "close_admission", ("deployment",), {})
-    with pytest.raises(RuntimeError):
-        dispatch(store, "admit", ("new", "New HTTP request"), {})
-    dispatch(store, "admit", ("worker", "Queued launch"), {"parent": "http"})
-    dispatch(store, "release", ("http",), {})
-    dispatch(store, "admit", ("state", "State RPC"), {"parent": "worker"})
-    assert set(store.admission_status()["active"]) == {"worker", "state"}
-    restarted = DeploymentState(root_dir=store.root_dir)
-    assert restarted.admission_status()["owner"] == "deployment"
-    with pytest.raises(RuntimeError):
-        restarted.open_admission("unrelated")
 
 
 def test_retry_rejects_failed_and_superseded_jobs(store):

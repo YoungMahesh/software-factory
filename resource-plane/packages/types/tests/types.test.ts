@@ -1,14 +1,15 @@
 import { describe, it, expect } from "vitest";
-import type { ApiResponse, HealthCheckResponse, User } from "../src";
+import type { HealthCheckResponse, ServicesHealth } from "../src";
 
 describe("Shared Types Contract", () => {
-  it("validates ApiResponse structure", () => {
-    const successResponse: ApiResponse<{ message: string }> = {
-      success: true,
-      data: { message: "pong" },
+  it("validates ServicesHealth structure", () => {
+    const services: ServicesHealth = {
+      postgres: { name: "PostgreSQL", status: "healthy", port: 5432, containerRunning: true },
+      seaweedfs: { name: "SeaweedFS", status: "healthy", port: 8333, containerRunning: true },
+      resources_commit: null,
     };
-    expect(successResponse.success).toBe(true);
-    expect(successResponse.data?.message).toBe("pong");
+    expect(services.postgres.status).toBe("healthy");
+    expect(services.seaweedfs.status).toBe("healthy");
   });
 
   it("validates HealthCheckResponse structure", () => {

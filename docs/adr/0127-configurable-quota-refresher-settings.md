@@ -1,6 +1,6 @@
 # Configurable Quota Refresher Settings
 
-**Status**: Accepted and implemented in this branch. Supersedes three fixed behaviours of [ADR 0104](0104-quota-refresher-and-vps-cron.md): the 30-minute cadence, the hard-coded 00:00–06:00 `Asia/Kolkata` quiet hours, and the master automatic pause switch. The body of ADR 0104 is unchanged.
+**Status**: Accepted and implemented in this branch. Supersedes three fixed behaviours of [ADR 0104](0104-quota-refresher-and-vps-cron.md): the 30-minute cadence, the hard-coded 00:00–06:00 `Asia/Kolkata` quiet hours, and the master automatic pause switch. The body of ADR 0104 is unchanged. **Amended by**: [ADR 0131](0131-local-factory.md) — the `quota-cron` sidecar was retired for an in-process timer.
 
 The operator now controls the Quota Refresher from **Factory Settings** instead of living with fixed behaviour. Each of the four Providers has its own **Ping Setting**, one **Ping Interval** sets how often Scheduled Refresher Runs occur, and one **No-ping Period** names a daily window in which scheduled runs observe quotas but send no Quota Pings. The `quota-cron` sidecar stays a dumb five-minute tick, and the Factory Backend decides whether a tick is due. The master Automatic Refresher switch is retired.
 

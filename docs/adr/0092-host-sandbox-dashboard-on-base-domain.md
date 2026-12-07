@@ -1,6 +1,6 @@
 # Host Sandbox Web Dashboard on App Base Domain via Caddy Reverse Proxy
 
-**Status**: Accepted (Amends [ADR 0088](0088-wildcard-host-ingress-and-hosted-app-deployment.md))
+**Status**: Accepted (Amends [ADR 0088](0088-wildcard-host-ingress-and-hosted-app-deployment.md)) **Amended by**: [ADR 0098](0098-simplified-infra-cli-and-isolated-dashboard-deploys.md), [ADR 0111](0111-factory-host-backend-and-sqlite-state.md) and [ADR 0130](0130-host-configuration-in-the-factory-dashboard.md) — the apex now routes to the Factory Host and its runtime values live in Host Configuration.
 
 We host the **Sandbox Web Dashboard** (`sandboxes/sandbox/function.py`) on the apex of the **App Base Domain** (`https://<APPS_BASE_DOMAIN>`) by configuring the VPS **Host Ingress Proxy** (`/opt/caddy/conf/sites/apps-wildcard.caddy`) to reverse-proxy apex traffic directly to the deployed Modal Control Plane origin URL (`*.modal.run`).
 

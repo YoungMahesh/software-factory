@@ -2,7 +2,7 @@ import { z } from "zod";
 import { T3ConnectLinkSchema } from "./t3-connect";
 import { LaunchOptionValuesSchema } from "./launch-options";
 
-/** Complete resolved runtime, tooling, and source context choices for a Development Sandbox (ADR 0164). */
+/** Complete resolved runtime, tooling, and source context choices for a Development Sandbox (ADR 0166). */
 export const SandboxLaunchConfigSchema = z.object({
   vm: z.boolean(),
   memory: z.number().int().nullable(),
@@ -170,15 +170,6 @@ export const FreshSandboxLaunchPayloadSchema = z
   });
 export type FreshSandboxLaunchPayload = z.infer<typeof FreshSandboxLaunchPayloadSchema>;
 
-export const SnapshotCreatePayloadSchema = z.object({
-  name: z.string().default(""),
-  ttl_days: z.number().int().min(1).max(365).default(30),
-  terminate: z.boolean().default(false),
-  profile: z.string().nullable().optional(),
-  timeout: z.number().int().min(10).max(600).default(180),
-});
-export type SnapshotCreatePayload = z.infer<typeof SnapshotCreatePayloadSchema>;
-
 export const SnapshotLaunchPayloadSchema = z
   .object({
     name: z.string().default("resumed-sandbox"),
@@ -215,16 +206,6 @@ export const LaunchResponseSchema = z.object({
   launch_config_warning: z.string().nullable().optional(),
 });
 export type LaunchResponse = z.infer<typeof LaunchResponseSchema>;
-
-export const SnapshotResponseSchema = z.object({
-  sandbox_id: z.string(),
-  image_id: z.string(),
-  ttl_days: z.number().int(),
-  ttl_seconds: z.number().int(),
-  terminated: z.boolean(),
-  rootfs_bytes: z.number().int().nullable().optional(),
-});
-export type SnapshotResponse = z.infer<typeof SnapshotResponseSchema>;
 
 export const FreshLaunchStreamEventSchema = z.discriminatedUnion("type", [
   z.object({ type: z.literal("log"), message: z.string() }),

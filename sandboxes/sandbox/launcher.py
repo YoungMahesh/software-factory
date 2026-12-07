@@ -11,8 +11,6 @@ from dataclasses import dataclass
 import os
 from pathlib import Path
 import json
-import secrets
-import subprocess
 from typing import Any, Callable
 import uuid
 
@@ -21,8 +19,7 @@ import base64
 import modal
 
 from sandbox.env_store import (
-    VaultBundle, fetch_vault_env, fetch_vault_env_bundle, fetch_vault_env_raw,
-    fetch_vault_git_identity, parse_env_text, resolve_sandbox_bundle, serialize_env_dict,
+    VaultBundle, parse_env_text, resolve_sandbox_bundle, serialize_env_dict,
 )
 from sandbox import host_config
 from sandbox.provenance import resolve_host_git_identity, resolve_host_software_factory_provenance

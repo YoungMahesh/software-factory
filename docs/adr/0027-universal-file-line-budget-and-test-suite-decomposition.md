@@ -1,6 +1,6 @@
 # Universal File Line Budget and Systematic Test Suite Decomposition
 
-**Status**: Accepted (Supersedes the test suite exemption in [ADR 0005](0026-production-file-line-budget-and-ratchet.md))
+**Status**: Accepted (Supersedes the test suite exemption in [ADR 0026](0026-production-file-line-budget-and-ratchet.md))
 
 We established a Universal File Line Budget by extending the 500 physical line budget (`wc -l`) to all executable automated test files in this repository, formally repealing the test suite exemption in ADR-0005, while continuing to exempt procedural shell scripts and external static fixture files.
 

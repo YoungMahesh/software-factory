@@ -21,7 +21,7 @@ export const DashboardControlSchema = z.object({
 
 export type DashboardControl = z.infer<typeof DashboardControlSchema>;
 
-/** One Launch Option as `GET /api/launch-options` serves it (ADR 0150, ADR 0164). */
+/** One Launch Option as `GET /api/launch-options` serves it (ADR 0150, ADR 0166). */
 export const LaunchOptionManifestEntrySchema = z.object({
   name: z.string(),
   flag: z.string(),

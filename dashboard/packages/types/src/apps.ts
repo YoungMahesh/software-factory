@@ -196,19 +196,3 @@ export const LaunchStatusResponseSchema = z.object({
   app: FactoryAppRecordSchema.nullable().optional(),
 });
 export type LaunchStatusResponse = z.infer<typeof LaunchStatusResponseSchema>;
-
-export const LaunchAcceptedResponseSchema = z.object({
-  app_id: z.string(),
-  request_id: z.string(),
-  status_url: z.string(),
-  app: FactoryAppRecordSchema,
-  request: LaunchRequestRecordSchema,
-});
-export type LaunchAcceptedResponse = z.infer<typeof LaunchAcceptedResponseSchema>;
-
-export const OpenAppResponseSchema = z.object({
-  app_id: z.string(),
-  handoff_url: z.string(),
-  chat_url: z.string(),
-});
-export type OpenAppResponse = z.infer<typeof OpenAppResponseSchema>;

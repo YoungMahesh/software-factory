@@ -1,6 +1,6 @@
 # Hosted Sandbox Control Plane Function
 
-**Status**: Accepted (Amends [ADR 0005](0008-unified-base-image-for-standard-and-vm-sandboxes.md), [ADR 0005](0026-production-file-line-budget-and-ratchet.md), [ADR 0003](0029-constant-modal-app-and-named-sandboxes.md), and [ADR 0063](0063-replace-secret-flag-with-repo-flag-in-sandbox-runner.md))
+**Status**: Superseded by [ADR 0111](0111-factory-host-backend-and-sqlite-state.md) — the Modal `sandbox-control-plane` was retired for the Factory Host backend.
 
 ## Context
 

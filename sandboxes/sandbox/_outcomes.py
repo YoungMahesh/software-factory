@@ -48,7 +48,7 @@ def launch(
 
     `origin` names the surface that launched it (`sandboxes`, `snapshot` or `cli`).
     A failure to record leaves the running sandbox intact, reports the failure, and blocks
-    later snapshot capture (ADR 0121, ADR 0164).
+    later snapshot capture (ADR 0121, ADR 0166).
 
     When `profile` names a Modal Profile, its client is resolved first and the
     sandbox is created under it; without one the launcher resolves any

@@ -20,7 +20,6 @@ if str(_REPO_ROOT) not in sys.path:
     sys.path.insert(0, str(_REPO_ROOT))
 
 from sandbox.env_store import (
-    DEFAULT_KEY_FILE,
     DEFAULT_VAULT_REPO,
     PushFileOutcome,
     PushResult,
@@ -30,7 +29,6 @@ from sandbox.env_store import (
     fetch_github_file,
     push_repo_env as _push_repo_env,
     push_repo_git_identity as _push_repo_git_identity,
-    resolve_gh_token,
     run_sops_encrypt,
     update_env_map_content,
 )

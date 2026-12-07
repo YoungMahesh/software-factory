@@ -20,7 +20,6 @@ from ._github import (
 from ._routes import scratchpad_router, set_scratchpad_overrides
 from ._slug import (
     RAW_SCRATCHPAD_DIR,
-    SECTION_DIRS,
     derive_title_from_body,
     resolve_section_dir,
     resolve_unique_slug,
@@ -32,7 +31,6 @@ __all__ = [
     "CachedScratchpadBody",
     "CachedScratchpadNote",
     "RAW_SCRATCHPAD_DIR",
-    "SECTION_DIRS",
     "ScratchpadCatalogCache",
     "ScratchpadNoteDetail",
     "ScratchpadNoteSummary",

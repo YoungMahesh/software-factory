@@ -29,12 +29,6 @@ importers:
       '@repo/types':
         specifier: workspace:*
         version: link:../../packages/types
-      class-variance-authority:
-        specifier: ^0.7.1
-        version: 0.7.1
-      clsx:
-        specifier: ^2.1.1
-        version: 2.1.1
       dotenv:
         specifier: ^18.0.10
         version: 18.0.10
@@ -56,9 +50,6 @@ importers:
       react-dom:
         specifier: 19.2.8
         version: 19.2.8(react@19.2.8)
-      tailwind-merge:
-        specifier: ^3.7.1
-        version: 3.7.1
       tw-animate-css:
         specifier: ^1.4.0
         version: 1.4.0

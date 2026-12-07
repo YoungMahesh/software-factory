@@ -1,4 +1,4 @@
-"""Retained Sandbox Launch Configuration and snapshot restore resolution (ADR 0164)."""
+"""Retained Sandbox Launch Configuration and snapshot restore resolution (ADR 0166)."""
 
 from __future__ import annotations
 

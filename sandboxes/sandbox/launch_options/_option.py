@@ -37,7 +37,7 @@ class Tunnel:
 
 @dataclass(frozen=True)
 class DashboardControl:
-    """How a Launch Option behaves in the Fresh Launch and Snapshot Launch dashboard dialogs (ADR 0164)."""
+    """How a Launch Option behaves in the Fresh Launch and Snapshot Launch dashboard dialogs (ADR 0166)."""
 
     label: str
     order: int

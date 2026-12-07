@@ -1,6 +1,6 @@
 # Sandbox Software-Factory Commit Provenance and Inspection Tooling
 
-**Status**: Accepted (Amends [ADR 0002](0013-unified-sandbox-runner.md), [ADR 0024](0024-filesystem-snapshots-in-unified-sandbox-runner.md), and [ADR 0052](0052-collapse-sandbox-provisioning-seam.md))
+**Status**: Accepted (Amends [ADR 0013](0013-unified-sandbox-runner.md), [ADR 0024](0024-filesystem-snapshots-in-unified-sandbox-runner.md), and [ADR 0052](0052-collapse-sandbox-provisioning-seam.md))
 
 We establish end-to-end Git commit provenance tracking for Modal sandboxes, stamping the `software-factory` revision and dirty working tree status across container environment variables, persistent machine version files, Modal tags, and snapshot registries, backed by an in-container diagnostic utility (`check-software-factory` / `check-sf`).
 

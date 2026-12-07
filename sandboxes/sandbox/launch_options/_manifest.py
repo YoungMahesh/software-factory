@@ -1,4 +1,4 @@
-"""The structural Launch Options manifest served to the Factory Dashboard (ADR 0149 pattern, ADR 0150, ADR 0164).
+"""The structural Launch Options manifest served to the Factory Dashboard (ADR 0149 pattern, ADR 0150, ADR 0166).
 
 Includes CLI/feature structure plus dashboard launch-dialog control visibility, labels, ordering and applicability.
 """
