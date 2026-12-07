@@ -8,7 +8,7 @@ from pathlib import Path
 from sandbox.automations._github import AutomationGitHub
 from sandbox.automations._store import AutomationConflict
 from sandbox.automations._models import now_iso
-from ._authority import role_selection_stop, shell_subagent_issue
+from ._authority import delegate_target, role_selection_stop, shell_subagent_issue
 from ._credentials import OrchestrationSpecUnavailable, RuntimeCredentials
 from ._attempt_support import log, quota_identity, record_attempt, skip_attempt
 from ._docker import DockerError, RunContainer
@@ -191,6 +191,16 @@ class RuntimeExecutor:
 
     def _attempts(self, task, run, fence, container, credentials, project, github, base, recovering):
         selections = [run.orchestrator] if run.orchestrator is not None else list(task.models)
+        delegation_target = None
+        if run.subagent is not None:
+            try:
+                delegation_target = delegate_target(credentials.selection(run.subagent))
+            except (KeyError, ValueError):
+                return self._finish(
+                    run, fence, "needs_decision",
+                    error="The run-selected Subagent Model Provider Sign-in is unavailable; "
+                          "no substitution was made",
+                )
         meta = self._load_meta(container)
         if getattr(run, "continue_pending", False):
             recovering = dispatch_pending_answer(container, run, meta)
@@ -281,7 +291,8 @@ class RuntimeExecutor:
                 log(self, run, fence, f"Switching fallback to {selection.provider}/{selection.model}")
             chosen = credentials.selection(selection)
             thread_id, t3_run = dispatch(container, run, index, project, self._branch(run),
-                                          chosen, build_prompt(task, attempts), self._save_meta)
+                                          chosen, build_prompt(task, attempts, delegation_target=delegation_target),
+                                          self._save_meta)
             if not t3_run:
                 raise RuntimeProtocolError("T3 dispatch did not return an attempt identifier")
             self._save_meta(container, {"thread_id": thread_id, "active_run_id": t3_run,

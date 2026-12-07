@@ -168,6 +168,21 @@ def executor(tmp_path, run_value, credentials, monkeypatch):
     return value
 
 
+def test_prompt_carries_the_exact_run_subagent_target():
+    from sandbox.automation_runtime._authority import delegate_target
+    from sandbox.automation_runtime._state import build_prompt
+
+    target = delegate_target({"instanceId": "host-reviewer", "model": "claude-subagent",
+                              "options": {"effort": "high"}})
+    assert target == {"providerInstanceId": "host-reviewer", "model": "claude-subagent",
+                      "options": {"effort": "high"}}
+    prompt = build_prompt(task(), [], delegation_target=target)
+    assert '{"providerInstanceId":"host-reviewer","model":"claude-subagent","options":{"effort":"high"}}' in prompt
+    assert "provider-native" in prompt
+    assert "needs_decision" in prompt
+    assert "Run-selected Subagent Model" not in build_prompt(task(), [])
+
+
 def test_scheduled_and_manual_runs_snapshot_task_role_selections(tmp_path):
     from sandbox.automations import AutomationStore
 

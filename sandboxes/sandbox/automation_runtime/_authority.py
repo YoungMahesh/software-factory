@@ -82,6 +82,18 @@ def target(selection: Any) -> dict[str, Any]:
     }
 
 
+def delegate_target(selection: Any) -> dict[str, Any]:
+    """Convert a T3 ModelSelection into the `delegate_task.target` wire shape."""
+    selected = target(selection)
+    result: dict[str, Any] = {
+        "providerInstanceId": selected["instanceId"],
+        "model": selected["model"],
+    }
+    if selected["options"]:
+        result["options"] = selected["options"]
+    return result
+
+
 def subagent_issue(shell: Any, parent_id: str, expected: Any) -> tuple[str, str] | None:
     """Return a stop status and detail for a violating direct child, or None.
 

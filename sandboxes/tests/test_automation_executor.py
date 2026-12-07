@@ -296,7 +296,7 @@ def test_run_scoped_orchestrator_replaces_the_task_model_chain(monkeypatch):
     calls = []
 
     def send(container, run, index, project, branch, chosen, prompt, save):
-        calls.append((index, chosen))
+        calls.append((index, chosen, prompt))
         return "thread-1", f"t3-{index + 1}"
 
     monkeypatch.setattr("sandbox.automation_runtime._execute.dispatch", send)
@@ -306,9 +306,10 @@ def test_run_scoped_orchestrator_replaces_the_task_model_chain(monkeypatch):
     result = value._attempts(task(models=[model(), model("claude")]), run_value, 7,
                              container, Credentials(), "project", GitHub(), BASE, False)
     assert result["status"] == "no_change"
-    assert [index for index, _ in calls] == [0]
+    assert [index for index, _, _ in calls] == [0]
     assert calls[0][1]["model"] == "claude-selected"
     assert calls[0][1]["options"] == {"effort": "high"}
+    assert '{"providerInstanceId":"reviewer","model":"claude-selected","options":{"effort":"high"}}' in calls[0][2]
 
 
 def test_run_scoped_quota_blocks_without_falling_back_to_task_models(monkeypatch):

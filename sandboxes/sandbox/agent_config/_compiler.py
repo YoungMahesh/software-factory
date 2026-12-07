@@ -53,10 +53,10 @@ def _delegation_sentence(spec: dict[str, Any]) -> str:
     return "".join(parts)
 
 
-def _run_target(selection: Any) -> dict[str, Any]:
+def _run_target(selection: Any, instance_id: str | None = None) -> dict[str, Any]:
     """The exact T3 `delegate_task` target for one run-scoped selection."""
     target: dict[str, Any] = {
-        "providerInstanceId": _driver(_value(selection, "provider")),
+        "providerInstanceId": instance_id or _driver(_value(selection, "provider")),
         "model": _value(selection, "model"),
     }
     options = _value(selection, "options", {}) or {}
@@ -65,8 +65,8 @@ def _run_target(selection: Any) -> dict[str, Any]:
     return target
 
 
-def _run_delegation_sentence(selection: Any) -> str:
-    target = json.dumps(_run_target(selection), separators=(",", ":"))
+def _run_delegation_sentence(selection: Any, instance_id: str | None = None) -> str:
+    target = json.dumps(_run_target(selection, instance_id), separators=(",", ":"))
     return (
         "Run delegation policy: this run selected a Subagent Model. For every T3 "
         "`delegate_task` child, including discovery, review, and verification tasks, always "
@@ -88,9 +88,11 @@ def _run_codex_agents(selection: Any) -> str:
     return agents
 
 
-def compile_codex(spec: dict[str, Any], *, run_selection: Any = None) -> str:
+def compile_codex(
+    spec: dict[str, Any], *, run_selection: Any = None, run_instance_id: str | None = None
+) -> str:
     if run_selection is not None:
-        instruction = _run_delegation_sentence(run_selection)
+        instruction = _run_delegation_sentence(run_selection, run_instance_id)
         agents = _run_codex_agents(run_selection)
         return (
             "# Factory-managed sandbox defaults. User, project, and explicit spawn settings can override these.\n"
@@ -116,9 +118,15 @@ def compile_codex(spec: dict[str, Any], *, run_selection: Any = None) -> str:
     )
 
 
-def compile_claude(spec: dict[str, Any], *, run_selection: Any = None) -> str:
+def compile_claude(
+    spec: dict[str, Any], *, run_selection: Any = None, run_instance_id: str | None = None
+) -> str:
     if run_selection is not None:
-        return "# Factory run delegation policy\n\n" + _run_delegation_sentence(run_selection) + "\n"
+        return (
+            "# Factory run delegation policy\n\n"
+            + _run_delegation_sentence(run_selection, run_instance_id)
+            + "\n"
+        )
     instruction = _delegation_sentence(spec).removeprefix("Factory delegation default: ")
     instruction = instruction[0].upper() + instruction[1:]
     entry = spec["subagents"]["roles"]["default"]["delegate"]
@@ -164,7 +172,9 @@ def compile_claude_subagent_model(spec: dict[str, Any]) -> str | None:
     return None if model == "off" else model
 
 
-def compile_files(spec: dict[str, Any], *, run_selection: Any = None) -> dict[str, str]:
+def compile_files(
+    spec: dict[str, Any], *, run_selection: Any = None, run_instance_id: str | None = None
+) -> dict[str, str]:
     if run_selection is None:
         model = compile_claude_subagent_model(spec)
     else:
@@ -172,8 +182,12 @@ def compile_files(spec: dict[str, Any], *, run_selection: Any = None) -> dict[st
         # leaves no forced Claude model behind and the instruction forbids native children.
         model = _value(run_selection, "model") if _value(run_selection, "provider") == "claude" else None
     files = {
-        CODEX_PATH: compile_codex(spec, run_selection=run_selection),
-        CLAUDE_PATH: compile_claude(spec, run_selection=run_selection),
+        CODEX_PATH: compile_codex(
+            spec, run_selection=run_selection, run_instance_id=run_instance_id
+        ),
+        CLAUDE_PATH: compile_claude(
+            spec, run_selection=run_selection, run_instance_id=run_instance_id
+        ),
         T3_DEFAULTS_PATH: json.dumps(compile_t3_defaults(spec), separators=(",", ":")),
         OPENCODE_PATH: compile_opencode(spec),
     }

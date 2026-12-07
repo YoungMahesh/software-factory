@@ -151,6 +151,17 @@ def test_run_selected_subagent_overrides_the_delegation_default_without_a_fallba
     }
 
 
+def test_run_selection_uses_the_resolved_t3_instance_when_available():
+    from types import SimpleNamespace
+
+    selection = SimpleNamespace(provider="claude", sign_in_id="reviewer",
+                                model="claude-sonnet-5", options={"effort": "high"})
+    files = compile_files(load_default(), run_selection=selection,
+                          run_instance_id="host-reviewer")
+    assert '"providerInstanceId":"host-reviewer","model":"claude-sonnet-5"' in files[CLAUDE_PATH]
+    assert "claudeAgent" not in files[CLAUDE_PATH]
+
+
 def test_run_selected_codex_subagent_sets_native_defaults_and_keeps_options():
     from types import SimpleNamespace
 

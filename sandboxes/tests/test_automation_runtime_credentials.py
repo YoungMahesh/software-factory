@@ -118,6 +118,7 @@ def test_run_scoped_roles_override_staged_delegation_defaults_and_lease_both_sig
         codex_defaults = (state / "agent-defaults/etc/codex/config.toml").read_text()
         claude_defaults = (state / "agent-defaults/etc/claude-code/CLAUDE.md").read_text()
         assert "claude-subagent" in codex_defaults
+        assert f'"providerInstanceId":"host-{claude}"' in codex_defaults
         assert "gpt-6-luna" not in codex_defaults
         assert "changed-after-run" not in codex_defaults
         assert "gpt-6-luna" not in claude_defaults
