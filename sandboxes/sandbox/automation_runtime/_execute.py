@@ -18,6 +18,7 @@ from ._dispatch import dispatch, ensure_project, prepare_branch, wait_t3_ready
 from ._orchestration import capture_and_persist, handle_terminal
 from ._interaction import dispatch_pending_answer, pause_run, pending_questions
 from ._publication import verify_and_publish
+from ._reconcile import reconcile_original
 from ._state import (
     build_prompt,
     bundle_script,
@@ -76,7 +77,7 @@ class RuntimeExecutor:
                 return self._finish(run, fence, "failed", error="Task revision has no verified runtime image")
             # A resumed uncertain publication is resolved under its original receipt and identity.
             if run.resume_of or recovering:
-                reconciled = self._reconcile_original(run, fence)
+                reconciled = reconcile_original(self, run, fence)
                 if reconciled is not None:
                     return reconciled
             guard = github.open_pr_guard(task, issue=run.issue) if run.issue else github.open_pr_guard(task)
@@ -399,28 +400,7 @@ class RuntimeExecutor:
             self.sleep(min(self.poll_seconds, max(0.05, self._remaining(run))))
 
     def _reconcile_original(self, run, fence):
-        target_id = run.resume_of or run.id
-        original = self.store.get_run(target_id)
-        receipt = self.store.get_receipt(target_id)
-        if not receipt:
-            return None
-        state = receipt.get("state")
-        if state == "published":
-            return self._finish(run, fence, "completed", pr_url=receipt.get("pr_url"),
-                                summary="Reconciled the original run's published pull request")
-        if state in {"push_intent", "pr_intent", "needs_verification"}:
-            # The trusted publisher's stable run marker is the reconciliation authority.
-            result = self.github_factory(self.factory_store, self.store)
-            if original is None:
-                return self._finish(run, fence, "needs_verification", error="Original publication receipt cannot be reconciled")
-            guard = result.reconcile_publication(original)
-            if guard:
-                return self._finish(run, fence, "completed", pr_url=guard,
-                                    summary="Reconciled the original run's pull request")
-            if state == "push_intent":
-                return None
-            return self._finish(run, fence, "needs_verification", error="Original publication remains uncertain; no new publication was attempted")
-        return None
+        return reconcile_original(self, run, fence)
 
     def _record_attempt(self, run, fence, container, attempts, index, outcome, t3_run, selection=None):
         record_attempt(self, run, fence, container, attempts, index, outcome, t3_run, selection)

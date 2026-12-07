@@ -36,6 +36,7 @@ class AutomationStore:
             INSERT OR IGNORE INTO automation_lease(id,fence) VALUES(1,0);
             CREATE TABLE IF NOT EXISTS automation_credentials(id TEXT PRIMARY KEY, digest TEXT NOT NULL, repos TEXT NOT NULL, revoked INTEGER NOT NULL DEFAULT 0);
             CREATE TABLE IF NOT EXISTS automation_receipts(run_id TEXT PRIMARY KEY, state TEXT NOT NULL, branch TEXT, commit_sha TEXT, pr_url TEXT, detail TEXT);
+            CREATE TABLE IF NOT EXISTS automation_comment_receipts(run_id TEXT PRIMARY KEY, state TEXT NOT NULL, comment_id INTEGER, comment_url TEXT, detail TEXT, updated_at TEXT NOT NULL);
             CREATE TABLE IF NOT EXISTS automation_proposals(repo TEXT NOT NULL, fingerprint TEXT NOT NULL, state TEXT NOT NULL, pr_url TEXT, updated_at TEXT NOT NULL, PRIMARY KEY(repo,fingerprint));
             CREATE TABLE IF NOT EXISTS automation_repository_settings(repo TEXT PRIMARY KEY, task_id TEXT NOT NULL);
             CREATE TABLE IF NOT EXISTS automation_issue_graphs(repo TEXT PRIMARY KEY, refreshed_at TEXT NOT NULL, data TEXT NOT NULL);
@@ -60,6 +61,17 @@ class AutomationStore:
     @staticmethod
     def _run(row) -> Run | None:
         return Run.model_validate_json(row[0]) if row else None
+
+    @staticmethod
+    def _inherited_publication(c, resume_of: str | None) -> str | None:
+        """Carry one publication identity through a chain of resume runs."""
+        if not resume_of:
+            return None
+        row = c.execute("SELECT data FROM automation_runs WHERE id=?", (resume_of,)).fetchone()
+        if not row:
+            return None
+        target = Run.model_validate_json(row[0])
+        return target.publication_id or target.id
 
     def create_task(self, task: Task) -> Task:
         with self._tx() as c:
@@ -116,6 +128,8 @@ class AutomationStore:
                         subagent=None, source_session_id: str | None = None,
                         issue_authorized: bool = False,
                         verification_context: dict | None = None,
+                        publication_id: str | None = None,
+                        allow_open_proposal: bool = False,
                         ) -> tuple[Run | None, Run | None, dict | None]:
         """Atomically prevent duplicate issue runs and issue PRs across processes."""
         with self._tx() as c:
@@ -126,16 +140,19 @@ class AutomationStore:
                 if existing.issue and existing.issue.repo.casefold() == issue.repo.casefold() and existing.issue.number == issue.number:
                     return None, existing, None
             proposal = c.execute("SELECT state,pr_url,updated_at FROM automation_proposals WHERE repo=? AND fingerprint=?", (issue.repo.casefold(), f"issue:{issue.number}")).fetchone()
-            if proposal and proposal[0] == "open":
+            if proposal and proposal[0] == "open" and not allow_open_proposal:
                 return None, None, {"state": proposal[0], "pr_url": proposal[1], "updated_at": proposal[2]}
             orchestrator = task.orchestrator if orchestrator is None else orchestrator
             subagent = task.subagent if subagent is None else subagent
             snapshot = task.model_copy(update={"orchestrator": orchestrator, "subagent": subagent})
-            run = Run(id=uuid.uuid4().hex, task_id=task.id, task_revision=task.revision,
+            run_id = uuid.uuid4().hex
+            publication_id = publication_id or self._inherited_publication(c, resume_of) or run_id
+            run = Run(id=run_id, task_id=task.id, task_revision=task.revision,
                       source=source, resume_of=resume_of, issue=issue,
                       source_session_id=source_session_id,
                       issue_authorized=issue_authorized,
                       verification_context=verification_context,
+                      publication_id=publication_id,
                       orchestrator=orchestrator, subagent=subagent)
             c.execute("INSERT INTO automation_runs VALUES(?,?,?,?,?,?)", (run.id, run.task_id, run.status, run.scheduled_at, run.model_dump_json(), snapshot.model_dump_json()))
             return run, None, None
@@ -171,14 +188,17 @@ class AutomationStore:
             return saved
 
     def create_run(self, task: Task, source: str, *, scheduled_at: str | None = None, resume_of: str | None = None,
-                   orchestrator=None, subagent=None) -> Run:
+                   orchestrator=None, subagent=None, publication_id: str | None = None) -> Run:
         orchestrator = task.orchestrator if orchestrator is None else orchestrator
         subagent = task.subagent if subagent is None else subagent
         snapshot = task.model_copy(update={"orchestrator": orchestrator, "subagent": subagent})
-        run = Run(id=uuid.uuid4().hex, task_id=task.id, task_revision=task.revision, source=source,
-                  scheduled_at=scheduled_at, resume_of=resume_of,
-                  orchestrator=orchestrator, subagent=subagent)
         with self._tx() as c:
+            run_id = uuid.uuid4().hex
+            publication_id = publication_id or self._inherited_publication(c, resume_of) or run_id
+            run = Run(id=run_id, task_id=task.id, task_revision=task.revision, source=source,
+                      scheduled_at=scheduled_at, resume_of=resume_of,
+                      publication_id=publication_id,
+                      orchestrator=orchestrator, subagent=subagent)
             c.execute("INSERT INTO automation_runs VALUES(?,?,?,?,?,?)", (run.id, run.task_id, run.status, run.scheduled_at, run.model_dump_json(), snapshot.model_dump_json()))
         return run
 
@@ -249,8 +269,10 @@ class AutomationStore:
         """Unique task/day claim prevents duplicate scheduler dispatch across processes."""
         with self._tx() as c:
             if c.execute("SELECT 1 FROM automation_occurrences WHERE task_id=? AND local_date=?", (task.id, local_date)).fetchone(): return None
-            run = Run(id=uuid.uuid4().hex, task_id=task.id, task_revision=task.revision, source="scheduled",
-                      scheduled_at=scheduled_at, orchestrator=task.orchestrator, subagent=task.subagent)
+            run_id = uuid.uuid4().hex
+            run = Run(id=run_id, task_id=task.id, task_revision=task.revision, source="scheduled",
+                      scheduled_at=scheduled_at, publication_id=run_id,
+                      orchestrator=task.orchestrator, subagent=task.subagent)
             c.execute("INSERT INTO automation_occurrences VALUES(?,?,?)", (task.id, local_date, run.id))
             c.execute("INSERT INTO automation_runs VALUES(?,?,?,?,?,?)", (run.id, run.task_id, run.status, run.scheduled_at, run.model_dump_json(), task.model_dump_json()))
             return run
@@ -366,6 +388,19 @@ class AutomationStore:
         with self._lock, sqlite3.connect(self.db_path, timeout=10) as c:
             row = c.execute("SELECT state,branch,commit_sha,pr_url,detail FROM automation_receipts WHERE run_id=?", (run_id,)).fetchone()
         return dict(zip(("state", "branch", "commit_sha", "pr_url", "detail"), row)) if row else None
+
+    def comment_receipt(self, run_id: str, state: str, *, comment_id=None, comment_url=None, detail=None) -> None:
+        with self._tx() as c:
+            c.execute(
+                "INSERT INTO automation_comment_receipts VALUES(?,?,?,?,?,?) ON CONFLICT(run_id) DO UPDATE SET "
+                "state=excluded.state,comment_id=excluded.comment_id,comment_url=excluded.comment_url,detail=excluded.detail,updated_at=excluded.updated_at",
+                (run_id, state, comment_id, comment_url, detail, now_iso()),
+            )
+
+    def get_comment_receipt(self, run_id: str) -> dict | None:
+        with self._lock, sqlite3.connect(self.db_path, timeout=10) as c:
+            row = c.execute("SELECT state,comment_id,comment_url,detail,updated_at FROM automation_comment_receipts WHERE run_id=?", (run_id,)).fetchone()
+        return dict(zip(("state", "comment_id", "comment_url", "detail", "updated_at"), row)) if row else None
 
     def record_proposal(self, repo: str, fingerprint: str, state: str, pr_url: str | None = None) -> None:
         """Remember proposal lifecycle, including declined/closed proposals, across host restarts."""

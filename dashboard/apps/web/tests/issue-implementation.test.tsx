@@ -166,6 +166,41 @@ describe("Issue implementation domain", () => {
     expect(subject.snapshot().implementationAnswering).toBe(false);
   });
 
+  it("resumes only the missing publication receipt and then polls progress", async () => {
+    const request = vi
+      .fn()
+      .mockResolvedValueOnce(response({ id: "run-1", status: "queued" }))
+      .mockResolvedValueOnce(
+        response(
+          progress({
+            session: session({ state: "completed", run_id: "run-1" }),
+            run: run({
+              status: "completed",
+              pr_url: "https://github.com/org/repo/pull/9",
+              comment_state: "commented",
+            }),
+          }),
+        ),
+      );
+    const { interval, clearInterval } = timerHarness();
+    const subject = createIssueWorkspace(
+      { request: request as typeof fetch, interval, clearInterval },
+      { session: session({ state: "partial", run_id: "run-1" }) },
+    );
+
+    await subject.resumePublication("run-1");
+
+    const calls = request.mock.calls as unknown as Array<[string, RequestInit]>;
+    expect(calls[0]?.[0]).toBe("/api/automation-runs/run-1/resume");
+    expect(calls[0]?.[1]).toMatchObject({ method: "POST" });
+    expect(calls[1]?.[0]).toBe(
+      "/api/issue-workspace/sessions/session-1/progress",
+    );
+    expect(subject.snapshot().resumingPublication).toBe(false);
+    expect(subject.snapshot().progress?.run?.status).toBe("completed");
+    expect(subject.snapshot().progress?.run?.comment_state).toBe("commented");
+  });
+
   it("requires two valid catalogued and ready role selections", () => {
     expect(implementationReady(selection, null, models, signIns)).toBe(false);
     expect(implementationReady(selection, subagent, models, signIns)).toBe(true);
@@ -292,6 +327,12 @@ describe("Issue implementation rendering", () => {
       finished_at: "2026-12-07T04:00:00Z",
       summary: "Published the reviewed change",
       pr_url: "https://github.com/org/repo/pull/9",
+      verification: [
+        { command: ["pytest", "-q"], exit_code: 0 },
+        { command: ["pnpm", "lint"], exit_code: 0 },
+      ],
+      comment_state: "commented",
+      comment_url: "https://github.com/org/repo/issues/4#issuecomment-501",
     });
     const html = renderWithDashboard(
       <IssueWorkspacePage repo="org/repo" number={4} />,
@@ -305,7 +346,12 @@ describe("Issue implementation rendering", () => {
             progress: progress({
               session: session({ state: "completed", run_id: "run-1" }),
               run: done,
-              publication: { state: "published", pr_url: done.pr_url },
+              publication: {
+                state: "published",
+                pr_url: done.pr_url,
+                comment_state: "commented",
+                comment_url: done.comment_url,
+              },
             }),
           },
           automations: { models, signIns },
@@ -317,6 +363,57 @@ describe("Issue implementation rendering", () => {
     expect(html).toContain("https://github.com/org/repo/pull/9");
     expect(html).toContain("Publication receipt: published");
     expect(html).toContain("Published the reviewed change");
+    expect(html).toContain("Required checks");
+    expect(html).toContain("pytest -q — passed");
+    expect(html).toContain("pnpm lint — passed");
+    expect(html).toContain("Completion comment posted");
+    expect(html).toContain("Open completion comment");
+    expect(html).not.toContain("Partial completion");
+  });
+
+  it("shows partial completion with the retained PR, failed stage, and comment recovery", () => {
+    const partial = run({
+      status: "partial",
+      finished_at: "2026-12-07T04:00:00Z",
+      summary: "Published the reviewed change",
+      pr_url: "https://github.com/org/repo/pull/9",
+      comment_state: "needs_verification",
+      failed_stage: "commenting",
+      verification: [{ command: ["pytest", "-q"], exit_code: 0 }],
+      error:
+        "The pull request was published, but the Issue completion comment was not confirmed",
+    });
+    const html = renderWithDashboard(
+      <IssueWorkspacePage repo="org/repo" number={4} />,
+      createDashboard({
+        initial: {
+          issueWorkspace: {
+            repo: "org/repo",
+            number: 4,
+            issue,
+            session: session({ state: "partial", run_id: "run-1" }),
+            progress: progress({
+              session: session({ state: "partial", run_id: "run-1" }),
+              run: partial,
+              publication: {
+                state: "published",
+                pr_url: partial.pr_url,
+                comment_state: "needs_verification",
+              },
+            }),
+          },
+          automations: { models, signIns },
+        },
+      }),
+    );
+
+    expect(html).toContain("Partial completion");
+    expect(html).toContain("Open pull request");
+    expect(html).toContain("https://github.com/org/repo/pull/9");
+    expect(html).toContain("Failed stage: commenting");
+    expect(html).toContain("Completion comment not confirmed");
+    expect(html).toContain("Resume completion comment");
+    expect(html).toContain("Required checks");
   });
 
   it("distinguishes a status transport error from a confirmed run failure", () => {

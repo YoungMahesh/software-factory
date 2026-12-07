@@ -27,6 +27,7 @@ RunStatus = Literal[
     "missed",
     "skipped",
     "needs_verification",
+    "partial",
 ]
 TERMINAL = {
     "completed",
@@ -40,6 +41,7 @@ TERMINAL = {
     "missed",
     "skipped",
     "needs_verification",
+    "partial",
 }
 
 
@@ -69,6 +71,11 @@ def resolve_catalog_repository(
 
 def now_iso() -> str:
     return datetime.now(timezone.utc).isoformat()
+
+
+def issue_page_run(run) -> bool:
+    """Identify explicit issue-page authorization without consulting task labels."""
+    return bool(getattr(run, "issue_authorized", False))
 
 
 def _validate_schedule_time(value: str) -> str:
@@ -252,6 +259,13 @@ class Run(BaseModel):
     summary: str | None = None
     error: str | None = None
     pr_url: str | None = None
+    # The trusted publication operation owns one PR and one completion comment.
+    # A resume chain inherits the original identity so retries never duplicate either.
+    publication_id: str | None = None
+    verification: list[dict[str, Any]] = Field(default_factory=list)
+    comment_url: str | None = None
+    comment_state: str | None = None
+    failed_stage: str | None = None
     resume_of: str | None = None
     # Normalized T3 shell projection for the run canvas. Kept out of list responses.
     orchestration: dict[str, Any] | None = None

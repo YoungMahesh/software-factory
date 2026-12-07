@@ -49,6 +49,7 @@ let verificationPending=null;
 let implementationRun=null;
 let implementationPolls=0;
 let implementationAnswered=false;
+let commentConfirmed=false;
 const implementationQuestion={
   id:'req-1',question_id:'scope',question:'Keep the legacy route in this implementation?',
   header:'Implementation decision',state:'pending',required:true,
@@ -84,8 +85,19 @@ const advanceImplementation=()=>{
   }
   else if(status==='checking')implementationRun={...implementationRun,status:'publishing'};
   else if(status==='publishing'){
-    implementationRun={...implementationRun,status:'completed',finished_at:'2026-12-07T04:05:00Z',
-      summary:'Published the reviewed implementation.',pr_url:'https://github.com/org/repo/pull/30'};
+    if(commentConfirmed){
+      implementationRun={...implementationRun,status:'completed',finished_at:'2026-12-07T04:05:00Z',
+        summary:'Published the reviewed implementation.',pr_url:'https://github.com/org/repo/pull/30',
+        comment_state:'commented',comment_url:'https://github.com/org/repo/issues/12#issuecomment-501',
+        verification:[{command:['pytest','-q'],exit_code:0},{command:['pnpm','lint'],exit_code:0}],
+        error:null,failed_stage:null};
+    }else{
+      implementationRun={...implementationRun,status:'partial',finished_at:'2026-12-07T04:05:00Z',
+        summary:'Published the reviewed implementation.',pr_url:'https://github.com/org/repo/pull/30',
+        comment_state:'needs_verification',failed_stage:'commenting',
+        verification:[{command:['pytest','-q'],exit_code:0}],
+        error:'The pull request was published, but the Issue completion comment was not confirmed.'};
+    }
   }
   implementationPolls+=1;
 };
@@ -225,7 +237,7 @@ try {
     }
     else if(url.pathname.startsWith('/api/issue-workspace/sessions/')&&url.pathname.endsWith('/implement')) {
       const body=JSON.parse(event.request.postData??'{}');
-      implementationPolls=0;implementationAnswered=false;
+      implementationPolls=0;implementationAnswered=false;commentConfirmed=false;
       implementationRun=implementationRunFor('queued',{
         orchestrator:body.orchestrator,subagent:body.subagent,
         logs:[`Operator brief: ${body.brief||'(none)'}`],
@@ -256,15 +268,28 @@ try {
       verificationPending={kind:'question'};
       result=verificationSession;
     }
+    else if(url.pathname==='/api/automation-runs/run-impl-1/resume') {
+      commentConfirmed=true;
+      implementationRun={...implementationRun,status:'completed',finished_at:'2026-12-07T04:06:00Z',
+        error:null,failed_stage:null,comment_state:'commented',
+        comment_url:'https://github.com/org/repo/issues/12#issuecomment-501'};
+      verificationSession={...verificationSession,state:'completed',run_id:implementationRun.id};
+      result=implementationRun;
+    }
     else if(url.pathname.startsWith('/api/issue-workspace/sessions/')&&url.pathname.endsWith('/progress')) {
       if(implementationRun){
         advanceImplementation();
         const runState=implementationRun.status==='completed'?'completed'
+          :implementationRun.status==='partial'?'partial'
           :implementationRun.status==='checking'?'checking'
           :implementationRun.status==='publishing'?'publishing':'implementing';
         verificationSession={...verificationSession,state:runState,run_id:implementationRun.id};
         result={session:verificationSession,run:implementationRun,
-          publication:implementationRun.status==='completed'?{state:'published',pr_url:implementationRun.pr_url}:null};
+          publication:implementationRun.status==='completed'
+            ?{state:'published',pr_url:implementationRun.pr_url,comment_state:'commented',comment_url:implementationRun.comment_url}
+            :implementationRun.status==='partial'
+              ?{state:'published',pr_url:implementationRun.pr_url,comment_state:'needs_verification'}
+              :null};
       }else{
         if(verificationPending){
           if(verificationSession.state==='queued')verificationSession={...verificationSession,state:'verifying'};
@@ -451,12 +476,25 @@ try {
   await until(()=>text('Keep the legacy route in this implementation?'),'implementation question resumes the same run');
   await b.evaluate(`document.querySelector('input[name="req-1:scope"]').click()`);
   await clickButton('Send answer');
+  const resumePosts=()=>calls.filter(c=>c.method==='POST'&&c.path==='/api/automation-runs/run-impl-1/resume').length;
   await until(()=>implementationAnswers()===1,'implementation answer posts once to the existing run route');
-  await until(()=>text('Open pull request'),'publication shows the PR link after checks finish',60000);
-  assert.equal(await b.evaluate(`Boolean(document.querySelector('a[href="https://github.com/org/repo/pull/30"]'))`),true);
+  await until(()=>text('Partial completion'),'a confirmed PR with a failed comment is a visible partial completion',60000);
+  assert.equal(await b.evaluate(`Boolean(document.querySelector('a[href="https://github.com/org/repo/pull/30"]'))`),true,'partial completion retains the PR link');
+  assert.equal(await text('Completion comment not confirmed'),true);
+  assert.equal(await text('Failed stage: commenting'),true);
+  assert.equal(await text('Resume completion comment'),true);
+  assert.equal(await text('Open completion comment'),false);
+  await capture('implementation-partial-desktop',{selector:'section[aria-label="Implementation progress"]'});
+  await capture('implementation-partial-mobile',{mobile:true,selector:'section[aria-label="Implementation progress"]'});
+  await b.call('Emulation.setDeviceMetricsOverride',{width:1440,height:1000,deviceScaleFactor:1,mobile:false});
+  await clickButton('Resume completion comment');
+  await until(()=>resumePosts()===1,'resume posts only the missing publication step');
+  await until(()=>text('Completion comment posted'),'the resumed comment reaches completion',60000);
+  assert.equal(await b.evaluate(`Boolean(document.querySelector('a[href="https://github.com/org/repo/issues/12#issuecomment-501"]'))`),true,'the confirmed comment link is visible');
   assert.equal(await text('Publication receipt: published'),true);
-  assert.equal((await calls.filter(c=>c.method==='POST'&&c.path.endsWith('/implement'))).length,1,'reload and answers never restart implementation');
-  assert.equal((await calls.filter(c=>c.method==='POST'&&c.path.startsWith('/api/issue-workspace/sessions')&&c.path.endsWith('/implement'))).length,1);
+  assert.equal(await text('Required checks'),true);
+  assert.equal(resumePosts(),1,'one resume request confirms the missing comment');
+  assert.equal(implementationPosts(),1,'reload, answers, and resume never restart implementation');
   await capture('implementation-completed-desktop',{selector:'section[aria-label="Implementation progress"]'});
   await capture('implementation-completed-mobile',{mobile:true,selector:'section[aria-label="Implementation progress"]'});
   await b.call('Emulation.setDeviceMetricsOverride',{width:1440,height:1000,deviceScaleFactor:1,mobile:false});
@@ -519,7 +557,9 @@ try {
     'Start implementation posts once and shows the durable plan and subtask state',
     'implementation progress and questions survive reload on the same run',
     'answering an implementation question uses the existing run route and resumes the same run',
-    'completed publication shows the PR link and receipt on the issue page',
+    'a failed completion comment shows partial completion with the retained PR link, checks, and failed stage',
+    'resume posts only the missing comment and success requires both receipts',
+    'completed publication shows the PR link, checks, comment link, and receipt on the issue page',
     'desktop and mobile screenshots captured',
   ],screenshots:captured,apiCalls:calls.length,issueReads:issueCalls(),graphReads:graphReads(),graphRefreshes:graphRefreshes(),inboxFetches:inboxFetches()}));
 } finally {

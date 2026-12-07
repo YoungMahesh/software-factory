@@ -7,6 +7,7 @@ import {
   CircleDashed,
   LoaderCircle,
   Play,
+  RefreshCw,
   ShieldCheck,
 } from "lucide-react";
 import { useAutomations, useIssueWorkspace } from "@/hooks/use-dashboard";
@@ -423,7 +424,19 @@ function runErrorHeading(status: string | null | undefined) {
   if (status === "needs_decision") return "Decision needed";
   if (status === "quota_blocked") return "Quota blocked";
   if (status === "cancelled") return "Implementation cancelled";
+  if (status === "partial") return "Partial completion";
   return "Implementation failed";
+}
+
+function commentLabel(
+  run: ImplementationRun | null,
+  publication: SessionProgress["publication"],
+) {
+  const state = publication?.comment_state ?? run?.comment_state;
+  if (state === "commented") return "Completion comment posted";
+  if (state === "comment_intent") return "Posting the completion comment…";
+  if (state) return "Completion comment not confirmed";
+  return "No completion comment is confirmed yet.";
 }
 
 function ImplementationProgress({
@@ -431,13 +444,17 @@ function ImplementationProgress({
   progressError,
   implementationError,
   answering,
+  resuming,
   onAnswer,
+  onResume,
 }: {
   progress: SessionProgress;
   progressError: string;
   implementationError: string;
   answering: boolean;
+  resuming: boolean;
   onAnswer: (requestId: string, answers: Record<string, string>) => void;
+  onResume: (runId: string) => void;
 }) {
   const run = progress.run;
   const session = progress.session;
@@ -514,6 +531,31 @@ function ImplementationProgress({
 
       {run?.summary && <p className="text-sm leading-6">{run.summary}</p>}
 
+      {run?.failed_stage && (
+        <p className="text-xs font-medium text-error">
+          Failed stage: {run.failed_stage}
+        </p>
+      )}
+
+      {!!run?.verification?.length && (
+        <div>
+          <h3 className="text-sm font-semibold">Required checks</h3>
+          <ul aria-label="Required checks" className="mt-1 space-y-1 text-xs">
+            {run.verification.map((check, index) => (
+              <li
+                key={`${index}-${check.command?.join(" ") ?? "check"}`}
+                className={check.exit_code === 0 ? "text-success" : "text-error"}
+              >
+                {check.command?.join(" ") || "Required check"} —{" "}
+                {check.exit_code === 0
+                  ? "passed"
+                  : `failed (exit ${check.exit_code})`}
+              </li>
+            ))}
+          </ul>
+        </div>
+      )}
+
       <div className="grid gap-1 text-xs text-muted sm:grid-cols-2">
         <span>Queued {timestamp(run?.started_at)}</span>
         <span>Finished {timestamp(run?.finished_at)}</span>
@@ -570,10 +612,10 @@ function ImplementationProgress({
 
       <section aria-label="Publication" className="space-y-1 text-sm">
         <h3 className="font-semibold">Publication</h3>
-        {run?.pr_url ? (
+        {run?.pr_url || progress.publication?.pr_url ? (
           <a
             className="inline-flex items-center gap-1 text-primary-active underline"
-            href={run.pr_url}
+            href={(run?.pr_url ?? progress.publication?.pr_url) as string}
             target="_blank"
             rel="noreferrer"
           >
@@ -589,6 +631,40 @@ function ImplementationProgress({
         {progress.publication?.state && (
           <p className="text-xs text-muted">
             Publication receipt: {progress.publication.state}
+          </p>
+        )}
+        <p className="text-xs text-muted">
+          {commentLabel(run, progress.publication)}
+          {progress.publication?.comment_url && (
+            <>
+              {" · "}
+              <a
+                className="text-primary-active underline"
+                href={progress.publication.comment_url}
+                target="_blank"
+                rel="noreferrer"
+              >
+                Open completion comment
+              </a>
+            </>
+          )}
+        </p>
+        {(run?.status === "partial" ||
+          (run?.pr_url && run?.comment_state !== "commented")) && (
+          <button
+            type="button"
+            className={button}
+            disabled={resuming}
+            onClick={() => run && onResume(run.id)}
+          >
+            <RefreshCw className={`h-4 w-4 ${resuming ? "animate-spin" : ""}`} />
+            {resuming ? "Resuming…" : "Resume completion comment"}
+          </button>
+        )}
+        {run?.status === "partial" && (
+          <p className="text-xs text-muted">
+            Resume posts only the missing completion comment. It never reruns
+            implementation or creates another pull request or comment.
           </p>
         )}
       </section>
@@ -634,12 +710,14 @@ export default function IssueImplementationPanel({
         progressError={workspace.progressError}
         implementationError={workspace.implementationError}
         answering={workspace.implementationAnswering}
+        resuming={workspace.resumingPublication}
         onAnswer={(requestId, answers) => {
           const runId = visibleProgress?.run?.id;
           if (runId) {
             void workspace.answerImplementation(runId, requestId, answers);
           }
         }}
+        onResume={(runId) => void workspace.resumePublication(runId)}
       />
     );
   }

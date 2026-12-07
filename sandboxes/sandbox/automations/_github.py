@@ -15,8 +15,16 @@ from urllib.parse import quote
 
 import httpx
 
+from ._comments import AutomationComments
 from ._graph import build_issue_graph, repository_from_url
-from ._models import Blocker, IssueDependencyGraph, IssueSnapshot, now_iso, resolve_catalog_repository
+from ._models import (
+    Blocker,
+    IssueDependencyGraph,
+    IssueSnapshot,
+    issue_page_run,
+    now_iso,
+    resolve_catalog_repository,
+)
 
 _API = "https://api.github.com"
 _MARKER_PREFIX = "<!-- software-factory-automation:"
@@ -31,7 +39,7 @@ class GitHubRequestError(RuntimeError):
         self.status_code = status_code
 
 
-class AutomationGitHub:
+class AutomationGitHub(AutomationComments):
     """Performs bounded repository operations using the saved Factory Host GitHub connection.
 
     ``git_runner`` follows ``subprocess.run``'s keyword signature. ``http_transport`` is
@@ -437,7 +445,10 @@ class AutomationGitHub:
                     if not remote_sha.startswith(candidate + "\t"):
                         self.automation_store.receipt(run.id, "needs_verification", branch=branch, commit_sha=candidate)
                         return {"state": "needs_verification", "error": _SAFE_ERROR}
-                issue_line = f"\n\nCloses #{run.issue.number}" if run.issue is not None else ""
+                issue_line = ""
+                if run.issue is not None:
+                    keyword = "Refs" if issue_page_run(run) else "Closes"
+                    issue_line = f"\n\n{keyword} #{run.issue.number}"
                 body = (f"{summary}{issue_line}\n\nVerification: {verification}\n\n"
                         f"{self._marker(task.id, run.id, run.issue)}")
                 self.automation_store.receipt(run.id, "pr_intent", branch=branch, commit_sha=candidate, detail="create_pr")

@@ -15,6 +15,8 @@ from sandbox.automations._github import AutomationGitHub
 class FakeGitHub:
     def __init__(self):
         self.reads = 0
+        self.authorized_reads = []
+        self.guard_calls = 0
         self.issue = IssueSnapshot(repo="acme/widgets", number=17, title="Add a feature",
             body="Full issue body", url="https://github.com/acme/widgets/issues/17",
             updated_at="2026-01-01T00:00:00Z", fingerprint="spec-a", labels=["ready-for-agent"])
@@ -23,11 +25,14 @@ class FakeGitHub:
         self.reads += 1
         return {"repo": task.repo, "issues": [self.issue.model_copy(deep=True)], "next_cursor": "next"}
 
-    def issue_snapshot(self, task, number):
+    def issue_snapshot(self, task, number, *, authorized=False):
         self.reads += 1
-        return self.issue.model_copy(deep=True)
+        self.authorized_reads.append(authorized)
+        ready = authorized or "ready-for-agent" in self.issue.labels
+        return self.issue.model_copy(deep=True, update={"status": "ready" if ready else "blocked"})
 
     def open_pr_guard(self, task, issue=None):
+        self.guard_calls += 1
         return None
 
 
@@ -129,6 +134,67 @@ def test_issue_resume_rechecks_spec_and_preserves_the_original_snapshot(tmp_path
         service.resume(original.id)
     assert len(store.list_runs()) == 1
     assert store.get_run(original.id).issue.body == "Full issue body"
+
+
+def test_issue_page_resume_carries_explicit_authorization_and_reviewed_context(tmp_path):
+    store, service, github, _ = setup(tmp_path)
+    task = save_ready(service)
+    context = {"baseline": {"commit": "a" * 40, "ref": "refs/heads/main"}}
+    original, _, _ = store.claim_issue_run(
+        task,
+        github.issue,
+        source_session_id="s" * 32,
+        issue_authorized=True,
+        verification_context=context,
+    )
+    store.update_run(original.id, status="failed", base_commit="a" * 40)
+    github.issue = github.issue.model_copy(update={"labels": ["bug"]})
+
+    resumed = service.resume(original.id)
+
+    assert github.authorized_reads[-1] is True
+    assert resumed.resume_of == original.id
+    assert resumed.issue_authorized is True
+    assert resumed.source_session_id == original.source_session_id
+    assert resumed.verification_context == context
+    assert resumed.publication_id == (original.publication_id or original.id)
+
+
+def test_partial_issue_page_resume_skips_open_pr_and_issue_revalidation(tmp_path):
+    store, service, github, _ = setup(tmp_path)
+    task = save_ready(service)
+    original, _, _ = store.claim_issue_run(
+        task,
+        github.issue,
+        source_session_id="s" * 32,
+        issue_authorized=True,
+        verification_context={"baseline": {"commit": "a" * 40}},
+    )
+    store.receipt(original.id, "published", pr_url="https://github.com/acme/widgets/pull/12")
+    store.update_run(
+        original.id,
+        status="partial",
+        pr_url="https://github.com/acme/widgets/pull/12",
+        comment_state="needs_verification",
+    )
+
+    resumed = service.resume(original.id)
+
+    assert github.authorized_reads == []
+    assert github.guard_calls == 0
+    assert resumed.publication_id == (original.publication_id or original.id)
+    assert resumed.issue_authorized is True
+
+
+def test_inbox_resume_still_requires_ready_for_agent(tmp_path):
+    store, service, github, _ = setup(tmp_path)
+    task = save_ready(service)
+    original, _, _ = store.claim_issue_run(task, github.issue)
+    store.update_run(original.id, status="failed", base_commit="a" * 40)
+    github.issue = github.issue.model_copy(update={"labels": []})
+
+    with pytest.raises(ValueError, match="no longer ready"):
+        service.resume(original.id)
 
 
 def test_repository_authorization_and_missing_settings_fail_without_run(tmp_path):
