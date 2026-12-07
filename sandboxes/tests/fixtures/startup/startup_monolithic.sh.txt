@@ -906,10 +906,18 @@ fi
 
 # 3. Install dependencies if package manifest exists
 if [ "${RESUME_SNAPSHOT:-0}" != "1" ]; then
-    echo "📦 Installing repository dependencies from the shared declaration..."
-    if ! repo-bootstrap --directory "$TARGET_DIR"; then
-        echo "WARNING: Repository dependency installation failed; continuing sandbox startup." >&2
+    # Node dependency installation is always attempted. Python virtualenv and
+    # requirements installation remains gated on --modal, as
+    # ADR 0006 requires; the shared repo-bootstrap declaration owns both command
+    # sets, and a gated install failure aborts startup rather than being ignored.
+    BOOTSTRAP_ARGS=(--directory "$TARGET_DIR")
+    if [ "${ENABLE_MODAL:-}" = "1" ]; then
+        BOOTSTRAP_ARGS+=(--include python)
+        echo "📦 Installing Node and Python repository dependencies from the shared declaration..."
+    else
+        echo "📦 Installing Node repository dependencies from the shared declaration..."
     fi
+    repo-bootstrap "${BOOTSTRAP_ARGS[@]}"
 else
     echo "♻️  Resuming from filesystem snapshot: skipping git clone and package installation."
 fi

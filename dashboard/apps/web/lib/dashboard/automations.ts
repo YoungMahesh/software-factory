@@ -59,6 +59,7 @@ export interface AutomationTask {
   files: Record<string, string>;
   dockerfile: string;
   required_tools: Array<{ name: string; command: string[]; expected?: string }>;
+  required_checks?: string[][];
   image_digest?: string | null;
   readiness?: { ready: boolean; detail: string; checks?: unknown[] };
   schedule_time: string;
@@ -103,7 +104,7 @@ export interface AutomationRun {
   comment_url?: string | null;
   comment_state?: string | null;
   failed_stage?: string | null;
-  verification?: Array<{ command?: string[]; exit_code?: number }>;
+  verification?: Array<{ command?: string[]; exit_code?: number; source?: string }>;
   resume_of?: string | null;
   issue?: { repo: string; number: number; title?: string } | null;
 }
@@ -166,6 +167,7 @@ export interface Automations extends Observable<AutomationState> {
     toolsText: string,
     labelsText: string,
     expectedRevision?: number,
+    checksText?: string,
   ): Promise<{ task: AutomationTask | null; error: string }>;
   check(id: string): Promise<void>;
   enable(id: string, enabled: boolean): Promise<void>;
@@ -189,6 +191,7 @@ const emptyTask = (): Partial<AutomationTask> => ({
   files: {},
   dockerfile: "",
   required_tools: [],
+  required_checks: [],
   schedule_time: "09:00",
   timezone: "Asia/Kolkata",
   grace_minutes: 30,
@@ -288,16 +291,34 @@ export function parseTaskDraftPayload(
   filesText: string,
   toolsText: string,
   labelsText: string,
+  checksText?: string,
 ): Partial<AutomationTask> {
   const files = JSON.parse(filesText) as unknown;
   const tools = JSON.parse(toolsText) as unknown;
   if (!files || Array.isArray(files) || typeof files !== "object" || !Array.isArray(tools)) {
     throw new Error("Files must be an object and required tools must be a list.");
   }
+  let requiredChecks = draft.required_checks ?? [];
+  if (checksText !== undefined) {
+    const checks = JSON.parse(checksText) as unknown;
+    if (
+      !Array.isArray(checks) ||
+      checks.some(
+        (argv) =>
+          !Array.isArray(argv) ||
+          !argv.length ||
+          argv.some((part) => typeof part !== "string" || !part.trim()),
+      )
+    ) {
+      throw new Error("Required checks must be a list of nonempty argv string lists.");
+    }
+    requiredChecks = checks as string[][];
+  }
   return {
     ...draft,
     files: files as Record<string, string>,
     required_tools: tools as AutomationTask["required_tools"],
+    required_checks: requiredChecks,
     issue_labels: labelsText.split(",").map((x) => x.trim()).filter(Boolean),
     timezone: "Asia/Kolkata",
     enabled: false,
@@ -536,10 +557,10 @@ export function createAutomations(deps: AutomationDeps = {}, initial: Partial<Au
     },
     create: createTask,
     save: saveTask,
-    async saveDraft(editingId, draft, filesText, toolsText, labelsText, expectedRevision) {
+    async saveDraft(editingId, draft, filesText, toolsText, labelsText, expectedRevision, checksText) {
       let payload: Partial<AutomationTask>;
       try {
-        payload = parseTaskDraftPayload(draft, filesText, toolsText, labelsText);
+        payload = parseTaskDraftPayload(draft, filesText, toolsText, labelsText, checksText);
       } catch (e) {
         return { task: null, error: msg(e) };
       }

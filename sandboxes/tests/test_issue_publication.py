@@ -10,19 +10,15 @@ from sandbox.automations._models import Run
 from issue_publication_support import (
     BASE,
     CANDIDATE,
+    CheckContainer,
     CommentServer,
+    executor_for,
+    git_runner,
     issue_run,
+    projection,
+    setup,
     task,
 )
-
-
-def setup(tmp_path, *, authorized=True, server=None):
-    store = AutomationStore(tmp_path / "factory.db")
-    store.create_task(task())
-    labels = ["bug"] if authorized else ["ready-for-agent", "bug"]
-    server = server or CommentServer(issue_labels=labels)
-    run, issue = issue_run(store, authorized=authorized, labels=labels)
-    return store, run, issue, server, server.github(store)
 
 
 def test_issue_page_publication_references_issue_and_posts_one_completion_comment(
@@ -101,6 +97,57 @@ def test_ambiguous_pr_post_is_reconciled_to_one_pr(tmp_path):
     assert receipt["state"] == "published" and receipt["pr_url"] == published["pr_url"]
 
 
+def test_resume_after_ambiguous_push_reuses_one_branch_and_one_pr(tmp_path):
+    """An interrupted push_intent must not move a resumed run onto a second branch."""
+    server = CommentServer()
+    store, original, issue, _server, _github = setup(tmp_path, server=server)
+    pushes = []
+
+    def interrupted_push(args, **_kwargs):
+        if "push" in args:
+            pushes.append(args[-1])
+            if len(pushes) == 1:
+                raise KeyboardInterrupt("simulated host stop after push intent")
+        return git_runner(args, **_kwargs)
+
+    github = server.github(store, git=interrupted_push)
+    try:
+        github.prepare_publication(
+            original, tmp_path / "change.bundle", BASE, "Implemented the fix", "[]"
+        )
+    except KeyboardInterrupt:
+        pass
+    else:  # pragma: no cover - the simulated stop must propagate
+        raise AssertionError("the interrupted push did not stop publication")
+
+    assert store.get_receipt(original.id)["state"] == "push_intent"
+    store.update_run(original.id, status="needs_verification")
+    resumed, existing, proposal = store.claim_issue_run(
+        task(),
+        issue,
+        source="resume",
+        resume_of=original.id,
+        source_session_id=original.source_session_id,
+        issue_authorized=True,
+        verification_context=original.verification_context,
+    )
+    assert resumed is not None and existing is None and proposal is None
+
+    published = github.prepare_publication(
+        resumed, tmp_path / "change.bundle", BASE, "Implemented the fix", "[]"
+    )
+
+    assert published["state"] == "published"
+    assert len(pushes) == 2
+    assert len(set(pushes)) == 1
+    assert f"factory/automation-{original.id}" == pushes[0].removeprefix(
+        "HEAD:refs/heads/"
+    )
+    assert len(server.pulls) == 1
+    assert store.get_receipt(original.id)["state"] == "published"
+    assert store.get_receipt(resumed.id) is None
+
+
 def test_ambiguous_comment_post_is_reconciled_without_a_second_comment(tmp_path):
     server = CommentServer(comment_post_status=503, comment_creates_on_error=True)
     store, run, _issue, _server, github = setup(tmp_path, server=server)
@@ -173,86 +220,6 @@ def test_resumed_run_inherits_the_publication_identity(tmp_path):
     assert resumed.issue_authorized is True
     assert isinstance(json.loads(resumed.model_dump_json()), dict)
     assert Run.model_validate_json(resumed.model_dump_json()).status == "queued"
-
-
-class CheckContainer:
-    def __init__(self, *, failed=False, children=None):
-        self.failed = failed
-        self.children = children or []
-
-    def stage(self, _image, argv, **_kwargs):
-        from types import SimpleNamespace
-
-        code = 1 if self.failed and argv == ["fail"] else 0
-        return SimpleNamespace(returncode=code, stdout="", stderr="")
-
-    def threads(self):
-        return {"threads": self.children}
-
-
-def executor_for(tmp_path, store, server):
-    from types import SimpleNamespace
-
-    from sandbox.automation_runtime import RuntimeExecutor
-
-    value = RuntimeExecutor.__new__(RuntimeExecutor)
-    value.store = store
-    value.factory_store = SimpleNamespace(root_dir=tmp_path)
-    value.github_factory = lambda *_args: server.github(store)
-    value.clock = lambda: 0
-    value.sleep = lambda _seconds: None
-    value._persist = lambda run, _fence, **updates: store.update_run(run.id, **updates)
-    value._check = lambda *_args: None
-    value._quiesce = lambda *_args: None
-    value._bundle = lambda *_args: tmp_path / "change.bundle"
-    value._remaining = lambda _run: 30
-    value._load_meta = lambda *_args: {}
-    return value
-
-
-def final(commands):
-    return {
-        "decision": "implement",
-        "summary": "Implemented the reviewed Issue",
-        "verification_commands": commands,
-    }
-
-
-def projection(commands):
-    return {
-        "turnItems": [
-            {
-                "type": "assistant_message",
-                "runId": "t3-1",
-                "text": json.dumps(final(commands)),
-            }
-        ]
-    }
-
-
-def test_failed_required_check_blocks_publication_with_a_visible_stage(tmp_path):
-    store, run, _issue, server, github = setup(tmp_path)
-    value = executor_for(tmp_path, store, server)
-
-    result = value._complete(
-        task(),
-        run,
-        1,
-        CheckContainer(failed=True),
-        None,
-        github,
-        BASE,
-        projection([["fail"]]),
-        "t3-1",
-    )
-
-    assert result["status"] == "failed"
-    persisted = store.get_run(run.id)
-    assert persisted.verification == [{"command": ["fail"], "exit_code": 1}]
-    assert persisted.failed_stage == "checking"
-    assert "Required check failed" in persisted.error
-    assert server.pulls == []
-    assert server.comments == []
 
 
 def test_active_delegated_children_block_publication(tmp_path):
@@ -335,7 +302,13 @@ def test_partial_comment_failure_resumes_only_the_missing_comment(tmp_path):
     assert store.get_run(resumed.id).comment_state == "commented"
     assert len(server.comments) == 1
     assert (
-        len([row for row in server.calls if row == ("POST", "/repos/acme/widgets/pulls")])
+        len(
+            [
+                row
+                for row in server.calls
+                if row == ("POST", "/repos/acme/widgets/pulls")
+            ]
+        )
         == 1
     )
 
@@ -353,16 +326,12 @@ def test_existing_comment_marker_is_reconciled_without_posting(tmp_path):
     published = github.prepare_publication(
         run, tmp_path / "change.bundle", BASE, "Implemented the fix", "[]"
     )
-    marker = github._comment_marker(
-        "task", run.publication_id or run.id, run.issue
-    )
+    marker = github._comment_marker("task", run.publication_id or run.id, run.issue)
     server.comments.append(
         {
             "id": 700,
             "body": f"{marker}\nAlready posted before the restart.",
-            "html_url": (
-                "https://github.com/acme/widgets/issues/9#issuecomment-700"
-            ),
+            "html_url": ("https://github.com/acme/widgets/issues/9#issuecomment-700"),
         }
     )
 

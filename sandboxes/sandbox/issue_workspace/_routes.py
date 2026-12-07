@@ -5,8 +5,10 @@ from __future__ import annotations
 from collections.abc import Callable
 from typing import Any, Literal
 
-from fastapi import APIRouter, HTTPException, Query, Request, Response
+from fastapi import APIRouter, Query, Request, Response
 from pydantic import BaseModel, Field
+
+from sandbox._route_helpers import authorize_dashboard, invoke_route
 
 from ._action_routes import create_action_router
 from ._models import (
@@ -57,30 +59,24 @@ def create_router(
     router = APIRouter()
 
     def authorized(request: Request) -> None:
-        if management_permission is None:
-            raise HTTPException(403, "Dashboard authentication required")
-        if management_permission(request) is False:
-            raise HTTPException(403, "Dashboard authentication required")
+        authorize_dashboard(request, management_permission)
 
     def invoke(fn):
-        try:
-            return fn()
-        except IssueAccessDenied as error:
-            raise HTTPException(403, str(error)) from None
-        except (IssueNotFound, SessionNotFound) as error:
-            raise HTTPException(404, str(error)) from None
-        except ReceiptNotFound as error:
-            raise HTTPException(404, str(error)) from None
-        except (ImplementationBlocked, SessionConflict) as error:
-            raise HTTPException(409, str(error)) from None
-        except InvalidModel as error:
-            raise HTTPException(400, str(error)) from None
-        except IssueUnavailable as error:
-            raise HTTPException(502, str(error)) from None
-        except ValueError as error:
-            raise HTTPException(400, str(error)) from None
-        except RuntimeError as error:
-            raise HTTPException(502, str(error)) from None
+        return invoke_route(
+            fn,
+            (
+                (IssueAccessDenied, 403, str),
+                (IssueNotFound, 404, str),
+                (SessionNotFound, 404, str),
+                (ReceiptNotFound, 404, str),
+                (ImplementationBlocked, 409, str),
+                (SessionConflict, 409, str),
+                (InvalidModel, 400, str),
+                (IssueUnavailable, 502, str),
+                (ValueError, 400, str),
+                (RuntimeError, 502, str),
+            ),
+        )
 
     @router.get("/api/issue-workspace/issue", response_model=IssueDetail)
     def get_issue(

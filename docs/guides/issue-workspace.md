@@ -80,7 +80,7 @@ Implementation does **not** require the `ready-for-agent` label. It does preserv
 
 The run's orchestrator plans and manages T3 subagents. Every direct T3 child, including discovery and review work, must use the selected Subagent Model and options. A provider-native subagent or a mismatched child is rejected; the run pauses rather than substituting or falling back to the factory delegation default. An unavailable or quota-blocked selected role also pauses for an operator decision with the work preserved.
 
-Verification and implementation use the same shared `repo-bootstrap` declaration for repository dependencies that Development Sandboxes use, and the Automation Runtime image declares the same Node, pnpm, Python, and bootstrap tool versions as the shared image. This is development-tooling and dependency-setup parity, not a claim that the host container equals every optional VM or desktop sandbox service.
+Verification and implementation use the same shared `repo-bootstrap` declaration for repository dependencies that Development Sandboxes use, and the Automation Runtime image declares the same Node, pnpm, Python, and bootstrap tool versions as the shared image. Development Sandbox startup always installs Node dependencies and keeps Python `.venv`/`requirements.txt` installation gated on `--modal` (`ENABLE_MODAL=1`), as [ADR 0006](../adr/0006-opt-in-modal-development-tooling-in-sandboxes.md) requires; a gated install failure aborts startup. Host verification explicitly requests the Python part of the shared plan with `repo-bootstrap --directory /workspace --include python`. This is development-tooling and dependency-setup parity, not a claim that the host container equals every optional VM or desktop sandbox service.
 
 ## Follow progress and answer implementation questions
 
@@ -92,7 +92,9 @@ Progress reads come from saved Factory state. A progress read failure shows **Pr
 
 ## Checks, pull request, and completion comment
 
-After the orchestrator integrates the plan, the host runs the repository's required verification commands in the runtime and records each command and exit code. Only passing required checks permit the trusted publisher to push a branch and create one pull request. The coding agent does not publish, merge, deploy, or edit GitHub itself.
+After the orchestrator integrates the plan, the host runs the repository's declared **required checks** in the runtime and records each command, its source, and exit code. These checks are owned by the repository, not by the coding agent: configure them as a JSON list of argv arrays (for example `[["pytest", "-q"], ["pnpm", "lint"]]`) under **Repository settings → Advanced runtime tools → Required verification checks**. The agent's `verification_commands` are not used for an Issue-page run, so a passing `[["true"]]` cannot bypass a failing declared check.
+
+If the repository has no declared required checks, **Implement** is blocked with an actionable error and the publication gate also refuses to create a pull request. Add at least one required check and save the repository settings before implementing. Only passing declared checks permit the trusted publisher to push a branch and create one pull request. The coding agent does not publish, merge, deploy, or edit GitHub itself.
 
 For an issue-page run, publication also posts one completion comment on the Issue containing the implementation summary, check results, and PR link. The Issue stays open: the PR body uses `Refs #<n>`, not `Closes #<n>`, so closure follows the PR's eventual merge. The page reports success with the PR link only after both the PR and the completion comment are confirmed.
 
@@ -112,9 +114,11 @@ Publication is recoverable:
 
 ## Verification evidence and limits
 
-The delivered workflow is verified with scripted GitHub, T3, Provider, and Docker collaborators, real temporary SQLite databases, and real temporary git repositories with a controlled remote. The tests cover the authenticated HTTP routes, graph navigation, latest-main clone/fetch and stale-baseline protection, complete-round and duplicate-submission semantics, operator questions, reviewed Close/Update freshness, run-scoped model enforcement, implementation guards, checks, PR and completion-comment receipts, partial recovery, and restart durability. Repository checks also pin the T3 protocol with fixture Providers and the shared tooling declarations. Dashboard domain tests, typecheck, and lint cover the rendered issue-page states. A synthetic browser check script exercises those states on desktop and mobile with fixture responses; it is not live verification.
+The delivered workflow is verified with scripted GitHub, T3, Provider, and Docker collaborators, real temporary SQLite databases, and real temporary git repositories with a controlled remote. The tests cover the authenticated HTTP routes, graph navigation, latest-main clone/fetch and stale-baseline protection, complete-round and duplicate-submission semantics, operator questions, reviewed Close/Update freshness, run-scoped model enforcement, implementation guards, repository-owned checks (passing, failing, agent-command bypass, and missing declaration), PR and completion-comment receipts, ambiguous-push resume identity (one branch, one PR, one receipt), partial recovery, and restart durability. Repository checks also pin the T3 protocol with fixture Providers and the shared tooling declarations. A Docker-gated integration test uses the actual Automation Runtime image to run `repo-bootstrap` and the pnpm/npm/uv/repo-bootstrap preflight when Docker and the image are available; it skips honestly otherwise. Dashboard domain tests, typecheck, and lint cover the rendered issue-page states.
 
-Those checks do **not** establish live GitHub writes, live Provider inference, a production Factory Host restart, or hosted Docker/T3 execution. The synthetic browser check uses fixture responses and does not contact GitHub. Any live verification must use disposable authorized resources and be reported separately.
+The browser workflow is a manual check, not CI: `pnpm --dir dashboard/apps/web verify:issue-workspace --browser /path/to/chromium`. It starts an isolated local dashboard with synthetic responses and exercises desktop and mobile states. Add `--screenshots /path/to/output` to retain the images manually.
+
+These checks do **not** establish live GitHub writes, live Provider inference, a production Factory Host restart, or hosted Docker/T3 execution. The synthetic browser check uses fixture responses and does not contact GitHub. Any live verification must use disposable authorized resources and be reported separately.
 
 ## Related API routes
 

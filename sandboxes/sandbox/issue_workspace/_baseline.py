@@ -6,22 +6,20 @@ import os
 import re
 import subprocess
 import tempfile
-import threading
 from collections.abc import Callable
 from pathlib import Path
 
+from ._locks import KeyedLocks
 from ._models import PreparationError, VerificationBaseline
 
 _SAFE_REPO = re.compile(r"[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+")
 _SHA = re.compile(r"[0-9a-f]{40,64}")
-_RESOLVE_LOCKS: dict[str, threading.Lock] = {}
-_RESOLVE_LOCKS_GUARD = threading.Lock()
+_RESOLVE_LOCKS = KeyedLocks()
 
 
-def _resolve_lock(path: Path) -> threading.Lock:
-    key = str(path)
-    with _RESOLVE_LOCKS_GUARD:
-        return _RESOLVE_LOCKS.setdefault(key, threading.Lock())
+def _resolve_lock(path: Path):
+    """Serialize one cache path; the entry disappears when no caller holds it."""
+    return _RESOLVE_LOCKS.hold(str(path))
 
 
 def _safe_repo(repo: str) -> str:

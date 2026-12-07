@@ -2,13 +2,11 @@
 
 from __future__ import annotations
 
-import hashlib
-import json
 from typing import Any
 
 from sandbox.automations._github import AutomationGitHub, GitHubRequestError
 from sandbox.automations._graph import issue_url, repository_from_url
-from sandbox.automations._models import Blocker, now_iso
+from sandbox.automations._models import Blocker, issue_fingerprint, now_iso
 
 from ._models import (
     IssueAccessDenied,
@@ -17,20 +15,6 @@ from ._models import (
     IssueNotFound,
     IssueUnavailable,
 )
-
-
-def _fingerprint(row: dict[str, Any], labels: list[str]) -> str:
-    spec = json.dumps(
-        {
-            "title": row.get("title", ""),
-            "body": row.get("body") or "",
-            "labels": sorted(labels),
-        },
-        sort_keys=True,
-        ensure_ascii=False,
-        separators=(",", ":"),
-    )
-    return hashlib.sha256(spec.encode()).hexdigest()
 
 
 def _labels(row: dict[str, Any]) -> list[str]:
@@ -59,7 +43,7 @@ def _current_from_row(repo: str, number: int, row: dict[str, Any]) -> IssueDetai
         labels=labels,
         url=str(row.get("html_url") or issue_url(repo, number)),
         updated_at=str(row.get("updated_at") or ""),
-        fingerprint=_fingerprint(row, labels),
+        fingerprint=issue_fingerprint(row, labels),
         fetched_at=now_iso(),
     )
 
@@ -178,7 +162,7 @@ def read_issue_detail(github: AutomationGitHub, repo: str, number: int) -> Issue
         labels=labels,
         url=str(row.get("html_url") or issue_url(repo, number)),
         updated_at=str(row.get("updated_at") or ""),
-        fingerprint=_fingerprint(row, labels),
+        fingerprint=issue_fingerprint(row, labels),
         blocked_by=blocked_by,
         blocking=blocking,
         dependencies_known=dependency_error is None,

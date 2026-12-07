@@ -119,8 +119,7 @@ class AutomationService:
         return {"repo": repo, "graph": graph}
 
     def run_automation_issue(
-        self, raw_repo: str, number: int, fingerprint: str, *,
-        orchestrator=None, subagent=None,
+        self, raw_repo: str, number: int, fingerprint: str
     ) -> dict:
         repo, _ = self.catalog_repository(raw_repo)
         task = self.store.repository_task(repo)
@@ -129,9 +128,6 @@ class AutomationService:
                 "Save automation settings for this repository before running an issue"
             )
         self._validate_actionable(task)
-        orchestrator, subagent = role_pair(orchestrator, subagent, task=task)
-        validate_selection(orchestrator, "Orchestrator Model", self.sign_in_ready)
-        validate_selection(subagent, "Subagent Model", self.sign_in_ready)
         if self.github is None:
             raise ValueError("GitHub issue access is not configured")
         issue = self.github.issue_snapshot(task, number)
@@ -183,8 +179,7 @@ class AutomationService:
                 "run": None,
                 "detail": "Issue specification changed; review the updated title, body, and labels before running",
             }
-        run, existing, proposal = self.store.claim_issue_run(
-            task, issue, orchestrator=orchestrator, subagent=subagent)
+        run, existing, proposal = self.store.claim_issue_run(task, issue)
         if existing:
             issue.status, issue.run_id, issue.pr_url = (
                 existing.status,

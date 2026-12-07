@@ -101,10 +101,13 @@ describe("Automations module", () => {
     const bad = await automations.saveDraft("task-1", task, "[]", "[]", "l1", 2);
     expect(bad.error).toContain("Files must be an object");
 
-    const ok = await automations.saveDraft("task-1", task, '{"a":"b"}', "[]", "l1, l2", 2);
+    const ok = await automations.saveDraft("task-1", task, '{"a":"b"}', "[]", "l1, l2", 2, '[["pytest", "-q"]]');
     expect(ok.error).toBe("");
     const putBody = JSON.parse(String(request.mock.calls[0][1]?.body));
-    expect(putBody).toMatchObject({ files: { a: "b" }, issue_labels: ["l1", "l2"], enabled: false, expected_revision: 2 });
+    expect(putBody).toMatchObject({ files: { a: "b" }, issue_labels: ["l1", "l2"], required_checks: [["pytest", "-q"]], enabled: false, expected_revision: 2 });
+
+    const badChecks = await automations.saveDraft("task-1", task, "{}", "[]", "", 2, "[[\"\"]]");
+    expect(badChecks.error).toContain("Required checks");
 
     await automations.runNow("task-1");
     expect(request.mock.calls.some(([url]) => url === "/api/automations/task-1/run")).toBe(true);
@@ -195,6 +198,7 @@ describe("Automations page", () => {
       ...task,
       files: { "review/SKILL.md": "Preserved task instructions" },
       required_tools: [{ name: "git", command: ["git", "--version"] }],
+      required_checks: [["pytest", "-q"]],
       issue_labels: ["automation-filter"],
     };
     const html = renderWithDashboard(
@@ -204,6 +208,7 @@ describe("Automations page", () => {
     expect(html).toContain("review/SKILL.md");
     expect(html).toContain("Preserved task instructions");
     expect(html).toContain("--version");
+    expect(html).toContain("pytest");
     expect(html).toContain("automation-filter");
     expect(html).toContain("Invoked skill");
     expect(html).not.toContain("claudeAgent");

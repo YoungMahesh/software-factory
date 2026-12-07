@@ -1,7 +1,10 @@
 #!/usr/bin/env python3
 """The repository dependency bootstrap shared by Development Sandboxes and host verification.
 
-``PLAN`` is the single declaration. ``startup.sh`` runs the installed
+``PLAN`` is the single declaration. Node dependency commands run by default;
+the Python virtualenv and requirements install is opt-in with ``--include
+python`` because Development Sandboxes gate it on ``ENABLE_MODAL=1`` while host
+verification requests it explicitly. ``startup.sh`` runs the installed
 ``repo-bootstrap`` command after cloning, and the automation runtime runs the
 same command inside a credential-free stage container before a verification
 agent starts. Neither path keeps its own package-manager rules.
@@ -29,6 +32,7 @@ class BootstrapCommand:
     prepare: tuple[tuple[str, ...], ...] = ()
     env: tuple[tuple[str, str], ...] = ()
     hint: str = ""
+    enabled_by_default: bool = True
 
 
 PLAN: tuple[BootstrapCommand, ...] = (
@@ -61,8 +65,11 @@ PLAN: tuple[BootstrapCommand, ...] = (
             "requirements.txt",
         ),
         hint="uv pip install into .venv",
+        enabled_by_default=False,
     ),
 )
+
+NAMES = tuple(command.name for command in PLAN)
 
 
 def present_files(directory: str | Path) -> set[str]:
@@ -70,12 +77,18 @@ def present_files(directory: str | Path) -> set[str]:
     return {row.name for row in root.iterdir() if row.is_file()}
 
 
-def plan_for(directory: str | Path) -> list[BootstrapCommand]:
+def plan_for(
+    directory: str | Path, *, include: tuple[str, ...] = ()
+) -> list[BootstrapCommand]:
+    unknown = set(include) - set(NAMES)
+    if unknown:
+        raise ValueError(f"unknown bootstrap command: {', '.join(sorted(unknown))}")
     files = present_files(directory)
     return [
         command
         for command in PLAN
-        if any(name in files for name in command.when_files)
+        if (command.enabled_by_default or command.name in include)
+        and any(name in files for name in command.when_files)
         and not any(name in files for name in command.excludes)
     ]
 
@@ -89,9 +102,9 @@ def _environment(extra: tuple[tuple[str, str], ...]) -> dict[str, str]:
     return env
 
 
-def run(directory: str | Path) -> int:
+def run(directory: str | Path, *, include: tuple[str, ...] = ()) -> int:
     root = Path(directory)
-    for command in plan_for(root):
+    for command in plan_for(root, include=include):
         if command.prepare and not (root / ".venv" / "bin" / "python").exists():
             print(f"repo-bootstrap: preparing {command.name} environment", flush=True)
             subprocess.run(
@@ -116,17 +129,28 @@ def main(argv: list[str] | None = None) -> int:
         print(f"repo-bootstrap {VERSION}")
         return 0
     directory = "."
+    include: list[str] = []
     if "--directory" in args:
         index = args.index("--directory")
         if index + 1 >= len(args):
             print("repo-bootstrap: --directory requires a path", file=sys.stderr)
             return 2
         directory = args[index + 1]
+    for index, arg in enumerate(args):
+        if arg != "--include":
+            continue
+        if index + 1 >= len(args):
+            print("repo-bootstrap: --include requires a command name", file=sys.stderr)
+            return 2
+        include.append(args[index + 1])
     if not Path(directory).is_dir():
         print(f"repo-bootstrap: {directory} is not a directory", file=sys.stderr)
         return 2
     try:
-        return run(directory)
+        return run(directory, include=tuple(include))
+    except ValueError as error:
+        print(f"repo-bootstrap: {error}", file=sys.stderr)
+        return 2
     except (OSError, subprocess.CalledProcessError) as error:
         print(
             f"repo-bootstrap: dependency installation failed: {error}", file=sys.stderr

@@ -48,6 +48,8 @@ These flags choose the target, the run mode and snapshots. The launch options th
 | `--xfce-password` | string | `None` | Optional password for VNC session authentication (defaults to passwordless). |
 <!-- /generated:launch-options -->
 
+`--modal` is the gate for repository Python dependency installation in a Development Sandbox. Startup always installs Node pnpm/npm dependencies through the shared `repo-bootstrap` declaration, but installs the `.venv` from `requirements.txt` only when `ENABLE_MODAL=1`, and a gated install failure aborts startup. Host verification runs the same declaration and explicitly requests Python with `repo-bootstrap --directory /workspace --include python`.
+
 `--testing` also accepts `--test`. Every new launch includes T3 Code and headless browser tooling. T3 uses port `3775`, the sandbox instance name as its SSH alias, and Factory Host `t3-usage/` persistence for usage records; synchronization is on except that `--testing` launches receive no usage credentials. These settings are fixed rather than launch options. A snapshot without T3 restores as saved, without migration, and the launch log reports T3 as absent. See [ADR 0152](../adr/0152-t3-code-is-part-of-every-development-sandbox.md), [ADR 0169](../adr/0169-t3-usage-records-stored-on-factory-host.md), [setup](../getting-started/prerequisites.md) for SSH keys, and [ingress](../architecture/ingress.md) for tunnel prerequisites.
 
 

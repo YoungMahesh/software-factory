@@ -8,7 +8,7 @@ from fastapi import FastAPI
 from fastapi.testclient import TestClient
 
 from sandbox.automations import AutomationService, AutomationStore
-from sandbox.automations._models import IssueSnapshot, ModelSelection
+from sandbox.automations._models import IssueSnapshot
 from sandbox.issue_workspace import IssueWorkspaceStore, create_router
 from issue_implementation_support import (
     CATALOG,
@@ -49,13 +49,15 @@ def implement(
     )
 
 
-def setup(tmp_path, *, handler_kwargs=None):
+def setup(tmp_path, *, handler_kwargs=None, required_checks=None):
     remote, work, first = remote_with_main(tmp_path)
     handler, calls = handler_for(**(handler_kwargs or {}))
     store = IssueWorkspaceStore(
         tmp_path / "factory.db", automations=AutomationStore(tmp_path / "factory.db")
     )
-    store.automations.save_repository_task(settings_task())
+    store.automations.save_repository_task(
+        settings_task(required_checks=required_checks)
+    )
     service = service_for(tmp_path, handler, remote=remote, store=store)
     detail = service.issue("widgets", 9)
     session = ready_session(store, detail, first)
@@ -100,6 +102,21 @@ def test_implement_dispatches_without_ready_for_agent_and_persists_the_review(tm
         '"operator_brief": "Keep the legacy endpoint and add a regression test."'
         in (snapshot.files["implementation.json"])
     )
+
+
+def test_implement_without_repository_required_checks_is_blocked_with_a_clear_message(
+    tmp_path,
+):
+    _remote, _work, _first, _handler, _calls, store, service, _detail, _session = setup(
+        tmp_path, required_checks=[]
+    )
+
+    response = implement(client_for(service))
+
+    assert response.status_code == 409
+    assert "required checks" in response.json()["detail"]
+    assert "Repository settings" in response.json()["detail"]
+    assert store.automations.list_runs() == []
 
 
 def test_implement_requires_both_valid_role_selections_before_any_claim(tmp_path):
@@ -306,8 +323,6 @@ def test_inbox_eligibility_still_requires_ready_for_agent(tmp_path):
         "widgets",
         9,
         detail.fingerprint,
-        orchestrator=ModelSelection.model_validate(ORCHESTRATOR),
-        subagent=ModelSelection.model_validate(SUBAGENT),
     )
     assert inbox["status"] == "blocked"
     assert store.automations.list_runs() == []
