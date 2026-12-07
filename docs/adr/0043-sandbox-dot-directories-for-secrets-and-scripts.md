@@ -1,6 +1,6 @@
 # Sandbox Dot Directories for Staged Secrets and Scripts
 
-**Status**: Accepted (Amends [ADR 0005](0017-in-sandbox-tooling-secrets-and-setup-script-staging.md), [ADR 0023](0023-organization-credentials-and-canonical-test-organization.md), and [ADR 0035](0035-multi-account-antigravity-provider-instances-in-t3-code.md))
+**Status**: Accepted (Amends [ADR 0017](0017-in-sandbox-tooling-secrets-and-setup-script-staging.md), [ADR 0023](0023-organization-credentials-and-canonical-test-organization.md), and [ADR 0035](0035-multi-account-antigravity-provider-instances-in-t3-code.md))
 
 We transition in-sandbox staging directories for secrets and helper scripts from visible top-level paths (`~/secrets` and `~/scripts`) to hidden dot directories (`~/.secrets` and `~/.scripts`, corresponding to `/root/.secrets` and `/root/.scripts`), keeping the user workspace clean and uncluttered.
 

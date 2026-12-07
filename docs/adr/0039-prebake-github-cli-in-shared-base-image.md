@@ -1,6 +1,6 @@
 # Pre-bake GitHub CLI in Shared Base Image
 
-**Status**: Accepted (Amends [ADR 0005](0008-unified-base-image-for-standard-and-vm-sandboxes.md), [ADR 0002](0019-prebake-docker-compose-v2-in-shared-base-image.md), [ADR 0025](0025-t3-code-server-and-agent-control-surface.md), and [ADR 0038](0038-centralized-org-credentials-and-in-repo-secrets.md))
+**Status**: Accepted (Amends [ADR 0008](0008-unified-base-image-for-standard-and-vm-sandboxes.md), [ADR 0019](0019-prebake-docker-compose-v2-in-shared-base-image.md), [ADR 0025](0025-t3-code-server-and-agent-control-surface.md), and [ADR 0038](0038-centralized-org-credentials-and-in-repo-secrets.md))
 
 ## Context
 

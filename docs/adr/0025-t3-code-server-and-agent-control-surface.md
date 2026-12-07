@@ -1,5 +1,7 @@
 # T3 Code Server and Agent Control Surface
 
+**Status**: Accepted. **Amended by**: [ADR 0075](0075-retire-herdr-pi-opencode-agy-in-favor-of-t3.md) and [ADR 0152](0152-t3-code-is-part-of-every-development-sandbox.md) — standalone flags were removed and T3 Code became unconditional.
+
 We added support for T3 Code (`pingdotgg/t3code`) as an opt-in agent control surface running inside Modal sandboxes. Developers can launch sandboxes with `--t3` (or `--t3code`) to run a background headless server (`t3 serve`) bound to default port `3775`, exposed via a dedicated Modal encrypted tunnel, and connected to the target project workspace.
 
 ## Considered Options

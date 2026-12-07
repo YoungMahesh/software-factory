@@ -1,6 +1,6 @@
 # Host Ingress Store (`caddy-store`) for `/opt/caddy` Configuration
 
-**Status**: Accepted (Amends [ADR 0085](0085-host-ingress-proxy-in-opt-caddy.md) and [ADR 0057](0057-central-env-store-and-host-side-secret-injection.md))
+**Status**: Superseded by [ADR 0093](0093-central-config-store-and-dashboard-scratchpad.md) — `caddy-store` was consolidated into the `config` repository.
 
 ## Context
 

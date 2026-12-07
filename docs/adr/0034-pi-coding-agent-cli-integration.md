@@ -1,6 +1,6 @@
 # Pi Coding Agent CLI Integration
 
-**Status**: Accepted (Amends [ADR 0005](0020-opencode-go-provider-and-target-project-prerequisite.md))
+**Status**: Superseded by [ADR 0075](0075-retire-herdr-pi-opencode-agy-in-favor-of-t3.md) — the Pi coding agent was retired.
 
 To provide developers with an interactive, terminal-native AI coding agent inside Modal Sandboxes alongside Antigravity, OpenCode, and T3 Code, we decided to integrate the **Pi Coding Agent CLI** (`pi.dev`) via a dedicated `--pi` launch flag, pre-configured with OpenCode Go and DeepSeek V4.1 Flash.
 

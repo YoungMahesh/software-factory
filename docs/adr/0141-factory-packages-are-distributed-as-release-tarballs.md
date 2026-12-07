@@ -1,6 +1,6 @@
 # Factory Packages Are Distributed as Release Tarballs
 
-**Status**: Accepted design; implementation pending. Supersedes [ADR 0140](0140-factory-packages-are-published-to-github-packages-for-now.md) and amends [ADR 0137](0137-factory-services-are-delivered-as-prebuilt-packages.md) (decision 1: how the packages are delivered).
+**Status**: Accepted; implementation present; rollout/release remains operator-gated. Supersedes [ADR 0140](0140-factory-packages-are-published-to-github-packages-for-now.md) and amends [ADR 0137](0137-factory-services-are-delivered-as-prebuilt-packages.md) (decision 1: how the packages are delivered).
 
 [ADR 0137](0137-factory-services-are-delivered-as-prebuilt-packages.md) delivers Factory-Owned Code as prebuilt packages imported as `@repo/<service>`. It named the public npm registry, and [ADR 0140](0140-factory-packages-are-published-to-github-packages-for-now.md) named GitHub Packages, whose installs need a token. The operator chose a third way: no registry. Each package is the tarball that `npm pack` produces, attached to a GitHub Release, and a project depends on its URL. Everything else in ADR 0137 stands: the packages are prebuilt, projects import `@repo/*`, a Feature Version is the package version, and nothing is released until the operator enables it.
 

@@ -1,6 +1,6 @@
 # Central Environment Store and Host-Side Secret Injection
 
-**Status**: Accepted (Amends [ADR 0038](0038-centralized-org-credentials-and-in-repo-secrets.md) and [ADR 0053](0053-consolidate-secrets-to-single-dotenv-and-retire-legacy-staging.md))
+**Status**: Accepted (Amends [ADR 0038](0038-centralized-org-credentials-and-in-repo-secrets.md) and [ADR 0053](0053-consolidate-secrets-to-single-dotenv-and-retire-legacy-staging.md)) **Amended by**: [ADR 0093](0093-central-config-store-and-dashboard-scratchpad.md) (repository rename) and [ADR 0130](0130-host-configuration-in-the-factory-dashboard.md) (runtime configuration).
 
 We establish a dedicated private GitHub repository (`env-store` under `${GH_ORG_NAME}`) as the centralized, SOPS-encrypted secrets vault for all public and private target repositories, shift secret decryption entirely host-side in `SandboxLauncher` using native `modal.Secret.from_dict()`, and introduce zero-clone developer CLI tools (`push-repo-env` and `pull-repo-env`) to eliminate in-repo encrypted files and SOPS metadata from open-source codebases.
 
