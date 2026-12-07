@@ -211,9 +211,9 @@ def test_active_options_only_contains_launch_options():
     assert active_options(_values(xfce=True)) == {"xfce", "vm"}
 
 
-def test_volumes_are_listed_by_mount_path_gradle_before_t3_code():
+def test_volumes_are_listed_by_mount_path_gradle_only():
     effects = apply_launch_options(_values(react_native=True))
-    assert list(effects.volumes) == ["/root/.gradle/caches", "/root/.gradle/wrapper", "/root/.t3-storage"]
+    assert list(effects.volumes) == ["/root/.gradle/caches", "/root/.gradle/wrapper"]
 
 
 def test_retained_launch_configuration_matches_registry_and_cli_tracks_explicit_flags():

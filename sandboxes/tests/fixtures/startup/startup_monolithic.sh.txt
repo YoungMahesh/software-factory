@@ -1320,26 +1320,29 @@ EOF
 
     echo "PRETTY_HOSTNAME=\"${T3_SSH_HOST:-${SANDBOX_NAME:-$APP_NAME}}\"" > /etc/machine-info 2>/dev/null || true
 
-    # Persistent T3 usage records: hydrate the cache from the volume
-    if [ "${ENABLE_T3_PERSISTENCE:-1}" = "1" ] && [ -d "/root/.t3-storage" ]; then
+    # Persistent T3 usage records: hydrate history from the Factory Host before starting T3
+    if [ "${ENABLE_T3_PERSISTENCE:-1}" = "1" ] && { [ -n "${T3_USAGE_URL:-}" ] || [ -d "/root/.t3-storage" ]; }; then
         echo "📦 Hydrating T3 Code usage records from persistent storage..."
+        if [ -n "${T3_USAGE_URL:-}" ]; then
+            mkdir -p /root/.t3-storage
+        fi
         export ANTIGRAVITY_DATA_DIR="/root/.t3-storage/conversations"
         echo 'export ANTIGRAVITY_DATA_DIR="/root/.t3-storage/conversations"' >> /etc/environment 2>/dev/null || true
         echo 'export ANTIGRAVITY_DATA_DIR="/root/.t3-storage/conversations"' >> /root/.bashrc 2>/dev/null || true
+        if [ -x "/usr/local/bin/t3-usage-sync" ]; then
+            /usr/local/bin/t3-usage-sync hydrate 2>&1 || true
+        fi
         if [ -f "/root/.t3-storage/.usage-layout" ] && [ "$(tr -d '[:space:]' < /root/.t3-storage/.usage-layout 2>/dev/null)" = "records-1" ]; then
             export OPENCODE_DATA_DIR="/root/.local/share/opencode,/root/.t3-storage/opencode"
             echo 'export OPENCODE_DATA_DIR="/root/.local/share/opencode,/root/.t3-storage/opencode"' >> /etc/environment 2>/dev/null || true
             echo 'export OPENCODE_DATA_DIR="/root/.local/share/opencode,/root/.t3-storage/opencode"' >> /root/.bashrc 2>/dev/null || true
-        fi
-        if [ -x "/usr/local/bin/t3-usage-sync" ]; then
-            /usr/local/bin/t3-usage-sync hydrate 2>&1 || true
         fi
     fi
 
     echo "🏝️  Starting T3 Code server on port $T3_PORT..."
     nohup t3 serve --host 0.0.0.0 --port "$T3_PORT" --mode web "$TARGET_DIR" > /tmp/t3.log 2>&1 &
 
-    # Background daemon to continuously sync T3 Code usage records to the persistent volume (marker volumes only)
+    # Background daemon to continuously sync T3 Code usage records every 30s
     if [ "${ENABLE_T3_PERSISTENCE:-1}" = "1" ] && [ -d "/root/.t3-storage" ]; then
         if [ -x "/usr/local/bin/t3-usage-sync" ]; then
             echo "🔄 Launching T3 usage sync daemon..."

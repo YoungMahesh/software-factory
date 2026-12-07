@@ -1,0 +1,39 @@
+# T3 Code Usage Records Are Stored on the Factory Host
+
+**Status**: Accepted; implemented on 2026-12-07. Amends Decision 1 of [ADR 0111](0111-factory-host-backend-and-sqlite-state.md); builds on [ADR 0156](0156-the-t3-code-persistent-storage-volume-keeps-usage-records-not-conversations.md).
+
+We move the authoritative store for T3 Code usage records (`records-1`) from the Modal-scoped `t3code-usage-v2` Volume onto the **Factory Host** under the host state directory (`/opt/sandbox-dashboard/.data/t3-usage` on VPS, `~/.software-factory/t3-usage` on Local Factory), served to sandboxes over writer-scoped HTTPS APIs so sandboxes launched across multiple Modal Profiles share combined usage history.
+
+## Context
+
+Under [ADR 0111](0111-factory-host-backend-and-sqlite-state.md) Decision 1, the factory moved `factory.db` onto the Factory Host while keeping the **T3 Code Persistent Storage Volume** (`t3code-usage-v2`, [ADR 0156](0156-the-t3-code-persistent-storage-volume-keeps-usage-records-not-conversations.md)) on Modal.
+
+Modal Volumes are scoped to a single Modal Workspace (`profile`). When an operator launches sandboxes across multiple Modal profiles (e.g., to spread quota or separate workspaces), each workspace sees its own isolated `t3code-usage-v2` volume and misses usage recorded under other profiles. Meanwhile, all Development Sandboxes already communicate with the Factory Host over HTTPS, and all durable Factory state lives under `/opt/sandbox-dashboard/.data`.
+
+## Decisions
+
+1. **Authoritative usage store on the Factory Host.**
+   - Store the `records-1` usage directory (`T3UsageStore`) on the Factory Host beside `factory.db` (`<state_root>/t3-usage/`, i.e. `/opt/sandbox-dashboard/.data/t3-usage` on VPS, `~/.software-factory/t3-usage` on Local Factory).
+   - Preserve the exact `records-1` directory layout and data rules from [ADR 0156](0156-the-t3-code-persistent-storage-volume-keeps-usage-records-not-conversations.md): `.usage-layout`, base scan cache `cache/usage-scan-cache-v*.json` with canonical provider roots, `cache/usage-model-rates.json`, per-writer `cache/deltas/<writer_id>.json`, slim Antigravity databases `conversations/*.db`, and per-writer `opencode/opencode-<writer_id>.db`. No conversation transcripts or message blobs are stored.
+
+2. **Local scratch cache inside each sandbox (no Modal Volume mount).**
+   - Non-`--testing` sandboxes keep `/root/.t3-storage` as a regular local directory rather than mounting a Modal Volume (`--testing` launches keep `ENABLE_T3_PERSISTENCE=0` and receive no usage credentials).
+   - On startup (`20-t3-server.sh`), `t3-usage-sync hydrate` creates `/root/.t3-storage`, pulls missing/changed records from the Factory Host before checking `.usage-layout` and exporting `OPENCODE_DATA_DIR`, merges caches into `/root/.t3/userdata`, and starts `t3 serve` followed by the 30-second background daemon (plus shutdown flush in `cleanup_t3`).
+
+3. **Usage-scoped Bearer credential and writer isolation.**
+   - Generate and persist `t3_usage_secret` in Host Configuration (`HostConfig`), excluded from Settings/Credentials Transfer and excluded from sandbox process secrets (`_HOST_ONLY_EXCLUDED_KEYS`).
+   - On every non-`--testing` sandbox launch (fresh or snapshot), inject `T3_USAGE_URL`, `T3_USAGE_TOKEN` (HMAC-SHA256 `[writer_id, exp]`), and a globally unique `T3_USAGE_WRITER_ID`. Snapshot restores always receive a fresh writer ID and token, while `INSTALL_DEFAULTS` continues refreshing `t3_usage_*.py`.
+   - Expose read endpoints (`GET /api/t3-usage/manifest`, `GET /api/t3-usage/bundle`, `GET /api/t3-usage/files/{path}`) and write endpoint (`PUT /api/t3-usage/files/{path}`) strictly gated on valid Bearer usage tokens; route `/api/t3-usage/*` directly through Caddy's `@sandbox_dashboard_cli` to `factory-backend`.
+   - Enforce per-writer isolation on `PUT`: a writer may only write `cache/deltas/<writer_id>.json`, `opencode/opencode-<writer_id>.db`, `cache/usage-model-rates.json` (monotonic mtime), and validated slim-only `conversations/*.db` (`USED_TABLES` subset, monotonic mtime). Base scan caches, `.usage-layout`, other writers' files, and un-slimmed DBs are rejected (`403`).
+   - Keep `GET` usage endpoints available during maintenance admission (`is_read_only_http_request`) while `PUT` yields `503 Retry-After`; `t3-usage-sync` tracks acknowledged SHA-256 hashes in `/root/.t3/userdata/.t3-usage-sync-ack.json` so offline or `503` writes stay local and retry idempotently without duplicating records.
+   - Management endpoints (`POST /api/t3-usage/tokens`, `GET /api/t3-usage/status`, `POST /api/t3-usage/compact`, `POST /api/t3-usage/prune`) require dashboard Basic Auth.
+
+4. **Multi-profile import, verification, and host backups.**
+   - Provide `modal-sandbox t3-usage <import|verify|status|compact|prune|backup|restore>` to merge read-only exports from one or multiple Modal Profiles/Volumes (`t3code-usage-v2`, `t3code-usage-v1`, or local directories) without modifying source Modal Volumes, resolving cache delta and OpenCode filename collisions safely and verifying `(provider, model, day)` totals via `t3_usage_harness`.
+   - Include `t3-usage/` automatically in `modal-sandbox state backup` / `restore` as a mode-0600 companion archive (`<output>.t3-usage.tar.gz` or encrypted `.t3-usage.tar.gz.age`) whenever `t3-usage/` exists beside `factory.db`.
+
+## Consequences
+
+- Sandboxes launched under different Modal Profiles see the combined usage history at launch (or relaunch) and publish incremental usage to one host store.
+- Running sandboxes continue to reflect usage fetched at launch plus their own local session growth; live cross-sandbox mid-run tailing is not performed.
+- Operators import existing profile volumes with `modal-sandbox t3-usage import` and retain source Modal Volumes untouched until verification passes.

@@ -448,13 +448,20 @@ class TestT3UsageLayout(unittest.TestCase):
         self.assertNotIn("OPENCODE_DATA_DIR", effects.env)
         script = (Path(__file__).resolve().parents[2] / "shared/startup.d/services/20-t3-server.sh").read_text()
         snippet_start = script.index('if [ "${ENABLE_T3_PERSISTENCE:-1}" = "1" ]')
-        snippet_end = script.index("if [ -x \"/usr/local/bin/t3-usage-sync\" ]; then", snippet_start)
-        block = script[snippet_start:snippet_end] + "fi\n"
+        snippet_end = script.index('echo "🏝️  Starting T3 Code server', snippet_start)
+        block = script[snippet_start:snippet_end]
         with tempfile.TemporaryDirectory() as tmp:
             storage = Path(tmp) / "storage"
             storage.mkdir()
-            probe = block.replace("/root/.t3-storage", str(storage)).replace("/etc/environment", f"{tmp}/env").replace("/root/.bashrc", f"{tmp}/bashrc")
-            env = {key: value for key, value in os.environ.items() if key != "OPENCODE_DATA_DIR"}
+            probe = (
+                block.replace("/root/.t3-storage", str(storage))
+                .replace("/etc/environment", f"{tmp}/env")
+                .replace("/root/.bashrc", f"{tmp}/bashrc")
+                .replace("/usr/local/bin/t3-usage-sync", "true")
+            )
+            env = {key: value for key, value in os.environ.items() if key not in ("OPENCODE_DATA_DIR", "T3_USAGE_URL")}
+            env["T3_STORAGE_DIR"] = str(storage)
+            env["T3_USERDATA_DIR"] = f"{tmp}/userdata"
             res_unmarked = subprocess.run(["bash", "-c", probe + 'printf "VAL=%s" "${OPENCODE_DATA_DIR:-}"'], capture_output=True, text=True, check=True, env=env)
             self.assertEqual(res_unmarked.stdout.splitlines()[-1], "VAL=")
             (storage / ".usage-layout").write_text("records-1\n")

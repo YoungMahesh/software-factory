@@ -160,9 +160,12 @@ If upgrading from the retired Modal state volume (`factory-state-v1`), migrate r
 # Import JSON records from factory-state-v1 (or --from-dir <export>) into factory.db
 modal-sandbox state migrate --volume factory-state-v1 --db-path /tmp/factory.db
 
-# Online hot backup and integrity-checked restore
+# Online hot backup and integrity-checked restore (includes companion t3-usage archive when present)
 modal-sandbox state backup --output ./factory-backup.db
 modal-sandbox state restore --input ./factory-backup.db --yes
+
+# Import existing Modal usage volumes across one or more profiles into the host store
+modal-sandbox t3-usage import --volume t3code-usage-v2 --profile default --profile work
 ```
 
 Deployment Dashboard shows the live Factory Dashboard commit beside the latest `main` commit (hash, message, IST time, and commits behind). Page loads never contact GitHub; only its **Refresh from GitHub** button does, and the last successful lookup time is always shown. The Deployment Backend upgrade writes `GH_ORG_NAME` into the host `.env` for this and refuses to run without it; upgrade Deployment Backend before Deployment Dashboard.
@@ -311,4 +314,4 @@ Factory Settings → Backup and Transfer offers an encrypted **Credentials Trans
 
 For a move, import credentials first, refresh the Repository Catalog, then import the secret-free Settings Export. Keep the encrypted file private and send its passphrase separately.
 
-`modal-sandbox state backup --output ./factory-backup.db` writes mode 0600 and warns that the unencrypted database contains credentials. Use `modal-sandbox state backup --output ./factory-backup.age --encrypt` for an age-encrypted backup; it prompts privately and confirms the passphrase. Restore with `modal-sandbox state restore --input ./factory-backup.age --yes`. For automation, `--passphrase-file /path/to/private-file` selects the passphrase (and implies encryption for backup); otherwise `FACTORY_BACKUP_PASSPHRASE` or a hidden prompt supplies it. No passphrase is accepted as a command-line value.
+`modal-sandbox state backup --output ./factory-backup.db` writes mode 0600 (along with a companion `.t3-usage.tar.gz` archive when `t3-usage/` exists beside `factory.db`) and warns that the unencrypted database contains credentials. Use `modal-sandbox state backup --output ./factory-backup.age --encrypt` for an age-encrypted backup; it prompts privately and confirms the passphrase. Restore with `modal-sandbox state restore --input ./factory-backup.age --yes`. For automation, `--passphrase-file /path/to/private-file` selects the passphrase (and implies encryption for backup); otherwise `FACTORY_BACKUP_PASSPHRASE` or a hidden prompt supplies it. No passphrase is accepted as a command-line value.
