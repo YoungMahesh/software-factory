@@ -3,7 +3,6 @@
 from __future__ import annotations
 
 import base64
-from datetime import datetime, timedelta, timezone
 import json
 import os
 from pathlib import Path
@@ -14,15 +13,12 @@ from unittest.mock import patch
 
 from fastapi.testclient import TestClient
 
-from sandbox.deployments._state import DeploymentState
+from sandbox.deployment_host._store import DeploymentStore
 from sandbox.docs_deploy import (
-    DocsDeployConflictError,
     DocsDeployRecord,
     build_docs_site,
     execute_docs_deploy,
     publish_docs_to_cloudflare,
-    set_docs_deploy_dispatcher,
-    set_docs_deploy_store,
     write_deploy_info_json,
 )
 from sandbox.web import app as web_app
@@ -40,17 +36,15 @@ class TestDocsDeploy(unittest.TestCase):
     def setUp(self):
         self.tmp = tempfile.TemporaryDirectory()
         self.tmp_path = Path(self.tmp.name)
-        self.store = DeploymentState(self.tmp_path / "state")
-        set_docs_deploy_store(self.store)
-        set_docs_deploy_dispatcher(None)
+        self.store = DeploymentStore(root_dir=self.tmp_path / "state")
+        self.store.set_submissions(True)
+        self.store.set_enabled(True)
 
     def tearDown(self):
-        set_docs_deploy_dispatcher(None)
-        set_docs_deploy_store(None)
         self.tmp.cleanup()
 
-    def test_store_create_single_flight_stale_and_dashboard_independence(self):
-        dash = self.store.jobs("dashboard").create(control_plane_url="https://cp.modal.run")
+    def test_store_create_single_flight_and_dashboard_independence(self):
+        dash = self.store.jobs("dashboard").create()
         self.assertEqual(dash.status, "queued")
 
         rec = self.store.jobs("docs").create()
@@ -58,11 +52,10 @@ class TestDocsDeploy(unittest.TestCase):
         self.assertEqual(rec.status, "queued")
         self.assertEqual(self.store.jobs("docs").latest().deploy_id, rec.deploy_id)
 
-        with self.assertRaises(DocsDeployConflictError):
+        with self.assertRaises(RuntimeError):
             self.store.jobs("docs").create()
 
-        stale_ts = (datetime.now(timezone.utc) - timedelta(minutes=25)).isoformat()
-        self.store.jobs("docs").update(rec.deploy_id, updated_at=stale_ts)
+        self.store.jobs("docs").update(rec.deploy_id, status="ready")
         rec2 = self.store.jobs("docs").create()
         self.assertNotEqual(rec2.deploy_id, rec.deploy_id)
 
@@ -193,10 +186,23 @@ class TestDocsDeploy(unittest.TestCase):
         self.assertEqual(failed.status, "failed")
         self.assertIn("CLOUDFLARE_ACCOUNT_ID", failed.error or "")
 
-    def test_api_routes_queue_conflict_and_status(self):
-        dispatched: list[str] = []
-        set_docs_deploy_dispatcher(lambda deploy_id: dispatched.append(deploy_id))
-        with patch.dict(os.environ, AUTH_ENV, clear=True):
+    def test_api_routes_forward_status_create_and_get(self):
+        rec = DocsDeployRecord(
+            deploy_id="docs-123",
+            status="queued",
+            created_at="2026-11-27T12:00:00Z",
+            updated_at="2026-11-27T12:00:00Z",
+            current_label="Queued",
+        )
+        responses = [
+            {"deploy": None},
+            rec.model_dump(),
+            rec.model_dump(),
+        ]
+        with (
+            patch.dict(os.environ, AUTH_ENV, clear=True),
+            patch("sandbox.docs_deploy.forward_deployment", side_effect=responses) as mock_forward,
+        ):
             client = TestClient(web_app)
             empty_res = client.get("/api/docs/deploy", headers=BASIC_AUTH)
             self.assertEqual(empty_res.status_code, 200)
@@ -205,17 +211,20 @@ class TestDocsDeploy(unittest.TestCase):
             create_res = client.post("/api/docs/deploy", headers=BASIC_AUTH)
             self.assertEqual(create_res.status_code, 202)
             body = DocsDeployRecord.model_validate(create_res.json())
-            self.assertEqual(dispatched, [body.deploy_id])
-
-            conflict_res = client.post("/api/docs/deploy", headers=BASIC_AUTH)
-            self.assertEqual(conflict_res.status_code, 409)
+            self.assertEqual(body.deploy_id, "docs-123")
 
             get_res = client.get(f"/api/docs/deploy/{body.deploy_id}", headers=BASIC_AUTH)
             self.assertEqual(get_res.status_code, 200)
             self.assertEqual(get_res.json()["deploy_id"], body.deploy_id)
 
-            missing_res = client.get("/api/docs/deploy/missing-id", headers=BASIC_AUTH)
-            self.assertEqual(missing_res.status_code, 404)
+        self.assertEqual(
+            mock_forward.call_args_list,
+            [
+                unittest.mock.call("/api/docs/deploy"),
+                unittest.mock.call("/api/docs/deploy", method="POST"),
+                unittest.mock.call("/api/docs/deploy/docs-123"),
+            ],
+        )
 
 
 if __name__ == "__main__":

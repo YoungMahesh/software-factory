@@ -11,7 +11,6 @@ import uuid
 from starlette.responses import JSONResponse
 
 _current = contextvars.ContextVar("backend_activity", default=None)
-_send_override = None
 
 
 class LocalMaintenanceTracker:
@@ -82,8 +81,6 @@ local_tracker = LocalMaintenanceTracker()
 
 
 def send(operation, *args, **kwargs):
-    if _send_override:
-        return _send_override(operation, *args, **kwargs)
     return local_tracker.dispatch(operation, *args, **kwargs)
 
 

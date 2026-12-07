@@ -12,7 +12,6 @@ from sandbox._deployment_forwarding import forward_deployment
 from sandbox._auth import check_authentication
 from sandbox.deployments._api import router as dashboard_deploy_router
 from sandbox.docs_deploy import docs_deploy_router
-from sandbox.resources_deploy import resources_deploy_router
 
 
 @pytest.fixture(autouse=True)
@@ -74,12 +73,11 @@ def test_local_factory_with_a_configured_deployment_backend_still_forwards(monke
     request.assert_called_once()
 
 
-def test_authenticated_deploy_routes_forward_dashboard_resources_and_docs_to_host(monkeypatch):
+def test_authenticated_deploy_routes_forward_dashboard_and_docs_to_host(monkeypatch):
     monkeypatch.setenv("FACTORY_BACKEND_LOCAL", "1")
     app = FastAPI()
     authenticated = APIRouter(dependencies=[Depends(check_authentication)])
     authenticated.include_router(dashboard_deploy_router)
-    authenticated.include_router(resources_deploy_router)
     authenticated.include_router(docs_deploy_router)
     app.include_router(authenticated)
     client = TestClient(app)
@@ -93,7 +91,6 @@ def test_authenticated_deploy_routes_forward_dashboard_resources_and_docs_to_hos
     with patch("sandbox._deployment_forwarding.httpx.request", return_value=response) as request:
         for path in (
             "/api/dashboard/deploy",
-            "/api/resources/deploy",
             "/api/docs/deploy",
         ):
             result = client.post(path, auth=("operator", "password"))
@@ -102,14 +99,13 @@ def test_authenticated_deploy_routes_forward_dashboard_resources_and_docs_to_hos
 
     assert [call.args[1] for call in request.call_args_list] == [
         "http://deployment-backend-api:8000/api/dashboard/deploy",
-        "http://deployment-backend-api:8000/api/resources/deploy",
         "http://deployment-backend-api:8000/api/docs/deploy",
     ]
 
 
 @pytest.mark.parametrize(
     "path",
-    ("/api/dashboard/deploy", "/api/resources/deploy", "/api/docs/deploy"),
+    ("/api/dashboard/deploy", "/api/docs/deploy"),
 )
 def test_unconfigured_local_factory_deploy_routes_keep_503(path, monkeypatch):
     monkeypatch.setenv("FACTORY_BACKEND_LOCAL", "1")
@@ -118,7 +114,6 @@ def test_unconfigured_local_factory_deploy_routes_keep_503(path, monkeypatch):
     app = FastAPI()
     authenticated = APIRouter(dependencies=[Depends(check_authentication)])
     authenticated.include_router(dashboard_deploy_router)
-    authenticated.include_router(resources_deploy_router)
     authenticated.include_router(docs_deploy_router)
     app.include_router(authenticated)
 

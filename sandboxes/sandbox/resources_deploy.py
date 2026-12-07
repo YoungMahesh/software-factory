@@ -11,7 +11,6 @@ import time
 from typing import Any, Callable, Literal, Sequence
 import uuid
 
-from fastapi import APIRouter
 import httpx
 from pydantic import BaseModel, Field
 
@@ -23,7 +22,6 @@ from sandbox.caddy_wildcard import (
     resolve_cloudflare_dns_token,
 )
 from sandbox.dashboard_self_deploy import ensure_headless_ssh_config
-from sandbox._deployment_forwarding import forward_deployment
 from sandbox.deployments._configuration import configuration
 from sandbox.deployments._ghcr import ensure_stack_images, ghcr_registry_env
 from sandbox.deployments._source import checkout, validate_commit
@@ -42,12 +40,6 @@ ResourcesDeployStatus = Literal["queued", "cloning", "building", "deploying", "r
 _SENSITIVE_BANNER_RE = re.compile(
     r"^(\s*(?:Password|Postgres Password|S3 Admin Access Key|S3 Admin Secret Key|MCP Bearer Token):\s*)(.+)$"
 )
-
-resources_deploy_router = APIRouter(tags=["resources-deploy"])
-
-
-class ResourcesDeployConflictError(RuntimeError):
-    """Raised when a Resources Dashboard or conflicting VPS deployment is active."""
 
 
 class ResourcesDeployRecord(BaseModel):
@@ -344,31 +336,3 @@ def execute_resources_deploy(
             error=err_msg,
             append_logs=extra_logs,
         )
-
-
-@resources_deploy_router.post(
-    "/api/resources/deploy",
-    response_model=ResourcesDeployRecord,
-    status_code=202,
-)
-def trigger_resources_deploy() -> ResourcesDeployRecord:
-    """Queues an async Resources Dashboard build and deploy from GitHub main."""
-    return ResourcesDeployRecord.model_validate(forward_deployment("/api/resources/deploy", method="POST"))
-
-
-@resources_deploy_router.get(
-    "/api/resources/deploy",
-    response_model=ResourcesDeployStatusResponse,
-)
-def get_latest_resources_deploy() -> ResourcesDeployStatusResponse:
-    """Returns the latest Resources Dashboard deployment record, if one exists."""
-    return ResourcesDeployStatusResponse.model_validate(forward_deployment("/api/resources/deploy"))
-
-
-@resources_deploy_router.get(
-    "/api/resources/deploy/{deploy_id}",
-    response_model=ResourcesDeployRecord,
-)
-def get_resources_deploy(deploy_id: str) -> ResourcesDeployRecord:
-    """Returns current durable status and logs for one Resources Dashboard deployment."""
-    return ResourcesDeployRecord.model_validate(forward_deployment(f"/api/resources/deploy/{deploy_id}"))
