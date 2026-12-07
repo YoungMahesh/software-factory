@@ -339,8 +339,12 @@ def test_partial_comment_failure_resumes_only_the_missing_comment(tmp_path):
         == 1
     )
 
+    # A crash after the comment receipt but before the original status write is
+    # repaired by reconciliation, still without a second comment.
+    store.update_run(run.id, status="partial")
     again = reconcile_original(value, resumed, 1)
     assert again is not None
+    assert store.get_run(run.id).status == "completed"
     assert len(server.comments) == 1
 
 

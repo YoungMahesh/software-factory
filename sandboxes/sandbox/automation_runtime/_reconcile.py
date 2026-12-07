@@ -29,10 +29,27 @@ def reconcile_original(executor, run, fence):
         return None
     state = receipt.get("state")
     if state == "published":
-        if issue_page_run(original) and not _comment_confirmed(
-            executor.store, original.publication_id or original.id
-        ):
-            return finalize_completion_comment(executor, run, fence, original, receipt)
+        if issue_page_run(original):
+            operation_id = original.publication_id or original.id
+            if not _comment_confirmed(executor.store, operation_id):
+                return finalize_completion_comment(
+                    executor, run, fence, original, receipt
+                )
+            try:
+                comment = executor.store.get_comment_receipt(operation_id)
+            except Exception:
+                comment = None
+            if original.status != "completed":
+                executor.store.update_run(
+                    original.id,
+                    status="completed",
+                    pr_url=receipt.get("pr_url"),
+                    comment_url=(comment or {}).get("comment_url"),
+                    comment_state="commented",
+                    error=None,
+                    failed_stage=None,
+                    finished_at=now_iso(),
+                )
         return executor._finish(
             run,
             fence,
