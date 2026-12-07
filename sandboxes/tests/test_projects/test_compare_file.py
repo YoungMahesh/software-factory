@@ -20,7 +20,7 @@ from sandbox.projects._proposal_issue import HEADINGS, LABELS, FilingTargetError
 from sandbox.projects._registry import load_registry, parse_registry
 
 SECRET = "hunter2-longer-secret"
-FACTORY = "YoungMahesh/software-factory"
+FACTORY = load_registry(ROOT / "app-template").distribution.repository
 
 
 def credentials():
@@ -252,7 +252,7 @@ def test_record_filed_cannot_be_combined_with_confirm():
 def test_the_filing_target_is_the_distribution_repository_of_the_registry(capsys):
     _, store = saved()
     registry = parse_registry((ROOT / "app-template" / "features.json").read_text(encoding="utf-8").replace(
-        "YoungMahesh/software-factory", "factory-org/the-factory"))
+        FACTORY, "factory-org/the-factory"))
     issues = FakeIssues()
     run(["file", REPO, AUTH_ID], store, deps(issues), registry=registry)
     digest = sha_of(capsys.readouterr().out)
@@ -316,7 +316,7 @@ def test_the_real_wiring_reads_the_project_the_factory_repository_and_the_env_fi
     assert run(["check", REPO, AUTH_ID], store, built) == 1
     err = capsys.readouterr().err
     assert err.count("[secret-value]") == 2 and "the GitHub token" in err and "API_KEY in default.env" in err
-    assert fetched == [("example-org", "my-app", "a" * 40), ("YoungMahesh", "software-factory", "b" * 40)]
+    assert fetched == [("example-org", "my-app", "a" * 40), (*FACTORY.split("/"), "b" * 40)]
     for forbidden in ("tok-secret-token", "abcdef123456", "stagingsecret1"):
         assert forbidden not in err
 
