@@ -27,9 +27,12 @@ from sandbox.projects._leak_text import (
     MIN_LINE_CHARS,
     MIN_TOKEN_RUN,
     canonical,
+    fold_confusables,
     name_pattern,
-    normalize,
     preview,
+    secret_pattern,
+    unescape_markdown,
+    visible,
 )
 from sandbox.projects._proposal_issue import IssueText
 
@@ -73,26 +76,42 @@ def _where(issue: IssueText, number: int) -> str:
 
 
 def _name_findings(issue: IssueText, text: str, rule: str, label: str, name: str) -> list[Finding]:
-    """Every place the name occurs in the whole text, so a name broken across a line break is found too."""
-    pattern = name_pattern(canonical(name))
+    """Every place the name occurs in the whole text, so a name broken across a line break, markup or a look-alike
+    spelling is found too."""
+    pattern = name_pattern(fold_confusables(canonical(name)))
     if pattern is None:
         return []
-    return [
-        Finding(rule, f"{_where(issue, text.count(chr(10), 0, match.start()) + 1)} contains {label} or a spelling of "
-                      "it. Describe the practice generically.")
-        for match in pattern.finditer(text)
-    ]
+    out: list[Finding] = []
+    seen: set[int] = set()
+    # The first view removes tags (a name split by <wbr> becomes contiguous). The second keeps them, so a name written
+    # inside tag-like angle brackets (where the text between < and > looks like a tag) is still found.
+    for haystack in (fold_confusables(visible(text)), fold_confusables(unescape_markdown(text))):
+        for match in pattern.finditer(haystack):
+            line = haystack.count(chr(10), 0, match.start()) + 1
+            if line in seen:
+                continue
+            seen.add(line)
+            out.append(Finding(rule, f"{_where(issue, line)} contains {label} or a spelling of it. "
+                                     "Describe the practice generically."))
+    return out
 
 
 def _secret_findings(issue: IssueText, text: str, secrets: SecretValues) -> list[Finding]:
     out = []
-    flat = normalize(text)
+    # Check visible text first (catches escapes and <wbr>/comments), then unescaped/raw text (catches secrets that
+    # themselves contain angle brackets or backslashes).
+    haystacks = tuple(dict.fromkeys((visible(text), unescape_markdown(text), text)))
     for value, label in secrets.values.items():
-        value = canonical(value)
-        if value not in text and value not in flat:
+        pattern = secret_pattern(value)
+        if pattern is None:
             continue
-        lines = [n for n, line in enumerate(text.split("\n"), 1) if value in line] or [1]
-        out.append(Finding(SECRET, f"{_where(issue, lines[0])} contains a secret value ({label}). Remove it."))
+        matched = next(((candidate, match) for candidate in haystacks
+                        if (match := pattern.search(candidate)) is not None), None)
+        if matched is None:
+            continue
+        candidate, match = matched
+        line = candidate.count(chr(10), 0, match.start()) + 1
+        out.append(Finding(SECRET, f"{_where(issue, line)} contains a secret value ({label}). Remove it."))
     for name, reason in secrets.unreadable.items():
         out.append(Finding(UNREADABLE, f"env/<repo>/{name} exists but the secret check cannot read it: {reason}. "
                                        "Run this from your machine or a Factory Host that holds the decryption key."))
@@ -101,8 +120,13 @@ def _secret_findings(issue: IssueText, text: str, secrets: SecretValues) -> list
 
 def _shown(text: str, secrets: SecretValues) -> str:
     """A few characters of a matched text; nothing at all when the text holds a secret value."""
-    flat = normalize(text).lower()
-    return "" if any(value.lower() in flat for value in secrets.values) else preview(flat)
+    haystack = visible(text, fill=" ")
+    haystacks = tuple(dict.fromkeys((haystack, visible(text), unescape_markdown(text), text)))
+    if any((pattern := secret_pattern(value, any_space=True)) is not None
+           and any(pattern.search(candidate) for candidate in haystacks)
+           for value in secrets.values):
+        return ""
+    return preview(haystack)
 
 
 def _short(word: str) -> str:
