@@ -140,13 +140,13 @@ def _readable_files_under(root: Path) -> list[tuple[str, Path]]:
     conv_dir = root / "conversations"
     if conv_dir.is_dir():
         for path in sorted(conv_dir.iterdir()):
-            if path.is_file() and not path.name.startswith(".") and SQLITE_NAME_RE.fullmatch(path.name):
+            if path.is_file() and not path.name.startswith(".") and SQLITE_NAME_RE.fullmatch(path.name) and path.stat().st_size > 0:
                 items.append((f"conversations/{path.name}", path))
 
     oc_dir = root / "opencode"
     if oc_dir.is_dir():
         for path in sorted(oc_dir.iterdir()):
-            if path.is_file() and OPENCODE_NAME_RE.fullmatch(path.name):
+            if path.is_file() and OPENCODE_NAME_RE.fullmatch(path.name) and path.stat().st_size > 0:
                 items.append((f"opencode/{path.name}", path))
 
     return items
