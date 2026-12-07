@@ -53,7 +53,7 @@ class RuntimeCredentials:
     deliberately retained on exit so interrupted runs can be recovered.
     """
 
-    def __init__(self, factory_store, task, run_id, state_directory: Path, ttl_seconds: int):
+    def __init__(self, factory_store, task, run_id, state_directory: Path, ttl_seconds: int, run=None):
         self.factory_store = factory_store
         self.task = task
         self.run_id = str(run_id)
@@ -67,16 +67,19 @@ class RuntimeCredentials:
         self.exhausted_quotas: set[tuple[str, str]] = set()
         self._stack = ExitStack()
         self._entered = False
+        self.run = run
         self._selections = list(_get(task, "models", []) or [])
+        for role in ("orchestrator", "subagent"):
+            selected = _get(run, role) if run is not None else None
+            if selected is not None and selected not in self._selections:
+                self._selections.append(selected)
 
     def __enter__(self):
         self._entered = True
         try:
             self.state_directory.mkdir(parents=True, exist_ok=True, mode=0o700)
             self._secure_dir(self.state_directory)
-            self._stage_agent_defaults()
             settings = self._base_settings()
-            settings.update(self._t3_defaults)
             for entry in self._selections:
                 provider = _get(entry, "provider")
                 sign_in_id = _get(entry, "sign_in_id")
@@ -92,6 +95,14 @@ class RuntimeCredentials:
                     self._mark_unavailable(entry, "Saved Sign-in is unavailable")
                     continue
                 settings["providerInstances"][instance_id] = self._instance_config(provider, instance_id, sign_in_id)
+            selected = _get(self.run, "subagent") if self.run is not None else None
+            run_instance_id = None
+            if selected is not None:
+                run_instance_id = self._resolved.get(
+                    (_get(selected, "provider"), _get(selected, "sign_in_id"))
+                )
+            self._stage_agent_defaults(run_instance_id)
+            settings.update(self._t3_defaults)
             self._write_json(self.state_directory / "t3" / "userdata" / "settings.json", settings)
             self.exhausted_quotas = self._known_exhausted_quotas()
             return self
@@ -237,10 +248,13 @@ class RuntimeCredentials:
                 "autoResumeLimitedThreads": False, "snoozeLimitedThreads": False,
                 "continueThreadsAfterServerUpdate": False}
 
-    def _stage_agent_defaults(self):
+    def _stage_agent_defaults(self, run_instance_id=None):
         try:
             spec, _ = self.factory_store.get_agent_config()
-            compiled = compile_files(spec)
+            run_selection = _get(self.run, "subagent") if self.run is not None else None
+            compiled = compile_files(
+                spec, run_selection=run_selection, run_instance_id=run_instance_id
+            )
             t3_defaults = json.loads(compiled[T3_DEFAULTS_PATH])
         except Exception:
             raise OrchestrationSpecUnavailable("Orchestration Spec unavailable") from None

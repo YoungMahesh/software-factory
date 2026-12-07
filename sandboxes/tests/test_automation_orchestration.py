@@ -159,6 +159,27 @@ def test_planned_rows_appear_queued_before_delegation():
     assert [row["phase"] for row in snapshot["subtasks"]] == ["discover", "verify"]
 
 
+def test_projection_reports_actual_runtime_models_not_the_run_selection():
+    from sandbox.automations._models import ModelSelection
+
+    selected = ModelSelection(provider="claude", sign_in_id="reviewer",
+                              model="claude-selected", options={"effort": "high"})
+    run = SimpleNamespace(status="running", orchestration=None, subagent=selected)
+    shell = {
+        "threads": [
+            _thread("thread-orc", "Automation run", "running", provider="codex",
+                    model="gpt-actual-orchestrator"),
+            _thread("thread-child", "Inspect the projection", "running", parent="thread-orc",
+                    provider="claudeAgent", model="claude-actual-child"),
+        ]
+    }
+
+    snapshot = build_snapshot(shell, run, "thread-orc", _projection())
+
+    assert snapshot["orchestrator"]["model"] == "gpt-actual-orchestrator"
+    assert snapshot["subtasks"][0]["model"] == "claude-actual-child"
+
+
 def test_previous_events_survive_and_status_changes_append_one_event():
     previous = {
         "events": [

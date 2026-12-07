@@ -48,7 +48,7 @@ def stage_task_inputs(task, container, eligible_issues=None):
         issues_path.chmod(0o600)
 
 
-def build_prompt(task, attempts) -> str:
+def build_prompt(task, attempts, delegation_target=None) -> str:
     """Format the authorized task goal, invoked skill, attempt progress, and JSON contract."""
     context = "\n".join(
         f"Attempt {x['index']}: {x['status']} ({x.get('failure_class') or 'no structured failure'})."
@@ -61,6 +61,15 @@ def build_prompt(task, attempts) -> str:
     )
     skill_text = (getattr(task, "skill", "") or "").strip()
     skill_block = f"Invoked skill:\n{skill_text}\n\n" if skill_text else ""
+    delegation = ""
+    if delegation_target is not None:
+        target = json.dumps(delegation_target, separators=(",", ":"))
+        delegation = (
+            "Run-selected Subagent Model: every delegated T3 child, including discovery, "
+            f"review, and verification, must pass `target` exactly {target}. Do not use "
+            "provider-native subagents. Do not substitute another model or a fallback. "
+            "If this target is unavailable, report needs_decision.\n\n"
+        )
     return (
         "You are implementing an authorized Software Factory automation task.\n"
         f"{skill_block}"
@@ -68,6 +77,7 @@ def build_prompt(task, attempts) -> str:
         f"Prior attempt progress:\n{context or 'No prior attempts.'}\n\n"
         "Read applicable AGENTS.md and task supporting instructions in /state/task-inputs. "
         "Stay within this repository and task scope. Do not create a PR, merge, deploy, or ask an external system to publish. "
+        f"{delegation}"
         "Before delegating, publish a plan as a fenced JSON block with this shape: "
         '{"subtasks":[{"id":"...","title":"...","phase":"discover|implement|verify","depends_on":[],"role":"..."}]} '
         "Then use delegate_task for each subtask and keep the title identical so the dashboard can map the subagent thread. "
