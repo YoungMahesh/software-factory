@@ -30,7 +30,12 @@ from sandbox.config import (
     resolve_factory_root,
     resolve_web_ui_credentials,
 )
-from sandbox.launch_options import launch_values
+from sandbox.launch_options import (
+    RETAINED_RUNTIME_FIELDS,
+    explicit_cli_fields,
+    launch_values,
+    resolve_snapshot_launch_request,
+)
 from sandbox.cli import (
     SnapshotTTLAction,
     append_ssh_config,
@@ -84,6 +89,31 @@ def run_remote_request(endpoint_url: str, path: str, payload: dict) -> dict:
         raise RuntimeError(f"Failed to communicate with Factory Backend: {exc}") from exc
 
 
+def _snapshot_cli_payload(args: argparse.Namespace) -> dict[str, object]:
+    """Builds a /launch payload for --from-snapshot with only explicitly passed flags."""
+    explicit = explicit_cli_fields(args)
+    payload: dict[str, object] = {"from_snapshot": args.from_snapshot}
+    if args.name is not None:
+        payload["name"] = args.name
+    if args.repo is not None:
+        payload["repo"] = args.repo
+    if args.profile is not None:
+        payload["profile"] = args.profile
+    if explicit is not None:
+        if "github_branch" in explicit:
+            payload["github_branch"] = args.github_branch
+        for field in (*RETAINED_RUNTIME_FIELDS, "full_clone"):
+            if field in explicit:
+                payload[field] = getattr(args, field)
+        return payload
+    defaults = LaunchRequest.model_fields
+    for field in (*RETAINED_RUNTIME_FIELDS, "full_clone"):
+        value = getattr(args, field, defaults[field].default)
+        if value != defaults[field].default:
+            payload[field] = value
+    return payload
+
+
 def run_remote_launch(args: argparse.Namespace, parser: argparse.ArgumentParser | None = None) -> None:
     """Delegates sandbox launch or snapshot capture to the Factory Backend."""
     from sandbox.config import resolve_factory_endpoint
@@ -113,14 +143,17 @@ def run_remote_launch(args: argparse.Namespace, parser: argparse.ArgumentParser 
         return
 
     print(f"📡 Delegating sandbox launch to {endpoint_url}...")
-    payload = {
-        "repo": args.repo,
-        "testing": args.testing,
-        "github_branch": args.github_branch,
-        "name": args.name,
-        "from_snapshot": args.from_snapshot,
-        **launch_values(args),
-    }
+    if args.from_snapshot:
+        payload = _snapshot_cli_payload(args)
+    else:
+        payload = {
+            "repo": args.repo,
+            "testing": args.testing,
+            "github_branch": args.github_branch,
+            "name": args.name,
+            "from_snapshot": args.from_snapshot,
+            **launch_values(args),
+        }
     data = run_remote_request(endpoint_url, "/launch", payload)
     display_launch_summary(data, register_ssh=not getattr(args, "no_ssh_config", False))
 
@@ -138,14 +171,22 @@ def run_sandbox_launch(
     if parser is None:
         parser = create_parser()
 
-    req = LaunchRequest(
-        repo=args.repo,
-        testing=args.testing,
-        github_branch=args.github_branch,
-        name=args.name,
-        from_snapshot=args.from_snapshot,
-        **launch_values(args),
-    )
+    source_config = None
+    if args.from_snapshot:
+        req = LaunchRequest.model_validate(_snapshot_cli_payload(args))
+        try:
+            req, source_config = resolve_snapshot_launch_request(req)
+        except (ValueError, FileNotFoundError) as exc:
+            parser.error(str(exc))
+    else:
+        req = LaunchRequest(
+            repo=args.repo,
+            testing=args.testing,
+            github_branch=args.github_branch,
+            name=args.name,
+            from_snapshot=args.from_snapshot,
+            **launch_values(args),
+        )
 
     try:
         sandbox, result = launch_sandbox(
@@ -162,6 +203,27 @@ def run_sandbox_launch(
             file=sys.stderr,
         )
         sys.exit(1)
+
+    try:
+        from sandbox.apps._features import features_from_launch
+        from sandbox.apps._store import get_default_store
+
+        get_default_store().record_sandbox_features(
+            features_from_launch(
+                req,
+                result,
+                origin="snapshot" if req.from_snapshot else "cli",
+                profile=req.profile,
+                source_config=source_config,
+            )
+        )
+    except Exception as exc:
+        warning = (
+            "Sandbox launched and is running, but its launch configuration could not be saved "
+            f"({exc}). Snapshot capture is blocked for this sandbox; relaunch to enable snapshots."
+        )
+        result.launch_config_recorded = False
+        result.launch_config_warning = warning
 
     display_launch_summary(
         result,
@@ -254,12 +316,15 @@ def main():
     validate_args(parser, args)
 
     if args.snapshot and not args.remote:
-        capture_snapshot(
-            sandbox_id=args.snapshot,
-            ttl_days=args.snapshot_ttl,
-            terminate=args.terminate,
-            timeout=getattr(args, "snapshot_timeout", DEFAULT_SNAPSHOT_TIMEOUT),
-        )
+        try:
+            capture_snapshot(
+                sandbox_id=args.snapshot,
+                ttl_days=args.snapshot_ttl,
+                terminate=args.terminate,
+                timeout=getattr(args, "snapshot_timeout", DEFAULT_SNAPSHOT_TIMEOUT),
+            )
+        except ValueError as exc:
+            parser.error(str(exc))
         return
 
     run_sandbox_launch(args, parser=parser)

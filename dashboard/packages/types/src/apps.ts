@@ -1,6 +1,7 @@
 import { z } from "zod";
 import { FallbackChoiceSchema, FallbackRequestSchema } from "./model-fallback";
 import { LaunchOptionValuesSchema } from "./launch-options";
+import { SandboxLaunchConfigSchema } from "./sandboxes";
 
 export const AppTemplateKindSchema = z.enum(["nextjs", "blank"]);
 export type AppTemplateKind = z.infer<typeof AppTemplateKindSchema>;
@@ -165,6 +166,9 @@ export const FactoryAppViewSchema = FactoryAppRecordSchema.extend({
   runtime_status: AppRuntimeStatusSchema.optional().default("provisioning"),
   snapshot_image_id: z.string().nullable().optional(),
   snapshot_name: z.string().nullable().optional(),
+  snapshot_restorable: z.boolean().optional(),
+  snapshot_launch_config: SandboxLaunchConfigSchema.nullable().optional(),
+  sandbox_snapshotable: z.boolean().optional(),
 });
 export type FactoryAppView = z.infer<typeof FactoryAppViewSchema>;
 

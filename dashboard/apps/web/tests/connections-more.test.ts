@@ -220,7 +220,26 @@ describe("gating the new features", () => {
     const launch = (profiles: ModalProfilesState) =>
       renderWithDashboard(
         createElement(SnapshotLaunchModal, {
-          target: { image_id: "im-1234567890", name: "golden" },
+          target: {
+            image_id: "im-1234567890",
+            name: "golden",
+            launch_config: {
+              vm: false,
+              memory: null,
+              modal: true,
+              sops: false,
+              react_native: false,
+              metro_port: 8081,
+              no_cloudflare: false,
+              xfce: false,
+              xfce_port: 3000,
+              xfce_password: null,
+              xfce_password_configured: false,
+              testing: false,
+              repo: null,
+              github_branch: null,
+            },
+          },
           profiles: [],
           selectedProfile: "all",
           onClose: vi.fn(),

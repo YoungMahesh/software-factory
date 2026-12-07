@@ -42,10 +42,19 @@ export function DialogHost({ children }: { children: ReactNode }) {
     () => ({
       openFreshLaunch: () => setFreshOpen(true),
       openSnapshot: (target) => setSnapshotTarget(target),
-      openLaunchFromSnapshot: (target) => setLaunchSnapshotTarget(target),
+      openLaunchFromSnapshot: (target) => {
+        const known = inventory
+          .snapshot()
+          .snapshots.find((snap) => snap.image_id === target.image_id);
+        setLaunchSnapshotTarget({
+          ...target,
+          launch_config: target.launch_config ?? known?.launch_config ?? null,
+          restorable: target.restorable ?? known?.restorable,
+        });
+      },
       openT3Links: (sandbox) => setT3LinksTarget(sandbox),
     }),
-    [],
+    [inventory],
   );
 
   return (

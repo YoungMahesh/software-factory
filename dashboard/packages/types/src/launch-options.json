@@ -12,7 +12,24 @@
     "feature_rank": null,
     "requires": [],
     "implies": [],
-    "conflicts": []
+    "conflicts": [],
+    "dashboard": {
+      "label": "Full Git clone (bypass depth 50 limit)",
+      "description": "",
+      "order": 20,
+      "fresh": "editable",
+      "snapshot": "omitted",
+      "fresh_default": false,
+      "fresh_scope": "repo",
+      "retained": false,
+      "applies_when": null,
+      "min_value": null,
+      "max_value": null,
+      "placeholder": null,
+      "inverted_label": false,
+      "secret": false,
+      "omit_when_hidden_in_fresh": false
+    }
   },
   {
     "name": "react_native",
@@ -27,7 +44,24 @@
     "feature_rank": 2,
     "requires": [],
     "implies": [],
-    "conflicts": []
+    "conflicts": [],
+    "dashboard": {
+      "label": "React Native",
+      "description": "",
+      "order": 70,
+      "fresh": "hidden",
+      "snapshot": "readonly",
+      "fresh_default": false,
+      "fresh_scope": "all",
+      "retained": true,
+      "applies_when": null,
+      "min_value": null,
+      "max_value": null,
+      "placeholder": null,
+      "inverted_label": false,
+      "secret": false,
+      "omit_when_hidden_in_fresh": false
+    }
   },
   {
     "name": "modal",
@@ -42,7 +76,24 @@
     "feature_rank": 5,
     "requires": [],
     "implies": [],
-    "conflicts": []
+    "conflicts": [],
+    "dashboard": {
+      "label": "Modal SDK",
+      "description": "",
+      "order": 50,
+      "fresh": "hidden",
+      "snapshot": "readonly",
+      "fresh_default": false,
+      "fresh_scope": "all",
+      "retained": true,
+      "applies_when": null,
+      "min_value": null,
+      "max_value": null,
+      "placeholder": null,
+      "inverted_label": false,
+      "secret": false,
+      "omit_when_hidden_in_fresh": true
+    }
   },
   {
     "name": "profile",
@@ -57,7 +108,24 @@
     "feature_rank": null,
     "requires": [],
     "implies": [],
-    "conflicts": []
+    "conflicts": [],
+    "dashboard": {
+      "label": "Target Modal Profile Workspace",
+      "description": "",
+      "order": 10,
+      "fresh": "editable",
+      "snapshot": "editable",
+      "fresh_default": null,
+      "fresh_scope": "all",
+      "retained": false,
+      "applies_when": null,
+      "min_value": null,
+      "max_value": null,
+      "placeholder": null,
+      "inverted_label": false,
+      "secret": false,
+      "omit_when_hidden_in_fresh": false
+    }
   },
   {
     "name": "metro_port",
@@ -72,7 +140,24 @@
     "feature_rank": null,
     "requires": [],
     "implies": [],
-    "conflicts": []
+    "conflicts": [],
+    "dashboard": {
+      "label": "Metro Bundler Port",
+      "description": "",
+      "order": 80,
+      "fresh": "hidden",
+      "snapshot": "readonly",
+      "fresh_default": 8081,
+      "fresh_scope": "all",
+      "retained": true,
+      "applies_when": "react_native",
+      "min_value": null,
+      "max_value": null,
+      "placeholder": null,
+      "inverted_label": false,
+      "secret": false,
+      "omit_when_hidden_in_fresh": false
+    }
   },
   {
     "name": "vm",
@@ -87,7 +172,24 @@
     "feature_rank": 1,
     "requires": [],
     "implies": [],
-    "conflicts": []
+    "conflicts": [],
+    "dashboard": {
+      "label": "Linux VM Sandbox Mode",
+      "description": "Enables virtualized hardware and Docker daemon",
+      "order": 30,
+      "fresh": "editable",
+      "snapshot": "readonly",
+      "fresh_default": true,
+      "fresh_scope": "all",
+      "retained": true,
+      "applies_when": null,
+      "min_value": null,
+      "max_value": null,
+      "placeholder": null,
+      "inverted_label": false,
+      "secret": false,
+      "omit_when_hidden_in_fresh": false
+    }
   },
   {
     "name": "memory",
@@ -104,7 +206,24 @@
       "vm"
     ],
     "implies": [],
-    "conflicts": []
+    "conflicts": [],
+    "dashboard": {
+      "label": "Swap base (GB)",
+      "description": "The swapfile is 2 x this value. VM RAM is burstable up to 16 GB.",
+      "order": 40,
+      "fresh": "editable",
+      "snapshot": "readonly",
+      "fresh_default": 1,
+      "fresh_scope": "all",
+      "retained": true,
+      "applies_when": "vm",
+      "min_value": 1,
+      "max_value": 16,
+      "placeholder": "1",
+      "inverted_label": false,
+      "secret": false,
+      "omit_when_hidden_in_fresh": false
+    }
   },
   {
     "name": "no_cloudflare",
@@ -119,7 +238,24 @@
     "feature_rank": null,
     "requires": [],
     "implies": [],
-    "conflicts": []
+    "conflicts": [],
+    "dashboard": {
+      "label": "Cloudflare Tunnel",
+      "description": "",
+      "order": 90,
+      "fresh": "hidden",
+      "snapshot": "readonly",
+      "fresh_default": false,
+      "fresh_scope": "all",
+      "retained": true,
+      "applies_when": null,
+      "min_value": null,
+      "max_value": null,
+      "placeholder": null,
+      "inverted_label": true,
+      "secret": false,
+      "omit_when_hidden_in_fresh": false
+    }
   },
   {
     "name": "sops",
@@ -134,7 +270,24 @@
     "feature_rank": 6,
     "requires": [],
     "implies": [],
-    "conflicts": []
+    "conflicts": [],
+    "dashboard": {
+      "label": "SOPS",
+      "description": "",
+      "order": 60,
+      "fresh": "hidden",
+      "snapshot": "readonly",
+      "fresh_default": false,
+      "fresh_scope": "all",
+      "retained": true,
+      "applies_when": null,
+      "min_value": null,
+      "max_value": null,
+      "placeholder": null,
+      "inverted_label": false,
+      "secret": false,
+      "omit_when_hidden_in_fresh": true
+    }
   },
   {
     "name": "xfce",
@@ -151,7 +304,24 @@
     "implies": [
       "vm"
     ],
-    "conflicts": []
+    "conflicts": [],
+    "dashboard": {
+      "label": "XFCE Desktop",
+      "description": "",
+      "order": 100,
+      "fresh": "hidden",
+      "snapshot": "readonly",
+      "fresh_default": false,
+      "fresh_scope": "all",
+      "retained": true,
+      "applies_when": null,
+      "min_value": null,
+      "max_value": null,
+      "placeholder": null,
+      "inverted_label": false,
+      "secret": false,
+      "omit_when_hidden_in_fresh": false
+    }
   },
   {
     "name": "xfce_port",
@@ -166,7 +336,24 @@
     "feature_rank": null,
     "requires": [],
     "implies": [],
-    "conflicts": []
+    "conflicts": [],
+    "dashboard": {
+      "label": "XFCE noVNC Port",
+      "description": "",
+      "order": 110,
+      "fresh": "hidden",
+      "snapshot": "readonly",
+      "fresh_default": 3000,
+      "fresh_scope": "all",
+      "retained": true,
+      "applies_when": "xfce",
+      "min_value": null,
+      "max_value": null,
+      "placeholder": null,
+      "inverted_label": false,
+      "secret": false,
+      "omit_when_hidden_in_fresh": false
+    }
   },
   {
     "name": "xfce_password",
@@ -181,6 +368,23 @@
     "feature_rank": null,
     "requires": [],
     "implies": [],
-    "conflicts": []
+    "conflicts": [],
+    "dashboard": {
+      "label": "VNC Password",
+      "description": "",
+      "order": 120,
+      "fresh": "hidden",
+      "snapshot": "readonly",
+      "fresh_default": null,
+      "fresh_scope": "all",
+      "retained": true,
+      "applies_when": "xfce",
+      "min_value": null,
+      "max_value": null,
+      "placeholder": null,
+      "inverted_label": false,
+      "secret": true,
+      "omit_when_hidden_in_fresh": false
+    }
   }
 ]

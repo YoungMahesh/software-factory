@@ -89,7 +89,7 @@ modal-sandbox --snapshot sb-abcdef123456 --terminate
 modal-sandbox --from-snapshot im-9876543210 --name resumed-dev
 ```
 
-A resumed sandbox keeps the tools and startup scripts of its snapshot. Before any service starts, the launcher reinstalls the agent defaults ([ADR 0155](../adr/0155-the-orchestration-spec-declares-how-agents-and-subagents-work.md)) and the T3 usage sync ([ADR 0156](../adr/0156-the-t3-code-persistent-storage-volume-keeps-usage-records-not-conversations.md)), so a snapshot taken before the usage volume changed cannot write the old layout into it.
+A resumed sandbox keeps the files, tools, and retained runtime/tooling launch configuration recorded when its snapshot was captured ([ADR 0164](../adr/0164-dashboard-launch-dialogs-share-launch-options.md)). Omitting runtime/tooling flags inherits that retained configuration; `--name` and `--profile` remain configurable, while conflicting runtime/tooling overrides or frozen legacy snapshots without a complete launch record are rejected. Before any service starts, the launcher reinstalls the agent defaults ([ADR 0155](../adr/0155-the-orchestration-spec-declares-how-agents-and-subagents-work.md)) and the T3 usage sync ([ADR 0156](../adr/0156-the-t3-code-persistent-storage-volume-keeps-usage-records-not-conversations.md)), so a snapshot taken before the usage volume changed cannot write the old layout into it.
 
 ---
 

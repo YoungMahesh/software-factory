@@ -14,7 +14,13 @@ from .formatting import (
     print_access_info,
     print_snapshot_info,
 )
-from .launch_options import add_launch_arguments, launch_values, option_error
+from .launch_options import (
+    LaunchArgumentParser,
+    add_launch_arguments,
+    explicit_cli_fields,
+    launch_values,
+    option_error,
+)
 
 
 class SnapshotTTLAction(argparse.Action):
@@ -29,97 +35,117 @@ class SnapshotTimeoutAction(argparse.Action):
         setattr(namespace, "_snapshot_timeout_specified", True)
 
 
-def _add_target_arguments(parser: argparse.ArgumentParser) -> None:
+def _add_target_arguments(parser: argparse.ArgumentParser, *, suppress_defaults: bool = False) -> None:
     parser.add_argument(
         "-r",
         "--repo",
         dest="repo",
-        default=None,
+        default=argparse.SUPPRESS if suppress_defaults else None,
         help="Target GitHub repository name (e.g. owner/repo or shorthand repo). When omitted, launches a Standalone Sandbox without repository fetch.",
     )
 
-    parser.add_argument(
-        "--testing",
-        "--test",
-        dest="testing",
-        action="store_true",
-        help="Use testing mode. The default organization's software-factory baseline keeps its repository name; other targets get a test- prefix.",
+    test_kwargs: dict = {
+        "dest": "testing",
+        "action": "store_true",
+        "help": "Use testing mode. The default organization's software-factory baseline keeps its repository name; other targets get a test- prefix.",
+    }
+    if suppress_defaults:
+        test_kwargs["default"] = argparse.SUPPRESS
+    parser.add_argument("--testing", "--test", **test_kwargs)
+
+
+def _add_no_ssh_config(parser: argparse.ArgumentParser, *, suppress_defaults: bool = False) -> None:
+    kwargs: dict = {
+        "action": "store_true",
+        "help": "Do not automatically append SSH connection details to ~/.ssh/config.",
+    }
+    if suppress_defaults:
+        kwargs["default"] = argparse.SUPPRESS
+    parser.add_argument("--no-ssh-config", **kwargs)
+
+
+def _build_parser(*, suppress_defaults: bool = False) -> argparse.ArgumentParser:
+    epilog = (
+        "Subcommands:\n"
+        "  modal-sandbox infra <deploy|dashboard|deployer|deployment-backend|caddy>   Manage Factory Host stacks\n"
+        "  modal-sandbox deployment <status|pause|resume|refresh-config|backup|restore|import|recover>   Operate Deployment Backend\n"
+        "  modal-sandbox host pin                         Pin the Factory Host's SSH key once (stored in the Central Config Store)\n"
+        "  modal-sandbox host migrate-staging-key         Re-encrypt existing staging.env files to the Staging Key (dry run by default)\n"
+        "  modal-sandbox doctor credentials               Check each Factory Host and Resource Plane credential (never shows a value)\n"
+        "  modal-sandbox doctor credential-locations      Report Resource Plane credentials outside staging.env (names only)\n"
+        "  modal-sandbox state <migrate|backup|restore>   Migrate JSON state and backup/restore SQLite\n"
+        "  modal-sandbox projects <connect|detect|provision|sync|verify|retry|migrate-manifests> Register projects, detect services, sync payload files, verify and record features\n"
+        "  modal-sandbox automations <register|check>     Register or check a Factory Automation Task\n"
+        "  modal-sandbox create-app [OPTIONS]             Scaffold a new Next.js / Expo application\n"
+        "  modal-sandbox deploy-app [OPTIONS]             Deploy a Hosted App to the VPS"
     )
+    if suppress_defaults:
+        parser: argparse.ArgumentParser = argparse.ArgumentParser(
+            add_help=False,
+            argument_default=argparse.SUPPRESS,
+        )
+    else:
+        parser = LaunchArgumentParser(
+            description="Launch a repository in a Modal Sandbox (Standard Container or Linux VM) with SSH & Cloudflare Ingress",
+            formatter_class=argparse.RawDescriptionHelpFormatter,
+            epilog=epilog,
+            suppress_parser_factory=lambda: _build_parser(suppress_defaults=True),
+        )
 
+    def _d(val: object) -> dict:
+        return {"default": argparse.SUPPRESS} if suppress_defaults else {"default": val}
 
-def _add_no_ssh_config(parser: argparse.ArgumentParser) -> None:
-    parser.add_argument(
-        "--no-ssh-config",
-        action="store_true",
-        help="Do not automatically append SSH connection details to ~/.ssh/config.",
-    )
+    def _flag() -> dict:
+        return {"default": argparse.SUPPRESS} if suppress_defaults else {}
 
-
-def create_parser() -> argparse.ArgumentParser:
-    parser = argparse.ArgumentParser(
-        description="Launch a repository in a Modal Sandbox (Standard Container or Linux VM) with SSH & Cloudflare Ingress",
-        formatter_class=argparse.RawDescriptionHelpFormatter,
-        epilog=(
-            "Subcommands:\n"
-            "  modal-sandbox infra <deploy|dashboard|deployer|deployment-backend|caddy>   Manage Factory Host stacks\n"
-            "  modal-sandbox deployment <status|pause|resume|refresh-config|backup|restore|import|recover>   Operate Deployment Backend\n"
-            "  modal-sandbox host pin                         Pin the Factory Host's SSH key once (stored in the Central Config Store)\n"
-            "  modal-sandbox host migrate-staging-key         Re-encrypt existing staging.env files to the Staging Key (dry run by default)\n"
-            "  modal-sandbox doctor credentials               Check each Factory Host and Resource Plane credential (never shows a value)\n"
-            "  modal-sandbox doctor credential-locations      Report Resource Plane credentials outside staging.env (names only)\n"
-            "  modal-sandbox state <migrate|backup|restore>   Migrate JSON state and backup/restore SQLite\n"
-            "  modal-sandbox projects <connect|detect|provision|sync|verify|retry|migrate-manifests> Register projects, detect services, sync payload files, verify and record features\n"
-            "  modal-sandbox automations <register|check>     Register or check a Factory Automation Task\n"
-            "  modal-sandbox create-app [OPTIONS]             Scaffold a new Next.js / Expo application\n"
-            "  modal-sandbox deploy-app [OPTIONS]             Deploy a Hosted App to the VPS"
-        ),
-    )
     # Remote execution flags
     parser.add_argument(
         "--remote",
         action="store_true",
         help="Delegate execution to the Factory Backend.",
+        **_flag(),
     )
     parser.add_argument(
         "--endpoint-url",
-        default=None,
         metavar="URL",
         help="Factory Backend endpoint for --remote (default https://<APPS_BASE_DOMAIN>; MODAL_SANDBOX_ENDPOINT_URL overrides it).",
+        **_d(None),
     )
 
     # Filesystem Snapshot capture flags
     parser.add_argument(
         "--snapshot",
         metavar="SANDBOX_ID",
-        default=None,
         help="Capture a root filesystem snapshot of an active sandbox by ID.",
+        **_d(None),
     )
     parser.add_argument(
         "--from-snapshot",
         metavar="IMAGE_ID",
-        default=None,
         help="Launch a new sandbox restored from a filesystem snapshot image ID.",
+        **_d(None),
     )
     parser.add_argument(
         "--snapshot-ttl",
         type=int,
-        default=30,
         metavar="DAYS",
         action=SnapshotTTLAction,
         help="Snapshot retention time in days (default: 30 days).",
+        **_d(30),
     )
     parser.add_argument(
         "--snapshot-timeout",
         type=int,
-        default=DEFAULT_SNAPSHOT_TIMEOUT,
         metavar="SECONDS",
         action=SnapshotTimeoutAction,
         help=f"Snapshot filesystem capture timeout in seconds (default: {DEFAULT_SNAPSHOT_TIMEOUT}s).",
+        **_d(DEFAULT_SNAPSHOT_TIMEOUT),
     )
     parser.add_argument(
         "--terminate",
         action="store_true",
         help="Terminate the target sandbox immediately after snapshot capture.",
+        **_flag(),
     )
 
     # Standard sandbox launcher options: the target is written here, the Launch Options come from the registry.
@@ -127,17 +153,28 @@ def create_parser() -> argparse.ArgumentParser:
         "-n",
         "--name",
         dest="name",
-        default=None,
         help="Instance name for standalone launches without a repository (e.g. standalone-my-box).",
+        **_d(None),
     )
     parser.add_argument(
         "-b",
         "--github-branch",
-        default="main",
         help="Git branch to checkout. Only branches are supported (not tags or commits). Default: main",
+        **_d("main"),
     )
-    add_launch_arguments(parser, after={"full_clone": _add_target_arguments, "no_cloudflare": _add_no_ssh_config})
+    add_launch_arguments(
+        parser,
+        after={
+            "full_clone": lambda p: _add_target_arguments(p, suppress_defaults=suppress_defaults),
+            "no_cloudflare": lambda p: _add_no_ssh_config(p, suppress_defaults=suppress_defaults),
+        },
+        suppress_defaults=suppress_defaults,
+    )
     return parser
+
+
+def create_parser() -> argparse.ArgumentParser:
+    return _build_parser(suppress_defaults=False)
 
 
 def validate_args(parser: argparse.ArgumentParser, args: argparse.Namespace) -> None:

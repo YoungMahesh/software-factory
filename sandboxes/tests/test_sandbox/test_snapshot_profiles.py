@@ -28,6 +28,18 @@ def launch_profiles(tmp_path, monkeypatch):
     monkeypatch.setattr("modal.App.lookup", MagicMock())
     monkeypatch.setattr("modal.Image.from_id", MagicMock())
     monkeypatch.setattr("sandbox._launcher_secrets.build_sandbox_secrets", lambda _, **kwargs: [])
+    monkeypatch.setattr(
+        "sandbox.snapshots.get_snapshot",
+        lambda image_id, **_kw: {
+            "image_id": image_id,
+            "launch_config": {
+                "vm": False, "memory": None, "modal": False, "sops": False,
+                "react_native": False, "metro_port": 8081, "no_cloudflare": False,
+                "xfce": False, "xfce_port": 3000, "xfce_password": None,
+                "testing": False, "repo": None, "github_branch": None,
+            },
+        },
+    )
     config = {"CODEX_PROFILE_VOLUME_PREFIX": "codex", "CLAUDE_PROFILE_VOLUME_PREFIX": "claude"}
     for key, value in config.items():
         monkeypatch.setenv(key, value)

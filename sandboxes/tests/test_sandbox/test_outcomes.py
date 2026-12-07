@@ -195,10 +195,24 @@ class TestLaunchSurfacesShareOutcomes(unittest.TestCase):
     def setUp(self):
         self.env_patcher = patch.dict(os.environ, {"WEB_UI_USERNAME": "testadmin", "WEB_UI_PASSWORD": "testpassword"})
         self.env_patcher.start()
+        self.snapshot_patcher = patch(
+            "sandbox.snapshots.get_snapshot",
+            return_value={
+                "image_id": "im-1",
+                "launch_config": {
+                    "vm": False, "memory": None, "modal": False, "sops": False,
+                    "react_native": False, "metro_port": 8081, "no_cloudflare": False,
+                    "xfce": False, "xfce_port": 3000, "xfce_password": None,
+                    "testing": False, "repo": None, "github_branch": None,
+                },
+            },
+        )
+        self.snapshot_patcher.start()
         auth = base64.b64encode(b"testadmin:testpassword").decode("utf-8")
         self.client = TestClient(app, headers={"Authorization": f"Basic {auth}"})
 
     def tearDown(self):
+        self.snapshot_patcher.stop()
         self.env_patcher.stop()
 
     def _stream_error_detail(self, payload: dict) -> str:

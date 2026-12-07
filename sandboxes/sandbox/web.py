@@ -30,14 +30,16 @@ from sandbox.deployments._api import router as dashboard_deploy_router
 from sandbox.deployments._admission import MaintenanceMiddleware, enabled as maintenance_tracking, start_background
 from sandbox.docs_deploy import docs_deploy_router
 from sandbox.config import (
+    DEFAULT_METRO_PORT,
     DEFAULT_SNAPSHOT_TIMEOUT,
+    DEFAULT_XFCE_PORT,
 )
 from sandbox.core import (
     LaunchRequest,
     LaunchResponse,
     SnapshotResponse,
 )
-from sandbox.launch_options import factory_tooling_defaults, launch_values
+from sandbox.launch_options import build_snapshot_launch_request, factory_tooling_defaults, launch_values
 from sandbox.profile_pool import SandboxProfilesPreview, Scope
 from sandbox.lifecycle import get_sandboxes, terminate_sandbox
 from sandbox.profiles import get_available_profiles, get_client_for_profile
@@ -64,6 +66,7 @@ from sandbox.snapshots import (
     get_snapshot,
     list_snapshots,
     record_snapshot,
+    snapshot_summary_view,
 )
 from sandbox.automation_runtime._integration import host_signin_store, make_service
 from sandbox.automations import create_router as create_automations_router
@@ -134,6 +137,13 @@ class SnapshotLaunchPayload(BaseModel):
     modal: bool = False
     sops: bool = False
     profile: str | None = None
+    react_native: bool = False
+    metro_port: int = DEFAULT_METRO_PORT
+    xfce: bool = False
+    xfce_port: int = DEFAULT_XFCE_PORT
+    xfce_password: str | None = None
+    testing: bool = False
+    full_clone: bool = False
 
 
 class FreshSandboxLaunchPayload(BaseModel):
@@ -152,6 +162,10 @@ class FreshSandboxLaunchPayload(BaseModel):
     modal: bool = False
     sops: bool = False
     react_native: bool = False
+    metro_port: int = DEFAULT_METRO_PORT
+    xfce: bool = False
+    xfce_port: int = DEFAULT_XFCE_PORT
+    xfce_password: str | None = None
 
 
 @router.get("/api/sandboxes/launch-profiles", response_model=SandboxProfilesPreview)
@@ -346,7 +360,7 @@ def api_create_snapshot(sandbox_id: str, payload: SnapshotCreatePayload) -> Snap
 def api_list_snapshots(profile: str | None = Query(None, description="Filter snapshots by profile name")) -> list[dict[str, Any]]:
     """Lists all available snapshots in the registry."""
     try:
-        return list_snapshots(profile=profile)
+        return [snapshot_summary_view(item) for item in list_snapshots(profile=profile)]
     except Exception as exc:
         logger.error("Failed to list snapshots: %s", exc)
         raise HTTPException(status_code=status.HTTP_500_INTERNAL_SERVER_ERROR, detail=f"Failed to list snapshots: {exc}") from exc
@@ -372,7 +386,10 @@ def api_launch_from_snapshot(image_id: str, payload: SnapshotLaunchPayload) -> L
     409 for an existing sandbox, or 500 for missing control plane credentials
     or other launch failures.
     """
-    req = LaunchRequest(name=payload.name, from_snapshot=image_id, **launch_values(payload))
+    try:
+        req = build_snapshot_launch_request(image_id, payload)
+    except ValueError as exc:
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=str(exc)) from exc
     return _outcomes.launch(req, profile=payload.profile, origin="snapshot")
 
 

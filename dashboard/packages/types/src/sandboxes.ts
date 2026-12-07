@@ -2,6 +2,25 @@ import { z } from "zod";
 import { T3ConnectLinkSchema } from "./t3-connect";
 import { LaunchOptionValuesSchema } from "./launch-options";
 
+/** Complete resolved runtime, tooling, and source context choices for a Development Sandbox (ADR 0164). */
+export const SandboxLaunchConfigSchema = z.object({
+  vm: z.boolean(),
+  memory: z.number().int().nullable(),
+  modal: z.boolean(),
+  sops: z.boolean(),
+  react_native: z.boolean(),
+  metro_port: z.number().int(),
+  no_cloudflare: z.boolean(),
+  xfce: z.boolean(),
+  xfce_port: z.number().int(),
+  xfce_password: z.string().nullable().optional(),
+  xfce_password_configured: z.boolean().optional(),
+  testing: z.boolean(),
+  repo: z.string().nullable(),
+  github_branch: z.string().nullable(),
+});
+export type SandboxLaunchConfig = z.infer<typeof SandboxLaunchConfigSchema>;
+
 /** What a Development Sandbox was launched with, recorded by the Factory Backend (ADR 0121). */
 export const SandboxFeaturesSchema = z.object({
   sandbox_id: z.string(),
@@ -21,6 +40,7 @@ export const SandboxFeaturesSchema = z.object({
   modal: z.boolean().optional().default(false),
   sops: z.boolean().optional().default(false),
   t3_persist: z.boolean().optional().default(false),
+  launch_config: SandboxLaunchConfigSchema.nullable().optional(),
   created_at: z.string().optional(),
   updated_at: z.string().optional(),
 });
@@ -103,8 +123,18 @@ export const SnapshotSummarySchema = z.object({
   software_factory_commit: z.string().nullable().optional(),
   software_factory_dirty: z.string().nullable().optional(),
   rootfs_bytes: z.number().int().nullable().optional(),
+  launch_config: SandboxLaunchConfigSchema.nullable().optional(),
+  restorable: z.boolean().optional(),
 });
 export type SnapshotSummary = z.infer<typeof SnapshotSummarySchema>;
+
+export function isSnapshotRestorable(snapshot: {
+  launch_config?: SandboxLaunchConfig | null;
+  restorable?: boolean;
+} | null | undefined): boolean {
+  if (!snapshot || snapshot.restorable === false) return false;
+  return SandboxLaunchConfigSchema.safeParse(snapshot.launch_config).success;
+}
 
 export const SandboxSignInPreviewSchema = z.object({
   configured: z.boolean(),
@@ -152,16 +182,9 @@ export type SnapshotCreatePayload = z.infer<typeof SnapshotCreatePayloadSchema>;
 export const SnapshotLaunchPayloadSchema = z
   .object({
     name: z.string().default("resumed-sandbox"),
+    testing: z.boolean().optional(),
   })
-  .extend(LaunchOptionValuesSchema.shape)
-  .extend({
-    vm: z.boolean().default(false),
-    memory: z.number().int().nullable().optional(),
-    no_cloudflare: z.boolean().optional(),
-    modal: z.boolean().default(true),
-    sops: z.boolean().default(true),
-    profile: z.string().nullable().optional(),
-  });
+  .extend(LaunchOptionValuesSchema.shape);
 export type SnapshotLaunchPayload = z.infer<typeof SnapshotLaunchPayloadSchema>;
 
 export const LaunchResponseSchema = z.object({
@@ -188,6 +211,8 @@ export const LaunchResponseSchema = z.object({
   cloudflare_enabled: z.boolean().optional().default(true),
   sops_enabled: z.boolean().optional().default(false),
   is_vm: z.boolean().optional().default(false),
+  launch_config_recorded: z.boolean().optional(),
+  launch_config_warning: z.string().nullable().optional(),
 });
 export type LaunchResponse = z.infer<typeof LaunchResponseSchema>;
 

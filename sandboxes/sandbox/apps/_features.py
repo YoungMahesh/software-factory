@@ -7,7 +7,13 @@ from typing import Any, Literal
 from pydantic import BaseModel, Field
 
 from sandbox.core import LaunchRequest, LaunchResponse
-from sandbox.launch_options import LAUNCH_OPTIONS, active_options, launch_values
+from sandbox.launch_options import (
+    LAUNCH_OPTIONS,
+    SandboxLaunchConfiguration,
+    active_options,
+    launch_config_from_request,
+    launch_values,
+)
 
 from ._models import utc_now_iso
 
@@ -44,6 +50,7 @@ class SandboxFeatures(BaseModel):
     modal: bool = False
     sops: bool = False
     t3_persist: bool = False
+    launch_config: SandboxLaunchConfiguration | None = None
     created_at: str = Field(default_factory=utc_now_iso)
     updated_at: str = Field(default_factory=utc_now_iso)
 
@@ -109,10 +116,12 @@ def features_from_launch(
     *,
     origin: FeaturesOrigin,
     profile: str | None = None,
+    source_config: SandboxLaunchConfiguration | None = None,
 ) -> SandboxFeatures:
     """Builds the record for a sandbox the backend just launched."""
     active = active_options(launch_values(req))
     t3 = bool(response.t3_port is not None or response.t3_url or response.t3_pair_url)
+    launch_config = launch_config_from_request(req, source_config=source_config)
     return SandboxFeatures(
         sandbox_id=response.sandbox_id,
         sandbox_name=response.sandbox_name,
@@ -130,4 +139,5 @@ def features_from_launch(
         modal=bool(req.modal),
         sops=bool(req.sops),
         t3_persist=bool(t3 and not req.testing),
+        launch_config=launch_config,
     )

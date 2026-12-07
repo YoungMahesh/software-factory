@@ -147,6 +147,22 @@ class TestSandboxWebDashboardUpdates(unittest.TestCase):
     @patch("sandbox.snapshots.record_snapshot")
     @patch("modal.Sandbox.from_id")
     def test_capture_snapshot_measures_and_persists_rootfs_bytes(self, mock_from_id, mock_record):
+        from sandbox.apps._features import SandboxFeatures
+        from sandbox.apps._store import get_default_store
+        from sandbox.launch_options import SandboxLaunchConfiguration
+
+        get_default_store().record_sandbox_features(
+            SandboxFeatures(
+                sandbox_id="sb-sized",
+                sandbox_name="sized",
+                launch_config=SandboxLaunchConfiguration(
+                    vm=False, memory=None, modal=False, sops=False,
+                    react_native=False, metro_port=8081, no_cloudflare=False,
+                    xfce=False, xfce_port=3000, xfce_password=None,
+                    testing=False, repo=None, github_branch=None,
+                ),
+            )
+        )
         mock_sb = MagicMock()
         mock_from_id.return_value = mock_sb
 

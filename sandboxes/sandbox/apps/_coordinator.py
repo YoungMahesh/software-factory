@@ -16,8 +16,9 @@ from sandbox.deployments import activity
 from sandbox.env_store import resolve_gh_token
 from sandbox.launcher import launch_sandbox
 from sandbox.lifecycle import terminate_sandbox
+from sandbox.launch_options import parse_launch_configuration
 from sandbox.profiles import get_client_for_profile
-from sandbox.snapshots import list_snapshots
+from sandbox.snapshots import list_snapshots, snapshot_summary_view
 
 from ._github_repos import (
     CachedGitHubRepo,
@@ -343,8 +344,12 @@ class LaunchCoordinator:
         snapshots: dict[str, dict[str, Any]],
         *,
         liveness_cache: dict[tuple[str, str | None], Literal["running", "terminated", "unknown"]] | None = None,
+        snapshotable_sandboxes: set[str] | None = None,
     ) -> FactoryAppView:
         snap = snapshots.get(app.sandbox_id or "") if app.sandbox_id else None
+        snap_view = snapshot_summary_view(snap) if snap else None
+        snapshot_restorable = bool(snap_view and snap_view.get("restorable"))
+        snapshot_launch_config = snap_view.get("launch_config") if snapshot_restorable else None
         if app.status == "provisioning":
             runtime_status = "provisioning"
         elif app.status == "failed":
@@ -360,6 +365,9 @@ class LaunchCoordinator:
             runtime_status=runtime_status,
             snapshot_image_id=(snap or {}).get("image_id"),
             snapshot_name=(snap or {}).get("name"),
+            snapshot_restorable=snapshot_restorable,
+            snapshot_launch_config=snapshot_launch_config,
+            sandbox_snapshotable=bool(app.sandbox_id and snapshotable_sandboxes is not None and app.sandbox_id in snapshotable_sandboxes),
         )
 
     def get_app_with_status(self, app_id: str, *, profile: str | None = None) -> FactoryAppView | None:
@@ -368,7 +376,9 @@ class LaunchCoordinator:
         if app is None:
             return None
         snapshots = self._snapshot_index(profile=profile or app.profile)
-        return self._to_app_view(app, snapshots)
+        features = self.store.get_sandbox_features(app.sandbox_id) if app.sandbox_id else None
+        snapshotable = {app.sandbox_id} if (app.sandbox_id and parse_launch_configuration(features.launch_config if features else None) is not None) else set()
+        return self._to_app_view(app, snapshots, snapshotable_sandboxes=snapshotable)
 
     def list_apps_with_status(self, *, profile: str | None = None) -> list[FactoryAppView]:
         """Lists Factory Apps, auto-pruning ready apps whose sandbox is confirmed terminated."""
@@ -399,7 +409,15 @@ class LaunchCoordinator:
 
         remaining = self.store.list_apps() if pruned_sandboxes else apps
         snapshots = self._snapshot_index(profile=profile)
-        return [self._to_app_view(app, snapshots, liveness_cache=liveness_cache) for app in remaining]
+        snapshotable = {
+            rec.sandbox_id
+            for rec in self.store.list_sandbox_features()
+            if parse_launch_configuration(rec.launch_config) is not None
+        }
+        return [
+            self._to_app_view(app, snapshots, liveness_cache=liveness_cache, snapshotable_sandboxes=snapshotable)
+            for app in remaining
+        ]
 
     def open_factory_app(self, app_id: str) -> OpenAppResponse:
         """Mints a fresh short-lived pairing token for a running Factory App's T3 chat."""

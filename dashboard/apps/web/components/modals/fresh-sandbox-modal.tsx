@@ -1,7 +1,13 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
-import type { LaunchResponse, ProfileInfo } from "@dashboard/types";
+import {
+  buildFreshOptionPayload,
+  initialFreshOptionValues,
+  type LaunchOptionValues,
+  type LaunchResponse,
+  type ProfileInfo,
+} from "@dashboard/types";
 import { Box, Code2, Loader2, Plus, X } from "lucide-react";
 import { consumeSseStream, copyToClipboard, extractApiError } from "@/lib/format";
 import { resolveT3ConnectLaunchRequest, t3ConnectDefaultEnabled, type T3ConnectView } from "@/lib/t3-connect";
@@ -9,6 +15,7 @@ import { createSignInPreviewObserver, emptySignInPreview, reviewedSignInPreview 
 import { BlockedNotice } from "@/components/blocked-notice";
 import { useBlockedReason } from "@/hooks/use-setup-checklist";
 import { LaunchSignInPreview } from "./launch-sign-in-preview";
+import { FreshDialogLaunchOptions, ProfileOptionSelect } from "./launch-option-controls";
 
 export interface FreshSandboxModalProps {
   open: boolean;
@@ -41,14 +48,15 @@ function FreshSandboxModalContent({
   const defaultProfile = selectedProfile !== "all" ? selectedProfile : activeProf;
 
   const [mode, setMode] = useState<"repo" | "standalone">("repo");
-  const [profile, setProfile] = useState(defaultProfile);
+  const [optionValues, setOptionValues] = useState<LaunchOptionValues>(() => ({
+    ...initialFreshOptionValues(),
+    profile: defaultProfile,
+  }));
+  const profile = typeof optionValues.profile === "string" ? optionValues.profile : "";
   const [repo, setRepo] = useState(defaultRepository);
   const [githubBranch, setGithubBranch] = useState("main");
   const [name, setName] = useState("");
   const [testing, setTesting] = useState(false);
-  const [fullClone, setFullClone] = useState(false);
-  const [vm, setVm] = useState(true);
-  const [memory, setMemory] = useState<number | null>(1);
   // Follows the sign-in state until the operator touches the checkbox, then keeps their choice.
   const [t3ConnectChoice, setT3ConnectChoice] = useState<boolean | null>(null);
   const t3ConnectRequested = t3ConnectChoice ?? t3ConnectDefaultEnabled(t3Connect);
@@ -96,13 +104,9 @@ function FreshSandboxModalContent({
           repo: mode === "repo" ? repo.trim() : null,
           github_branch: githubBranch.trim() || "main",
           testing,
-          full_clone: fullClone,
           name: name.trim() || null,
-          profile: profile || null,
-          vm,
-          memory: vm ? memory : null,
-          no_cloudflare: false,
           t3_connect: resolveT3ConnectLaunchRequest(t3Connect, t3ConnectRequested),
+          ...buildFreshOptionPayload(optionValues, mode),
         }),
       });
 
@@ -197,23 +201,13 @@ function FreshSandboxModalContent({
               </button>
             </div>
 
-            <div>
-              <label className="block text-xs font-medium text-muted mb-1">
-                Target Modal Profile Workspace
-              </label>
-              <select
-                value={profile}
-                onChange={(e) => setProfile(e.target.value)}
-                className="w-full bg-surface-soft border border-hairline rounded-lg px-3 py-2 text-base sm:text-sm text-ink focus:outline-none focus:border-primary"
-              >
-                {profiles.map((p) => (
-                  <option key={p.name} value={p.name}>
-                    {p.name}
-                    {p.active ? " (active)" : ""}
-                  </option>
-                ))}
-              </select>
-            </div>
+            <ProfileOptionSelect
+              profiles={profiles}
+              value={profile}
+              onChange={(nextProfile) =>
+                setOptionValues((prev) => ({ ...prev, profile: nextProfile }))
+              }
+            />
 
             {mode === "repo" ? (
               <div className="space-y-3">
@@ -265,15 +259,11 @@ function FreshSandboxModalContent({
                     />
                     <span>Target repository with test- prefix in default org</span>
                   </label>
-                  <label className="flex items-center gap-2 text-xs text-body cursor-pointer select-none">
-                    <input
-                      type="checkbox"
-                      checked={fullClone}
-                      onChange={(e) => setFullClone(e.target.checked)}
-                      className="rounded border-hairline text-primary focus:ring-0"
-                    />
-                    <span>Full Git clone (bypass depth 50 limit)</span>
-                  </label>
+                  <FreshDialogLaunchOptions
+                    scope="repo"
+                    values={optionValues}
+                    onChange={setOptionValues}
+                  />
                 </div>
               </div>
             ) : (
@@ -294,47 +284,11 @@ function FreshSandboxModalContent({
               </div>
             )}
 
-            <div className="p-3 bg-surface-soft border border-hairline rounded-xl space-y-2">
-              <label className="flex items-center justify-between gap-3 text-xs text-ink cursor-pointer select-none">
-                <div>
-                  <div className="font-medium">Linux VM Sandbox Mode</div>
-                  <div className="text-muted text-[11px]">
-                    Enables virtualized hardware and Docker daemon
-                  </div>
-                </div>
-                <input
-                  type="checkbox"
-                  checked={vm}
-                  onChange={(e) => {
-                    const checked = e.target.checked;
-                    setVm(checked);
-                    if (checked && !memory) setMemory(1);
-                  }}
-                  className="rounded border-hairline text-primary focus:ring-0 flex-shrink-0"
-                />
-              </label>
-              {vm && (
-                <div className="pt-2 border-t border-hairline">
-                  <label className="block text-[11px] font-medium text-muted mb-1">
-                    Swap base (GB)
-                  </label>
-                  <input
-                    type="number"
-                    min={1}
-                    max={16}
-                    value={memory ?? ""}
-                    onChange={(e) =>
-                      setMemory(e.target.value ? Number.parseInt(e.target.value, 10) : null)
-                    }
-                    placeholder="1"
-                    className="w-full sm:w-24 bg-canvas border border-hairline rounded px-2.5 py-1.5 sm:py-1 text-base sm:text-xs text-ink"
-                  />
-                  <p className="text-[11px] text-muted mt-1">
-                    The swapfile is 2 x this value. VM RAM is burstable up to 16 GB.
-                  </p>
-                </div>
-              )}
-            </div>
+            <FreshDialogLaunchOptions
+              scope="all"
+              values={optionValues}
+              onChange={setOptionValues}
+            />
 
             {t3Connect.status === "signed_in" && (
               <label className="flex items-start gap-2 rounded-lg border border-hairline bg-surface-soft px-3 py-2.5 text-xs text-body">

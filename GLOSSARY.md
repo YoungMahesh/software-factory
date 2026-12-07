@@ -235,6 +235,9 @@ _Avoid_: Capabilities, Compatibility key
 One entry of the table of things a Development Sandbox can be launched with (the VM runtime, XFCE, React Native, and so on). It declares the option's command-line flag, its effect on the launch environment, ports and startup stage once, and the command line, the launcher, the recorded Sandbox Features and the CLI reference derive from it (ADR 0150).
 _Avoid_: Launch flag, Sandbox switch
 
+**Sandbox Launch Configuration**:
+The resolved runtime and tooling choices used to start a Development Sandbox. A Filesystem Snapshot retains these choices so a new sandbox can start with the same configuration.
+
 **XFCE Desktop Sandbox**:
 A VM Sandbox with an XFCE graphical desktop available through noVNC Web Ingress.
 

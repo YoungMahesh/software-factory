@@ -32,7 +32,7 @@ from sandbox.config import (
 )
 from sandbox.profile_pool import sandbox_claims
 from sandbox.core import LaunchRequest, LaunchResponse, validate_launch_request
-from sandbox.launch_options import apply_launch_options, launch_values
+from sandbox.launch_options import apply_launch_options, launch_values, resolve_snapshot_launch_request
 from sandbox._sandbox_startup import STARTUP_READY_CHECK, _sandbox_has_t3, sandbox_startup_args, wait_for_startup
 from sandbox.agent_config._compiler import compile_claude_subagent_model, compile_files, resolve_effective_spec
 from sandbox.formatting import append_ssh_config, generate_ssh_config_snippet
@@ -144,6 +144,8 @@ class SandboxLauncher:
     ) -> RunningSandbox:
         """Provisions a Modal sandbox and executes the post-launch setup pipeline."""
         self._emit_log("▶ Validating launch request...")
+        if req.from_snapshot:
+            req, _ = resolve_snapshot_launch_request(req)
         validate_launch_request(req)
         repo_root = self._resolve_repo_root()
         dotenv_file = repo_root / ".env"

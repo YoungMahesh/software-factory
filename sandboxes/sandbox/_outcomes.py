@@ -23,6 +23,11 @@ import modal
 from sandbox import launcher, profiles, snapshots
 from sandbox.config import DEFAULT_SNAPSHOT_TIMEOUT
 from sandbox.core import LaunchRequest, LaunchResponse, SnapshotResponse
+from sandbox.launch_options import (
+    SandboxLaunchConfiguration,
+    SnapshotFrozenError,
+    resolve_snapshot_launch_request,
+)
 from sandbox.profile_pool import ProfilePreviewChanged
 
 logger = logging.getLogger(__name__)
@@ -42,7 +47,8 @@ def launch(
     """Launches a sandbox, records its Sandbox Features, and returns its connection metadata.
 
     `origin` names the surface that launched it (`sandboxes`, `snapshot` or `cli`).
-    A failure to record never fails a launch that already created the sandbox (ADR 0121).
+    A failure to record leaves the running sandbox intact, reports the failure, and blocks
+    later snapshot capture (ADR 0121, ADR 0164).
 
     When `profile` names a Modal Profile, its client is resolved first and the
     sandbox is created under it; without one the launcher resolves any
@@ -51,11 +57,17 @@ def launch(
     sandbox, or 500 for missing Factory Backend credentials and other failures.
     """
     client = _resolve_client(profile)
+    source_config: SandboxLaunchConfiguration | None = None
+    if req.from_snapshot:
+        try:
+            req, source_config = resolve_snapshot_launch_request(req)
+        except Exception as exc:
+            raise _launch_failure(exc) from exc
     try:
         _, response = launcher.launch_sandbox(req, client=client, log_cb=log_cb)
     except Exception as exc:
         raise _launch_failure(exc) from exc
-    _record_features(req, response, profile=profile, origin=origin)
+    _record_features(req, response, profile=profile, origin=origin, source_config=source_config, log_cb=log_cb)
     return response
 
 
@@ -71,7 +83,8 @@ def capture_snapshot(
     """Captures a filesystem snapshot of a running sandbox and records it.
 
     Without a `profile`, capture discovers the Modal Profile that owns the
-    sandbox. Raises HTTPException with status 500 for any capture failure.
+    sandbox. Raises HTTPException with status 409 when the sandbox lacks a complete
+    launch configuration, or 500 for any other capture failure.
     """
     try:
         result = snapshots.capture_sandbox_snapshot(
@@ -84,6 +97,11 @@ def capture_snapshot(
             echo=False,
         )
         return result.to_response()
+    except ValueError as exc:
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail=str(exc),
+        ) from exc
     except Exception as exc:
         logger.error("Failed to capture snapshot for %s: %s", sandbox_id, exc)
         raise HTTPException(
@@ -92,14 +110,40 @@ def capture_snapshot(
         ) from exc
 
 
-def _record_features(req: LaunchRequest, response: LaunchResponse, *, profile: str | None, origin: str) -> None:
+def _record_features(
+    req: LaunchRequest,
+    response: LaunchResponse,
+    *,
+    profile: str | None,
+    origin: str,
+    source_config: SandboxLaunchConfiguration | None = None,
+    log_cb: Callable[[str], None] | None = None,
+) -> None:
     try:
         from sandbox.apps._features import features_from_launch
         from sandbox.apps._store import get_default_store
 
-        get_default_store().record_sandbox_features(features_from_launch(req, response, origin=origin, profile=profile))
-    except Exception:
-        logger.exception("Could not record Sandbox Features for %s; it will not be offered in the Builder", response.sandbox_id)
+        features = features_from_launch(
+            req,
+            response,
+            origin=origin,
+            profile=profile,
+            source_config=source_config,
+        )
+        get_default_store().record_sandbox_features(features)
+    except Exception as exc:
+        logger.exception("Could not record Sandbox Features for %s; snapshot capture will be blocked", response.sandbox_id)
+        warning = (
+            "Sandbox launched and is running, but its launch configuration could not be saved "
+            f"({exc}). Snapshot capture is blocked for this sandbox; relaunch to enable snapshots."
+        )
+        response.launch_config_recorded = False
+        response.launch_config_warning = warning
+        if log_cb is not None:
+            try:
+                log_cb(f"⚠️ {warning}")
+            except Exception:
+                pass
 
 
 def _resolve_client(profile: str | None) -> modal.Client | None:
@@ -140,6 +184,7 @@ class FailureRule:
 # Ordered: the first matching row wins. ProfilePreviewChanged is a ValueError, so it precedes ValueError.
 _LAUNCH_FAILURE_RULES: tuple[FailureRule, ...] = (
     FailureRule(ProfilePreviewChanged, status.HTTP_409_CONFLICT),
+    FailureRule(SnapshotFrozenError, status.HTTP_409_CONFLICT),
     FailureRule(ValueError, status.HTTP_400_BAD_REQUEST),
     FailureRule(
         FileNotFoundError,
