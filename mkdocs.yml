@@ -254,6 +254,7 @@ nav:
     - '0165: Snapshot Workspace Target Persistence and Virtualenv Preservation': adr/0165-snapshot-workspace-target-persistence-and-venv-preservation.md
     - '0166: Dashboard Launch Dialogs Share Launch Options': adr/0166-dashboard-launch-dialogs-share-launch-options.md
     - '0167: T3 Connect Account Device Inventory and Explicit Removal': adr/0167-t3-connect-account-devices-and-explicit-removal.md
+    - '0168: The Factory Host Runs Its Own T3 Code Server': adr/0168-the-factory-host-runs-its-own-t3-code-server.md
 - Agent Guidelines:
   - Domain Documentation: agents/domain.md
   - Issue Tracker: agents/issue-tracker.md

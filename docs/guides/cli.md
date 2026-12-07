@@ -560,7 +560,7 @@ Keep the old Age key in Host Configuration throughout the rollback window. The m
 
 ## Resource Plane & VPS Infrastructure Deployment
 
-Running bare `modal-sandbox infra` prints help for its explicit subcommands (`deploy`, `dashboard`, `deployer`, `deployment-backend`, and `caddy`). All `infra` subcommands read `RESOURCE_PLANE_SSH_HOST`, `RESOURCE_PLANE_SSH_USER`, `RESOURCE_PLANE_SSH_PORT`, and `RESOURCE_PLANE_SSH_KEY` from the root `.env` or environment and target canonical `/opt/*` VPS directories. By default, image-based deploys pull prebuilt `:sha-<commit>` GHCR images (building on demand via `.github/workflows/images.yml` when absent); pass `--local-build` to upload local sources and build Docker images directly on the VPS instead.
+Running bare `modal-sandbox infra` prints help for its explicit subcommands (`deploy`, `dashboard`, `deployer`, `deployment-backend`, `t3-host`, and `caddy`). All `infra` subcommands read `RESOURCE_PLANE_SSH_HOST`, `RESOURCE_PLANE_SSH_USER`, `RESOURCE_PLANE_SSH_PORT`, and `RESOURCE_PLANE_SSH_KEY` from the root `.env` or environment and target canonical `/opt/*` VPS directories. By default, image-based deploys pull prebuilt `:sha-<commit>` GHCR images (building on demand via `.github/workflows/images.yml` when absent); pass `--local-build` to upload local sources and build Docker images directly on the VPS instead.
 
 ### `modal-sandbox infra deploy`
 Automates turnkey deployment of the persistent **Resource Plane** (PostgreSQL 16, SeaweedFS S3 object storage, and the **Resources Dashboard**) to `/opt/resource-plane` on a remote Linux VPS over SSH.
@@ -636,6 +636,18 @@ modal-sandbox infra deployment-backend upgrade --commit <40-character-commit>
 ```
 
 Options: `--host`, `--user`, `--port`, and `--key` override SSH settings; `--commit` selects the image/source revision. Actions are `bootstrap`, `deploy`, and `upgrade`. Upgrade refuses active deployment execution or maintenance.
+
+### `modal-sandbox infra t3-host`
+
+Deploys or upgrades the Factory Host's persistent T3 Code Server at `/opt/t3-host` and publishes it at `https://t3.<APPS_BASE_DOMAIN>` through the Host Ingress Proxy. The server runs the same pinned T3 Code release as the sandbox and backend images, keeps its state under `/opt/t3-host/state`, and mounts the operator's home, `/opt`, and the Docker socket for host administration (ADR 0168). The Factory Backend mounts the same state directory and lists or mints pairing links; the dashboard's **Factory Host** card exposes **T3Code**, **Generate**, and **Copy**.
+
+```bash
+modal-sandbox infra t3-host
+modal-sandbox infra t3-host --commit <40-character-commit>
+modal-sandbox infra t3-host --image ghcr.io/<owner>/software-factory-t3-host:sha-<commit>
+```
+
+Options: `--host`, `--user`, `--port`, `--key`, `--base-domain`, `--commit`, and `--image` override the corresponding `.env` values. Requires a bootstrapped Host Ingress Proxy wildcard and the `software-factory-t3-host` image from `.github/workflows/images.yml`.
 
 ### `modal-sandbox deployment`
 

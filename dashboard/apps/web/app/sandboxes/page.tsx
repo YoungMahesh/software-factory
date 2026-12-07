@@ -85,7 +85,7 @@ function SandboxCostDisplay({
 }
 
 export default function SandboxesPage() {
-  const { openSnapshot, openT3Links } = useDialogs();
+  const { openSnapshot, openT3Links, openHostT3Links } = useDialogs();
   const { selected: selectedProfile, loaded: profilesLoaded } = useModalProfile();
   const {
     sandboxes,
@@ -500,6 +500,24 @@ export default function SandboxesPage() {
             </tbody>
           </table>
         </div>
+      </div>
+
+      <div className="bg-surface-soft border border-hairline rounded-xl px-4 py-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3 shadow-2xs">
+        <div className="min-w-0">
+          <h2 className="text-sm font-semibold text-ink">Factory Host</h2>
+          <p className="mt-0.5 text-xs text-muted">
+            T3 Code Server for host administration. View or generate its pairing links.
+          </p>
+        </div>
+        <button
+          type="button"
+          onClick={openHostT3Links}
+          title="View or generate Factory Host T3 Code pairing links"
+          className="inline-flex items-center justify-center gap-1.5 px-3 py-2 rounded-lg bg-primary/10 hover:bg-primary/20 text-primary-active border border-primary/25 text-xs font-medium transition-colors"
+        >
+          <Link2 className="w-3.5 h-3.5" />
+          <span>T3Code</span>
+        </button>
       </div>
     </div>
   );

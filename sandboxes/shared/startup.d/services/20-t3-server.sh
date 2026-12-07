@@ -404,7 +404,6 @@ EOF
 
     echo "🏝️  Starting T3 Code server on port $T3_PORT..."
     nohup t3 serve --host 0.0.0.0 --port "$T3_PORT" --mode web "$TARGET_DIR" > /tmp/t3.log 2>&1 &
-    t3 auth pairing create --ttl 24h --json > /tmp/t3-pairing.json 2>/dev/null || true
 
     # Background daemon to continuously sync T3 Code usage records to the persistent volume (marker volumes only)
     if [ "${ENABLE_T3_PERSISTENCE:-1}" = "1" ] && [ -d "/root/.t3-storage" ]; then

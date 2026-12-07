@@ -68,6 +68,15 @@ describe("Sandboxes page", () => {
     expect(html).not.toContain("sb-2");
   });
 
+  it("offers the Factory Host T3Code button below the sandbox list", () => {
+    const html = renderWithDashboard(
+      createElement(SandboxesPage),
+      createDashboard({ path: "/sandboxes", initial: { inventory: { sandboxes } } }),
+    );
+    expect(html).toContain("Factory Host");
+    expect(html).toContain("View or generate Factory Host T3 Code pairing links");
+  });
+
   it("shows the T3 Connect account and each running sandbox's link from the module", () => {
     const html = renderWithDashboard(
       createElement(SandboxesPage),
