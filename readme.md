@@ -296,6 +296,8 @@ pnpm --dir dashboard-deployer build
 
 The Device Sign-in browser workflow check starts an isolated local dashboard with synthetic API responses and verifies discovery, approval, login callbacks, replacement, cancellation, sign-out, removal, and mobile layout. It needs an installed Chromium executable: `pnpm --dir dashboard/apps/web exec node scripts/verify-device-sign-ins.mjs --browser /path/to/chromium`. Add `--screenshots /path/to/output` to retain desktop/mobile images. It does not use real Connect or OpenAI credentials.
 
+The Issue workspace browser workflow check uses the same isolated dashboard with synthetic graph and Issue responses to verify internal SVG-node navigation, keyboard focus, Back to graph repository restoration, single-Issue refresh, and not-found/access-denied rendering: `pnpm --dir dashboard/apps/web exec node scripts/verify-issue-workspace.mjs --browser /path/to/chromium`. Add `--screenshots /path/to/output` to retain desktop/mobile images. It does not contact GitHub.
+
 For a fresh Software Factory repository sandbox with Modal tooling enabled, startup installs `requirements.txt`, including documentation dependencies. `--modal` requires valid `MODAL_TOKENS`. Existing or resumed sandboxes can install the current requirements manually.
 
 The [documentation homepage](docs/index.md) links the guides and architecture references. [Testing policy](testing.md), [Contributing](CONTRIBUTING.md), [security policy](SECURITY.md), [code of conduct](CODE_OF_CONDUCT.md), and [ADRs](docs/adr/index.md) describe project practices and decision history.

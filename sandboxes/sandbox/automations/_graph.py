@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import re
 from typing import Any, Iterable
+from urllib.parse import quote
 
 from ._models import Blocker, DependencyEdge, DependencyNode, IssueDependencyGraph
 
@@ -194,10 +195,12 @@ def _mermaid(
         )
         lines.append(f"  class {','.join(cyclic)} cycle")
     for node in nodes:
-        if node.url.startswith("https://github.com/"):
-            lines.append(
-                f'  click {ids[node.key]} "{node.url}" "Open Issue #{node.number}"'
-            )
+        destination = (
+            f"/automations/issues/{node.number}?repo={quote(node.repo, safe='')}"
+        )
+        lines.append(
+            f'  click {ids[node.key]} "{destination}" "Open Issue #{node.number}" _self'
+        )
     for position, edge in enumerate(edges):
         if edge.in_cycle:
             lines.append(f"  linkStyle {position} stroke:#d97706,stroke-width:2.5px")

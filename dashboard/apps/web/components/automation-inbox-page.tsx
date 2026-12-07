@@ -36,7 +36,7 @@ function IssueAction({ issue, onRun, onInspect, canRun }: { issue: AutomationIss
   return <button className={primary} disabled={blocked || !canRun} title={blocked ? "Resolve the blockers or restore the issue’s ready-for-agent state." : !canRun ? "Configure and check repository run settings first." : undefined} onClick={onRun}>Run issue</button>;
 }
 
-export default function AutomationInboxPage() {
+export default function AutomationInboxPage({ initialRepo = "" }: { initialRepo?: string }) {
   const inbox = useAutomationInbox();
   const auto = useAutomations();
   const factory = useFactorySettings();
@@ -47,16 +47,21 @@ export default function AutomationInboxPage() {
   const [advanced, setAdvanced] = useState(false);
   const [selectedRunId, setSelectedRunId] = useState<string | null>(null);
   const [settingsFormError, setSettingsFormError] = useState("");
-  const seedDefaultRepository = inbox.seedDefaultRepository;
   const settingsDraft = draft.repo === inbox.repo ? draft : (inbox.settings ?? { repo: inbox.repo });
   const settingsKey = `${inbox.repo}:${inbox.settings?.id ?? "new"}:${inbox.settings?.revision ?? 0}`;
   const toolsText = advancedDraft?.key === settingsKey ? advancedDraft.toolsText : JSON.stringify(inbox.settings?.required_tools ?? [], null, 2);
   const dockerfile = advancedDraft?.key === settingsKey ? advancedDraft.dockerfile : (inbox.settings?.dockerfile ?? "");
 
-  useEffect(() => { seedDefaultRepository(defaultRepo); }, [defaultRepo, seedDefaultRepository]);
+  const ensureRepository = inbox.seedDefaultRepository;
+  const selectRepository = inbox.selectRepository;
+
+  useEffect(() => {
+    if (initialRepo) selectRepository(initialRepo);
+    else ensureRepository(defaultRepo);
+  }, [defaultRepo, initialRepo, ensureRepository, selectRepository]);
 
   function chooseRepo(repo: string) {
-    inbox.selectRepository(repo);
+    selectRepository(repo);
     setShowSettings(false);
   }
 

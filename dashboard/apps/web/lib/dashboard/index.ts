@@ -19,6 +19,7 @@ import { createHostSignIns, type HostSignIns, type HostSignInsState } from "./ho
 import { createAutomationInbox, type AutomationInbox, type AutomationInboxState } from "./automation-inbox";
 import { createDecisions, type Decisions, type DecisionsState } from "./decisions";
 import { createAutomationGraph, type AutomationGraph, type AutomationGraphState } from "./automation-dependency-graph";
+import { createIssueWorkspace, type IssueWorkspace, type IssueWorkspaceState } from "./issue-workspace";
 
 export type { BrowserPort } from "./browser";
 
@@ -49,6 +50,7 @@ export interface Dashboard {
   automations: Automations;
   automationInbox: AutomationInbox;
   automationGraph: AutomationGraph;
+  issueWorkspace: IssueWorkspace;
   hostSignIns: HostSignIns;
   decisions: Decisions;
   /** Begin route-scoped behaviour and first-load fetching. Returns a function that stops it. */
@@ -84,6 +86,7 @@ export interface DashboardOptions {
     automations?: Partial<AutomationState>;
     automationInbox?: Partial<AutomationInboxState>;
     automationGraph?: Partial<AutomationGraphState>;
+    issueWorkspace?: Partial<IssueWorkspaceState>;
     hostSignIns?: Partial<HostSignInsState>;
     decisions?: Partial<DecisionsState>;
   };
@@ -143,6 +146,7 @@ export function createDashboard({
   const automations = createAutomations({ route, notify: feedback.notify }, initial.automations);
   const automationInbox = createAutomationInbox({ runs: automations }, initial.automationInbox);
   const automationGraph = createAutomationGraph({}, initial.automationGraph);
+  const issueWorkspace = createIssueWorkspace({}, initial.issueWorkspace);
   const hostSignIns = createHostSignIns({ notify: feedback.notify }, initial.hostSignIns);
   const decisions = createDecisions({ notify: feedback.notify }, initial.decisions);
 
@@ -191,6 +195,7 @@ export function createDashboard({
     automations,
     automationInbox,
     automationGraph,
+    issueWorkspace,
     hostSignIns,
     decisions,
     start() {

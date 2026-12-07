@@ -205,6 +205,7 @@ The API retains its existing `/api/apps` routes and `app_id` fields for Builder 
 | `POST` | `/api/automation-issues/run` | Basic | Revalidate the selected `repo`/`number` and reviewed `fingerprint`; return queued work, an updated specification requiring review, a blocker, or existing run/PR without duplicate execution |
 | `GET` | `/api/automation-issue-graph` | Basic | Read the retained per-repository Issue dependency graph and refresh timestamp from Factory state without contacting GitHub |
 | `POST` | `/api/automation-issue-graph/refresh` | Basic | Fetch every open Issue and its direct blockers, then atomically replace the saved graph; an incomplete fetch keeps the previous snapshot |
+| `GET` | `/api/issue-workspace/issue` | Basic | Read one open or closed Issue by catalog `repo` and `number`, independent of `ready-for-agent` and the retained graph; returns labels, full Markdown body, blocked-by/blocking context, fingerprint, and fetch time, with a useful `404` or `403` detail |
 | `GET` | `/api/automation-repository-settings` | Basic | Read the saved execution task for `repo` from Factory state without fetching GitHub Issues |
 | `PUT` | `/api/automation-repository-settings` | Basic | Save the repository's versioned execution task without enabling a schedule or starting a run |
 | `GET` | `/api/automations` | Basic | List Automation Tasks and recent runs |
