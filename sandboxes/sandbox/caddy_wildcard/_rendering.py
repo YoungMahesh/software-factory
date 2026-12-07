@@ -272,7 +272,7 @@ def render_wildcard_site(
             "\t\tpath /launch /snapshot /health /api/version /api/codex/profiles /api/claude/profiles "
             "/api/codex-admin/sandbox/reserve /api/codex-admin/sandbox/bind /api/codex-admin/sandbox/release "
             "/api/claude-admin/sandbox/reserve /api/claude-admin/sandbox/bind /api/claude-admin/sandbox/release "
-            "/api/internal/maintenance/*\n"
+            "/api/t3-usage/* /api/internal/maintenance/*\n"
             "\t}\n"
         )
         handles.append(

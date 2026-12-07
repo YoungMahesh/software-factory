@@ -455,6 +455,10 @@ def create_app(*, lifespan: Any | None = None) -> FastAPI:
     # Automation registration owns request-aware dashboard/scoped auth and must
     # not inherit the global dashboard Basic-auth dependency.
     app_instance.include_router(create_automations_router(_automation_service, management_permission=check_authentication))
+    # T3 usage sync routes accept only writer-scoped Bearer tokens; management endpoints use Basic Auth.
+    from sandbox.t3_usage import create_router as create_t3_usage_router
+
+    app_instance.include_router(create_t3_usage_router(management_permission=check_authentication))
     app_instance.include_router(codex_router)
     app_instance.include_router(claude_router)
     app_instance.add_middleware(MaintenanceMiddleware)

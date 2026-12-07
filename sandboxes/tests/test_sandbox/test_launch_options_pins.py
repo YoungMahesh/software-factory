@@ -208,10 +208,11 @@ def test_removed_launch_options_are_unknown(flag):
         create_parser().parse_args(["--name", "n", flag])
 
 
-def test_testing_launch_skips_history_volume_while_normal_launch_mounts_it():
+def test_testing_launch_skips_t3_persistence_while_normal_launch_enables_it():
     normal = run_case({})
     testing = run_case({"testing": True})
-    assert normal["volumes"]["/root/.t3-storage"] == "volume:t3code-usage-v2"
+    assert "/root/.t3-storage" not in normal["volumes"]
     assert "/root/.t3-storage" not in testing["volumes"]
+    assert "T3_USAGE_VOLUME" not in normal["env"]
     assert normal["env"]["ENABLE_T3_PERSISTENCE"] == "1"
     assert testing["env"]["ENABLE_T3_PERSISTENCE"] == "0"

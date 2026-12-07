@@ -11,6 +11,7 @@ from sandbox.host_config import _state
 EXCLUDED_SECRET_KEYS: dict[str, str] = {
     "codex_status_secret": "Generated for this Factory Backend; importing it would invalidate its running sandboxes.",
     "claude_status_secret": "Generated for this Factory Backend; importing it would invalidate its running sandboxes.",
+    "t3_usage_secret": "Generated for this Factory Backend; importing it would invalidate its running sandboxes.",
 }
 
 

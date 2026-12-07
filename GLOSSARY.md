@@ -263,8 +263,8 @@ The Development Sandbox from which a Filesystem Snapshot was captured. Its ident
 **Snapshot Registry**:
 The catalog of Filesystem Snapshots and their associated sandbox metadata. Removing a catalog entry does not delete the retained image.
 
-**T3 Code Persistent Storage Volume**:
-Persistent storage for T3 Code usage records, retained independently of a Development Sandbox's lifetime. It holds usage records only, not conversation history (ADR 0156).
+**T3 Code Persistent Storage Volume** (retired; superseded by the Factory Host `t3-usage/` store in ADR 0167):
+Historical Modal Volume (`t3code-usage-v1`/`v2`) for T3 Code usage records. Replaced by Factory Host-backed HTTPS storage (`<state_root>/t3-usage/`) keeping the `records-1` usage-only layout so sandboxes across Modal profiles share combined history (ADR 0156, ADR 0167).
 
 ### Agents, access, and sign-ins
 

@@ -17,7 +17,7 @@ Every new Development Sandbox includes the T3 Code server:
 - Starts the T3 Code server (`t3 serve`) on internal port `3775`.
 - Defaults new threads to isolated Git worktrees (`"defaultThreadEnvMode": "worktree"` in `/root/.t3/userdata/settings.json` when unset, and in the repository's root `t3.json`).
 - Stars the Orchestration Spec's `t3.favorites` entries in the T3 Code model menu when a new sandbox has no saved Favorites. A restored sandbox keeps the Favorites already saved in its `settings.json`.
-- Mounts `t3code-usage-v2` at `/root/.t3-storage` and synchronizes usage records only: per-sandbox usage-cache deltas, slim Antigravity usage data, and per-sandbox OpenCode databases. Claude/Codex transcripts and Antigravity message content are not copied. `--testing` launches skip the mount. Arbitrary repository files and worktrees require Git or filesystem snapshots.
+- Uses `/root/.t3-storage` synced with the Factory Host (`<state_root>/t3-usage/`) over writer-scoped HTTPS credentials (`T3_USAGE_URL`, `T3_USAGE_TOKEN`, `T3_USAGE_WRITER_ID`) and synchronizes usage records only: per-writer usage-cache deltas, slim Antigravity usage data, and per-writer OpenCode databases. Claude/Codex transcripts and Antigravity message content are not copied. `--testing` launches disable synchronization (`ENABLE_T3_PERSISTENCE=0`). Arbitrary repository files and worktrees require Git or filesystem snapshots.
 - Generates an encrypted pairing URL and prints an ASCII QR code in your terminal on launch.
 - Scan the QR code or click the pairing URL to connect your desktop app, browser, or mobile device directly to the sandbox.
 
@@ -50,11 +50,11 @@ Upstream T3 Code 0.1.12 reworked the OpenCode scan so the workspace read waits f
 
 ### Persistence and connection settings
 
-T3 uses port `3775`, the sandbox instance name as its SSH alias, and the `t3code-usage-v2` volume for usage records only. These are fixed launch settings. `--testing` launches do not mount the volume; Codex Sign-ins are configured independently. See [ADR 0156](../adr/0156-the-t3-code-persistent-storage-volume-keeps-usage-records-not-conversations.md).
+T3 uses port `3775`, the sandbox instance name as its SSH alias, and Factory Host `t3-usage/` persistence for usage records only. These are fixed launch settings. `--testing` launches omit usage persistence; Codex Sign-ins are configured independently. See [ADR 0156](../adr/0156-the-t3-code-persistent-storage-volume-keeps-usage-records-not-conversations.md) and [ADR 0167](../adr/0167-t3-usage-records-stored-on-factory-host.md).
 
 ### Changing the pinned T3 version
 
-The T3 version and SHA-256 are pinned in `sandboxes/shared/image/manifest.yaml` under `versions` and exposed as `T3_VERSION`, `T3_TAR_URL`, and `T3_SHA256` by `sandboxes/shared/image/_versions.py` (see [ADR 0152](../adr/0152-t3-code-is-part-of-every-development-sandbox.md) and [ADR 0162](../adr/0162-the-sandbox-image-is-declared-in-one-manifest.md)). Before changing them, make sure no sandbox is running and run `t3-usage-sync compact` under the old T3 version. This merges same-version usage-cache deltas into the base cache and deletes the compacted deltas. Then update the pin; T3's own cache migration can carry the history across versions.
+The T3 version and SHA-256 are pinned in `sandboxes/shared/image/manifest.yaml` under `versions` and exposed as `T3_VERSION`, `T3_TAR_URL`, and `T3_SHA256` by `sandboxes/shared/image/_versions.py` (see [ADR 0152](../adr/0152-t3-code-is-part-of-every-development-sandbox.md) and [ADR 0162](../adr/0162-the-sandbox-image-is-declared-in-one-manifest.md)). Before changing them, make sure no sandbox is running and run `modal-sandbox t3-usage compact` on the Factory Host (or `POST /api/t3-usage/compact`). This merges same-version usage-cache deltas into the base cache and deletes the compacted deltas. Then update the pin; T3's own cache migration can carry the history across versions.
 
 ### Codex subagent configuration
 

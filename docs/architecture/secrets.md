@@ -29,7 +29,7 @@ Modal documents [Secrets as environment injection](https://modal.com/docs/guide/
 | Claude saved login | With an assigned Claude Sign-in, a dedicated Modal Volume mounted at `/root/.claude-profile` (`CLAUDE_CONFIG_DIR`); otherwise local sandbox state |
 | Antigravity saved login | Authoritative account identity and reusable OAuth credentials in the Factory Host's private `factory.db` and its backups. Fresh hosted T3 sandboxes receive runtime credential copies; Antigravity Sign-ins have no exclusive Modal Volume. Dashboard responses contain metadata and login-attempt status, not reusable tokens |
 | OpenCode saved key | The host-wide OpenCode Go API key in the Factory Host's private `factory.db` and its backups, seeded once from `OPENCODE_GO_API_KEY`. Fresh hosted T3 launches receive it as `OPENCODE_GO_API_KEY`; OpenCode Sign-in has no exclusive Modal Volume. Dashboard responses contain only a masked hint and status, never the key |
-| T3 usage records | Stored in the `t3code-usage-v2` volume mounted at `/root/.t3-storage`; it keeps usage records only, not conversation history, and `--testing` launches do not mount it |
+| T3 usage records | Stored on the Factory Host under `<state_root>/t3-usage/` and synced over HTTPS (`T3_USAGE_TOKEN`) into `/root/.t3-storage`; keeps usage records only, not conversation history, and `--testing` launches receive no credentials |
 | T3 Connect account OAuth credentials | Factory Host's `factory.db` and its backups; not copied into sandboxes or returned to the browser |
 | T3 Connect sandbox credential | Only that sandbox's scoped environment credential and managed connector configuration, stored by its T3 Code Server |
 | Device Sign-in provider credentials | The selected non-Modal host's T3-managed ChatGPT secret store; Factory never imports reusable provider credentials or copies a sandbox Sign-in to the device |
@@ -43,7 +43,7 @@ Removing an environment variable from a shell does not erase copies already writ
 
 [Modal filesystem snapshots](https://modal.com/docs/guide/sandbox-snapshots) preserve filesystem state. They do not resume running processes. Files written by startup or an agent can include `.env`, the Repository Environment Cache, shell exports, provider credentials, and retained SOPS or Modal configuration.
 
-**A filesystem snapshot is not automatically safe to share.** The factory does not sanitize credential files before capture. Limit access as you would for the original sandbox, and use an independently prepared, inspected image when a credential-free environment is required. Mounted volumes have a separate lifecycle; terminating a sandbox does not remove saved Codex logins or T3 usage records from those volumes.
+**A filesystem snapshot is not automatically safe to share.** The factory does not sanitize credential files before capture. Limit access as you would for the original sandbox, and use an independently prepared, inspected image when a credential-free environment is required. Mounted provider volumes and the Factory Host `t3-usage/` store have separate lifecycles; terminating a sandbox does not remove saved Codex logins or T3 usage records.
 
 Resumption injects launch configuration again and reuses existing files. Fresh injection does not remove credentials already present in the image. See [snapshot behavior](snapshots.md) for restore and persistence details.
 

@@ -13,10 +13,11 @@ from typing import Any, Sequence
 import modal
 
 from sandbox.apps._sqlite import resolve_state_paths
-from sandbox.age_passphrase import NotDecryptable
+from sandbox.age_passphrase import NotDecryptable, looks_encrypted
 from sandbox.apps._sqlite_io import is_encrypted_backup
 from sandbox.apps._store import FactoryStateStore
 from sandbox.profiles import get_client_for_profile
+from sandbox.t3_usage import T3UsageStore
 
 LEGACY_STATE_VOLUME_NAME = "factory-state-v1"
 DEFAULT_HOST_DB_PATH = Path("/opt/sandbox-dashboard/.data/factory.db")
@@ -115,15 +116,44 @@ def build_parser() -> argparse.ArgumentParser:
         help="Encrypt the backup with a passphrase, in the age format (also opened by the standard `age -d`). "
              "Implied by --passphrase-file.",
     )
+    bak.add_argument(
+        "--no-t3-usage", action="store_true",
+        help="Skip writing the companion T3 usage archive when t3-usage/ exists beside factory.db.",
+    )
     _passphrase_options(bak)
 
     rst = sub.add_parser("restore", help="Verify and restore a SQLite backup into factory.db.")
     rst.add_argument("--db-path", default=None, help="Destination SQLite factory.db path.")
     rst.add_argument("--input", required=True, help="Backup file to restore: a plain SQLite backup or an encrypted one.")
+    rst.add_argument(
+        "--t3-usage-archive", default=None,
+        help="Optional companion T3 usage tarball archive to restore beside factory.db.",
+    )
+    rst.add_argument(
+        "--no-t3-usage", action="store_true",
+        help="Skip restoring any companion T3 usage archive.",
+    )
     _passphrase_options(rst)
     rst.add_argument("--yes", action="store_true", help="Confirm overwriting destination factory.db.")
 
     return parser
+
+
+def _companion_usage_path(output: Path, *, encrypted: bool) -> Path:
+    text = str(output)
+    stem = text[:-4] if text.endswith(".age") else text
+    suffix = ".t3-usage.tar.gz.age" if encrypted else ".t3-usage.tar.gz"
+    return Path(f"{stem}{suffix}")
+
+
+def _find_companion_usage_path(input_path: Path) -> Path | None:
+    text = str(input_path)
+    stem = text[:-4] if text.endswith(".age") else text
+    for suffix in (".t3-usage.tar.gz.age", ".t3-usage.tar.gz"):
+        candidate = Path(f"{stem}{suffix}")
+        if candidate.is_file():
+            return candidate
+    return None
 
 
 def main(argv: Sequence[str] | None = None) -> int:
@@ -147,27 +177,55 @@ def main(argv: Sequence[str] | None = None) -> int:
 
     if args.command == "backup":
         encrypt = args.encrypt or bool(args.passphrase_file)
+        usage_out: Path | None = None
         try:
             passphrase = _passphrase(args, confirm=not args.passphrase_file) if encrypt else None
             out = store.backup_to(args.output, passphrase)
-        except (ValueError, OSError, NotDecryptable) as exc:
+            usage_store = T3UsageStore(store.root_dir)
+            if not args.no_t3_usage and usage_store.root.is_dir():
+                usage_out = usage_store.backup_archive(
+                    _companion_usage_path(out, encrypted=encrypt), passphrase
+                )
+        except (ValueError, OSError, FileNotFoundError, NotDecryptable) as exc:
             parser.error(str(exc))
         if encrypt:
             print(f"Encrypted backup written and integrity-checked: {out} (mode 0600)")
         else:
             print(f"Backup written and integrity-checked: {out} (mode 0600)")
             print(PLAIN_BACKUP_WARNING, file=sys.stderr)
+        if usage_out is not None:
+            print(f"T3 usage archive written and integrity-checked: {usage_out} (mode 0600)")
         return 0
 
     if args.command == "restore":
         if not args.yes:
             parser.error(f"Pass --yes to confirm restoring '{args.input}' over '{db_path}'.")
+        usage_restored: Path | None = None
         try:
-            passphrase = _passphrase(args, confirm=False) if is_encrypted_backup(args.input) else None
-            store.restore_from(args.input, passphrase)
-        except (ValueError, OSError, NotDecryptable) as exc:
+            input_path = Path(args.input)
+            usage_in: Path | None = None
+            if not args.no_t3_usage:
+                if args.t3_usage_archive:
+                    usage_in = Path(args.t3_usage_archive)
+                    if not usage_in.is_file():
+                        raise FileNotFoundError(f"T3 usage archive not found: {usage_in}")
+                else:
+                    usage_in = _find_companion_usage_path(input_path)
+            db_encrypted = is_encrypted_backup(args.input)
+            usage_encrypted = bool(usage_in and looks_encrypted(usage_in.read_bytes()))
+            resolved_passphrase = (
+                _passphrase(args, confirm=False) if (db_encrypted or usage_encrypted) else None
+            )
+            store.restore_from(args.input, resolved_passphrase if db_encrypted else None)
+            if usage_in is not None:
+                usage_restored = T3UsageStore(store.root_dir).restore_archive(
+                    usage_in, resolved_passphrase if usage_encrypted else None
+                )
+        except (ValueError, OSError, FileNotFoundError, NotDecryptable) as exc:
             parser.error(str(exc))
         print(f"Restored and integrity-checked: {db_path}")
+        if usage_restored is not None:
+            print(f"Restored and integrity-checked T3 usage store: {usage_restored}")
         return 0
 
     return 2

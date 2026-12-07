@@ -323,6 +323,14 @@ The API retains its existing `/api/apps` routes and `app_id` fields for Builder 
 | `PUT` | `/api/host-config/modal-profiles/{name}/token` | Basic | Replace a profile's token ID and secret after Modal confirms them; the name and environment never change. |
 | `PUT` | `/api/host-config/modal-profiles/{name}/default` | Basic | Make one profile the default; exactly one profile is the default. |
 | `DELETE` | `/api/host-config/modal-profiles/{name}` | Basic | Remove a profile unless it is the default of several, or a running sandbox, Builder Workspace, or Sandbox Claim uses it; the error says which. |
+| `GET` | `/api/t3-usage/manifest` | Scoped bearer credential | List authoritative `records-1` usage files (`path`, `size`, `mtime_ns`, `sha256`); allowed read-only during maintenance. |
+| `GET` | `/api/t3-usage/bundle` | Scoped bearer credential | Download a gzip tarball snapshot of requested or all `records-1` usage files; allowed read-only during maintenance. |
+| `GET` | `/api/t3-usage/files/{rel_path}` | Scoped bearer credential | Download one allowed usage artifact (`X-Sha256`, `X-Mtime-Ns`); allowed read-only during maintenance. |
+| `PUT` | `/api/t3-usage/files/{rel_path}` | Scoped bearer credential | Upload one writer-scoped delta (`cache/deltas/<writer>.json`), `opencode/opencode-<writer>.db`, `cache/usage-model-rates.json`, or slim Antigravity DB (`conversations/*.db`); returns `503` during maintenance so sandboxes retry later. |
+| `POST` | `/api/t3-usage/tokens` | Basic | Issue a writer-scoped `T3_USAGE_TOKEN` and `T3_USAGE_WRITER_ID` for a sandbox launch. |
+| `GET` | `/api/t3-usage/status` | Basic | Inspect Factory Host `t3-usage/` layout, file count, total bytes, deltas, and OpenCode writers. |
+| `POST` | `/api/t3-usage/compact` | Basic | Merge `cache/deltas/*.json` into the base scan cache in `t3-usage/` and remove compacted deltas. |
+| `POST` | `/api/t3-usage/prune` | Basic | Remove expired `conversations/`, `opencode/`, and `cache/deltas/` artifacts older than `days` (default 92) while preserving the base scan cache. |
 
 For headless calls, `/launch` accepts `repo` or standalone `name`, plus the launch fields defined in `sandboxes/sandbox/core.py`. That module's `LaunchRequest` is sandbox launch configuration; the tracked Builder provisioning attempt is represented by `LaunchRequestRecord`. The dashboard `/api/sandboxes` payload adds a `mode` (`repo` or `standalone`) and supports its own subset of launch fields. `/snapshot` takes `sandbox_id`, optional `ttl_days` (30), `timeout` (180 seconds), and `terminate` (false).
 

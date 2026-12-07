@@ -28,6 +28,7 @@ from sandbox.config import (
     IDLE_TIMEOUT_SECS, TEST_BASELINE_REPO, TIMEOUT_SECS, resolve_factory_credentials, resolve_factory_root, resolve_timezone,
 )
 from sandbox.profile_pool import sandbox_claims
+from sandbox.t3_usage._tokens import mint_launch_usage_env
 from sandbox.core import LaunchRequest, LaunchResponse, validate_launch_request
 from sandbox.launch_options import apply_launch_options, launch_values, resolve_snapshot_launch_request
 from sandbox._sandbox_startup import STARTUP_READY_CHECK, _sandbox_has_t3, sandbox_startup_args, wait_for_startup
@@ -98,9 +99,11 @@ class SandboxLauncher:
         resolve_vault_bundle_fn: Callable[..., VaultBundle | None] | None = None,
         log_cb: Callable[[str], None] | None = None, repo_root: Path | None = None,
         sandbox_claims_fn: Callable[..., Any] | None = None,
+        mint_usage_env_fn: Callable[..., dict[str, str]] | None = None,
     ) -> None:
         self.client = client
         self.sandbox_claims_fn = sandbox_claims_fn or sandbox_claims
+        self.mint_usage_env_fn = mint_usage_env_fn or mint_launch_usage_env
         self.build_image_fn = build_image_fn or build_sandbox_image
         self.load_pubkey_fn = load_pubkey_fn or (lambda: host_config.ssh_public_key(load_ssh_pub_key))
         self.append_ssh_fn = append_ssh_fn or append_ssh_config
@@ -352,6 +355,8 @@ class SandboxLauncher:
 
         enabled = snapshot_t3 is not False
         config = {**os.environ, **creds.extra_env} if enabled else {}
+        if enabled and t3_persist_enabled:
+            env.update(self.mint_usage_env_fn(config, sandbox_name, self._emit_log))
         with self.sandbox_claims_fn(config, req, target_client, env, volumes, tags, self._emit_log, enabled=enabled) as claims:
             self._emit_log("🚀 Instantiating Modal Sandbox container...")
             startup_args = sandbox_startup_args(

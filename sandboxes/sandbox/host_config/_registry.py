@@ -143,6 +143,7 @@ REGISTRY = validate_registry(Registry((
     # Status secrets (ADR 0130, decision 7): generated on first use, an existing .env value imported once.
     Key("codex_status_secret", "Codex status secret", secret=True, generated=True, seed_env=("CODEX_STATUS_SECRET",)),
     Key("claude_status_secret", "Claude status secret", secret=True, generated=True, seed_env=("CLAUDE_STATUS_SECRET",)),
+    Key("t3_usage_secret", "T3 usage sync secret", secret=True, generated=True, seed_env=("T3_USAGE_SECRET",)),
     # SSH_AUTHORIZED_KEY in the environment never had an effect, so nothing is imported for it.
     Key("ssh_public_key", "Sandbox SSH public key", type="ssh-public-key", launch_env="SSH_AUTHORIZED_KEY", default=_tracked_ssh_public_key, validate=validators.ssh_public_key),
     # The runtime GitHub copy of the Factory Backend (ADR 0130, decision 6); the deployment copies stay in .env.

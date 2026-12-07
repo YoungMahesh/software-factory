@@ -46,12 +46,12 @@ Fresh and snapshot launches allocate available Codex and Claude Sign-ins from th
 
 | Data | Storage |
 | :--- | :--- |
-| T3 usage records | `t3code-usage-v2` mounted at `/root/.t3-storage`; startup merges per-sandbox usage-cache deltas and keeps slim Antigravity usage data and per-sandbox OpenCode databases |
+| T3 usage records | Synced from the Factory Host (`t3-usage/`) over HTTPS into local `/root/.t3-storage`; startup merges per-writer usage-cache deltas and keeps slim Antigravity usage data and per-writer OpenCode databases |
 | Codex saved authentication | Assigned Codex Sign-in volume mounted at `/root/.codex-profile`, configured independently from T3 history |
 | Claude saved authentication | Assigned Claude Sign-in volume mounted at `/root/.claude-profile` (`CLAUDE_CONFIG_DIR`), configured independently from T3 history |
 | Gradle cache and wrapper | `gradle-caches` at `/root/.gradle/caches` and `gradle-wrapper` at `/root/.gradle/wrapper` with `--react-native` |
 
-T3 usage-record synchronization is enabled by default and uses `t3code-usage-v2`. The volume keeps usage records only; conversation history stays with the sandbox and its Sign-in profile while it runs. `--testing` launches do not mount the volume. The volume is not a backup of arbitrary repository files or worktrees. Preserve source changes in Git or a filesystem snapshot. Codex Sign-in assignment has its own configuration; see [AI tooling](../guides/ai-tooling.md) and [ADR 0156](../adr/0156-the-t3-code-persistent-storage-volume-keeps-usage-records-not-conversations.md).
+T3 usage-record synchronization is enabled by default and stores authoritative `records-1` history on the Factory Host (`<state_root>/t3-usage/`), synced over HTTPS with writer-scoped Bearer tokens. The store keeps usage records only; conversation history stays with the sandbox and its Sign-in profile while it runs. `--testing` launches set `ENABLE_T3_PERSISTENCE=0` and receive no usage credentials. `/root/.t3-storage` is not a backup of arbitrary repository files or worktrees. Preserve source changes in Git or a filesystem snapshot. Codex Sign-in assignment has its own configuration; see [AI tooling](../guides/ai-tooling.md), [ADR 0156](../adr/0156-the-t3-code-persistent-storage-volume-keeps-usage-records-not-conversations.md), and [ADR 0167](../adr/0167-t3-usage-records-stored-on-factory-host.md).
 
 ## Credential handling
 
