@@ -74,7 +74,7 @@ def _request(url: str, method: str, body: dict | None, credential_id: str, crede
             payload = response.read(2 * 1024 * 1024)
     except HTTPError as exc:
         raise RuntimeError(f"Factory Backend request failed with HTTP {exc.code}") from None
-    except (URLError, TimeoutError) as exc:
+    except (URLError, TimeoutError):
         # Do not render request headers or the configured credential in diagnostics.
         raise RuntimeError("Could not reach the Factory Backend") from None
     try: return json.loads(payload.decode().replace(credential, "[REDACTED]"))

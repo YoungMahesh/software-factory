@@ -7,7 +7,7 @@ is shown as a name and a state, never as a value (ADR 0143, ADR 0148).
 
 from __future__ import annotations
 
-from dataclasses import dataclass, field
+from dataclasses import dataclass
 from typing import Literal
 
 Check = Literal["presence", "host-key", "domain", "admin-token"]

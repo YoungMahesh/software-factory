@@ -17,7 +17,7 @@ from typing import Any
 
 from sandbox.projects._comparison import ComparisonError, DecisionRefusedError, Proposal
 from sandbox.projects._comparison_store import ComparisonStore, StoredComparison
-from sandbox.projects._filing import FilingDeps, FilingError, build_deps
+from sandbox.projects._filing import FilingDeps, build_deps
 from sandbox.projects._leak_guard import GuardResult, check_issue
 from sandbox.projects._proposal_issue import LABELS, IssueText, compose_issue, filing_repository
 from sandbox.projects._registry import FeatureRegistry, load_registry

@@ -61,7 +61,6 @@ from sandbox.t3_connect import create_router as create_t3_connect_router, auto_l
 from sandbox.device_signins import create_router as create_device_signins_router
 from sandbox.snapshots import (
     delete_snapshot,
-    get_snapshot,
     list_snapshots,
     record_snapshot,
 )

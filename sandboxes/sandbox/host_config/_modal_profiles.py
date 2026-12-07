@@ -17,8 +17,6 @@ from ._state import ModalProfileEntry, Record
 
 logger = logging.getLogger(__name__)
 
-ENVIRONMENT_VARIABLES = ("MODAL_TOKEN_ID", "MODAL_TOKEN_SECRET", "MODAL_ENVIRONMENT")
-
 
 def _import_tokens(record: Record, environ: Mapping[str, str]) -> None:
     """Import the MODAL_TOKENS profiles offline, once; the one flagged ``active`` (else the first) is the default."""

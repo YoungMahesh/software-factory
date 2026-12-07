@@ -302,27 +302,6 @@ def ensure_worktree_or_app_thread(
     return str(thread_id), project_id, app_dir, None
 
 
-def ensure_project_and_start_thread(
-    sb: Any,
-    app: FactoryAppRecord,
-    app_dir: str,
-    *,
-    instance_id: str,
-    model: str,
-    thought_level: str | None,
-) -> tuple[str, str | None]:
-    """Registers app_dir with T3 and opens an idle thread (empty repo prompt) or starts a turn."""
-    thread_id, project_id, _, _ = ensure_worktree_or_app_thread(
-        sb,
-        app,
-        app_dir,
-        instance_id=instance_id,
-        model=model,
-        thought_level=thought_level,
-    )
-    return thread_id, project_id
-
-
 def mint_pairing_token(sb: Any) -> str:
     """Creates a 5-minute one-time pairing credential inside the sandbox."""
     rc, out, err = exec_in_sandbox(

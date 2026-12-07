@@ -87,10 +87,6 @@ def send(operation, *args, **kwargs):
     return local_tracker.dispatch(operation, *args, **kwargs)
 
 
-def current_activity():
-    return _current.get()
-
-
 def enabled():
     return (
         os.environ.get("FACTORY_MAINTENANCE_TRACKING") == "1"

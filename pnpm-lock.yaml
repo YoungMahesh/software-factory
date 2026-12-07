@@ -75,9 +75,6 @@ importers:
 
   dashboard/apps/web:
     dependencies:
-      '@dashboard/theme':
-        specifier: workspace:*
-        version: link:../../packages/theme
       '@dashboard/types':
         specifier: workspace:*
         version: link:../../packages/types
@@ -133,12 +130,6 @@ importers:
       vitest:
         specifier: ^5.0.0
         version: 5.1.1(@types/node@20.19.43)(vite@8.3.8(@types/node@20.19.43)(esbuild@0.28.2)(jiti@2.7.0)(tsx@4.23.15))
-
-  dashboard/packages/theme:
-    devDependencies:
-      typescript:
-        specifier: ^5
-        version: 5.9.3
 
   dashboard/packages/types:
     dependencies:

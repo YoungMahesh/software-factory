@@ -136,19 +136,3 @@ def export_modal_deployments(output: Path | str, *, recipient: str, identity: Pa
         with os.fdopen(fd, "wb") as stream:
             stream.write(encrypted.stdout)
         return summary
-
-
-def fence_legacy_controller() -> None:
-    """Close legacy job admission and verify every deployment worker has finished."""
-    import modal
-
-    state = modal.Function.from_name("sandbox-deployment-backend", "deployment_state_operation")
-    state.remote("begin_upgrade", (), {})
-    try:
-        for name in ("run_dashboard_deploy", "run_resources_deploy", "run_docs_deploy", "queue_dashboard_deploy"):
-            stats = modal.Function.from_name("sandbox-deployment-backend", name).get_current_stats()
-            if stats.num_running_inputs or stats.backlog:
-                raise RuntimeError("Wait for legacy deployment workers and queued calls to finish")
-    except Exception:
-        state.remote("open_admission", ("deployment-backend-upgrade",), {})
-        raise

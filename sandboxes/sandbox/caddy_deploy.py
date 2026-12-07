@@ -22,7 +22,6 @@ from sandbox.caddy_wildcard import (
     DEFAULT_RESOURCES_SUBDOMAIN,
     DEFAULT_S3_UPSTREAM,
     DEFAULT_WEB_UPSTREAM,
-    SITES_IMPORT_PATTERN,
     caddyfile_imports_sites,
     ensure_wildcard_caddy,
     format_caddy_route,
@@ -42,7 +41,6 @@ from sandbox.infra_deploy import (
     build_ssh_cmd,
     find_resource_plane_source_dir,
     resolve_vps_ssh_config,
-    sync_env_keys,
 )
 
 DEFAULT_CADDYFILE_PATH = "/opt/caddy/conf/Caddyfile"

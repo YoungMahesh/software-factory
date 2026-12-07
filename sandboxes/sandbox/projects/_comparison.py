@@ -16,7 +16,6 @@ from sandbox.projects._comparison_areas import AREA_IDS
 
 VERDICTS = ("same", "factory-better", "project-better", "differs-equal")
 CRITERIA = ("removes-dependency", "safer-default", "tests", "contracts")
-STATUSES = ("draft", "filed", "declined", "deferred")
 MAX_PROPOSALS = 5
 # Starting values (ADR 0142 decision 3 calls for a "short" reason and a general, evidenced proposal).
 LIMITS = {"reason": 300, "area_evidence": 1000, "title": 80, "evidence": 2000, "generality": 600}

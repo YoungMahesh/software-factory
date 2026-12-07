@@ -378,9 +378,6 @@ class SqlStateMixin:
             (name, ts, model.model_dump_json()),
         )
 
-    def _db_get_codex_record(self, conn: sqlite3.Connection, key: str) -> Any | None:
-        return self._db_get_profile_record(conn, key, "codex")
-
     def _db_get_profile_record(self, conn, key: str, provider: str) -> Any | None:
         if provider not in pool_ids():
             raise ValueError(f"Unsupported profile provider: {provider}")
@@ -388,9 +385,6 @@ class SqlStateMixin:
         model = import_module(f"sandbox.{provider}_login._models").Record
         row = conn.execute(f"SELECT data_json FROM {provider}_records WHERE record_key = ?", (key,)).fetchone()
         return self._parse_model(row[0], model, f"{provider} {key}") if row else None
-
-    def _db_put_codex_record(self, conn: sqlite3.Connection, key: str, record: Any) -> None:
-        self._db_put_profile_record(conn, key, record, "codex")
 
     def _db_put_profile_record(self, conn, key: str, record: Any, provider: str) -> None:
         if provider not in pool_ids():
@@ -414,9 +408,6 @@ class SqlStateMixin:
             ),
         )
 
-    def _db_get_codex_attempt(self, conn: sqlite3.Connection, attempt_id: str) -> Any | None:
-        return self._db_get_profile_attempt(conn, attempt_id, "codex")
-
     def _db_get_profile_attempt(self, conn, attempt_id: str, provider: str) -> Any | None:
         if provider not in pool_ids():
             raise ValueError(f"Unsupported profile provider: {provider}")
@@ -424,9 +415,6 @@ class SqlStateMixin:
         model = import_module(f"sandbox.{provider}_login._models").AttemptIndex
         row = conn.execute(f"SELECT data_json FROM {provider}_attempts WHERE attempt_id = ?", (attempt_id,)).fetchone()
         return self._parse_model(row[0], model, f"{provider}-attempt {attempt_id}") if row else None
-
-    def _db_put_codex_attempt(self, conn: sqlite3.Connection, attempt_id: str, index: Any) -> None:
-        self._db_put_profile_attempt(conn, attempt_id, index, "codex")
 
     def _db_put_profile_attempt(self, conn, attempt_id: str, index: Any, provider: str) -> None:
         if provider not in pool_ids():
