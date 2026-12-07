@@ -151,3 +151,21 @@ def test_open_guard_matches_real_run_marker_and_is_scoped_to_task(tmp_path):
     assert api.open_pr_guard(task) == "https://github.com/acme/widgets/pull/7"
     unrelated = task.model_copy(update={"id": "other-task"})
     assert api.open_pr_guard(unrelated) is None
+
+
+def test_issue_authorization_replaces_only_the_ready_label_requirement(tmp_path):
+    store = AutomationStore(tmp_path / "automation.db")
+    task = make_task(store)
+
+    def handler(request):
+        if request.url.path.endswith("/dependencies/blocked_by"):
+            return httpx.Response(200, json=[])
+        return httpx.Response(200, json={"number": 3, "state": "open", "title": "Issue",
+            "body": "Reviewed spec", "html_url": "https://github.com/acme/widgets/issues/3",
+            "updated_at": "now", "labels": [{"name": "bug"}]})
+
+    api = AutomationGitHub(FakeFactoryStore(), store, token_resolver=lambda: "token",
+                           http_transport=httpx.MockTransport(handler))
+
+    assert api.issue_snapshot(task, 3).status == "blocked"
+    assert api.issue_snapshot(task, 3, authorized=True).status == "ready"

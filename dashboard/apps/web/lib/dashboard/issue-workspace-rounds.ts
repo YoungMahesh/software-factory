@@ -4,12 +4,22 @@ import type {
   VerificationSession,
 } from "./issue-workspace-types";
 
-const ACTIVE_POLL_STATES = ["queued", "preparing", "verifying"] as const;
+const ACTIVE_POLL_STATES = [
+  "queued",
+  "preparing",
+  "verifying",
+  "implementing",
+  "checking",
+  "publishing",
+] as const;
 const BLOCKING_STATES = [
   "queued",
   "preparing",
   "verifying",
   "awaiting_answers",
+  "implementing",
+  "checking",
+  "publishing",
 ] as const;
 
 export const POLL_MS = 2500;

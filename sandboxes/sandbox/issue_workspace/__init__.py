@@ -2,6 +2,7 @@
 
 from ._baseline import GitBaseline
 from ._models import (
+    ImplementationBlocked,
     InvalidModel,
     IssueAccessDenied,
     IssueDependency,
@@ -28,6 +29,7 @@ from ._store import IssueWorkspaceStore
 
 __all__ = [
     "GitBaseline",
+    "ImplementationBlocked",
     "InvalidModel",
     "IssueAccessDenied",
     "IssueDependency",
