@@ -112,7 +112,7 @@ export function createDashboard({
     initial.inventory,
   );
   const modelFallback = createModelFallback(() => inventory.reloadSilently());
-  const t3Connect = createT3Connect({ route, notify: feedback.notify }, initial.t3Connect);
+  const t3Connect = createT3Connect({ route, notify: feedback.notify, confirm: feedback.confirm }, initial.t3Connect);
   const factorySettings = createFactorySettings({ notify: feedback.notify }, initial.factorySettings);
   const hostConfig = createHostConfig({ notify: feedback.notify, timezone }, initial.hostConfig);
   const connections = createConnections(

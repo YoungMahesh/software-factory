@@ -171,6 +171,107 @@ describe("T3 Connect account actions", () => {
 });
 
 describe("T3 Connect links", () => {
+  const device = { environment_id: "env-1", name: "host", linked_at: null, source: "factory_sandbox" as const, sandbox_id: "sb-1", profile: "alpha", link_status: "linked" as const };
+  const inventory = { devices: [device], capacity: { registered_count: 1, occupied_slots: null, max_slots: 3, plan: "free" as const, usage_known: false, limit_known: true }, fetched_at: "now" };
+  const removal = (inv = inventory, account = view({ links: [link("sb-1", { desired: false, status: "unlinked" })] })) => ({ removed_environment_id: "env-1", source: "factory_sandbox" as const, sandbox_id: "sb-1", account, inventory: inv, inventory_error: null });
+
+  it("refreshes devices only for an eligible account and preserves inventory on failure", async () => {
+    const calls = stubFetch((url) => url.endsWith("/devices") ? Response.json(inventory) : Response.json(view()));
+    const { t3 } = setup();
+    await t3.refreshDevices();
+    expect(calls).toHaveLength(0);
+    t3.snapshot();
+    const eligible = createT3Connect({ route: createRoute("/sandboxes"), notify: vi.fn() }, { view: view() });
+    await eligible.refreshDevices();
+    expect(eligible.snapshot().devices).toEqual(inventory);
+    vi.stubGlobal("fetch", vi.fn(async () => Response.json({ detail: "offline" }, { status: 503 })));
+    await eligible.refreshDevices();
+    expect(eligible.snapshot().devices).toEqual(inventory);
+  });
+
+  it("declines confirmation without sending and applies accepted removal inventory and account link", async () => {
+    const calls = stubFetch(() => Response.json(removal()));
+    const route=createRoute("/sandboxes");
+    const declined=createT3Connect({route,notify:vi.fn(),confirm:async()=>false},{view:view(),devices:inventory});
+    await declined.removeDevice(device); expect(calls).toHaveLength(0);
+    const t3=createT3Connect({route,notify:vi.fn(),confirm:async()=>true},{view:view({links:[link("sb-1")] }),devices:inventory});
+    await t3.removeDevice(device);
+    expect(t3.snapshot().devices?.devices).toEqual(inventory.devices);
+    expect(t3.snapshot().view.links[0]).toMatchObject({desired:false,status:"unlinked"});
+    expect(calls.map(c=>c.url)).toEqual(["/api/t3-connect/devices/env-1"]);
+  });
+
+  it("retains the device after failure and permits a skip-confirm retry", async () => {
+    let fail=true; const calls=stubFetch(()=>fail?Response.json({detail:"offline"},{status:503}):Response.json(removal({ ...inventory, devices: [], capacity: {...inventory.capacity,registered_count:0} })));
+    const t3=createT3Connect({route:createRoute("/sandboxes"),notify:vi.fn(),confirm:async()=>true},{view:view(),devices:inventory});
+    await t3.removeDevice(device); expect(t3.snapshot().devices?.devices).toHaveLength(1); expect(t3.snapshot().deviceRemovalErrors["env-1"]).toBeTruthy();
+    fail=false; await t3.removeDevice(device,{skipConfirm:true}); expect(calls.filter((call) => call.url.includes("/devices/env-1"))).toHaveLength(2); expect(t3.snapshot().devices?.devices).toHaveLength(0);
+  });
+
+  it("aborts device refreshes when leaving /sandboxes and fences stale refreshes behind removal", async () => {
+    const late = deferred<Response>();
+    const route = createRoute("/sandboxes");
+    const leaving = createT3Connect({ route, notify: vi.fn() }, { view: view() });
+    stubFetch(() => late.promise);
+    const pendingRefresh = leaving.refreshDevices();
+    route.set("/snapshots");
+    late.resolve(Response.json(inventory));
+    await pendingRefresh;
+    expect(leaving.snapshot().devices).toBeNull();
+
+    const stale = deferred<Response>();
+    const extDevice = { ...device, environment_id: "ext-1", source: "external_host" as const, sandbox_id: null, profile: null, link_status: null };
+    const extInventory = { ...inventory, devices: [extDevice] };
+    const emptyInventory = { ...inventory, devices: [], capacity: { ...inventory.capacity, registered_count: 0 } };
+    const calls = stubFetch((url, init) => {
+      if (init?.method === "DELETE") {
+        return Response.json({
+          removed_environment_id: "ext-1",
+          source: "external_host",
+          sandbox_id: null,
+          account: view(),
+          inventory: emptyInventory,
+          inventory_error: null,
+        });
+      }
+      return url === "/api/t3-connect/devices" ? stale.promise : Response.json(view());
+    });
+    const fenced = createT3Connect(
+      { route: createRoute("/sandboxes"), notify: vi.fn(), confirm: async () => true },
+      { view: view(), devices: extInventory },
+    );
+    const refreshCall = fenced.refreshDevices();
+    await fenced.removeDevice(extDevice);
+    stale.resolve(Response.json(extInventory));
+    await refreshCall;
+    expect(fenced.snapshot().devices?.devices).toEqual([]);
+    expect(calls.some((c) => c.init?.method === "DELETE" && c.url === "/api/t3-connect/devices/ext-1")).toBe(true);
+  });
+
+  it("clears devices on signed_out and blocks disconnect or link toggles while removing a device", async () => {
+    const del = deferred<Response>();
+    const calls = stubFetch((url, init) => {
+      if (init?.method === "DELETE") return del.promise;
+      if (url === "/api/t3-connect") return Response.json(view({ status: "signed_out", account: null }));
+      return Response.json(view());
+    });
+    const t3 = createT3Connect(
+      { route: createRoute("/sandboxes"), notify: vi.fn(), confirm: async () => true },
+      { view: view(), devices: inventory, deviceRemovalErrors: { "env-1": "old error" } },
+    );
+    const removing = t3.removeDevice(device);
+    await vi.waitFor(() => expect(t3.snapshot().removingDevices).toEqual(["env-1"]));
+    await t3.disconnect();
+    await t3.setSandboxLink("sb-1", true);
+    expect(calls.some((c) => c.url === "/api/t3-connect/disconnect")).toBe(false);
+    expect(calls.some((c) => c.url.includes("/t3-connect") && c.url.includes("sb-1"))).toBe(false);
+    del.resolve(Response.json(removal({ ...inventory, devices: [], capacity: { ...inventory.capacity, registered_count: 0 } })));
+    await removing;
+
+    await t3.refresh();
+    expect(t3.snapshot().devices).toBeNull();
+    expect(t3.snapshot().deviceRemovalErrors).toEqual({});
+  });
   it("keeps a link's in-flight change when an older status response lands, but applies the rest", async () => {
     const status = deferred<Response>();
     const toggle = deferred<Response>();
