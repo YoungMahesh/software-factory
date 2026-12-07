@@ -6,16 +6,18 @@ from fastapi import FastAPI
 from fastapi.testclient import TestClient
 import pytest
 
+from sandbox.apps import FactoryStateStore
 from sandbox.deployments import _admission
-from sandbox.deployments._state import DeploymentState, dispatch
 
 
 @pytest.fixture
 def tracked(tmp_path, monkeypatch):
-    state = DeploymentState(root_dir=tmp_path)
+    factory_db = tmp_path / "factory.db"
     monkeypatch.setenv("FACTORY_MAINTENANCE_TRACKING", "1")
-    monkeypatch.setattr(_admission, "_send_override", lambda op, *args, **kwargs: dispatch(state, op, args, kwargs))
-    return state
+    monkeypatch.setattr(_admission.local_tracker, "_store", lambda: FactoryStateStore(factory_db))
+    _admission.local_tracker.reset()
+    yield _admission.local_tracker
+    _admission.local_tracker.reset()
 
 
 def test_http_admission_lasts_for_handler_and_child_dispatch(tracked):
@@ -73,19 +75,15 @@ def test_admission_failure_is_closed_not_an_untracked_http_request(monkeypatch):
     called.assert_not_called()
 
 
-def test_service_upgrade_requires_idle_jobs_and_keeps_gate_closed_across_restart(tracked):
-    record = tracked.jobs("dashboard").create()
+def test_maintenance_gate_stays_closed_across_store_reload(tracked):
+    tracked.close_admission("deployment-backend-upgrade")
     with pytest.raises(RuntimeError):
-        tracked.begin_upgrade()
-    tracked.jobs("dashboard").update(record.deploy_id, status="failed")
-    tracked.begin_upgrade()
-    restarted = DeploymentState(root_dir=tracked.root_dir)
+        tracked.admit("new", "HTTP")
+    tracked.reset()
     with pytest.raises(RuntimeError):
-        restarted.admit("new", "HTTP")
-    with pytest.raises(Exception, match="upgraded"):
-        restarted.jobs("docs").create()
-    restarted.open_admission("deployment-backend-upgrade")
-    restarted.admit("new", "HTTP")
+        tracked.admit("new", "HTTP")
+    tracked.open_admission("deployment-backend-upgrade")
+    tracked.admit("new", "HTTP")
 
 
 def test_retried_worker_cannot_bypass_a_closed_gate_with_an_old_ticket(tracked):

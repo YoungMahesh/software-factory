@@ -75,9 +75,6 @@ importers:
 
   dashboard/apps/web:
     dependencies:
-      '@dashboard/theme':
-        specifier: workspace:*
-        version: link:../../packages/theme
       '@dashboard/types':
         specifier: workspace:*
         version: link:../../packages/types
@@ -134,12 +131,6 @@ importers:
         specifier: ^5.0.0
         version: 5.1.1(@types/node@20.19.43)(vite@8.3.8(@types/node@20.19.43)(esbuild@0.28.2)(jiti@2.7.0)(tsx@4.23.15))
 
-  dashboard/packages/theme:
-    devDependencies:
-      typescript:
-        specifier: ^5
-        version: 5.9.3
-
   dashboard/packages/types:
     dependencies:
       zod:
@@ -176,12 +167,6 @@ importers:
       '@repo/types':
         specifier: workspace:*
         version: link:../../packages/types
-      class-variance-authority:
-        specifier: ^0.7.1
-        version: 0.7.1
-      clsx:
-        specifier: ^2.1.1
-        version: 2.1.1
       dotenv:
         specifier: ^18.0.10
         version: 18.0.10
@@ -203,9 +188,6 @@ importers:
       react-dom:
         specifier: 19.2.8
         version: 19.2.8(react@19.2.8)
-      tailwind-merge:
-        specifier: ^3.7.1
-        version: 3.7.1
       tw-animate-css:
         specifier: ^1.4.0
         version: 1.4.0

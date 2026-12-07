@@ -35,14 +35,6 @@ export const ScratchpadNoteDetailViewSchema = z.object({
 });
 export type ScratchpadNoteDetailView = z.infer<typeof ScratchpadNoteDetailViewSchema>;
 
-export const ScratchpadSaveRequestSchema = z.object({
-  title: z.string().default(""),
-  content: z.string().min(1),
-  section: ScratchpadSectionSchema.default("raw"),
-  mode: z.literal("raw").nullable().optional(),
-});
-export type ScratchpadSaveRequest = z.infer<typeof ScratchpadSaveRequestSchema>;
-
 export const ScratchpadSaveResponseSchema = z.object({
   section: ScratchpadSectionSchema.optional().default("raw"),
   filename: z.string(),

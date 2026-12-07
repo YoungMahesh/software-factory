@@ -5,7 +5,6 @@ import json
 import time
 from datetime import datetime, timezone
 from pathlib import Path
-from typing import Any, Callable
 
 from sandbox.automations._github import AutomationGitHub
 from sandbox.automations._store import AutomationConflict
@@ -23,7 +22,6 @@ from ._state import (
     bundle_script,
     copy_resume,
     final_response,
-    get_attr_or_key,
     load_meta,
     request_id,
     save_meta,

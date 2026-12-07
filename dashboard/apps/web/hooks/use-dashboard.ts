@@ -14,9 +14,6 @@ export function useDashboardModules(): Dashboard {
 /** Report to the operator. Stable; never re-renders the caller. */
 export const useNotify = () => useDashboardModules().feedback.notify;
 
-/** Ask the operator to confirm. Stable; never re-renders the caller. */
-export const useConfirm = () => useDashboardModules().feedback.confirm;
-
 /** The pending toast and confirmation, for the viewport that renders them. */
 export const useFeedback = () => useModule(useDashboardModules().feedback);
 

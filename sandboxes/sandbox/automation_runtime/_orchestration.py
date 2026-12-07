@@ -13,7 +13,6 @@ from datetime import datetime, timezone
 from typing import Any
 
 _PHASES = {"discover", "implement", "verify"}
-_TERMINAL = {"done", "blocked"}
 
 
 def _text(value: Any) -> str:

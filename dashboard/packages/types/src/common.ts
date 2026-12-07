@@ -24,16 +24,3 @@ export const ProfileInfoSchema = z.object({
   environment: z.string().optional(),
 });
 export type ProfileInfo = z.infer<typeof ProfileInfoSchema>;
-
-export const ApiErrorDetailSchema = z.object({
-  detail: z.union([
-    z.string(),
-    z.object({
-      code: z.string().optional(),
-      message: z.string().optional(),
-      snapshot_image_id: z.string().nullable().optional(),
-      snapshot_name: z.string().nullable().optional(),
-    }),
-  ]),
-});
-export type ApiErrorDetail = z.infer<typeof ApiErrorDetailSchema>;

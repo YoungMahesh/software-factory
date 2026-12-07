@@ -3,7 +3,6 @@
 from __future__ import annotations
 
 import argparse
-import os
 from pathlib import Path
 import shlex
 import subprocess
@@ -12,16 +11,8 @@ from typing import Callable
 
 from sandbox._dashboard_env import (
     DASHBOARD_TARGET,
-    DEFAULT_DASHBOARD_COMPOSE_PROJECT,
-    DEFAULT_DASHBOARD_CONTAINER,
-    DEFAULT_DASHBOARD_REMOTE_DIR,
     DEFAULT_DEPLOYER_APP_SLUG,
-    DEFAULT_DEPLOYER_COMPOSE_PROJECT,
-    DEFAULT_DEPLOYER_CONTAINER,
-    DEFAULT_DEPLOYER_REMOTE_DIR,
     DEFAULT_DEPLOYER_SUBDOMAIN,
-    DEFAULT_DEPLOYER_UPSTREAM,
-    DEFAULT_FACTORY_BACKEND_CONTAINER,
     DEFAULT_INTERNAL_CONTROL_PLANE_URL,
     DEFAULT_INTERNAL_DEPLOYMENT_BACKEND_URL,
     DEFAULT_LEGACY_STAGING_APP_SLUG,
@@ -42,8 +33,6 @@ from sandbox.app_deploy._caddy import ensure_app_caddy_route, remove_app_caddy_r
 from sandbox.app_deploy._config import serialize_dotenv
 from sandbox.caddy_deploy import setup_reverse_proxy
 from sandbox.caddy_wildcard import (
-    DEFAULT_DASHBOARD_WEB_UPSTREAM,
-    DEFAULT_FACTORY_BACKEND_UPSTREAM,
     _write_remote_b64,
     resolve_apps_base_domain,
     resolve_cloudflare_dns_token,

@@ -10,7 +10,7 @@ from shared.app_staging import (
     stage_sandbox_runtime_into_image,
 )
 
-from ._manifest import DownloadStep, UvToolStep, manifest
+from ._manifest import UvToolStep, manifest
 from ._paths import SHARED_DIR
 from ._render import render_skills_commands, render_step, render_steps
 from ._tools import (
@@ -42,7 +42,6 @@ def _single_step(step_type, **match) -> tuple[str, ...]:
 
 
 RUFF_INSTALL_COMMAND = _single_step(UvToolStep, name="ruff")[0]
-SOPS_INSTALL_COMMANDS = _single_step(DownloadStep, destination="/usr/local/bin/sops")
 
 
 def load_ssh_pub_key() -> str:

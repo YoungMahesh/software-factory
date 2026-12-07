@@ -62,28 +62,8 @@ def _apply_layer(layer: LayerSpec, image: modal.Image) -> modal.Image:
     return image
 
 
-def _react_native_layer(image: modal.Image) -> modal.Image:
-    return _apply_layer(_layer("react_native"), image)
-
-
-def _t3_opencode_layer(image: modal.Image) -> modal.Image:
-    return _apply_layer(_layer("t3_opencode"), image)
-
-
-def _browser_layer(image: modal.Image) -> modal.Image:
-    return _apply_layer(_layer("browser"), image)
-
-
-def _modal_tooling_layer(image: modal.Image) -> modal.Image:
-    return _apply_layer(_layer("modal_tooling"), image)
-
-
 def _t3_runtime_layer(image: modal.Image) -> modal.Image:
     return _apply_layer(_layer("t3_runtime"), image)
-
-
-def _xfce_layer(image: modal.Image) -> modal.Image:
-    return _apply_layer(_layer("xfce"), image)
 
 
 # The order the layers are applied in is the order of their commands in the cached image: it is a fact of its

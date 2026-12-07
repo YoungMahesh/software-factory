@@ -17,7 +17,6 @@ from sandbox import db_host_client as _client_mod
 from sandbox.db_host_client import (
     DbHostClient,
     call_mcp_tool,
-    resolve_db_host_config,
     resolve_project_name,
 )
 from sandbox.staging_env import OBJECT_STORAGE_KEYS

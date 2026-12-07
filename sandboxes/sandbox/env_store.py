@@ -379,72 +379,6 @@ def resolve_sandbox_bundle(
     )
 
 
-class EnvStoreVault:
-    """Domain adapter encapsulating Central Config Store (env/) pull, push, and bundle operations."""
-
-    def __init__(
-        self,
-        org_name: str | None = None,
-        gh_token: str | None = None,
-        age_key: str | None = None,
-        vault_repo: str = DEFAULT_VAULT_REPO,
-    ):
-        self.org_name = resolve_gh_org(org_name)
-        self.gh_token = resolve_gh_token(gh_token)
-        self.age_key = resolve_age_key(age_key)
-        self.vault_repo = vault_repo
-
-    def resolve_sandbox_bundle(self, repo_name: str) -> VaultBundle | None:
-        """Resolves target repository sandbox secrets as an encapsulated VaultBundle."""
-        return resolve_sandbox_bundle(
-            repo_name=repo_name,
-            org_name=self.org_name,
-            gh_token=self.gh_token,
-            age_key=self.age_key,
-            env_repo_name=self.vault_repo,
-        )
-
-    def pull(
-        self,
-        repo_name: str | None = None,
-        dest_file: Path | None = None,
-        optional: bool = False,
-    ) -> bool:
-        """Pulls target repository environment secrets to a local .env destination."""
-        from scripts.pull_repo_env import pull_repo_env
-        return pull_repo_env(
-            repo_name=repo_name,
-            org_name=self.org_name,
-            dest_file=dest_file,
-            gh_token=self.gh_token,
-            age_key=self.age_key,
-            vault_repo=self.vault_repo,
-            optional=optional,
-        )
-
-    def push(
-        self,
-        repo_dir: Path,
-        env_file: Path | None = None,
-        repo_name: str | None = None,
-        dest_name: str | None = None,
-        allow_binary: bool = False,
-        push_all: bool = False,
-    ) -> PushResult:
-        """Encrypts and pushes local environment secrets to Central Config Store."""
-        return push_repo_env(
-            repo_dir=repo_dir,
-            env_file=env_file,
-            repo_name=repo_name,
-            org_name=self.org_name,
-            gh_token=self.gh_token,
-            dest_name=dest_name,
-            vault_repo=self.vault_repo,
-            allow_binary=allow_binary,
-            push_all=push_all,
-        )
-
-
 def detect_repo_name(repo_dir: Path | str | None = None) -> tuple[str | None, str]:
     """Detects GitHub owner and repository name from git remote origin."""
     path = Path(repo_dir) if repo_dir else Path.cwd()
@@ -467,5 +401,4 @@ from sandbox.env_store_push import (
     push_repo_env,
     push_repo_git_identity,
     run_sops_encrypt,
-    resolve_age_recipient,
 )

@@ -5,7 +5,7 @@ loadWorkspaceEnv();
 
 const nextConfig: NextConfig = {
   output: "standalone",
-  transpilePackages: ["@dashboard/theme", "@dashboard/types"],
+  transpilePackages: ["@dashboard/types"],
 };
 
 export default nextConfig;

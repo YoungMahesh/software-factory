@@ -1,4 +1,3 @@
-import { z } from "zod";
 import pg from "pg";
 import { getDatabase } from "./databases";
 import { ensureSystemReady } from "./bootstrap";
@@ -89,25 +88,3 @@ async function runQueryOnClient(
 		await client.end().catch(() => {});
 	}
 }
-
-// ==========================================
-// TanStack Start Server Function
-// ==========================================
-
-export const executeSqlSchema = z.object({
-	databaseId: z.string().uuid("Valid database ID required"),
-	query: z.string().min(1, "SQL query cannot be empty"),
-});
-
-export interface ExecuteSqlQueryFn {
-	(input: { data: { databaseId: string; query: string } } | { databaseId: string; query: string }): Promise<SqlExecutionResult>;
-	url: string;
-}
-
-export const executeSqlQueryFn: ExecuteSqlQueryFn = Object.assign(
-	async (input: { data: { databaseId: string; query: string } } | { databaseId: string; query: string }) => {
-		const data = "data" in input ? input.data : input;
-		return executeSqlQuery(data);
-	},
-	{ url: "/api/scratchpad" },
-);

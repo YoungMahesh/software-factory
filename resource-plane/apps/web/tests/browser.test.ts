@@ -10,10 +10,6 @@ import {
   uploadBucketObject,
   deleteBucketObject,
   getObjectContent,
-  listBucketObjectsFn,
-  uploadBucketObjectFn,
-  deleteBucketObjectFn,
-  getObjectContentFn,
 } from '../services/browser'
 import { db } from '../db/index'
 import { projects } from '../db/schema'
@@ -129,12 +125,5 @@ test('Object Browser Service Seam', async (t) => {
         return true
       },
     )
-  })
-
-  await t.test('Server functions are properly defined', async () => {
-    assert.strictEqual(typeof listBucketObjectsFn, 'function')
-    assert.strictEqual(typeof uploadBucketObjectFn, 'function')
-    assert.strictEqual(typeof deleteBucketObjectFn, 'function')
-    assert.strictEqual(typeof getObjectContentFn, 'function')
   })
 })

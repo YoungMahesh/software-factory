@@ -3,7 +3,6 @@
 import argparse
 import base64
 import json
-import os
 from pathlib import Path
 import sys
 import urllib.error
@@ -15,30 +14,21 @@ import modal
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
 from shared.image import (
-    REMOTE_STARTUP_SCRIPT,
     build_sandbox_image,
-    get_gradle_volumes,
     load_ssh_pub_key,
 )
 from sandbox.config import (
-    DEFAULT_METRO_PORT,
     DEFAULT_SNAPSHOT_TIMEOUT,
-    DEFAULT_WEB_PORT,
-    IDLE_TIMEOUT_SECS,
-    TIMEOUT_SECS,
     parse_env_file,
     resolve_factory_root,
     resolve_web_ui_credentials,
 )
 from sandbox.launch_options import launch_values
 from sandbox.cli import (
-    SnapshotTTLAction,
     append_ssh_config,
     capture_snapshot,
     create_parser,
     display_launch_summary,
-    generate_ascii_qr,
-    generate_ssh_config_snippet,
     print_access_info,
     print_snapshot_info,
     validate_args,

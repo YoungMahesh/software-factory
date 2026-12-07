@@ -8,10 +8,6 @@ from fastapi import HTTPException
 import httpx
 
 
-def uses_host_deployment_backend() -> bool:
-    return os.environ.get("FACTORY_BACKEND_LOCAL") == "1"
-
-
 def is_unconfigured_local_factory() -> bool:
     """A Local Factory (`pnpm run dev`, ADR 0131) with no Deployment Backend to forward to."""
     return os.environ.get("FACTORY_LOCAL_FACTORY") == "1" and not os.environ.get("DEPLOYMENT_BACKEND_URL")
