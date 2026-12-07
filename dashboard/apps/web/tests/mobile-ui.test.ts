@@ -82,7 +82,7 @@ const baseApp: FactoryAppView = {
 };
 
 describe("mobile-friendly Factory Dashboard UI", () => {
-  it("renders labeled Modal Profile switcher, Services drawer, and 9 tabs without header Refresh", () => {
+  it("renders labeled Modal Profile switcher, Services drawer, and 10 tabs without header Refresh", () => {
     mocks.pathname = "/providers";
     mocks.search = "provider=codex";
     const Shell = DashboardShell as unknown as ComponentType<{
@@ -105,6 +105,8 @@ describe("mobile-friendly Factory Dashboard UI", () => {
     expect(html).toContain("All Profiles");
     expect(html).toContain("Services");
     expect(html).toContain("Providers");
+    expect(html).toContain("Decisions");
+    expect(html).toContain("nav-tab-decisions");
     expect(html).toContain("nav-tab-projects");
     expect(html).toContain("nav-tab-providers");
     expect(html).toContain("Quotas");
@@ -117,7 +119,7 @@ describe("mobile-friendly Factory Dashboard UI", () => {
     expect(html).toContain("overflow-x-clip");
     expect(html).not.toContain("overflow-x-hidden");
     expect(html).not.toContain("Refresh All");
-    expect(html.match(/id="nav-tab-/g)).toHaveLength(9);
+    expect(html.match(/id="nav-tab-/g)).toHaveLength(10);
   });
 
   it("shows one Providers nav item in place of the three per-provider Profiles items", () => {

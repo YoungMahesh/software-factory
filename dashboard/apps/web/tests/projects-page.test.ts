@@ -1,7 +1,13 @@
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
-import { ProjectsSchema } from "@dashboard/types";
+import {
+  AdoptionPreviewSchema,
+  ProjectDetailSchema,
+  ProjectDetectionSchema,
+  ProjectProvisionResultSchema,
+  ProjectsSchema,
+} from "@dashboard/types";
 import { ProjectsPage } from "@/components/projects-page";
 
 const projects = [{
@@ -17,6 +23,58 @@ describe("Projects page", () => {
     expect(ProjectsSchema.parse(projects)).toEqual(projects);
   });
 
+  it("validates interactive project detail, detection, preview, and provision schemas", () => {
+    const detail = ProjectDetailSchema.parse({
+      repo: "example-service",
+      features: [{ id: "web", version: "2.0.0", verified_commit: "c".repeat(40) }],
+      feature_catalog: [
+        { id: "web", version: "2.0.0", requires: [], detectable: true, provisionable: false, verifiable: true },
+        { id: "database", version: "1.2.0", requires: ["web"], detectable: true, provisionable: true, verifiable: true },
+      ],
+      decisions: [],
+      integration_apps: [],
+      provision_readiness: { ready: false, missing: ["RESOURCE_PLANE_DOMAIN"] },
+    });
+    expect(detail.provision_readiness.missing).toEqual(["RESOURCE_PLANE_DOMAIN"]);
+
+    const detection = ProjectDetectionSchema.parse({
+      repository: "example-org/example-service",
+      connected: true,
+      default_branch: "main",
+      commit: "c".repeat(40),
+      services: [{ feature: "database", adopted: false, libraries: ["pg"], files: ["src/db/index.ts"] }],
+      unrecognized_libraries: [{ library: "mongoose", suggested_feature: "database", files: ["src/mongo.ts"] }],
+    });
+    expect(detection.services[0].libraries).toEqual(["pg"]);
+
+    const preview = AdoptionPreviewSchema.parse({
+      repo: "example-service",
+      requested_features: ["auth"],
+      dependencies: ["web", "database"],
+      all_features: ["web", "database", "auth"],
+      provisionable_features: ["database", "auth"],
+      unverified_features: ["web", "database", "auth"],
+      signup_emails: ["operator@example.com"],
+      resources: [{ feature: "database", kind: "postgres", name: "example-service-db", env_keys: "DATABASE_URL" }],
+      exact_text: "Adopt features for example-service",
+      sha256: "d".repeat(64),
+    });
+    expect(preview.all_features).toEqual(["web", "database", "auth"]);
+
+    const provision = ProjectProvisionResultSchema.parse({
+      repo: "example-service",
+      decision_id: "adopt-example-service",
+      confirmed_features: ["web", "database", "auth"],
+      resource_plane_project: "example-service",
+      resources: [{ feature: "database", kind: "postgres", name: "example-service-db", created: true }],
+      added_keys: ["DATABASE_URL", "BETTER_AUTH_SECRET"],
+      kept_keys: [],
+      replaced_keys: [],
+      wrote_staging_env: true,
+    });
+    expect(provision.wrote_staging_env).toBe(true);
+  });
+
   it("lists each connected project and its recorded features", () => {
     const html = renderToStaticMarkup(createElement(ProjectsPage, { projects, error: null }));
     expect(html).toContain("loan-tracker");
@@ -25,6 +83,86 @@ describe("Projects page", () => {
     expect(html).toContain("aaaaaaa");
     expect(html).toContain("database");
     expect(html).toContain("1.2.0");
+  });
+
+  it("renders Connect, Detect evidence, Provision readiness, Decision card, and Step-4 launcher", () => {
+    const sampleProjects = [{
+      repo: "example-service",
+      features: [{ id: "web", version: "2.0.0", verified_commit: "c".repeat(40) }],
+    }];
+    const sha = "e".repeat(64);
+    const html = renderToStaticMarkup(
+      createElement(ProjectsPage, {
+        projects: sampleProjects,
+        error: null,
+        initialRepo: "example-service",
+        initialDetail: {
+          repo: "example-service",
+          features: [{ id: "web", version: "2.0.0", verified_commit: "c".repeat(40) }],
+          feature_catalog: [
+            { id: "web", version: "2.0.0", requires: [], detectable: true, provisionable: false, verifiable: true },
+            { id: "database", version: "1.2.0", requires: ["web"], detectable: true, provisionable: true, verifiable: true },
+            { id: "auth", version: "1.0.0", requires: ["web", "database"], detectable: true, provisionable: true, verifiable: true },
+          ],
+          decisions: [
+            {
+              id: "adopt-example-service-1",
+              kind: "project-feature-adoption",
+              subject: "example-service",
+              repo: "example-service",
+              title: "Confirm adoption for example-service",
+              exact_text: "Confirm web + database + auth for example-service",
+              sha256: sha,
+              sha256_valid: true,
+              who_may_answer: "operator",
+              state: "approved",
+              created_at: "2026-12-06T00:00:00Z",
+              answered_at: "2026-12-06T00:05:00Z",
+              answered_by: "operator",
+              answer: { decision: "approved", expected_sha256: sha },
+              evidence: [{ label: "Scan", detail: "pg in src/db.ts", url: null }],
+              leak_check: null,
+              details: { features: ["web", "database", "auth"] },
+            },
+          ],
+          integration_apps: [],
+          provision_readiness: { ready: false, missing: ["RESOURCE_PLANE_DOMAIN"] },
+        },
+        initialDetection: {
+          repository: "example-org/example-service",
+          connected: true,
+          default_branch: "main",
+          commit: "c".repeat(40),
+          services: [{ feature: "database", adopted: false, libraries: ["pg"], files: ["src/db.ts"] }],
+          adopted: [],
+          stale: [],
+          behind: [],
+          unrecognized_libraries: [{ library: "mongoose", suggested_feature: "database", files: ["src/mongo.ts"] }],
+          legacy_entries: [],
+          unknown_entries: [],
+          feature_catalog: [],
+        },
+        initialProvisionResult: {
+          repo: "example-service",
+          decision_id: "adopt-example-service-1",
+          confirmed_features: ["web", "database", "auth"],
+          resource_plane_project: "example-service",
+          resources: [{ feature: "database", kind: "postgres", name: "example-service-db", created: true }],
+          added_keys: ["DATABASE_URL", "SIGNUP_ALLOWLIST"],
+          kept_keys: [],
+          replaced_keys: [],
+          wrote_staging_env: true,
+        },
+      }),
+    );
+    expect(html).toContain("Connect an existing repository");
+    expect(html).toContain("Step 2 &amp; 3 — Detect features, confirm &amp; provision");
+    expect(html).toContain("src/db.ts");
+    expect(html).toContain("mongoose");
+    expect(html).toContain("RESOURCE_PLANE_DOMAIN");
+    expect(html).toContain("Host provisioning complete for");
+    expect(html).toContain("DATABASE_URL, SIGNUP_ALLOWLIST");
+    expect(html).toContain("Step 4 — Launch integration sandbox ($connect-project)");
   });
 
   it("shows the empty and error states without a project name", () => {

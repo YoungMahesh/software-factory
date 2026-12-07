@@ -156,6 +156,7 @@ export const FactoryAppRecordSchema = z.object({
   database_name: z.string().nullable().optional(),
   dev_port: z.number().int().nullable().optional(),
   requested_sandbox_id: z.string().nullable().optional(),
+  decision_id: z.string().nullable().optional(),
   last_error: z.string().nullable().optional(),
   created_at: z.string(),
   updated_at: z.string(),
@@ -196,3 +197,12 @@ export const LaunchStatusResponseSchema = z.object({
   app: FactoryAppRecordSchema.nullable().optional(),
 });
 export type LaunchStatusResponse = z.infer<typeof LaunchStatusResponseSchema>;
+
+export const LaunchAcceptedResponseSchema = z.object({
+  app_id: z.string(),
+  request_id: z.string(),
+  status_url: z.string(),
+  app: FactoryAppRecordSchema,
+  request: LaunchRequestRecordSchema,
+});
+export type LaunchAcceptedResponse = z.infer<typeof LaunchAcceptedResponseSchema>;

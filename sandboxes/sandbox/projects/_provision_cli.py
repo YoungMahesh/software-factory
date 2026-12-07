@@ -6,10 +6,14 @@ import argparse
 import sys
 from typing import Any
 
+from sandbox.config_store import CentralConfigStore, ConfigStoreError
+from sandbox.decisions import DecisionError, DecisionStore
+from sandbox.projects._manifest import validate_repo_name
 from sandbox.projects._provision import (
     PROVISIONABLE_FEATURES,
     ProvisionError,
     ProvisionReport,
+    normalize_signup_emails,
     provision_project,
 )
 from sandbox.staging_env import STAGING_ENV_NAME
@@ -26,8 +30,12 @@ def add_provision_parser(commands: Any) -> None:
         ),
     )
     parser.add_argument("repo", help="Bare GitHub repository name in GH_ORG_NAME.")
-    parser.add_argument("features", nargs="+", metavar="feature",
+    parser.add_argument("features", nargs="*", metavar="feature",
                         help=f"Features to provision: {', '.join(PROVISIONABLE_FEATURES)}.")
+    parser.add_argument("--decision", default=None, metavar="DECISION_ID",
+                        help="Approved decision record ID in decisions/<id>.yml authorizing provisioning.")
+    parser.add_argument("--confirm", default=None, metavar="SHA256",
+                        help="Optional sha256 digest that must match the decision's exact text.")
     parser.add_argument("--signup-email", action="append", default=[], dest="signup_emails", metavar="EMAIL",
                         help="Email allowed to sign up (repeatable). Required for auth; written to SIGNUP_ALLOWLIST.")
     parser.add_argument("--overwrite", action="store_true",
@@ -37,6 +45,7 @@ def add_provision_parser(commands: Any) -> None:
                         help="Generate a new BETTER_AUTH_SECRET, replacing the existing one (signs everyone out).")
     parser.add_argument("--org", default=None, help="GitHub organization hosting the repository and config store.")
     parser.add_argument("--token", default=None, help="GitHub token (defaults to GH_TOKEN).")
+    parser.set_defaults(provision_parser=parser)
 
 
 def format_report(report: ProvisionReport) -> list[str]:
@@ -53,13 +62,63 @@ def format_report(report: ProvisionReport) -> list[str]:
     return lines
 
 
+def _resolve_from_decision(
+    args: argparse.Namespace,
+    *,
+    owner: str,
+    token: str,
+    decision_store: DecisionStore | None,
+) -> tuple[list[str], list[str]] | None:
+    repo = validate_repo_name(args.repo)
+    ds = decision_store or DecisionStore(CentralConfigStore(owner, token))
+    decision = ds.require_approved(
+        args.decision,
+        expected_kind="project-feature-adoption",
+        expected_repo=repo,
+        expected_sha256=getattr(args, "confirm", None),
+    )
+    payload = decision.answer or decision.details or {}
+    approved_features = [str(f).strip() for f in (payload.get("features") or ()) if str(f).strip()]
+    approved_emails = [str(e).strip() for e in (payload.get("signup_emails") or ()) if str(e).strip()]
+    if args.features:
+        cli_features = list(dict.fromkeys(f.strip() for f in args.features if f.strip()))
+        allowed_provisionable = [f for f in approved_features if f in PROVISIONABLE_FEATURES]
+        if set(cli_features) != set(approved_features) and set(cli_features) != set(allowed_provisionable):
+            raise ProvisionError(f"Requested features do not match approved decision '{decision.id}'.")
+    if args.signup_emails:
+        if normalize_signup_emails(args.signup_emails) != normalize_signup_emails(approved_emails):
+            raise ProvisionError(f"Requested --signup-email values do not match approved decision '{decision.id}'.")
+    plan_features = [f for f in approved_features if f in PROVISIONABLE_FEATURES]
+    if not plan_features:
+        return None
+    return plan_features, approved_emails
+
+
 def run_provision(args: argparse.Namespace, owner: str, token: str, **overrides: Any) -> int:
+    decision_store = overrides.pop("decision_store", None)
+    decision_id = getattr(args, "decision", None)
+    confirm = getattr(args, "confirm", None)
+    if not args.features and not decision_id:
+        parser = getattr(args, "provision_parser", None)
+        if parser is not None:
+            parser.error("provide at least one feature or --decision <id>.")
+        raise SystemExit(2)
     try:
+        if decision_id:
+            resolved = _resolve_from_decision(args, owner=owner, token=token, decision_store=decision_store)
+            if resolved is None:
+                print(f"Approved decision {decision_id} has no Resource Plane features to provision; {STAGING_ENV_NAME} unchanged.")
+                return 0
+            features, signup_emails = resolved
+        else:
+            if confirm:
+                raise ProvisionError("--confirm requires --decision.")
+            features, signup_emails = list(args.features), list(args.signup_emails)
         report = provision_project(
-            args.repo, args.features, owner=owner, token=token, signup_emails=args.signup_emails,
+            args.repo, features, owner=owner, token=token, signup_emails=signup_emails,
             overwrite=args.overwrite, rotate_auth_secret=args.rotate_auth_secret, **overrides,
         )
-    except (ProvisionError, ValueError, RuntimeError) as exc:
+    except (ProvisionError, DecisionError, ConfigStoreError, ValueError, RuntimeError) as exc:
         print(f"Error: {exc}", file=sys.stderr)
         return 1
     print("\n".join(format_report(report)))

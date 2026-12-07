@@ -1,9 +1,19 @@
 "use client";
 
+import { Suspense } from "react";
+import { useSearchParams } from "next/navigation";
 import { ProjectsPage } from "@/components/projects-page";
-import { useProjects } from "@/hooks/use-projects";
+
+function ProjectsRouteInner() {
+  const searchParams = useSearchParams();
+  const initialRepo = searchParams.get("repo");
+  return <ProjectsPage initialRepo={initialRepo} />;
+}
 
 export default function ProjectsRoute() {
-  const { projects, error } = useProjects();
-  return <ProjectsPage projects={projects} error={error} />;
+  return (
+    <Suspense fallback={<p role="status" className="text-xs text-muted">Loading Projects…</p>}>
+      <ProjectsRouteInner />
+    </Suspense>
+  );
 }

@@ -171,6 +171,7 @@ modal-sandbox projects compare decide my-service auth-revoke-sessions-on-passwor
 modal-sandbox projects compare check my-service auth-revoke-sessions-on-password-change
 modal-sandbox projects compare file my-service auth-revoke-sessions-on-password-change
 modal-sandbox projects compare file my-service auth-revoke-sessions-on-password-change --confirm <sha256>
+modal-sandbox projects compare file my-service auth-revoke-sessions-on-password-change --decision <decision-id>
 ```
 
 `detect` downloads the default branch's current commit through the GitHub API, reads every `package.json` and the non-test source, and writes nothing to GitHub or the Central Config Store. A service (`database`, `auth` or `object-storage`) counts as evidenced only when a client library listed for it in `app-template/features.json` is declared in a `package.json` and imported by non-test source (test files and directories such as `*.test.ts`, `__tests__/` and `tests/` are skipped). Placeholder variables, compose services and dependencies that nothing imports are not evidence. An adopted feature's `@repo/<service>` package counts the same way. The report lists the evidenced services, the adopted features, entries that are **stale** (recorded, but no evidence in code) or **behind** (older than the registry), and libraries that look like a database, authentication or storage client but are not in the registry, for the operator to classify. `styling`, `mobile` and `agent-skills` cannot be detected from code and are never reported as stale. `--json` prints the same report with the keys `repository`, `connected`, `default_branch`, `commit`, `services`, `adopted`, `stale`, `behind`, `unrecognized_libraries`, `legacy_entries` and `unknown_entries`.
@@ -186,6 +187,7 @@ modal-sandbox projects compare file my-service auth-revoke-sessions-on-password-
 | `--json` | `detect`, `compare areas`, `compare show` | Print the report as JSON. |
 | `--dry-run` | `migrate-manifests` | Show the translation without writing. |
 | `--signup-email` | `provision` | Email allowed to sign up; repeatable. Required for `auth` and written to `SIGNUP_ALLOWLIST`. |
+| `--decision <id>` | `provision`, `compare file` | Approved decision record ID in `decisions/<id>.yml` authorizing provisioning or filing after exact-text SHA-256 verification. |
 | `--overwrite` | `provision` | Replace existing `staging.env` values for the keys this run provisions (never `BETTER_AUTH_SECRET`). |
 | `--rotate-auth-secret` | `provision` | Generate a new `BETTER_AUTH_SECRET`, replacing the existing one and ending every session. |
 | `--dir` | `sync` | The project checkout (default: `./<repo>` if that directory exists, otherwise the current directory). |
@@ -195,7 +197,7 @@ modal-sandbox projects compare file my-service auth-revoke-sessions-on-password-
 | `<report-file>` | `compare save` | The Comparison Report, as YAML or JSON. |
 | `<proposal-id> declined\|deferred` | `compare decide` | The proposal's id (printed by `compare save` and `compare show`) and the operator's decision. |
 | `<proposal-id>` | `compare check`, `compare file` | The proposal in the latest saved report whose public text is checked or filed. |
-| `--confirm <sha256>` | `compare file` | The sha256 `file` printed for the exact text. The issue is filed only when it equals the sha256 of the text as it is now. |
+| `--confirm <sha256>` | `provision`, `compare file` | The sha256 digest matching the exact confirmation text (required alone for `compare file` without `--decision`; optional digest cross-check with `--decision`). |
 | `--record-filed <issue-url>` | `compare file` | Only record an issue that was already created, when a run filed it but could not record it. Checks nothing and calls no GitHub API. |
 
 #### `projects provision`

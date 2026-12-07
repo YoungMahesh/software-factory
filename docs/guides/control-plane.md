@@ -184,7 +184,18 @@ The API retains its existing `/api/apps` routes and `app_id` fields for Builder 
 | `GET` | `/api/version` | Basic | Deployed factory provenance |
 | `GET` | `/api/profiles` | Basic | Modal Profiles |
 | `GET` | `/api/projects` | Basic | Read-only Factory Project inventory from the Central Config Store: each connected `repo` and its recorded `features` (`id`, `version`, `verified_commit`) |
+| `POST` | `/api/projects/connect` | Basic | Register an existing organization repository as a Factory Project in the Central Config Store after verifying its default branch on GitHub |
 | `GET` | `/api/projects/{repo}` | Basic | One connected Factory Project by bare repository name |
+| `GET` | `/api/projects/{repo}/detail` | Basic | Interactive project detail: recorded features, feature catalog, project-scoped Decisions, Step-4 integration apps, and Factory Host provisioning readiness |
+| `POST` | `/api/projects/{repo}/detect` | Basic | Read-only default-branch scan returning evidenced client libraries, importing file paths, unrecognized libraries, and feature catalog |
+| `POST` | `/api/projects/{repo}/decisions/preview` | Basic | Compute transitive feature dependencies, planned Resource Plane names/keys, exact confirmation text, and its SHA-256 digest without writing |
+| `POST` | `/api/projects/{repo}/decisions` | Basic | Persist a pending `project-feature-adoption` Decision record in the Central Config Store (`decisions/<id>.yml`) |
+| `POST` | `/api/projects/{repo}/provision` | Basic | Require an approved `project-feature-adoption` Decision matching `expected_sha256`, provision PostgreSQL/S3/auth resources, and write `staging.env` on the Factory Host (never returns secret values) |
+| `POST` | `/api/projects/{repo}/launch-integration` | Basic | Require an approved `project-feature-adoption` Decision and launch the Step-4 `$connect-project` sandbox via the Launch Coordinator |
+| `GET` | `/api/decisions` | Basic | List durable Decision records (`pending` first, filterable by `state`, `repo`, and `kind`) from `decisions/*.yml` |
+| `POST` | `/api/decisions` | Basic | Create a pending Decision record (`project-feature-adoption`, `absorption-proposal` with leak check, or other decision kinds) |
+| `GET` | `/api/decisions/{decision_id}` | Basic | Read one Decision record by ID including `sha256_valid` integrity check status |
+| `POST` | `/api/decisions/{decision_id}/answer` | Basic | Record an append-only `approved` or `declined` decision answer when `state == pending`, `expected_sha256` matches, and leak checks pass |
 | `GET` | `/api/providers` | Basic | The Provider Registry manifest in dashboard order: each Provider's `id` and `title`, its Sign-in Pool (`labels`, `sandbox_labels`, `refresher_label`, `prefix_setting_key`) or `null`, and whether it has a `quota` and `automation` |
 | `GET` | `/api/launch-options` | Basic | The Launch Options manifest in command-line order: each option's `name`, `flag`, `aliases`, `kind`, `default`, `help`, `value_type`, whether it is a matched Sandbox Feature (`feature`, `feature_rank`), and its `requires`, `implies` and `conflicts` |
 | `GET` | `/api/models` | Basic | Available builder provider/model choices |

@@ -104,7 +104,7 @@ def _compare_commands_and_flags():
 def test_comparison_docs_mention_only_compare_commands_and_flags_the_parser_accepts(source):
     commands, flags = _compare_commands_and_flags()
     assert commands == {"areas", "save", "show", "decide", "check", "file"}
-    assert flags == {"--json", "--org", "--token", "--confirm", "--record-filed"}
+    assert flags == {"--json", "--org", "--token", "--confirm", "--decision", "--record-filed"}
     document = source.read_text()
     mentioned = re.findall(r"projects compare\s+([^\s`]+)", document)
     unknown = sorted({word for word in mentioned if word not in commands})
