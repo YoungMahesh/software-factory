@@ -304,3 +304,9 @@ def test_host_state_and_t3_usage_backups_include_usage_store_plain_and_encrypted
     plain_arc = tmp_path / "usage-only.tar.gz"
     assert t3_usage_cli_main(["backup", "--state-dir", str(data_dir), "--output", str(plain_arc)]) == 0
     assert t3_usage_cli_main(["restore", "--state-dir", str(data_dir), "--input", str(plain_arc), "--yes"]) == 0
+
+    # Zero-byte placeholder DB files never break backup/restore archives.
+    (usage.root / "conversations" / "zero-placeholder.db").write_bytes(b"")
+    assert all(f["path"] != "conversations/zero-placeholder.db" for f in usage.manifest()["files"])
+    assert t3_usage_cli_main(["backup", "--state-dir", str(data_dir), "--output", str(plain_arc)]) == 0
+    assert t3_usage_cli_main(["restore", "--state-dir", str(data_dir), "--input", str(plain_arc), "--yes"]) == 0

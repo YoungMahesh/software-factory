@@ -285,11 +285,11 @@ class T3UsageSync:
             ("cache/usage-model-rates.json", self.storage_cache / "usage-model-rates.json"),
             (f"opencode/opencode-{writer}.db", self.storage_opencode / f"opencode-{writer}.db"),
         ):
-            if path.is_file():
+            if path.is_file() and path.stat().st_size > 0:
                 items.append((rel, path))
         if self.storage_conversations.is_dir():
             for conv in sorted(self.storage_conversations.glob("*.db")):
-                if conv.is_file() and not conv.name.startswith("."):
+                if conv.is_file() and not conv.name.startswith(".") and conv.stat().st_size > 0:
                     items.append((f"conversations/{conv.name}", conv))
         return items
 
