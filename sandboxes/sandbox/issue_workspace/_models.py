@@ -5,7 +5,7 @@ from __future__ import annotations
 from datetime import datetime, timezone
 from typing import Literal
 
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, model_validator
 
 from sandbox.automations._models import ModelSelection
 
@@ -22,6 +22,8 @@ VerificationState = Literal[
 ]
 FailureStage = Literal["preparation", "execution"]
 Recommendation = Literal["valid", "close", "update"]
+RoundState = Literal["pending", "awaiting", "submitted"]
+AnswerMode = Literal["yes", "custom"]
 
 
 def now_iso() -> str:
@@ -116,15 +118,22 @@ class VerificationEvidence(BaseModel):
     note: str | None = None
 
 
+class VerificationAnswer(BaseModel):
+    """The operator's answer to one agent question: Yes or nonempty custom text."""
+
+    mode: AnswerMode
+    text: str = Field(min_length=1)
+
+
 class VerificationQuestion(BaseModel):
-    """An agent question retained for the later Q&A rounds (answers are not enabled here)."""
+    """One durable question identified by its round and stable question id."""
 
     id: str
     round: int = 1
     text: str
     recommended_answer: str
     state: Literal["pending", "answered"] = "pending"
-    answer: dict | None = None
+    answer: VerificationAnswer | None = None
 
 
 class VerificationResult(BaseModel):
@@ -139,6 +148,32 @@ class VerificationResult(BaseModel):
     questions: list[VerificationQuestion] = Field(default_factory=list)
 
 
+class VerificationRound(BaseModel):
+    """One set of agent questions plus the operator answers for that set.
+
+    A round is never replaced: each continued assessment appends the next index so
+    the prior recommendations, answers, findings, and evidence remain visible.
+    """
+
+    index: int = Field(ge=1)
+    state: RoundState = "pending"
+    questions: list[VerificationQuestion] = Field(default_factory=list)
+    findings: VerificationResult | None = None
+    created_at: str = Field(default_factory=now_iso)
+    submitted_at: str | None = None
+
+
+class OperatorQuestion(BaseModel):
+    """An operator-originated question or challenge with the agent's reply."""
+
+    id: str
+    text: str
+    state: Literal["queued", "answered"] = "queued"
+    reply: str | None = None
+    asked_at: str = Field(default_factory=now_iso)
+    answered_at: str | None = None
+
+
 class VerificationSession(BaseModel):
     """Durable Issue Verification Session state, independent of Automation Runs."""
 
@@ -150,16 +185,58 @@ class VerificationSession(BaseModel):
     baseline: VerificationBaseline | None = None
     model: ModelSelection
     findings: VerificationResult | None = None
+    # The legacy flat list of the current round. It is kept in sync with ``rounds``
+    # so sessions written before rounds existed still load and serialize as round 1.
     questions: list[VerificationQuestion] = Field(default_factory=list)
+    rounds: list[VerificationRound] = Field(default_factory=list)
+    operator_questions: list[OperatorQuestion] = Field(default_factory=list)
     image_digest: str | None = None
     error: str | None = None
     failure_stage: FailureStage | None = None
+    # Session runtime identity, persisted so a restart can reconnect instead of
+    # cloning into an already-populated workspace or dispatching a second thread.
+    thread_id: str | None = None
+    container_id: str | None = None
+    workspace_path: str | None = None
+    project_id: str | None = None
+    continue_pending: bool = False
+    pending_round: int | None = None
+    pending_question_id: str | None = None
+    remaining_seconds: int | None = None
     created_at: str = Field(default_factory=now_iso)
     updated_at: str = Field(default_factory=now_iso)
     claimed_at: str | None = None
     verified_at: str | None = None
     finished_at: str | None = None
     deadline_at: str | None = None
+
+    @model_validator(mode="after")
+    def _migrate_and_sync_questions(self):
+        if self.rounds:
+            self.questions = list(self.rounds[-1].questions)
+            return self
+        if not self.questions:
+            return self
+        state: RoundState = "pending"
+        if any(question.state == "answered" for question in self.questions):
+            state = "submitted"
+        elif self.state == "awaiting_answers":
+            state = "awaiting"
+        self.rounds = [
+            VerificationRound(
+                index=1,
+                state=state,
+                questions=[
+                    question.model_copy(update={"round": 1})
+                    for question in self.questions
+                ],
+                findings=self.findings,
+                created_at=self.created_at,
+                submitted_at=self.updated_at if state == "submitted" else None,
+            )
+        ]
+        self.questions = list(self.rounds[0].questions)
+        return self
 
 
 class SessionProgress(BaseModel):

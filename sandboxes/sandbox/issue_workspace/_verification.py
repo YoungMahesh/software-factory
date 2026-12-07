@@ -8,9 +8,11 @@ from typing import Any
 from sandbox.automations._models import Task, ToolRequirement
 
 from ._models import (
+    OperatorQuestion,
     VerificationEvidence,
     VerificationQuestion,
     VerificationResult,
+    VerificationRound,
     VerificationSession,
 )
 
@@ -53,6 +55,17 @@ def verification_task(session: VerificationSession) -> Task:
     )
 
 
+CONTRACT = (
+    "End with exactly one JSON object using this shape:\n"
+    '{"recommendation":"valid|close|update","summary":"...",'
+    '"evidence":[{"file":"path","lines":"10-20","code":"optional excerpt","note":"why"}],'
+    '"proposed_title":"optional","proposed_body":"optional","close_comment":"optional",'
+    '"questions":[{"text":"...","recommended_answer":"..."}]}\n'
+    "Include at least one concrete file/code reference. Questions are optional and "
+    "only when an operator decision changes the assessment."
+)
+
+
 def build_prompt(session: VerificationSession) -> str:
     return (
         "You are verifying a GitHub Issue against the latest remote main commit already "
@@ -63,17 +76,58 @@ def build_prompt(session: VerificationSession) -> str:
         "Inspect the code and tests. Decide whether the Issue is still valid, should close, "
         "or needs updating. Every finding must reference real code with file paths or excerpts. "
         "Do not modify files, do not run git push, do not create a pull request, and do not "
-        "edit GitHub. This is analysis only.\n\n"
-        "End with exactly one JSON object using this shape:\n"
-        '{"recommendation":"valid|close|update","summary":"...",'
-        '"evidence":[{"file":"path","lines":"10-20","code":"optional excerpt","note":"why"}],'
-        '"proposed_title":"optional","proposed_body":"optional","close_comment":"optional",'
-        '"questions":[{"text":"...","recommended_answer":"..."}]}\n'
-        "Include at least one concrete file/code reference. Questions are optional."
+        "edit GitHub. This is analysis only.\n\n" + CONTRACT
     )
 
 
-def parse_result(projection: dict[str, Any], run_id: str) -> VerificationResult:
+def build_answers_prompt(
+    session: VerificationSession, answered: VerificationRound
+) -> str:
+    lines = [
+        "This is a continuation of the same Issue verification session. The same "
+        f"main commit ({session.baseline.commit if session.baseline else 'unknown'}) is "
+        "already checked out at /workspace. Do not re-clone, reset, checkout another "
+        "baseline, or repeat the initial assessment.",
+        "",
+        f"Repository: {session.repo}",
+        f"Issue: #{session.number} {session.issue_version.title}",
+        f"The operator answered every question in round {answered.index}:",
+    ]
+    for question in answered.questions:
+        answer = question.answer
+        mode = "Yes" if answer and answer.mode == "yes" else "Custom Answer"
+        lines.append(f"- Question: {question.text}")
+        lines.append(f"  Recommended answer: {question.recommended_answer}")
+        lines.append(f"  Operator answer ({mode}): {answer.text if answer else ''}")
+    lines.extend(
+        [
+            "",
+            "Reassess the Issue using these answers. Keep the evidence current and only "
+            "ask another round when a real decision remains.",
+            "",
+            CONTRACT,
+        ]
+    )
+    return "\n".join(lines)
+
+
+def build_operator_prompt(
+    session: VerificationSession, question: OperatorQuestion
+) -> str:
+    return (
+        "This is the same Issue verification session and main commit, still checked "
+        "out at /workspace. Do not re-clone, reset, or repeat the initial assessment.\n\n"
+        f"Repository: {session.repo}\n"
+        f"Issue: #{session.number} {session.issue_version.title}\n"
+        f"The operator asks or challenges: {question.text}\n\n"
+        "Reply to the operator in the summary and reassess with current evidence. If a "
+        "real decision remains, ask a new question round.\n\n" + CONTRACT
+    )
+
+
+def parse_result(
+    projection: dict[str, Any], run_id: str, round_index: int = 1
+) -> VerificationResult:
     decoder = json.JSONDecoder()
     found: dict[str, Any] | None = None
     for item in projection.get("turnItems", []):
@@ -97,10 +151,10 @@ def parse_result(projection: dict[str, Any], run_id: str) -> VerificationResult:
                 found = value
     if found is None:
         raise ValueError("Verification response did not contain a valid recommendation")
-    return normalize_result(found)
+    return normalize_result(found, round_index=round_index)
 
 
-def normalize_result(value: dict[str, Any]) -> VerificationResult:
+def normalize_result(value: dict[str, Any], round_index: int = 1) -> VerificationResult:
     recommendation = value.get("recommendation")
     summary = value.get("summary")
     if recommendation not in {"valid", "close", "update"}:
@@ -140,8 +194,8 @@ def normalize_result(value: dict[str, Any]) -> VerificationResult:
             raise ValueError("Each verification question needs a recommended answer")
         questions.append(
             VerificationQuestion(
-                id=f"q1-{index}",
-                round=1,
+                id=f"r{round_index}-{index}",
+                round=round_index,
                 text=text.strip()[:4000],
                 recommended_answer=recommended.strip()[:4000],
             )

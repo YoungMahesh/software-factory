@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 from collections.abc import Callable
-from typing import Any
+from typing import Any, Literal
 
 from fastapi import APIRouter, HTTPException, Query, Request, Response
 from pydantic import BaseModel, Field
@@ -25,6 +25,21 @@ class SessionBody(BaseModel):
     repo: str = Field(min_length=1, max_length=200)
     number: int = Field(ge=1)
     model: dict[str, Any]
+
+
+class AnswerItem(BaseModel):
+    question_id: str = Field(min_length=1, max_length=200)
+    mode: Literal["yes", "custom"]
+    custom_answer: str | None = Field(default=None, max_length=4000)
+
+
+class AnswersBody(BaseModel):
+    round: int = Field(ge=1)
+    answers: list[AnswerItem] = Field(default_factory=list, max_length=50)
+
+
+class QuestionBody(BaseModel):
+    text: str = Field(min_length=1, max_length=4000)
 
 
 def create_router(
@@ -102,6 +117,44 @@ def create_router(
         progress = invoke(lambda: service_getter().progress(session_id))
         response.headers["Cache-Control"] = "no-store"
         return progress
+
+    @router.post(
+        "/api/issue-workspace/sessions/{session_id}/answers",
+        response_model=VerificationSession,
+    )
+    def submit_answers(
+        request: Request,
+        response: Response,
+        session_id: str,
+        payload: AnswersBody,
+    ):
+        authorized(request)
+        session = invoke(
+            lambda: service_getter().answer_round(
+                session_id,
+                payload.round,
+                [item.model_dump() for item in payload.answers],
+            )
+        )
+        response.headers["Cache-Control"] = "no-store"
+        return session
+
+    @router.post(
+        "/api/issue-workspace/sessions/{session_id}/questions",
+        response_model=VerificationSession,
+    )
+    def ask_question(
+        request: Request,
+        response: Response,
+        session_id: str,
+        payload: QuestionBody,
+    ):
+        authorized(request)
+        session = invoke(
+            lambda: service_getter().ask_question(session_id, payload.text)
+        )
+        response.headers["Cache-Control"] = "no-store"
+        return session
 
     @router.get(
         "/api/issue-workspace/sessions/{session_id}",

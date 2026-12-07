@@ -1,162 +1,26 @@
-import { createStore, type Observable } from "./store";
+import { createStore } from "./store";
+import {
+  isVerificationActive,
+  isVerificationPolling,
+  POLL_MS,
+} from "./issue-workspace-rounds";
+import type {
+  AnswerInput,
+  IssueDetail,
+  IssueWorkspace,
+  IssueWorkspaceDeps,
+  IssueWorkspaceState,
+  VerificationSession,
+} from "./issue-workspace-types";
 import type { AutomationSelection } from "./automations";
 
-/** One GitHub Issue relationship shown as context on the issue page. */
-export interface IssueDependency {
-  repo: string;
-  number: number;
-  title: string;
-  url: string;
-  state: string;
-}
-
-/** A direct Issue read, independent of Inbox eligibility or the retained graph. */
-export interface IssueDetail {
-  repo: string;
-  number: number;
-  title: string;
-  body: string;
-  state: string;
-  labels: string[];
-  url: string;
-  updated_at: string;
-  fingerprint: string;
-  blocked_by: IssueDependency[];
-  blocking: IssueDependency[];
-  dependencies_known: boolean;
-  dependency_error: string | null;
-  fetched_at: string;
-}
-
-export type VerificationState =
-  | "queued"
-  | "preparing"
-  | "verifying"
-  | "awaiting_answers"
-  | "ready"
-  | "needs_decision"
-  | "quota_blocked"
-  | "failed"
-  | "cancelled";
-
-export interface VerificationIssueVersion {
-  title: string;
-  body: string;
-  labels: string[];
-  fingerprint: string;
-  updated_at: string;
-}
-
-export interface VerificationBaseline {
-  ref: string;
-  commit: string;
-  verified_at: string;
-}
-
-export interface VerificationEvidence {
-  file: string;
-  lines?: string | null;
-  code?: string | null;
-  note?: string | null;
-}
-
-export interface VerificationQuestion {
-  id: string;
-  round: number;
-  text: string;
-  recommended_answer: string;
-  state: "pending" | "answered";
-  answer?: Record<string, unknown> | null;
-}
-
-export interface VerificationFindings {
-  recommendation: "valid" | "close" | "update";
-  summary: string;
-  evidence: VerificationEvidence[];
-  proposed_title?: string | null;
-  proposed_body?: string | null;
-  close_comment?: string | null;
-  questions: VerificationQuestion[];
-}
-
-export interface VerificationSession {
-  id: string;
-  repo: string;
-  number: number;
-  state: VerificationState;
-  issue_version: VerificationIssueVersion;
-  baseline: VerificationBaseline | null;
-  model: AutomationSelection;
-  findings: VerificationFindings | null;
-  questions: VerificationQuestion[];
-  image_digest?: string | null;
-  error: string | null;
-  failure_stage: "preparation" | "execution" | null;
-  created_at: string;
-  updated_at: string;
-  claimed_at: string | null;
-  verified_at: string | null;
-  finished_at: string | null;
-  deadline_at: string | null;
-}
-
-export interface IssueWorkspaceState {
-  repo: string;
-  number: number | null;
-  issue: IssueDetail | null;
-  loading: boolean;
-  error: string;
-  session: VerificationSession | null;
-  sessionLoading: boolean;
-  sessionStarting: boolean;
-  sessionError: string;
-}
-
-export interface IssueWorkspaceDeps {
-  request?: typeof fetch;
-  interval?: (fn: () => void, ms: number) => ReturnType<typeof setInterval>;
-  clearInterval?: (handle: ReturnType<typeof setInterval>) => void;
-}
-
-export interface IssueWorkspace extends Observable<IssueWorkspaceState> {
-  /** Read the Issue for the current route; a successful read for the same route is reused. */
-  load(repo: string, number: number): Promise<void>;
-  /** Re-read only the Issue, keeping the previous read visible while the request is in flight. */
-  refresh(): Promise<void>;
-  /** Load the active verification session for the route, or null. */
-  loadSession(repo: string, number: number): Promise<void>;
-  /** Start or return the active Issue Verification Session. */
-  startVerification(
-    repo: string,
-    number: number,
-    selection: AutomationSelection,
-  ): Promise<void>;
-  /** Fetch one progress update while a verification is queued, preparing, or verifying. */
-  pollSession(): Promise<void>;
-  stopPolling(): void;
-}
+export * from "./issue-workspace-types";
+export * from "./issue-workspace-rounds";
 
 const message = (error: unknown) =>
   error instanceof Error ? error.message : String(error);
 
 const validNumber = (number: number) => Number.isInteger(number) && number > 0;
-const ACTIVE_POLL_STATES: VerificationState[] = [
-  "queued",
-  "preparing",
-  "verifying",
-];
-
-export function isVerificationPolling(session: VerificationSession | null) {
-  return Boolean(session && ACTIVE_POLL_STATES.includes(session.state));
-}
-
-export function isVerificationActive(session: VerificationSession | null) {
-  return Boolean(
-    session && session.state !== "failed" && session.state !== "cancelled",
-  );
-}
-
-export const POLL_MS = 2500;
 
 export function createIssueWorkspace(
   deps: IssueWorkspaceDeps = {},
@@ -164,8 +28,7 @@ export function createIssueWorkspace(
 ): IssueWorkspace {
   const request: typeof fetch =
     deps.request ?? ((input, init) => fetch(input, init));
-  const timer =
-    deps.interval ?? ((fn, ms) => setInterval(fn, ms));
+  const timer = deps.interval ?? ((fn, ms) => setInterval(fn, ms));
   const clear = deps.clearInterval ?? ((handle) => clearInterval(handle));
   const store = createStore<IssueWorkspaceState>({
     repo: "",
@@ -176,6 +39,8 @@ export function createIssueWorkspace(
     session: null,
     sessionLoading: false,
     sessionStarting: false,
+    sessionAnswering: false,
+    sessionAsking: false,
     sessionError: "",
     ...initial,
   });
@@ -257,6 +122,23 @@ export function createIssueWorkspace(
     }
   }
 
+  async function postSession(
+    url: string,
+    body: unknown,
+    own: number,
+  ): Promise<VerificationSession | null> {
+    const session = await json<VerificationSession>(url, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(body),
+    });
+    if (own !== sessionGeneration) return null;
+    store.set({ session, sessionError: "" });
+    if (isVerificationPolling(session)) startPolling();
+    else stopPolling();
+    return session;
+  }
+
   return {
     snapshot: store.snapshot,
     subscribe: store.subscribe,
@@ -273,6 +155,8 @@ export function createIssueWorkspace(
           error: "A valid repository and Issue number are required.",
           session: null,
           sessionError: "",
+          sessionAnswering: false,
+          sessionAsking: false,
         });
         return;
       }
@@ -287,7 +171,13 @@ export function createIssueWorkspace(
       if (current.repo !== repo || current.number !== number) {
         sessionGeneration += 1;
         stopPolling();
-        store.set({ session: null, sessionError: "", sessionLoading: false });
+        store.set({
+          session: null,
+          sessionError: "",
+          sessionLoading: false,
+          sessionAnswering: false,
+          sessionAsking: false,
+        });
       }
       const own = ++generation;
       store.set({
@@ -319,7 +209,12 @@ export function createIssueWorkspace(
       }
       const own = ++sessionGeneration;
       stopPolling();
-      store.set({ sessionLoading: true, sessionError: "" });
+      store.set({
+        sessionLoading: true,
+        sessionError: "",
+        sessionAnswering: false,
+        sessionAsking: false,
+      });
       try {
         const params = new URLSearchParams({ repo, number: String(number) });
         const session = await json<VerificationSession | null>(
@@ -335,7 +230,7 @@ export function createIssueWorkspace(
         }
       }
     },
-    async startVerification(repo, number, selection) {
+    async startVerification(repo, number, selection: AutomationSelection) {
       if (
         !repo ||
         !validNumber(number) ||
@@ -348,27 +243,56 @@ export function createIssueWorkspace(
       stopPolling();
       store.set({ sessionStarting: true, sessionError: "" });
       try {
-        const session = await json<VerificationSession>(
+        await postSession(
           "/api/issue-workspace/sessions",
-          {
-            method: "POST",
-            headers: { "Content-Type": "application/json" },
-            body: JSON.stringify({ repo, number, model: selection }),
-          },
+          { repo, number, model: selection },
+          own,
         );
-        if (own !== sessionGeneration) return;
-        store.set({
-          session,
-          sessionStarting: false,
-          sessionLoading: false,
-          sessionError: "",
-        });
-        if (isVerificationPolling(session)) startPolling();
-        else stopPolling();
+        if (own === sessionGeneration) store.set({ sessionStarting: false });
       } catch (error) {
         if (own === sessionGeneration) {
           store.set({ sessionStarting: false, sessionError: message(error) });
         }
+      }
+    },
+    async answerRound(sessionId, round, answers: AnswerInput[]) {
+      if (store.snapshot().sessionAnswering) return;
+      const own = ++sessionGeneration;
+      stopPolling();
+      store.set({ sessionAnswering: true, sessionError: "" });
+      try {
+        await postSession(
+          `/api/issue-workspace/sessions/${encodeURIComponent(sessionId)}/answers`,
+          { round, answers },
+          own,
+        );
+        if (own === sessionGeneration) store.set({ sessionAnswering: false });
+      } catch (error) {
+        if (own === sessionGeneration) {
+          store.set({ sessionAnswering: false, sessionError: message(error) });
+        }
+      }
+    },
+    async askQuestion(sessionId, text) {
+      const question = text.trim();
+      if (!question || store.snapshot().sessionAsking) return false;
+      const own = ++sessionGeneration;
+      stopPolling();
+      store.set({ sessionAsking: true, sessionError: "" });
+      try {
+        await postSession(
+          `/api/issue-workspace/sessions/${encodeURIComponent(sessionId)}/questions`,
+          { text: question },
+          own,
+        );
+        if (own !== sessionGeneration) return false;
+        store.set({ sessionAsking: false });
+        return true;
+      } catch (error) {
+        if (own === sessionGeneration) {
+          store.set({ sessionAsking: false, sessionError: message(error) });
+        }
+        return false;
       }
     },
     pollSession,
