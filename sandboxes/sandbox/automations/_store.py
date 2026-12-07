@@ -112,7 +112,8 @@ class AutomationStore:
         return None, None
 
     def claim_issue_run(self, task: Task, issue: IssueSnapshot, *, source: str = "manual",
-                        resume_of: str | None = None) -> tuple[Run | None, Run | None, dict | None]:
+                        resume_of: str | None = None, orchestrator=None,
+                        subagent=None) -> tuple[Run | None, Run | None, dict | None]:
         """Atomically prevent duplicate issue runs and issue PRs across processes."""
         with self._tx() as c:
             active = ("queued", "preparing", "running", "checking", "publishing", "awaiting_input", "cancel_requested")
@@ -124,9 +125,13 @@ class AutomationStore:
             proposal = c.execute("SELECT state,pr_url,updated_at FROM automation_proposals WHERE repo=? AND fingerprint=?", (issue.repo.casefold(), f"issue:{issue.number}")).fetchone()
             if proposal and proposal[0] == "open":
                 return None, None, {"state": proposal[0], "pr_url": proposal[1], "updated_at": proposal[2]}
+            orchestrator = task.orchestrator if orchestrator is None else orchestrator
+            subagent = task.subagent if subagent is None else subagent
+            snapshot = task.model_copy(update={"orchestrator": orchestrator, "subagent": subagent})
             run = Run(id=uuid.uuid4().hex, task_id=task.id, task_revision=task.revision,
-                      source=source, resume_of=resume_of, issue=issue)
-            c.execute("INSERT INTO automation_runs VALUES(?,?,?,?,?,?)", (run.id, run.task_id, run.status, run.scheduled_at, run.model_dump_json(), task.model_dump_json()))
+                      source=source, resume_of=resume_of, issue=issue,
+                      orchestrator=orchestrator, subagent=subagent)
+            c.execute("INSERT INTO automation_runs VALUES(?,?,?,?,?,?)", (run.id, run.task_id, run.status, run.scheduled_at, run.model_dump_json(), snapshot.model_dump_json()))
             return run, None, None
 
     def get_task(self, task_id: str) -> Task | None:
@@ -159,10 +164,16 @@ class AutomationStore:
             c.execute("UPDATE automation_tasks SET data=? WHERE id=?", (saved.model_dump_json(), saved.id))
             return saved
 
-    def create_run(self, task: Task, source: str, *, scheduled_at: str | None = None, resume_of: str | None = None) -> Run:
-        run = Run(id=uuid.uuid4().hex, task_id=task.id, task_revision=task.revision, source=source, scheduled_at=scheduled_at, resume_of=resume_of)
+    def create_run(self, task: Task, source: str, *, scheduled_at: str | None = None, resume_of: str | None = None,
+                   orchestrator=None, subagent=None) -> Run:
+        orchestrator = task.orchestrator if orchestrator is None else orchestrator
+        subagent = task.subagent if subagent is None else subagent
+        snapshot = task.model_copy(update={"orchestrator": orchestrator, "subagent": subagent})
+        run = Run(id=uuid.uuid4().hex, task_id=task.id, task_revision=task.revision, source=source,
+                  scheduled_at=scheduled_at, resume_of=resume_of,
+                  orchestrator=orchestrator, subagent=subagent)
         with self._tx() as c:
-            c.execute("INSERT INTO automation_runs VALUES(?,?,?,?,?,?)", (run.id, run.task_id, run.status, run.scheduled_at, run.model_dump_json(), task.model_dump_json()))
+            c.execute("INSERT INTO automation_runs VALUES(?,?,?,?,?,?)", (run.id, run.task_id, run.status, run.scheduled_at, run.model_dump_json(), snapshot.model_dump_json()))
         return run
 
     def get_run(self, run_id: str) -> Run | None:
@@ -232,7 +243,8 @@ class AutomationStore:
         """Unique task/day claim prevents duplicate scheduler dispatch across processes."""
         with self._tx() as c:
             if c.execute("SELECT 1 FROM automation_occurrences WHERE task_id=? AND local_date=?", (task.id, local_date)).fetchone(): return None
-            run = Run(id=uuid.uuid4().hex, task_id=task.id, task_revision=task.revision, source="scheduled", scheduled_at=scheduled_at)
+            run = Run(id=uuid.uuid4().hex, task_id=task.id, task_revision=task.revision, source="scheduled",
+                      scheduled_at=scheduled_at, orchestrator=task.orchestrator, subagent=task.subagent)
             c.execute("INSERT INTO automation_occurrences VALUES(?,?,?)", (task.id, local_date, run.id))
             c.execute("INSERT INTO automation_runs VALUES(?,?,?,?,?,?)", (run.id, run.task_id, run.status, run.scheduled_at, run.model_dump_json(), task.model_dump_json()))
             return run

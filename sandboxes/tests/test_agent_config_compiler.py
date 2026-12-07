@@ -4,8 +4,9 @@ import json
 from pathlib import Path
 
 from sandbox.agent_config._compiler import (
-    CLAUDE_SETTINGS_PATH, compile_claude, compile_claude_subagent_model, compile_codex,
-    compile_files, compile_opencode, compile_t3_defaults,
+    CLAUDE_PATH, CLAUDE_SETTINGS_PATH, CODEX_PATH, compile_claude,
+    compile_claude_subagent_model, compile_codex, compile_files, compile_opencode,
+    compile_t3_defaults,
 )
 from sandbox.agent_config._core import load_default
 
@@ -132,6 +133,34 @@ def test_a_delegate_on_another_provider_never_becomes_the_codex_subagent_model()
 
     role["native"] = None
     assert "[agents]" not in compile_codex(document)
+
+
+def test_run_selected_subagent_overrides_the_delegation_default_without_a_fallback():
+    from types import SimpleNamespace
+
+    selection = SimpleNamespace(provider="claude", sign_in_id="reviewer", model="claude-sonnet-5",
+                                options={"effort": "xhigh"})
+    files = compile_files(load_default(), run_selection=selection)
+    codex, claude = files[CODEX_PATH], files[CLAUDE_PATH]
+    assert "gpt-6-luna" not in codex
+    assert "claude-haiku-5-5" not in claude
+    assert '"providerInstanceId":"claudeAgent","model":"claude-sonnet-5","options":{"effort":"xhigh"}' in claude
+    assert "Do not use provider-native subagents" in codex
+    assert json.loads(files[CLAUDE_SETTINGS_PATH]) == {
+        "env": {"CLAUDE_CODE_SUBAGENT_MODEL": "claude-sonnet-5"}
+    }
+
+
+def test_run_selected_codex_subagent_sets_native_defaults_and_keeps_options():
+    from types import SimpleNamespace
+
+    selection = SimpleNamespace(provider="codex", sign_in_id="primary", model="gpt-run",
+                                options={"reasoningEffort": "max"})
+    codex = compile_files(load_default(), run_selection=selection)[CODEX_PATH]
+    assert 'default_subagent_model = "gpt-run"' in codex
+    assert 'default_subagent_reasoning_effort = "max"' in codex
+    assert "gpt-6-luna" not in codex
+    assert '"providerInstanceId":"codex","model":"gpt-run","options":{"reasoningEffort":"max"}' in codex
 
 
 def test_every_provider_env_list_is_unwrapped_not_only_opencode_go():

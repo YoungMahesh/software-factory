@@ -5,7 +5,7 @@ from __future__ import annotations
 from datetime import datetime, timezone
 import re
 from typing import Any, Literal
-from pydantic import BaseModel, Field, field_validator
+from pydantic import BaseModel, Field, field_validator, model_validator
 
 Provider = Literal["codex", "claude", "antigravity"]
 RunStatus = Literal[
@@ -114,6 +114,8 @@ class Task(BaseModel):
     grace_minutes: int = Field(default=30, ge=0, le=1440)
     deadline_minutes: int = Field(default=90, ge=1, le=1440)
     models: list[ModelSelection] = Field(default_factory=list)
+    orchestrator: ModelSelection | None = None
+    subagent: ModelSelection | None = None
     issue_labels: list[str] = Field(default_factory=list)
     enabled: bool = False
     created_at: str = Field(default_factory=now_iso)
@@ -123,6 +125,12 @@ class Task(BaseModel):
     @classmethod
     def validate_time(cls, value: str) -> str:
         return _validate_schedule_time(value)
+
+    @model_validator(mode="after")
+    def role_selections_together(self):
+        if (self.orchestrator is None) != (self.subagent is None):
+            raise ValueError("Orchestrator and Subagent models must be configured together")
+        return self
 
 
 class TaskCreate(BaseModel):
@@ -138,12 +146,20 @@ class TaskCreate(BaseModel):
     grace_minutes: int = 30
     deadline_minutes: int = 90
     models: list[ModelSelection] = Field(default_factory=list)
+    orchestrator: ModelSelection | None = None
+    subagent: ModelSelection | None = None
     issue_labels: list[str] = Field(default_factory=list)
 
     @field_validator("schedule_time")
     @classmethod
     def validate_time(cls, value: str) -> str:
         return _validate_schedule_time(value)
+
+    @model_validator(mode="after")
+    def role_selections_together(self):
+        if (self.orchestrator is None) != (self.subagent is None):
+            raise ValueError("Orchestrator and Subagent models must be configured together")
+        return self
 
 
 class TaskUpdate(TaskCreate):
@@ -210,6 +226,8 @@ class Run(BaseModel):
     source: Literal["scheduled", "manual", "resume"]
     status: RunStatus = "queued"
     issue: IssueSnapshot | None = None
+    orchestrator: ModelSelection | None = None
+    subagent: ModelSelection | None = None
     pending_inputs: list[dict[str, Any]] = Field(default_factory=list)
     input_answers: list[dict[str, Any]] = Field(default_factory=list)
     awaiting_input_since: str | None = None
@@ -232,3 +250,9 @@ class Run(BaseModel):
     resume_of: str | None = None
     # Normalized T3 shell projection for the run canvas. Kept out of list responses.
     orchestration: dict[str, Any] | None = None
+
+    @model_validator(mode="after")
+    def role_selections_together(self):
+        if (self.orchestrator is None) != (self.subagent is None):
+            raise ValueError("Orchestrator and Subagent models must be configured together")
+        return self

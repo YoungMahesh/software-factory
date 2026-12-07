@@ -6,7 +6,7 @@ from typing import Any, Callable
 from fastapi import APIRouter, Header, HTTPException, Request
 from pydantic import BaseModel, Field
 
-from ._models import TaskCreate, TaskUpdate
+from ._models import ModelSelection, TaskCreate, TaskUpdate
 from ._service import AutomationService
 from ._store import AutomationConflict
 
@@ -28,6 +28,8 @@ class IssueRunBody(BaseModel):
     repo: str
     number: int = Field(ge=1)
     fingerprint: str
+    orchestrator: ModelSelection | None = None
+    subagent: ModelSelection | None = None
 
 
 class IssueGraphBody(BaseModel):
@@ -125,7 +127,9 @@ def create_router(
     @router.post("/api/automation-issues/run")
     def run_automation_issue(request: Request, payload: IssueRunBody):
         dashboard(request)
-        return invoke(lambda: service().run_automation_issue(payload.repo, payload.number, payload.fingerprint))
+        return invoke(lambda: service().run_automation_issue(
+            payload.repo, payload.number, payload.fingerprint,
+            orchestrator=payload.orchestrator, subagent=payload.subagent))
 
     @router.get("/api/automations")
     def list_tasks(request: Request):

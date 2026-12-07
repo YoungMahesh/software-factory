@@ -18,6 +18,7 @@ from ._models import (
     resolve_catalog_repository,
 )
 from ._scheduler import next_run_at
+from ._selection import role_pair, validate_selection
 from ._store import AutomationConflict, AutomationStore
 
 _SANDBOX_REF_RE = re.compile(
@@ -117,7 +118,8 @@ class AutomationService:
         return {"repo": repo, "graph": graph}
 
     def run_automation_issue(
-        self, raw_repo: str, number: int, fingerprint: str
+        self, raw_repo: str, number: int, fingerprint: str, *,
+        orchestrator=None, subagent=None,
     ) -> dict:
         repo, _ = self.catalog_repository(raw_repo)
         task = self.store.repository_task(repo)
@@ -126,6 +128,9 @@ class AutomationService:
                 "Save automation settings for this repository before running an issue"
             )
         self._validate_actionable(task)
+        orchestrator, subagent = role_pair(orchestrator, subagent, task=task)
+        validate_selection(orchestrator, "Orchestrator Model", self.sign_in_ready)
+        validate_selection(subagent, "Subagent Model", self.sign_in_ready)
         if self.github is None:
             raise ValueError("GitHub issue access is not configured")
         issue = self.github.issue_snapshot(task, number)
@@ -177,7 +182,8 @@ class AutomationService:
                 "run": None,
                 "detail": "Issue specification changed; review the updated title, body, and labels before running",
             }
-        run, existing, proposal = self.store.claim_issue_run(task, issue)
+        run, existing, proposal = self.store.claim_issue_run(
+            task, issue, orchestrator=orchestrator, subagent=subagent)
         if existing:
             issue.status, issue.run_id, issue.pr_url = (
                 existing.status,
@@ -351,6 +357,9 @@ class AutomationService:
             raise ValueError(
                 "Every configured Provider Sign-in must be verified before activation or running"
             )
+        orchestrator, subagent = role_pair(None, None, task=task)
+        validate_selection(orchestrator, "Orchestrator Model", self.sign_in_ready)
+        validate_selection(subagent, "Subagent Model", self.sign_in_ready)
 
     def cancel(self, run_id: str) -> Run:
         run = self._run(run_id)
@@ -413,7 +422,8 @@ class AutomationService:
                     "An existing automation pull request must be reconciled before resuming this issue"
                 )
             resumed, existing, proposal = self.store.claim_issue_run(
-                snapshot, current_issue, source="resume", resume_of=run_id
+                snapshot, current_issue, source="resume", resume_of=run_id,
+                orchestrator=run.orchestrator, subagent=run.subagent,
             )
             if existing:
                 return existing
@@ -422,7 +432,10 @@ class AutomationService:
                     "An automation pull request is already open for this issue"
                 )
             return resumed
-        return self.store.create_run(snapshot, "resume", resume_of=run_id)
+        return self.store.create_run(
+            snapshot, "resume", resume_of=run_id,
+            orchestrator=run.orchestrator, subagent=run.subagent,
+        )
 
     def get_run(self, run_id: str) -> Run:
         return self._run(run_id)

@@ -53,7 +53,7 @@ class RuntimeCredentials:
     deliberately retained on exit so interrupted runs can be recovered.
     """
 
-    def __init__(self, factory_store, task, run_id, state_directory: Path, ttl_seconds: int):
+    def __init__(self, factory_store, task, run_id, state_directory: Path, ttl_seconds: int, run=None):
         self.factory_store = factory_store
         self.task = task
         self.run_id = str(run_id)
@@ -67,7 +67,12 @@ class RuntimeCredentials:
         self.exhausted_quotas: set[tuple[str, str]] = set()
         self._stack = ExitStack()
         self._entered = False
+        self.run = run
         self._selections = list(_get(task, "models", []) or [])
+        for role in ("orchestrator", "subagent"):
+            selected = _get(run, role) if run is not None else None
+            if selected is not None and selected not in self._selections:
+                self._selections.append(selected)
 
     def __enter__(self):
         self._entered = True
@@ -240,7 +245,7 @@ class RuntimeCredentials:
     def _stage_agent_defaults(self):
         try:
             spec, _ = self.factory_store.get_agent_config()
-            compiled = compile_files(spec)
+            compiled = compile_files(spec, run_selection=_get(self.run, "subagent") if self.run is not None else None)
             t3_defaults = json.loads(compiled[T3_DEFAULTS_PATH])
         except Exception:
             raise OrchestrationSpecUnavailable("Orchestration Spec unavailable") from None
