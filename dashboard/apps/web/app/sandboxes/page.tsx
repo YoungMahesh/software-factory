@@ -7,6 +7,7 @@ import { useDialogs } from "@/hooks/use-dialogs";
 import { useSearchQuery } from "@/components/search-query";
 import { useInventory, useModalProfile, useNotify, useT3Connect } from "@/hooks/use-dashboard";
 import { T3ConnectAccountControls, T3ConnectSandboxControl } from "@/components/t3-connect-controls";
+import { T3ConnectDevicesPanel } from "@/components/t3-connect-devices-panel";
 import { safeT3ConnectMessage } from "@/lib/t3-connect";
 import { SandboxLifespan } from "@/components/sandbox-lifespan";
 import { MonthlyCredits } from "@/components/monthly-credits";
@@ -84,7 +85,7 @@ function SandboxCostDisplay({
 }
 
 export default function SandboxesPage() {
-  const { openSnapshot, openT3Links } = useDialogs();
+  const { openSnapshot, openT3Links, openHostT3Links } = useDialogs();
   const { selected: selectedProfile, loaded: profilesLoaded } = useModalProfile();
   const {
     sandboxes,
@@ -105,6 +106,7 @@ export default function SandboxesPage() {
     cancelLogin,
     disconnect,
     setSandboxLink,
+    devices: t3Devices, devicesLoading, devicesError, removingDevices, deviceRemovalErrors, refreshDevices, removeDevice,
   } = useT3Connect();
   const { searchQuery } = useSearchQuery();
   const showToast = useNotify();
@@ -136,8 +138,9 @@ export default function SandboxesPage() {
   return (
     <div className="space-y-4">
       {profilesLoaded && <MonthlyCredits profile={selectedProfile} />}
-      <T3ConnectAccountControls view={t3Connect} busy={t3ConnectBusy || t3ConnectBusyLinks.length > 0} loadError={t3ConnectFetchError} onLogin={() => void startLogin()} onCancel={() => void cancelLogin()} onDisconnect={() => void disconnect()} />
+      <T3ConnectAccountControls view={t3Connect} busy={t3ConnectBusy || t3ConnectBusyLinks.length > 0 || removingDevices.length > 0} loadError={t3ConnectFetchError} onLogin={() => void startLogin()} onCancel={() => void cancelLogin()} onDisconnect={() => void disconnect()} />
       <p className="-mt-2 px-1 text-[11px] text-muted">T3 Connect has an account-wide machine limit shared across all Modal Profiles, including testing.</p>
+      <T3ConnectDevicesPanel view={t3Connect} devices={t3Devices} loading={devicesLoading} error={devicesError} busy={t3ConnectBusy || t3ConnectBusyLinks.length > 0} removing={removingDevices} removalErrors={deviceRemovalErrors} onRefresh={() => void refreshDevices()} onRemove={(device, options) => void removeDevice(device, options)} />
       <div className="bg-surface-soft border border-hairline rounded-xl px-4 py-3 flex flex-col sm:flex-row sm:items-center justify-between gap-2.5 text-xs shadow-2xs">
         <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
           <span className="text-muted">
@@ -497,6 +500,24 @@ export default function SandboxesPage() {
             </tbody>
           </table>
         </div>
+      </div>
+
+      <div className="bg-surface-soft border border-hairline rounded-xl px-4 py-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3 shadow-2xs">
+        <div className="min-w-0">
+          <h2 className="text-sm font-semibold text-ink">Factory Host</h2>
+          <p className="mt-0.5 text-xs text-muted">
+            T3 Code Server for host administration. View or generate its pairing links.
+          </p>
+        </div>
+        <button
+          type="button"
+          onClick={openHostT3Links}
+          title="View or generate Factory Host T3 Code pairing links"
+          className="inline-flex items-center justify-center gap-1.5 px-3 py-2 rounded-lg bg-primary/10 hover:bg-primary/20 text-primary-active border border-primary/25 text-xs font-medium transition-colors"
+        >
+          <Link2 className="w-3.5 h-3.5" />
+          <span>T3Code</span>
+        </button>
       </div>
     </div>
   );

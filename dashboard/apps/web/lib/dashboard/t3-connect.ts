@@ -1,13 +1,17 @@
 import {
   EMPTY_T3_CONNECT,
   requestT3Connect,
+  requestT3ConnectDevices,
+  removeT3ConnectDevice,
   safeT3ConnectMessage,
   t3ConnectNeedsPolling,
   t3ConnectSandboxPath,
   type T3ConnectLink,
   type T3ConnectView,
+  type T3ConnectDevice,
+  type T3ConnectDevicesResponse,
 } from "@/lib/t3-connect";
-import type { Notify } from "./feedback";
+import type { Confirm, Notify } from "./feedback";
 import type { Route } from "./route";
 import { createStore, type Observable } from "./store";
 
@@ -24,6 +28,11 @@ export interface T3ConnectState {
   busy: boolean;
   /** Sandboxes with a link change in flight. */
   busyLinks: string[];
+  devices: T3ConnectDevicesResponse | null;
+  devicesLoading: boolean;
+  devicesError: string | null;
+  removingDevices: string[];
+  deviceRemovalErrors: Record<string, string>;
 }
 
 /**
@@ -37,12 +46,18 @@ export interface T3Connect extends Observable<T3ConnectState> {
   cancelLogin(): Promise<void>;
   disconnect(): Promise<void>;
   setSandboxLink(sandboxId: string, enabled: boolean, profile?: string | null): Promise<void>;
+  refreshDevices(): Promise<void>;
+  removeDevice(device: T3ConnectDevice, options?: { skipConfirm?: boolean }): Promise<void>;
   /** Follow the route: fetch and poll while on the Sandboxes page. Returns a function that stops. */
   start(): () => void;
 }
 
 export function createT3Connect(
-  { route, notify }: { route: Pick<Route, "path" | "subscribe">; notify: Notify },
+  {
+    route,
+    notify,
+    confirm = async () => false,
+  }: { route: Pick<Route, "path" | "subscribe">; notify: Notify; confirm?: Confirm },
   initial: Partial<T3ConnectState> = {},
 ): T3Connect {
   const store = createStore<T3ConnectState>({
@@ -50,6 +65,11 @@ export function createT3Connect(
     fetchError: null,
     busy: false,
     busyLinks: [],
+    devices: null,
+    devicesLoading: false,
+    devicesError: null,
+    removingDevices: [],
+    deviceRemovalErrors: {},
     ...initial,
   });
   const busyLinks = new Set<string>();
@@ -59,6 +79,129 @@ export function createT3Connect(
   let controller: AbortController | null = null;
   let timer: ReturnType<typeof setInterval> | null = null;
   let active = false;
+  let devicesGeneration = 0;
+  let devicesController: AbortController | null = null;
+  let confirmingRemoval = false;
+
+  async function refreshDevices() {
+    const view = store.snapshot().view;
+    if (!onActiveRoute() || view.status === "signed_out" || view.status === "reauth_required") return;
+    const mine = ++devicesGeneration;
+    devicesController?.abort();
+    const own = new AbortController();
+    devicesController = own;
+    store.set({ devicesLoading: true });
+    try {
+      const data = await requestT3ConnectDevices({ signal: own.signal });
+      if (mine !== devicesGeneration || !onActiveRoute()) return;
+      const deviceIds = new Set(data.devices.map((device) => device.environment_id));
+      store.set({
+        devices: data,
+        devicesLoading: false,
+        devicesError: null,
+        deviceRemovalErrors: Object.fromEntries(
+          Object.entries(store.snapshot().deviceRemovalErrors).filter(([id]) => deviceIds.has(id)),
+        ),
+      });
+    } catch (error) {
+      if (own.signal.aborted || mine !== devicesGeneration || !onActiveRoute()) return;
+      const message = errorMessage(error);
+      store.set({ devicesLoading: false, devicesError: message });
+      notify(`T3 Connect devices unavailable: ${message}`, "error");
+    }
+  }
+
+  async function removeDevice(device: T3ConnectDevice, options: { skipConfirm?: boolean } = {}) {
+    const id = device.environment_id;
+    const blocked = () =>
+      !onActiveRoute() ||
+      actionBusy ||
+      busyLinks.size > 0 ||
+      store.snapshot().removingDevices.includes(id) ||
+      ["signed_out", "reauth_required"].includes(store.snapshot().view.status);
+    if (blocked() || (!options.skipConfirm && confirmingRemoval)) return;
+    if (!options.skipConfirm) {
+      confirmingRemoval = true;
+      let accepted = false;
+      try {
+        accepted = await confirm({
+          title: "Remove from T3 Connect",
+          message: `Remove ${device.name} (${id})? Its T3 Connect access and registration will be revoked; compute and files remain untouched.${
+            device.source === "factory_sandbox" ? " Its sandbox Connect toggle will turn off." : ""
+          }`,
+          confirmLabel: "Remove from T3 Connect",
+          destructive: true,
+        });
+      } finally {
+        confirmingRemoval = false;
+      }
+      if (!accepted || blocked()) return;
+    }
+    store.update((state) => ({
+      ...state,
+      removingDevices: [...state.removingDevices, id],
+      deviceRemovalErrors: Object.fromEntries(
+        Object.entries(state.deviceRemovalErrors).filter(([key]) => key !== id),
+      ),
+    }));
+    try {
+      const res = await removeT3ConnectDevice(id);
+      if (!onActiveRoute()) return;
+      ++devicesGeneration;
+      devicesController?.abort();
+      store.update((state) => {
+        const links = res.account.links.map((link) => {
+          const old = state.view.links.find((item) => item.sandbox_id === link.sandbox_id);
+          return busyLinks.has(link.sandbox_id) && old ? old : link;
+        });
+        if (res.account.status === "signed_out") {
+          return {
+            ...state,
+            view: { ...res.account, links },
+            devices: null,
+            devicesLoading: false,
+            devicesError: null,
+            deviceRemovalErrors: {},
+          };
+        }
+        const inventory =
+          res.inventory ??
+          (state.devices
+            ? {
+                ...state.devices,
+                devices: state.devices.devices.filter(
+                  (item) => item.environment_id !== res.removed_environment_id,
+                ),
+                capacity: {
+                  ...state.devices.capacity,
+                  registered_count: Math.max(0, state.devices.capacity.registered_count - 1),
+                },
+              }
+            : null);
+        return {
+          ...state,
+          view: { ...res.account, links },
+          devices: inventory,
+          devicesError: res.inventory_error ? safeT3ConnectMessage(res.inventory_error) : null,
+        };
+      });
+      notify("T3 Connect device removed.", res.inventory_error ? "error" : "success");
+    } catch (error) {
+      if (!onActiveRoute()) return;
+      const message = errorMessage(error);
+      store.update((state) => ({
+        ...state,
+        deviceRemovalErrors: { ...state.deviceRemovalErrors, [id]: message },
+      }));
+      notify(`Could not remove T3 Connect device: ${message}`, "error");
+      void refresh();
+    } finally {
+      store.update((state) => ({
+        ...state,
+        removingDevices: state.removingDevices.filter((item) => item !== id),
+      }));
+    }
+  }
 
   const onActiveRoute = () => route.path() === ACTIVE_ROUTE;
   const errorMessage = (err: unknown) => (err instanceof Error ? err.message : "Request failed");
@@ -81,7 +224,12 @@ export function createT3Connect(
           if (latest === requestedAt) return link;
           return state.view.links.find((item) => item.sandbox_id === link.sandbox_id) ?? link;
         });
-        return { ...state, view: { ...data, links }, fetchError: null };
+        const clear = data.status === "signed_out";
+        if (clear) { ++devicesGeneration; devicesController?.abort(); }
+        if (data.status === "reauth_required") { ++devicesGeneration; devicesController?.abort(); }
+        return { ...state, view: { ...data, links }, fetchError: null,
+          ...(clear ? {devices:null,devicesLoading:false,devicesError:null,removingDevices:[],deviceRemovalErrors:{}} : {}),
+          ...(data.status === "reauth_required" ? {devicesLoading:false} : {}) };
       });
     } catch (err) {
       if (own.signal.aborted) return;
@@ -92,14 +240,14 @@ export function createT3Connect(
   }
 
   async function runAccountAction(path: string, method: string) {
-    if (actionBusy || busyLinks.size > 0) return;
+    if (actionBusy || busyLinks.size > 0 || store.snapshot().removingDevices.length > 0) return;
     actionBusy = true;
     store.set({ busy: true });
     const mine = ++generation;
     controller?.abort();
     try {
       const data = await requestT3Connect<T3ConnectView>(path, { method });
-      if (mine === generation && onActiveRoute()) store.set({ view: data, fetchError: null });
+      if (mine === generation && onActiveRoute()) { store.set({ view: data, fetchError: null }); if(data.status === "signed_out"){++devicesGeneration;devicesController?.abort();store.set({devices:null,devicesLoading:false,devicesError:null,removingDevices:[],deviceRemovalErrors:{}});} else if(data.status === "reauth_required"){++devicesGeneration;devicesController?.abort();store.set({devicesLoading:false});} }
     } catch (err) {
       if (onActiveRoute()) notify(`T3 Connect action failed: ${errorMessage(err)}`, "error");
     } finally {
@@ -109,7 +257,7 @@ export function createT3Connect(
   }
 
   async function setSandboxLink(sandboxId: string, enabled: boolean, profile?: string | null) {
-    if (!onActiveRoute() || actionBusy || busyLinks.has(sandboxId)) return;
+    if (!onActiveRoute() || actionBusy || busyLinks.has(sandboxId) || store.snapshot().removingDevices.length > 0) return;
     if (enabled && store.snapshot().view.status === "disconnect_pending") {
       notify("T3 Connect is disconnecting. Linking is unavailable until cleanup completes.", "error");
       return;
@@ -161,6 +309,8 @@ export function createT3Connect(
   function leaveRoute() {
     ++generation;
     controller?.abort();
+    ++devicesGeneration;
+    devicesController?.abort();
   }
 
   return {
@@ -171,6 +321,8 @@ export function createT3Connect(
     cancelLogin: () => runAccountAction("/api/t3-connect/login", "DELETE"),
     disconnect: () => runAccountAction("/api/t3-connect/disconnect", "POST"),
     setSandboxLink,
+    refreshDevices,
+    removeDevice,
     start() {
       let last = store.snapshot();
       const stopStore = store.subscribe(() => {

@@ -15,6 +15,17 @@ from sandbox.apps._store import set_default_store
 def isolate_factory_state_db(tmp_path, monkeypatch):
     """Redirects default SQLite persistence away from ~/.modal/factory-state during pytest."""
     monkeypatch.setenv("FACTORY_STATE_DB_PATH", str(tmp_path / "factory.db"))
+    for key in (
+        "MODAL_SANDBOX_ENDPOINT_URL",
+        "APPS_BASE_DOMAIN",
+        "WEB_UI_USERNAME",
+        "WEB_UI_PASSWORD",
+        "T3_USAGE_SECRET",
+        "T3_USAGE_URL",
+        "T3_USAGE_TOKEN",
+        "T3_USAGE_WRITER_ID",
+    ):
+        monkeypatch.delenv(key, raising=False)
     set_default_store(None)
     yield
     set_default_store(None)
@@ -45,7 +56,10 @@ def pinned_factory_host(tmp_path_factory, monkeypatch):
 @pytest.fixture(autouse=True)
 def mock_profile_claims():
     """Launches in unit tests claim no Profiles; pool behaviour is tested through the pool itself."""
-    with patch("sandbox.launcher.sandbox_claims", side_effect=lambda *args, **kwargs: nullcontext(SimpleNamespace(bind=lambda sandbox_id: None, label=lambda provider: None))) as claims:
+    with (
+        patch("sandbox.launcher.sandbox_claims", side_effect=lambda *args, **kwargs: nullcontext(SimpleNamespace(bind=lambda sandbox_id: None, label=lambda provider: None))) as claims,
+        patch("sandbox.launcher.mint_launch_usage_env", return_value={}),
+    ):
         yield claims
 
 

@@ -25,6 +25,7 @@ On a Factory Host (and a Local Factory, `FACTORY_BACKEND_LOCAL=1`) the Factory B
 | `claude_pool_prefix` | Claude Sign-in Pool prefix | setting | `CLAUDE_PROFILE_VOLUME_PREFIX` | none | no | Providers (Advanced) |
 | `codex_status_secret` | Codex status secret | credential | `CODEX_STATUS_SECRET` | none | no | General |
 | `claude_status_secret` | Claude status secret | credential | `CLAUDE_STATUS_SECRET` | none | no | General |
+| `t3_usage_secret` | T3 usage sync secret | credential | `T3_USAGE_SECRET` | none | no | General |
 | `ssh_public_key` | Sandbox SSH public key | setting | none | `SSH_AUTHORIZED_KEY` | yes | General |
 | `gh_org_name` | GitHub organization | setting | `GH_ORG_NAME`, `GH_ORG` | `GH_ORG_NAME` | yes | General |
 | `gh_token` | GitHub token | credential | `GH_TOKEN`, `GITHUB_TOKEN` | `GH_TOKEN` | no | General |

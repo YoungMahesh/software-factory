@@ -67,13 +67,14 @@ def _add_no_ssh_config(parser: argparse.ArgumentParser, *, suppress_defaults: bo
 def _build_parser(*, suppress_defaults: bool = False) -> argparse.ArgumentParser:
     epilog = (
         "Subcommands:\n"
-        "  modal-sandbox infra <deploy|dashboard|deployer|deployment-backend|caddy>   Manage Factory Host stacks\n"
+        "  modal-sandbox infra <deploy|dashboard|deployer|deployment-backend|t3-host|caddy>   Manage Factory Host stacks\n"
         "  modal-sandbox deployment <status|pause|resume|refresh-config|backup|restore|import|recover>   Operate Deployment Backend\n"
         "  modal-sandbox host pin                         Pin the Factory Host's SSH key once (stored in the Central Config Store)\n"
         "  modal-sandbox host migrate-staging-key         Re-encrypt existing staging.env files to the Staging Key (dry run by default)\n"
         "  modal-sandbox doctor credentials               Check each Factory Host and Resource Plane credential (never shows a value)\n"
         "  modal-sandbox doctor credential-locations      Report Resource Plane credentials outside staging.env (names only)\n"
         "  modal-sandbox state <migrate|backup|restore>   Migrate JSON state and backup/restore SQLite\n"
+        "  modal-sandbox t3-usage <import|verify|status|compact|prune|backup|restore>   Manage Factory Host T3 usage store\n"
         "  modal-sandbox projects <connect|detect|provision|sync|verify|retry|migrate-manifests> Register projects, detect services, sync payload files, verify and record features\n"
         "  modal-sandbox automations <register|check>     Register or check a Factory Automation Task\n"
         "  modal-sandbox create-app [OPTIONS]             Scaffold a new Next.js / Expo application\n"

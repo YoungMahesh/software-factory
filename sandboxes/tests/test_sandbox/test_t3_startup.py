@@ -239,9 +239,10 @@ class TestT3CodeStartup(unittest.TestCase):
             self.assertIn("opencode", content)
             self.assertIn("/root/.opencode/bin/opencode", content)
 
-    def test_startup_script_mints_pairing_token(self):
+    def test_startup_script_does_not_mint_pairing_token(self):
         content = self.startup_sh.read_text()
-        self.assertIn("t3 auth pairing create --ttl 24h --json > /tmp/t3-pairing.json", content)
+        self.assertNotIn("t3 auth pairing create", content)
+        self.assertNotIn("/tmp/t3-pairing.json", content)
 
     def test_startup_script_installs_t3_wrapper_script(self):
         content = self.startup_sh.read_text()

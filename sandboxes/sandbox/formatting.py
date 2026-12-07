@@ -9,7 +9,6 @@ from typing import Any
 import modal
 
 from .config import DEFAULT_WEB_PORT, DEFAULT_XFCE_PORT
-from shared.image import DEFAULT_T3_USAGE_VOLUME
 
 
 def generate_ascii_qr(data: str) -> str | None:
@@ -141,7 +140,7 @@ def print_access_info(
     if claude_profile or t3_port is not None:
         print(f"  • Claude profile: {claude_profile or 'none (manual sign-in)'}")
     if t3_persist and (t3_pair_url or t3_url):
-        print(f"  • T3 Storage: Persistent volume ({DEFAULT_T3_USAGE_VOLUME})")
+        print("  • T3 Storage: Factory Host persistent store")
     instance_name = sandbox_name or app_name
     if ssh_info:
         ssh_host, ssh_port = ssh_info
