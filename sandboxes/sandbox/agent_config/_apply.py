@@ -9,7 +9,7 @@ import logging
 from typing import Any
 
 from . import _compiler
-from ._core import load_default
+from ._core import load_default, resolve_writing_entry
 
 logger = logging.getLogger(__name__)
 _TIMEOUT_SECS = 90
@@ -80,7 +80,7 @@ def _driver() -> str:
 
 def _writing_model_entry(spec: dict[str, Any]) -> dict[str, Any]:
     selected = spec["writing_model"]["selected"]
-    entry = next((row for row in spec["models"]["writing"] if row["id"] == selected), None)
+    entry = resolve_writing_entry(spec)
     if entry is None:
         raise ValueError(f"Unknown Writing Model {selected!r}")
     return entry

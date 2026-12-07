@@ -60,7 +60,7 @@ def selection(entry_id: str, entry: Mapping[str, Any], settings: Mapping[str, An
     if instance is None:
         return None, reason
     chosen: dict[str, Any] = {"instanceId": instance, "model": entry["model"]}
-    if entry["options"]:
+    if entry.get("options"):
         chosen["options"] = [dict(option) for option in entry["options"]]
     return chosen, ""
 

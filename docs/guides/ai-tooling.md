@@ -118,10 +118,14 @@ Saving changes the defaults used by future launches. **Apply to running sandboxe
 | **Models** (`models`) | `writing.*.provider` | Configured provider value. |
 | **Models** (`models`) | `writing.*.model` | Configured model value. |
 | **Models** (`models`) | `writing.*.label` | Configured label value. |
+| **Models** (`models`) | `writing.*.option_key` | Configured option key value. |
+| **Models** (`models`) | `writing.*.efforts` | Configured efforts value. |
+| **Models** (`models`) | `writing.*.default_effort` | Configured default effort value. |
 | **Models** (`models`) | `writing.*.options` | Configured options value. |
 | **Models** (`models`) | `writing.*.options.*.id` | Configured id value. |
 | **Models** (`models`) | `writing.*.options.*.value` | Configured value value. |
 | **Writing Model** (`writing_model`) | `selected` | ID of the selected Writing Model catalog entry. |
+| **Writing Model** (`writing_model`) | `effort` | Thinking effort for the selected Writing Model. |
 | **Fallback** (`fallback`) | `enabled` | Configured enabled value. |
 | **Fallback** (`fallback`) | `rules` | Configured rules value. |
 | **Fallback** (`fallback`) | `rules.*.provider` | Configured provider value. |

@@ -124,20 +124,20 @@ class AntigravityProfile:
         # Native CLI resolves Hydrogen Low correctly; no guessed internal model IDs.
         self._run_cli("Reply hi only. Do not use tools.", "Antigravity Hydrogen Low dummy request failed")
 
-    def generate(self, prompt: str) -> str:
-        """One tool-less Hydrogen Low completion for the Writing Model."""
+    def generate(self, prompt: str, model: str = MODEL, effort: str = "low") -> str:
+        """One tool-less completion for the Writing Model."""
         if self.token is None:
             self._access_token()
-        return self._run_cli(prompt, "Antigravity Writing Model request failed")
+        return self._run_cli(prompt, "Antigravity Writing Model request failed", model=model, effort=effort)
 
-    def _run_cli(self, prompt: str, failure: str) -> str:
+    def _run_cli(self, prompt: str, failure: str, *, model: str = MODEL, effort: str = "low") -> str:
         try:
             with self.source.runtime() if self.source else nullcontext((None, None)) as (credentials, save):
-                return self._run_with_credentials(prompt, failure, credentials, save)
+                return self._run_with_credentials(prompt, failure, credentials, save, model=model, effort=effort)
         except (ValueError, KeyError):
             raise QuotaError("Antigravity credentials changed or require sign-in. Open Antigravity Profiles.") from None
 
-    def _run_with_credentials(self, prompt, failure, credentials, save):
+    def _run_with_credentials(self, prompt, failure, credentials, save, *, model: str = MODEL, effort: str = "low"):
         with TemporaryDirectory(prefix="quota-antigravity-") as directory:
             home = Path(directory)
             auth_dir = home / ".gemini" / "antigravity-cli"
@@ -151,7 +151,7 @@ class AntigravityProfile:
             auth.chmod(0o600)
             try:
                 result = subprocess.run([
-                    "antigravity", "--model", MODEL, "--effort", "low", "--mode", "plan",
+                    "antigravity", "--model", model, "--effort", effort, "--mode", "plan",
                     "--disable-slash-commands", "--print-timeout", "60s", "--print", prompt,
                 ], cwd=home, env={"PATH": os.environ.get("PATH", "/usr/local/bin:/usr/bin:/bin"),
                                  "HOME": str(home), "AGY_CLI_DISABLE_AUTO_UPDATE": "1"},

@@ -215,19 +215,67 @@ export async function applyAgentConfig(): Promise<AgentConfigApplyResult[]> {
   return body.results;
 }
 
+/** Resolve Thinking Effort when selecting a model: keep current if supported, else model default. */
+export function nextEffortForModel(
+  option: WritingModelOption | undefined,
+  currentEffort: string,
+): string {
+  if (!option || option.thought_levels.length === 0) return "";
+  const supported = option.thought_levels.map((level) => level.id);
+  if (currentEffort && supported.includes(currentEffort)) return currentEffort;
+  if (option.default_thought_level && supported.includes(option.default_thought_level)) {
+    return option.default_thought_level;
+  }
+  return supported[0] ?? "";
+}
+
+export function writingToSubagentProvider(provider: string): string {
+  return provider === "claudeAgent" ? "claude" : provider;
+}
+
+export function subagentToWritingProvider(provider: string): string {
+  return provider === "claude" ? "claudeAgent" : provider;
+}
+
+/** Update both `default` and `lookup` delegation targets while preserving native/fallback settings. */
+export function buildSubagentsWithDefaultModel(
+  currentSubagents: Record<string, unknown>,
+  chosen: Pick<WritingModelOption, "provider" | "model">,
+  effort: string,
+): Record<string, unknown> {
+  const roles = (currentSubagents.roles as Record<string, Record<string, unknown>> | undefined) ?? {};
+  const delegate = {
+    provider: writingToSubagentProvider(chosen.provider),
+    model: chosen.model,
+    effort,
+  };
+  return {
+    ...currentSubagents,
+    roles: {
+      ...roles,
+      default: { ...(roles.default ?? {}), delegate },
+      lookup: { ...(roles.lookup ?? {}), delegate },
+    },
+  };
+}
+
 /** Save Writing Model directly into the Orchestration Spec and refresh Factory Settings state. */
 export async function saveWritingModelViaSpec({
   writingModel,
+  writingEffort,
   options,
   reloadSettings,
   notify,
 }: {
   writingModel: string;
+  writingEffort?: string;
   options: WritingModelOption[];
   reloadSettings: () => Promise<void>;
   notify: Notify;
 }): Promise<AgentConfigResponse> {
-  const saved = await saveAgentConfigSections({ writing_model: { selected: writingModel } });
+  const section: Record<string, string> = { selected: writingModel };
+  if (writingEffort) section.effort = writingEffort;
+  const saved = await saveAgentConfigSections({ writing_model: section });
   await reloadSettings();
   const option = options.find((item) => item.id === saved.document.writing_model?.selected);
   notify(
@@ -236,6 +284,53 @@ export async function saveWritingModelViaSpec({
       : "Writing Model saved.",
     option && !option.issues_ready ? "info" : "success",
   );
+  return saved;
+}
+
+/** Save Writing Model and/or Default Subagent Model into the Orchestration Spec and refresh Factory Settings. */
+export async function saveGeneralSpecViaSpec({
+  writingModel,
+  writingEffort,
+  writingDirty,
+  subagentSection,
+  subagentDirty,
+  options,
+  reloadSettings,
+  notify,
+}: {
+  writingModel: string;
+  writingEffort?: string;
+  writingDirty: boolean;
+  subagentSection?: Record<string, unknown>;
+  subagentDirty: boolean;
+  options: WritingModelOption[];
+  reloadSettings: () => Promise<void>;
+  notify: Notify;
+}): Promise<AgentConfigResponse> {
+  const sections: Record<string, unknown> = {};
+  if (writingDirty) {
+    const section: Record<string, string> = { selected: writingModel };
+    if (writingEffort) section.effort = writingEffort;
+    sections.writing_model = section;
+  }
+  if (subagentDirty && subagentSection) {
+    sections.subagents = subagentSection;
+  }
+  const saved = await saveAgentConfigSections(sections);
+  await reloadSettings();
+  if (writingDirty) {
+    const option = options.find((item) => item.id === saved.document.writing_model?.selected);
+    notify(
+      option && !option.issues_ready
+        ? `Saved. Scratchpad Issues cannot use ${option.label} yet: ${option.issues_detail}`
+        : subagentDirty
+          ? "Writing Model and Default Subagent Model saved."
+          : "Writing Model saved.",
+      option && !option.issues_ready ? "info" : "success",
+    );
+  } else if (subagentDirty) {
+    notify("Default Subagent Model saved.", "success");
+  }
   return saved;
 }
 

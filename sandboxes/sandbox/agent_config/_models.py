@@ -85,6 +85,9 @@ class ModelEntry(StrictModel):
     provider: str
     model: str
     label: str
+    option_key: str | None = None
+    efforts: list[str] = Field(default_factory=list)
+    default_effort: str | None = None
     options: list[WritingOption] | None = None
 
 
@@ -95,6 +98,7 @@ class Models(StrictModel):
 
 class WritingModel(StrictModel):
     selected: str = Field(description="ID of the selected Writing Model catalog entry.")
+    effort: str | None = Field(default=None, description="Thinking effort for the selected Writing Model.")
 
 
 class Fallback(FallbackPolicy):

@@ -4,8 +4,17 @@ from __future__ import annotations
 
 from typing import Mapping
 
-from sandbox.apps._models import ModelChoice
+from sandbox.apps._models import ModelChoice, ModelOption
 from sandbox.quotas._models import QuotaError
+
+_EFFORT_LABELS = {
+    "low": "Low",
+    "medium": "Medium",
+    "high": "High",
+    "xhigh": "Extra High",
+    "max": "Max",
+    "ultrathink": "Ultrathink",
+}
 
 # What makes each provider available on this Factory Backend. Codex and Claude follow their Sign-in Pool, which is on
 # by default on a Factory Host. OpenCode is the exception: its saved OpenCode Sign-in decides, and the variable is the fallback.
@@ -77,8 +86,15 @@ def writing_model_options(env: Mapping[str, str], store, selected: str | None = 
         if not offered and entry_id != selected:
             continue
         ready, detail = _readiness(entry, store) if offered else (False, "Not configured on this Factory Backend")
+        thought_levels = [
+            ModelOption(id=effort, label=_EFFORT_LABELS.get(effort, effort.title()))
+            for effort in entry.get("efforts") or []
+        ]
         options.append(WritingModelOption(
             id=entry_id, provider=entry["provider"], model=entry["model"], label=entry["label"],
-            is_default=entry_id == document["writing_model"]["selected"], issues_ready=ready, issues_detail=detail,
+            is_default=entry_id == document["writing_model"]["selected"],
+            thought_levels=thought_levels,
+            default_thought_level=entry.get("default_effort"),
+            issues_ready=ready, issues_detail=detail,
         ))
     return options

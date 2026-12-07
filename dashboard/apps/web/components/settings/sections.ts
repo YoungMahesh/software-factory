@@ -40,13 +40,19 @@ export const SETTINGS_SECTIONS: readonly SettingsSectionMeta[] = [
     id: "general",
     group: "workspace",
     label: "General",
-    description: "Writing Model and Default Repository used for new sandboxes and Scratchpad Issues.",
+    description: "Writing Model, Default Subagent Model, and Default Repository used for new sandboxes and Scratchpad Issues.",
     entries: [
       {
         id: "settings-writing-model",
         label: "Writing Model",
-        description: "One model for Scratchpad Issues and T3 Code text generation in new sandboxes.",
-        keywords: ["model", "writing", "t3", "antigravity", "codex", "claude", "opencode"],
+        description: "Model and thinking effort for Scratchpad Issues and T3 Code text generation in new sandboxes.",
+        keywords: ["model", "writing", "effort", "thinking", "t3", "antigravity", "codex", "claude", "opencode"],
+      },
+      {
+        id: "settings-subagent-model",
+        label: "Default Subagent Model",
+        description: "Default model and thinking effort for T3 delegated subagents in new sandboxes.",
+        keywords: ["subagent", "delegate", "model", "effort", "thinking", "luna", "haiku", "hydrogen", "deepseek"],
       },
       {
         id: "settings-default-repository",
@@ -57,8 +63,8 @@ export const SETTINGS_SECTIONS: readonly SettingsSectionMeta[] = [
       {
         id: "settings-apply-btn",
         label: "Apply to running sandboxes",
-        description: "Patch running sandboxes best-effort with the saved Writing Model.",
-        keywords: ["apply", "running", "sandboxes"],
+        description: "Apply the saved Orchestration Spec to running sandboxes and report session requirements.",
+        keywords: ["apply", "running", "sandboxes", "session"],
       },
     ],
   },
@@ -246,6 +252,7 @@ const HASH_SECTION_PREFIXES: readonly [string, SettingsSectionId][] = [
 const HASH_TO_SECTION: Record<string, SettingsSectionId> = {
   "settings-general": "general",
   "settings-writing-model": "general",
+  "settings-subagent-model": "general",
   "settings-default-repository": "general",
   "settings-apply-results": "general",
   "settings-apply-btn": "general",

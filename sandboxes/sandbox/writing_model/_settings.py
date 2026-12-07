@@ -6,7 +6,7 @@ from datetime import datetime, timezone
 
 from pydantic import BaseModel, ConfigDict, Field
 
-from sandbox.agent_config._core import load_default
+from sandbox.agent_config._core import load_default, normalize_legacy_writing_model
 
 SEED_REPOSITORY = "software-factory"
 _SINGLETON = "factory_settings"
@@ -71,7 +71,13 @@ class FactorySettingsMixin:
             record = self._db_get_singleton(conn, _SINGLETON, FactorySettings) or FactorySettings()
         # This compatibility record remains a migration/export source; runtime consumers
         # resolve moved settings through get_agent_config().
-        writing_ids = {entry["id"] for entry in load_default()["models"]["writing"]}
+        default_doc = load_default()
+        normalized = normalize_legacy_writing_model(
+            {"selected": record.writing_model}, default_doc["models"]["writing"]
+        )["selected"]
+        if normalized != record.writing_model:
+            record = record.model_copy(update={"writing_model": normalized})
+        writing_ids = {entry["id"] for entry in default_doc["models"]["writing"]}
         if record.writing_model not in writing_ids:
             record = record.model_copy(update={"writing_model": _default_writing_entry()})
         return record
@@ -79,9 +85,11 @@ class FactorySettingsMixin:
     def save_factory_settings(
         self, writing_model: str, default_repository: str | None,
         work_on_issues_template: str | None = None, issue_improvement_prompt: str | None = None,
+        writing_effort: str | None = None,
     ) -> FactorySettings:
         """Replace the record. A None template or prompt means the built-in default."""
-        catalog_ids = {entry["id"] for entry in self.get_agent_config()[0]["models"]["writing"]}
+        current_spec = self.get_agent_config()[0]
+        catalog_ids = {entry["id"] for entry in current_spec["models"]["writing"]}
         if writing_model not in catalog_ids:
             raise ValueError(f"Unknown Writing Model '{writing_model}'")
         if work_on_issues_template is not None:
@@ -96,10 +104,16 @@ class FactorySettingsMixin:
         )
         with self._tx() as conn:
             self._db_put_singleton(conn, _SINGLETON, record, updated_at=stamp)
-        from sandbox.agent_config._core import load_default
-        prompts = load_default()["prompts"]
+        default_doc = load_default()
+        prompts = default_doc["prompts"]
+        effort = writing_effort
+        if effort is None:
+            if writing_model == current_spec["writing_model"]["selected"]:
+                effort = current_spec["writing_model"].get("effort")
+            elif writing_model == default_doc["writing_model"]["selected"]:
+                effort = default_doc["writing_model"].get("effort")
         self.save_agent_config({
-            "writing_model": {"selected": writing_model},
+            "writing_model": {"selected": writing_model, **({"effort": effort} if effort is not None else {})},
             "prompts": {
                 "work_on_issues_template": work_on_issues_template or prompts["work_on_issues_template"],
                 "issue_improvement_prompt": issue_improvement_prompt or prompts["issue_improvement_prompt"],

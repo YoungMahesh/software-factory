@@ -6,39 +6,72 @@ from typing import Any
 
 from sandbox.providers._registry import get as get_provider
 
+from ._core import resolve_writing_entry, subagent_provider_id
+
 CODEX_PATH = "/etc/codex/config.toml"
 CLAUDE_PATH = "/etc/claude-code/CLAUDE.md"
 CLAUDE_SETTINGS_PATH = "/etc/claude-code/managed-settings.json"
 T3_DEFAULTS_PATH = "/run/factory/t3-defaults.json"
 OPENCODE_PATH = "/root/.config/opencode/opencode.json"
 
+_EFFORT_OPTION_KEY = {
+    "codex": "reasoningEffort",
+    "claude": "effort",
+    "claudeAgent": "effort",
+    "antigravity": "thought_level",
+    "opencode": "variant",
+}
+
 
 def _driver(provider: str) -> str:
-    automation = get_provider(provider).automation
-    if automation is None:
-        raise ValueError(f"Provider {provider!r} has no T3 automation driver")
-    return automation.driver
+    row = get_provider(provider)
+    if row.automation is not None:
+        return row.automation.driver
+    if row.id == "opencode":
+        return "opencode"
+    raise ValueError(f"Provider {provider!r} has no T3 driver")
 
 
-def _target(entry: dict[str, Any]) -> dict[str, Any]:
-    target = {"providerInstanceId": _driver(entry["provider"]), "model": entry["model"]}
-    if entry["provider"] == "codex":
-        target["options"] = {"reasoningEffort": entry["effort"]}
+def _option_key(entry: dict[str, Any], spec: dict[str, Any] | None = None) -> str | None:
+    if spec:
+        for row in spec.get("models", {}).get("writing", []):
+            if subagent_provider_id(row["provider"]) == entry["provider"] and row["model"] == entry["model"] and row.get("option_key"):
+                return row["option_key"]
+        for row in spec.get("t3", {}).get("models", []):
+            if row["provider"] == entry["provider"] and row["model"] == entry["model"] and row.get("option_key"):
+                return row["option_key"]
+    return _EFFORT_OPTION_KEY.get(entry["provider"])
+
+
+def _target(entry: dict[str, Any], spec: dict[str, Any] | None = None) -> dict[str, Any]:
+    target: dict[str, Any] = {"providerInstanceId": _driver(entry["provider"]), "model": entry["model"]}
+    option_key = _option_key(entry, spec)
+    if option_key and entry.get("effort"):
+        target["options"] = {option_key: entry["effort"]}
     return target
 
 
 def _delegation_sentence(spec: dict[str, Any]) -> str:
     roles = spec["subagents"]["roles"]
     primary = roles["default"]["delegate"]
-    lookup_effort = roles.get("lookup", {}).get("delegate", {}).get("effort", "medium")
+    lookup_delegate = roles.get("lookup", {}).get("delegate")
     fallback = roles["default"].get("fallback", [])
-    alternative = _target(fallback[0]) if fallback else None
+    fallback_entry = next(
+        (item for item in fallback if (item.get("provider"), item.get("model")) != (primary["provider"], primary["model"])),
+        None,
+    )
+    alternative = _target(fallback_entry, spec) if fallback_entry else None
     if alternative and alternative["providerInstanceId"] == "claudeAgent":
         alternative.pop("options", None)
+    if lookup_delegate and (lookup_delegate["provider"], lookup_delegate["model"]) != (primary["provider"], primary["model"]):
+        lookup_clause = f', or {json.dumps(_target(lookup_delegate, spec), separators=(",", ":"))} for read-only lookups.'
+    else:
+        lookup_effort = (lookup_delegate or {}).get("effort", "medium")
+        lookup_clause = f', or "{lookup_effort}" for read-only lookups.'
     parts = [
         "Factory delegation default: when you call the T3 `delegate_task` tool and the user has not named a model or provider for the child, always pass `target` explicitly instead of inheriting your own model: ",
-        json.dumps(_target(primary), separators=(",", ":")),
-        f', or "{lookup_effort}" for read-only lookups.',
+        json.dumps(_target(primary, spec), separators=(",", ":")),
+        lookup_clause,
     ]
     if alternative:
         parts.append(
@@ -73,7 +106,7 @@ def compile_claude(spec: dict[str, Any]) -> str:
     instruction = _delegation_sentence(spec).removeprefix("Factory delegation default: ")
     instruction = instruction[0].upper() + instruction[1:]
     entry = spec["subagents"]["roles"]["default"]["delegate"]
-    rendered = json.dumps(_target(entry), separators=(",", ":"))
+    rendered = json.dumps(_target(entry, spec), separators=(",", ":"))
     instruction = instruction.replace(rendered, f"`{rendered}`", 1)
     return "# Factory delegation default\n\n" + instruction + "\n"
 
@@ -87,8 +120,7 @@ def compile_t3_defaults(spec: dict[str, Any]) -> dict[str, Any]:
     ]
     if favorites:
         defaults["favorites"] = favorites
-    selected = spec["writing_model"]["selected"]
-    entry = next((row for row in spec["models"]["writing"] if row["id"] == selected), None)
+    entry = resolve_writing_entry(spec)
     if entry is not None:
         defaults["writingModelEntry"] = entry
     return defaults

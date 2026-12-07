@@ -8,7 +8,7 @@ import time
 from typing import Any, Callable, Mapping
 
 from sandbox.agent_config._compiler import resolve_effective_spec
-from sandbox.agent_config._core import load_default
+from sandbox.agent_config._core import load_default, resolve_writing_entry
 
 _EXEC_TIMEOUT_SECS = 60
 
@@ -50,7 +50,11 @@ def apply_on_launch(sandbox: Any, config: Mapping[str, str], log: Callable[[str]
         if note:
             log(f"ℹ️ {note}")
         document, _ = resolve_effective_spec(config)
-        entry = next(row for row in document["models"]["writing"] if row["id"] == entry_id)
+        if entry_id == document["writing_model"]["selected"]:
+            entry = resolve_writing_entry(document)
+        else:
+            entry = resolve_writing_entry(load_default())
+        assert entry is not None
         result = apply_to_sandbox(sandbox, entry, wait_secs=30)
         log(f"✍️ {result.get('message', 'Writing Model not applied')}")
     except Exception as exc:

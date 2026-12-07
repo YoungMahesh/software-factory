@@ -3,7 +3,10 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { ApplyResultsList, DriftNotice, RawYamlEditor, SchemaField, diff } from "@/components/settings/orchestration-section";
 import {
+  buildSubagentsWithDefaultModel,
   canonicalEqual,
+  nextEffortForModel,
+  saveGeneralSpecViaSpec,
   savePromptsViaSpec,
   saveWritingModelViaSpec,
   scaffoldSchemaValue,
@@ -217,5 +220,100 @@ describe("Orchestration Spec controls", () => {
     });
     expect(reloadSettings).toHaveBeenCalledTimes(2);
     expect(notify).toHaveBeenCalledWith("Prompts saved.", "success");
+  });
+
+  it("updates Thinking Effort on model switch and saves both Writing Model and Default Subagent Model", async () => {
+    const luna = {
+      id: "codex-luna", provider: "codex", model: "gpt-6-luna", label: "Codex · GPT-6 Luna",
+      is_default: false, default_thought_level: "medium",
+      thought_levels: [
+        { id: "low", label: "Low" }, { id: "medium", label: "Medium" },
+        { id: "high", label: "High" }, { id: "xhigh", label: "Extra High" }, { id: "max", label: "Max" },
+      ],
+      issues_ready: true, issues_detail: "ready",
+    };
+    const deepseek = {
+      id: "opencode-go-deepseek", provider: "opencode", model: "opencode-go/deepseek-v4.1-flash",
+      label: "OpenCode Go · DeepSeek V4.1 Flash 1017", is_default: false, default_thought_level: "high",
+      thought_levels: [{ id: "low", label: "Low" }, { id: "high", label: "High" }, { id: "max", label: "Max" }],
+      issues_ready: true, issues_detail: "ready",
+    };
+    const haiku = {
+      id: "claude-haiku", provider: "claudeAgent", model: "claude-haiku-5-5",
+      label: "Claude · Haiku 5.5", is_default: false, default_thought_level: "medium",
+      thought_levels: [
+        { id: "low", label: "Low" }, { id: "medium", label: "Medium" }, { id: "high", label: "High" },
+        { id: "xhigh", label: "Extra High" }, { id: "max", label: "Max" }, { id: "ultrathink", label: "Ultrathink" },
+      ],
+      issues_ready: true, issues_detail: "ready",
+    };
+
+    // Incompatible effort resets to the new model's declared default; compatible effort is preserved.
+    expect(nextEffortForModel(deepseek, "medium")).toBe("high");
+    expect(nextEffortForModel(deepseek, "low")).toBe("low");
+    expect(nextEffortForModel(luna, "ultrathink")).toBe("medium");
+
+    const updatedSubagents = buildSubagentsWithDefaultModel(
+      {
+        roles: {
+          default: {
+            delegate: { provider: "codex", model: "gpt-6-luna", effort: "xhigh" },
+            native: { claude: "claude-haiku-5-5", codex: "gpt-6-luna" },
+            fallback: [{ provider: "claude", model: "claude-haiku-5-5", effort: "medium" }],
+          },
+          lookup: {
+            delegate: { provider: "codex", model: "gpt-6-luna", effort: "medium" },
+            native: { claude: "claude-haiku-5-5", codex: "gpt-6-luna" },
+          },
+        },
+        force_subagent_model: "claude-haiku-5-5",
+      },
+      haiku,
+      "high",
+    );
+    expect(updatedSubagents).toEqual({
+      roles: {
+        default: {
+          delegate: { provider: "claude", model: "claude-haiku-5-5", effort: "high" },
+          native: { claude: "claude-haiku-5-5", codex: "gpt-6-luna" },
+          fallback: [{ provider: "claude", model: "claude-haiku-5-5", effort: "medium" }],
+        },
+        lookup: {
+          delegate: { provider: "claude", model: "claude-haiku-5-5", effort: "high" },
+          native: { claude: "claude-haiku-5-5", codex: "gpt-6-luna" },
+        },
+      },
+      force_subagent_model: "claude-haiku-5-5",
+    });
+
+    const fetchMock = vi.fn(async (_url: string, init?: RequestInit) => {
+      const payload = JSON.parse(String(init?.body)) as { sections: Record<string, Record<string, unknown>> };
+      return Response.json({
+        yaml: "yaml", sections: {}, document: payload.sections,
+        default_yaml: "yaml", default_document: payload.sections, section_yaml: {}, default_section_yaml: {},
+      });
+    });
+    vi.stubGlobal("fetch", fetchMock);
+    const reloadSettings = vi.fn(async () => undefined);
+    const notify = vi.fn();
+
+    await saveGeneralSpecViaSpec({
+      writingModel: "opencode-go-deepseek",
+      writingEffort: "max",
+      writingDirty: true,
+      subagentSection: updatedSubagents,
+      subagentDirty: true,
+      options: [luna, deepseek, haiku],
+      reloadSettings,
+      notify,
+    });
+    expect(JSON.parse(String(fetchMock.mock.calls[0]?.[1]?.body))).toEqual({
+      sections: {
+        writing_model: { selected: "opencode-go-deepseek", effort: "max" },
+        subagents: updatedSubagents,
+      },
+      replace: false,
+    });
+    expect(notify).toHaveBeenCalledWith("Writing Model and Default Subagent Model saved.", "success");
   });
 });

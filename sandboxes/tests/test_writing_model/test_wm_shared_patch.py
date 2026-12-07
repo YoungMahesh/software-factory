@@ -5,13 +5,18 @@ import json
 import pytest
 
 from shared import writing_model as wm
-from sandbox.agent_config._core import load_default
+from sandbox.agent_config._core import load_default, resolve_writing_entry
 
-_ENTRIES = {row["id"]: row for row in load_default()["models"]["writing"]}
+_DEFAULT = load_default()
+_ENTRIES = {row["id"]: row for row in _DEFAULT["models"]["writing"]}
 
 
-def entry(entry_id):
-    return _ENTRIES[entry_id]
+def entry(entry_id, effort=None):
+    spec = {
+        **_DEFAULT,
+        "writing_model": {"selected": entry_id, **({"effort": effort} if effort else {})},
+    }
+    return resolve_writing_entry(spec)
 
 
 def settings(**extra):
@@ -37,21 +42,23 @@ def signed_in(tmp_path):
 
 def test_shared_writer_has_no_catalog_and_consumes_spec_entry():
     assert not hasattr(wm, "ENTRIES") and not hasattr(wm, "DEFAULT_ENTRY")
-    assert entry("codex-luna")["options"] == [{"id": "reasoningEffort", "value": "low"}]
-    assert entry("claude-haiku")["options"] == [{"id": "effort", "value": "low"}]
+    assert entry("codex-luna", "low")["options"] == [{"id": "reasoningEffort", "value": "low"}]
+    assert entry("claude-haiku", "low")["options"] == [{"id": "effort", "value": "low"}]
+    assert entry("antigravity-hydrogen", "low")["options"] == [{"id": "thought_level", "value": "low"}]
+    assert entry("opencode-go-deepseek", "high")["options"] == [{"id": "variant", "value": "high"}]
 
 
 def test_antigravity_account_order_is_selection_not_fallback():
-    assert wm.resolve_instance("antigravity-hydrogen-low", entry("antigravity-hydrogen-low"), settings(), {}) == ("antigravity", "")
+    assert wm.resolve_instance("antigravity-hydrogen", entry("antigravity-hydrogen"), settings(), {}) == ("antigravity", "")
     only_secondary = settings()
     del only_secondary["providerInstances"]["antigravity"]
-    assert wm.resolve_instance("antigravity-hydrogen-low", entry("antigravity-hydrogen-low"), only_secondary, {}) == ("antigravity-secondary", "")
+    assert wm.resolve_instance("antigravity-hydrogen", entry("antigravity-hydrogen"), only_secondary, {}) == ("antigravity-secondary", "")
     reordered = {"providerInstances": {
         "antigravity-tertiary": {"driver": "antigravity", "enabled": True},
         "antigravity": {"driver": "antigravity", "enabled": True},
     }}
-    assert wm.resolve_instance("antigravity-hydrogen-low", entry("antigravity-hydrogen-low"), reordered, {}) == ("antigravity-tertiary", "")
-    assert wm.resolve_instance("antigravity-hydrogen-low", entry("antigravity-hydrogen-low"), {"providerInstances": {}}, {})[0] is None
+    assert wm.resolve_instance("antigravity-hydrogen", entry("antigravity-hydrogen"), reordered, {}) == ("antigravity-tertiary", "")
+    assert wm.resolve_instance("antigravity-hydrogen", entry("antigravity-hydrogen"), {"providerInstances": {}}, {})[0] is None
 
 
 def test_codex_and_claude_need_an_enabled_provider_and_a_saved_login(tmp_path, signed_in):
@@ -63,23 +70,22 @@ def test_codex_and_claude_need_an_enabled_provider_and_a_saved_login(tmp_path, s
     disabled = settings()
     disabled["providerInstances"]["codex"]["enabled"] = False
     assert "not enabled" in wm.resolve_instance("codex-luna", entry("codex-luna"), disabled, signed_in)[1]
-    assert wm.resolve_instance("opencode-mimo-free", entry("opencode-mimo-free"), settings(), {}) == ("opencode", "")
     assert wm.resolve_instance("opencode-go-deepseek", entry("opencode-go-deepseek"), settings(), {}) == ("opencode", "")
     assert wm.resolve_instance("nope", {}, settings(), {})[0] is None
 
 
 def test_apply_overwrites_both_selections_with_options(signed_in):
     data = settings(sourceControlWriterModelSelection={"instanceId": "codex", "model": "user-choice"})
-    changed, message = wm.apply(data, entry("codex-luna"), signed_in)
+    changed, message = wm.apply(data, entry("codex-luna", "low"), signed_in)
     assert changed and "Codex" in message
     expected = {"instanceId": "codex", "model": "gpt-6-luna", "options": [{"id": "reasoningEffort", "value": "low"}]}
     assert data["sourceControlWriterModelSelection"] == expected == data["textGenerationModelSelection"]
     assert data["sourceControlWriterModelSelection"] is not data["textGenerationModelSelection"]
-    assert wm.apply(data, entry("codex-luna"), signed_in)[0] is False
+    assert wm.apply(data, entry("codex-luna", "low"), signed_in)[0] is False
 
 
 def test_unusable_model_leaves_t3_selection_untouched_and_says_why(tmp_path):
-    original = {"instanceId": "antigravity", "model": "gemini-4-hydrogen-low"}
+    original = {"instanceId": "antigravity", "model": "gemini-4-hydrogen"}
     data = settings(sourceControlWriterModelSelection=dict(original), textGenerationModelSelection=dict(original))
     changed, message = wm.apply(data, entry("codex-luna"), {"CODEX_HOME": str(tmp_path)})
     assert not changed and "not usable" in message and "no saved login" in message
@@ -88,14 +94,15 @@ def test_unusable_model_leaves_t3_selection_untouched_and_says_why(tmp_path):
 
 def test_patch_file_is_atomic_and_reports_machine_readable_results(tmp_path):
     path = tmp_path / "settings.json"
-    assert wm.patch_file(str(path), entry("antigravity-hydrogen-low"), {})["message"].endswith("does not exist yet")
+    assert wm.patch_file(str(path), entry("antigravity-hydrogen", "low"), {})["message"].endswith("does not exist yet")
     path.write_text(json.dumps(settings(keep="me")))
-    result = wm.patch_file(str(path), entry("antigravity-hydrogen-low"), {})
+    result = wm.patch_file(str(path), entry("antigravity-hydrogen", "low"), {})
     assert result == {"ok": True, "changed": True, "message": result["message"]}
     saved = json.loads(path.read_text())
-    assert saved["keep"] == "me" and saved["textGenerationModelSelection"]["model"] == "gemini-4-hydrogen-low"
-    assert wm.patch_file(str(path), entry("antigravity-hydrogen-low"), {})["changed"] is False
+    assert saved["keep"] == "me" and saved["textGenerationModelSelection"]["model"] == "gemini-4-hydrogen"
+    assert saved["textGenerationModelSelection"]["options"] == [{"id": "thought_level", "value": "low"}]
+    assert wm.patch_file(str(path), entry("antigravity-hydrogen", "low"), {})["changed"] is False
     assert wm.patch_file(str(path), entry("codex-luna"), {"CODEX_HOME": str(tmp_path)})["ok"] is False
     assert list(tmp_path.glob(".settings-*")) == []
     path.write_text("not json")
-    assert wm.patch_file(str(path), entry("antigravity-hydrogen-low"), {})["ok"] is False
+    assert wm.patch_file(str(path), entry("antigravity-hydrogen", "low"), {})["ok"] is False

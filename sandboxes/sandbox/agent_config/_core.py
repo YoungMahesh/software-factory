@@ -15,6 +15,63 @@ from shared.yaml_loader import load_yaml_file, load_yaml_text
 from ._models import REGISTRY, SECTION_MODELS
 
 DEFAULT_PATH = Path(__file__).resolve().parents[2] / "shared" / "agent-config.yaml"
+_EFFORT_OPTION_IDS = ("reasoningEffort", "effort", "thought_level", "variant")
+_LEGACY_HYDROGEN_ID = "antigravity-hydrogen-low"
+_NORMALIZED_HYDROGEN_ID = "antigravity-hydrogen"
+
+
+def subagent_provider_id(provider: str) -> str:
+    """Map a catalog/T3 provider name to the Provider Registry ID used by subagents."""
+    return "claude" if provider == "claudeAgent" else provider
+
+
+def normalize_legacy_writing_model(writing_cfg: dict[str, Any], entries: list[dict[str, Any]]) -> dict[str, Any]:
+    """Normalize retired ``antigravity-hydrogen-low`` selections to normalized Hydrogen + low effort."""
+    selected = writing_cfg.get("selected")
+    ids = {entry["id"] for entry in entries}
+    if selected == _LEGACY_HYDROGEN_ID and _LEGACY_HYDROGEN_ID not in ids and _NORMALIZED_HYDROGEN_ID in ids:
+        return {"selected": _NORMALIZED_HYDROGEN_ID, "effort": writing_cfg.get("effort") or "low"}
+    return dict(writing_cfg)
+
+
+def resolve_writing_entry(spec: dict[str, Any]) -> dict[str, Any] | None:
+    """Resolve the selected Writing Model catalog entry with effective effort options."""
+    writing_cfg = spec.get("writing_model") or {}
+    selected = writing_cfg.get("selected")
+    entries = spec.get("models", {}).get("writing", [])
+    entry = next((row for row in entries if row["id"] == selected), None)
+    if entry is None:
+        return None
+    resolved = dict(entry)
+    legacy_options = [dict(o) for o in (entry.get("options") or [])]
+    effort = writing_cfg.get("effort")
+    if effort is None:
+        effort = next((o["value"] for o in legacy_options if o.get("id") in _EFFORT_OPTION_IDS), None)
+    if effort is None:
+        effort = entry.get("default_effort")
+    option_key = entry.get("option_key") or next(
+        (o["id"] for o in legacy_options if o.get("id") in _EFFORT_OPTION_IDS), None
+    )
+    if option_key and effort:
+        resolved["options"] = [{"id": option_key, "value": effort}]
+        resolved["effort"] = effort
+    elif legacy_options:
+        resolved["options"] = legacy_options
+    return resolved
+
+
+def resolve_subagent_selection(spec: dict[str, Any]) -> dict[str, Any]:
+    """Resolve the current default subagent delegate against the shared catalog."""
+    delegate = (spec.get("subagents") or {}).get("roles", {}).get("default", {}).get("delegate") or {}
+    provider = delegate.get("provider", "")
+    model = delegate.get("model", "")
+    effort = delegate.get("effort", "")
+    entries = (spec.get("models") or {}).get("writing", [])
+    match = next(
+        (row for row in entries if subagent_provider_id(row["provider"]) == provider and row["model"] == model),
+        None,
+    )
+    return {"id": match["id"] if match else None, "provider": provider, "model": model, "effort": effort}
 
 
 def canonical(value: Any) -> str:
@@ -84,11 +141,21 @@ def validate_document(data: Any) -> dict[str, dict[str, Any]]:
         raise ValueError("\n".join(errors))
     _validate_providers(result)
     _validate_secret_refs(result["opencode"])
-    writing_ids = [entry["id"] for entry in result["models"]["writing"]]
-    if len(writing_ids) != len(set(writing_ids)):
+    writing_entries = {entry["id"]: entry for entry in result["models"]["writing"]}
+    if len(writing_entries) != len(result["models"]["writing"]):
         raise ValueError("models.writing: entry IDs must be unique")
-    if result["writing_model"]["selected"] not in writing_ids:
+    for entry in result["models"]["writing"]:
+        if entry.get("default_effort") is not None and entry.get("efforts") and entry["default_effort"] not in entry["efforts"]:
+            raise ValueError(f"models.writing.{entry['id']}.default_effort: must be one of {', '.join(entry['efforts'])}")
+    selected_id = result["writing_model"]["selected"]
+    if selected_id not in writing_entries:
         raise ValueError("writing_model.selected: must name a catalog entry")
+    writing_effort = result["writing_model"].get("effort")
+    supported_efforts = writing_entries[selected_id].get("efforts") or []
+    if writing_effort is not None and supported_efforts and writing_effort not in supported_efforts:
+        raise ValueError(f"writing_model.effort: must be one of {', '.join(supported_efforts)}")
+    if writing_effort is None:
+        result["writing_model"].pop("effort", None)
     return result
 
 
