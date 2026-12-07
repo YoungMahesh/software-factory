@@ -7,6 +7,7 @@ import { useDialogs } from "@/hooks/use-dialogs";
 import { useSearchQuery } from "@/components/search-query";
 import { useInventory, useModalProfile, useNotify, useT3Connect } from "@/hooks/use-dashboard";
 import { T3ConnectAccountControls, T3ConnectSandboxControl } from "@/components/t3-connect-controls";
+import { T3ConnectDevicesPanel } from "@/components/t3-connect-devices-panel";
 import { safeT3ConnectMessage } from "@/lib/t3-connect";
 import { SandboxLifespan } from "@/components/sandbox-lifespan";
 import { MonthlyCredits } from "@/components/monthly-credits";
@@ -105,6 +106,7 @@ export default function SandboxesPage() {
     cancelLogin,
     disconnect,
     setSandboxLink,
+    devices: t3Devices, devicesLoading, devicesError, removingDevices, deviceRemovalErrors, refreshDevices, removeDevice,
   } = useT3Connect();
   const { searchQuery } = useSearchQuery();
   const showToast = useNotify();
@@ -136,8 +138,9 @@ export default function SandboxesPage() {
   return (
     <div className="space-y-4">
       {profilesLoaded && <MonthlyCredits profile={selectedProfile} />}
-      <T3ConnectAccountControls view={t3Connect} busy={t3ConnectBusy || t3ConnectBusyLinks.length > 0} loadError={t3ConnectFetchError} onLogin={() => void startLogin()} onCancel={() => void cancelLogin()} onDisconnect={() => void disconnect()} />
+      <T3ConnectAccountControls view={t3Connect} busy={t3ConnectBusy || t3ConnectBusyLinks.length > 0 || removingDevices.length > 0} loadError={t3ConnectFetchError} onLogin={() => void startLogin()} onCancel={() => void cancelLogin()} onDisconnect={() => void disconnect()} />
       <p className="-mt-2 px-1 text-[11px] text-muted">T3 Connect has an account-wide machine limit shared across all Modal Profiles, including testing.</p>
+      <T3ConnectDevicesPanel view={t3Connect} devices={t3Devices} loading={devicesLoading} error={devicesError} busy={t3ConnectBusy || t3ConnectBusyLinks.length > 0} removing={removingDevices} removalErrors={deviceRemovalErrors} onRefresh={() => void refreshDevices()} onRemove={(device, options) => void removeDevice(device, options)} />
       <div className="bg-surface-soft border border-hairline rounded-xl px-4 py-3 flex flex-col sm:flex-row sm:items-center justify-between gap-2.5 text-xs shadow-2xs">
         <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
           <span className="text-muted">

@@ -133,3 +133,28 @@ def test_account_identity_uses_stable_subject_separately_from_display_email():
 
 def test_deleting_an_already_revoked_registration_is_idempotent():
     client(lambda request: httpx.Response(404, json={"error": {"detail": "absent"}})).delete_link("access", "owned-environment")
+
+
+
+def test_get_t3chat_link_wire_format_and_validation():
+    def handler(request):
+        assert request.method == "GET"
+        assert request.url.path == "/v1/client/t3chat-link"
+        assert request.headers["authorization"] == "Bearer secret-token"
+        return httpx.Response(200, json={"available": True, "link": {"plan": "pro"}, "maxTunnelsOverride": 12})
+    assert client(handler).get_t3chat_link("secret-token")["link"]["plan"] == "pro"
+
+    for body in ({}, {"available": 1}, {"available": True, "link": {"plan": "enterprise"}},
+                 {"available": True, "maxTunnelsOverride": True}):
+        protocol = client(lambda _request, value=body: httpx.Response(200, json=value))
+        with pytest.raises(ProtocolError, match="get t3chat link response"):
+            protocol.get_t3chat_link("token")
+
+
+def test_get_t3chat_link_auth_errors_are_sanitized():
+    protocol = client(lambda _request: httpx.Response(403, json={"secret": "do-not-leak"}))
+    with pytest.raises(ProtocolError) as error:
+        protocol.get_t3chat_link("super-secret")
+    assert error.value.category == ErrorCategory.AUTH
+    assert "super-secret" not in str(error.value)
+    assert "do-not-leak" not in str(error.value)
