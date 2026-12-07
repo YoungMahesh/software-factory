@@ -199,6 +199,7 @@ def settings_task(
     ready: bool = True,
     digest: str | None = "sha256:" + "b" * 64,
     detail: str = "all tools present",
+    required_checks: list[list[str]] | None = None,
 ) -> Task:
     return Task(
         id="task",
@@ -206,6 +207,9 @@ def settings_task(
         repo=repo,
         branch="main",
         prompt="Repository automation prompt",
+        required_checks=required_checks
+        if required_checks is not None
+        else [["pytest", "-q"]],
         readiness=Readiness(ready=ready, detail=detail),
         image_digest=digest,
         models=[

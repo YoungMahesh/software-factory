@@ -52,12 +52,10 @@ def test_dependency_install_has_heap_headroom_without_changing_service_options(
     assert (tmp_path / "service-options").read_text() == (options or "")
 
 
-def test_broken_repository_dependencies_do_not_abort_development_startup(tmp_path):
-    (tmp_path / "requirements.txt").write_text("not-a-real-package\n")
-    binary = tmp_path / "uv"
-    binary.write_text(
-        "#!/bin/sh\necho 'uv: could not resolve requirements' >&2\nexit 1\n"
-    )
+def test_broken_node_dependencies_abort_development_startup(tmp_path):
+    (tmp_path / "package.json").write_text("{}\n")
+    binary = tmp_path / "npm"
+    binary.write_text("#!/bin/sh\necho 'npm: install failed' >&2\nexit 1\n")
     binary.chmod(0o755)
     bootstrap = tmp_path / "repo-bootstrap"
     bootstrap.write_text(f'#!/bin/sh\nexec "{sys.executable}" "{BOOTSTRAP}" "$@"\n')
@@ -74,13 +72,59 @@ def test_broken_repository_dependencies_do_not_abort_development_startup(tmp_pat
             "PATH": f"{tmp_path}{os.pathsep}{os.environ['PATH']}",
             "RESUME_SNAPSHOT": "0",
             "TARGET_DIR": str(tmp_path),
+            "ENABLE_MODAL": "0",
         },
         capture_output=True,
         text=True,
         check=False,
     )
-    assert result.returncode == 0
-    assert "WARNING: Repository dependency installation failed" in result.stderr
+    assert result.returncode != 0
+    assert "dependency installation failed" in result.stderr
+
+
+def test_python_dependencies_require_modal_and_a_gated_failure_aborts(tmp_path):
+    (tmp_path / "requirements.txt").write_text("not-a-real-package\n")
+    called = tmp_path / "uv-called"
+    binary = tmp_path / "uv"
+    binary.write_text(f"#!/bin/sh\ntouch {called}\nexit 1\n")
+    binary.chmod(0o755)
+    bootstrap = tmp_path / "repo-bootstrap"
+    bootstrap.write_text(f'#!/bin/sh\nexec "{sys.executable}" "{BOOTSTRAP}" "$@"\n')
+    bootstrap.chmod(0o755)
+    source = STARTUP.read_text().split(
+        "# 3. Install dependencies if package manifest exists\n", 1
+    )[1]
+    source = source.split("# 4. Keep the sandbox alive", 1)[0]
+    command = ["bash", "-euc", source]
+    environment = {
+        **os.environ,
+        "PATH": f"{tmp_path}{os.pathsep}{os.environ['PATH']}",
+        "RESUME_SNAPSHOT": "0",
+        "TARGET_DIR": str(tmp_path),
+    }
+
+    without_modal = subprocess.run(
+        command,
+        cwd=tmp_path,
+        env={**environment, "ENABLE_MODAL": "0"},
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    assert without_modal.returncode == 0
+    assert not called.exists()
+
+    with_modal = subprocess.run(
+        command,
+        cwd=tmp_path,
+        env={**environment, "ENABLE_MODAL": "1"},
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    assert called.exists()
+    assert with_modal.returncode != 0
+    assert "dependency installation failed" in with_modal.stderr
 
 
 def test_snapshot_resume_skips_dependency_install(tmp_path):

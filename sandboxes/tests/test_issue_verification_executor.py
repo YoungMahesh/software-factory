@@ -246,7 +246,7 @@ def test_successful_verification_records_findings_baseline_and_image(tmp_path):
         "repo-bootstrap",
     }
     assert harness.docker.stage_calls == [
-        ["repo-bootstrap", "--directory", "/workspace"]
+        ["repo-bootstrap", "--directory", "/workspace", "--include", "python"]
     ]
     assert harness.docker.started is True
     assert harness.docker.removed is True

@@ -137,11 +137,33 @@ def finalize_completion_comment(
     )
 
 
+def _required_checks(task, run, final):
+    """Return the host-owned checks and whether they came from repository settings."""
+    if issue_page_run(run):
+        return [list(argv) for argv in getattr(task, "required_checks", []) or []], True
+    commands = final.get("verification_commands") or []
+    return commands, False
+
+
 def verify_and_publish(executor, task, run, fence, container, github, base, final):
     """Run required checks before the trusted publisher may create a PR."""
     summary = str(final.get("summary", ""))[:1000]
-    commands = final.get("verification_commands") or []
+    commands, repository_owned = _required_checks(task, run, final)
     executor._persist(run, fence, status="checking", verification=[], failed_stage=None)
+    if repository_owned and not commands:
+        return executor._finish(
+            run,
+            fence,
+            "failed",
+            summary=summary,
+            error=(
+                "Repository automation settings declare no required checks; add at "
+                "least one required check in Repository settings before implementing "
+                "an Issue. No pull request was created"
+            ),
+            verification=[],
+            failed_stage="checking",
+        )
     verification = []
     for argv in commands:
         executor._check(run, fence)
@@ -151,7 +173,10 @@ def verify_and_publish(executor, task, run, fence, container, github, base, fina
             timeout=executor._remaining(run),
             check_cancel=lambda: executor._check(run, fence),
         )
-        verification.append({"command": argv, "exit_code": result.returncode})
+        row = {"command": argv, "exit_code": result.returncode}
+        if repository_owned:
+            row["source"] = "repository"
+        verification.append(row)
         executor._persist(run, fence, verification=verification)
         log(
             executor,

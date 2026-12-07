@@ -3,6 +3,8 @@
 from __future__ import annotations
 
 from datetime import datetime, timezone
+import hashlib
+import json
 import re
 from typing import Any, Literal
 from pydantic import BaseModel, Field, field_validator, model_validator
@@ -87,6 +89,32 @@ def _validate_schedule_time(value: str) -> str:
     return value
 
 
+def issue_fingerprint(row: dict[str, Any], labels: list[str]) -> str:
+    """Hash the reviewed Issue title, body, and sorted label names."""
+    spec = json.dumps(
+        {
+            "title": row.get("title", ""),
+            "body": row.get("body") or "",
+            "labels": sorted(labels),
+        },
+        sort_keys=True,
+        ensure_ascii=False,
+        separators=(",", ":"),
+    )
+    return hashlib.sha256(spec.encode()).hexdigest()
+
+
+def _validate_required_checks(value: list[list[str]]) -> list[list[str]]:
+    for argv in value:
+        if not argv or any(
+            not isinstance(part, str) or not part.strip() for part in argv
+        ):
+            raise ValueError(
+                "Each required check must be a nonempty argv list of strings"
+            )
+    return value
+
+
 class ToolRequirement(BaseModel):
     name: str
     command: list[str] = Field(min_length=1)
@@ -117,6 +145,7 @@ class Task(BaseModel):
     files: dict[str, str] = Field(default_factory=dict)
     dockerfile: str = ""
     required_tools: list[ToolRequirement] = Field(default_factory=list)
+    required_checks: list[list[str]] = Field(default_factory=list)
     image_digest: str | None = None
     readiness: Readiness = Field(default_factory=Readiness)
     schedule_time: str = "09:00"
@@ -136,10 +165,17 @@ class Task(BaseModel):
     def validate_time(cls, value: str) -> str:
         return _validate_schedule_time(value)
 
+    @field_validator("required_checks")
+    @classmethod
+    def validate_required_checks(cls, value: list[list[str]]) -> list[list[str]]:
+        return _validate_required_checks(value)
+
     @model_validator(mode="after")
     def role_selections_together(self):
         if (self.orchestrator is None) != (self.subagent is None):
-            raise ValueError("Orchestrator and Subagent models must be configured together")
+            raise ValueError(
+                "Orchestrator and Subagent models must be configured together"
+            )
         return self
 
 
@@ -152,6 +188,7 @@ class TaskCreate(BaseModel):
     files: dict[str, str] = Field(default_factory=dict)
     dockerfile: str = ""
     required_tools: list[ToolRequirement] = Field(default_factory=list)
+    required_checks: list[list[str]] = Field(default_factory=list)
     schedule_time: str = "09:00"
     grace_minutes: int = 30
     deadline_minutes: int = 90
@@ -165,10 +202,17 @@ class TaskCreate(BaseModel):
     def validate_time(cls, value: str) -> str:
         return _validate_schedule_time(value)
 
+    @field_validator("required_checks")
+    @classmethod
+    def validate_required_checks(cls, value: list[list[str]]) -> list[list[str]]:
+        return _validate_required_checks(value)
+
     @model_validator(mode="after")
     def role_selections_together(self):
         if (self.orchestrator is None) != (self.subagent is None):
-            raise ValueError("Orchestrator and Subagent models must be configured together")
+            raise ValueError(
+                "Orchestrator and Subagent models must be configured together"
+            )
         return self
 
 
@@ -276,5 +320,7 @@ class Run(BaseModel):
     @model_validator(mode="after")
     def role_selections_together(self):
         if (self.orchestrator is None) != (self.subagent is None):
-            raise ValueError("Orchestrator and Subagent models must be configured together")
+            raise ValueError(
+                "Orchestrator and Subagent models must be configured together"
+            )
         return self

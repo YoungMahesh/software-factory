@@ -26,6 +26,7 @@ export interface AutomationTaskSettings {
   files: Record<string, string>;
   dockerfile: string;
   required_tools: Array<{ name: string; command: string[]; expected?: string }>;
+  required_checks?: string[][];
   deadline_minutes: number;
   schedule_time?: string;
   grace_minutes?: number;

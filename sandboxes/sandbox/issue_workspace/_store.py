@@ -7,7 +7,7 @@ import threading
 import time
 import uuid
 from contextlib import contextmanager
-from datetime import datetime, timedelta, timezone
+from datetime import datetime, timedelta
 from pathlib import Path
 
 from sandbox.automations._store import AutomationStore
@@ -31,14 +31,6 @@ BLOCKING_STATES = (
     "preparing",
     "verifying",
     "awaiting_answers",
-    "implementing",
-    "checking",
-    "publishing",
-)
-POLLING_STATES = (
-    "queued",
-    "preparing",
-    "verifying",
     "implementing",
     "checking",
     "publishing",
@@ -97,10 +89,6 @@ class IssueWorkspaceStore(ActionReceiptMixin):
             finally:
                 c.close()
 
-    @staticmethod
-    def _session(row) -> VerificationSession | None:
-        return VerificationSession.model_validate_json(row[0]) if row else None
-
     def latest(self, repo: str, number: int) -> VerificationSession | None:
         """Return the most recently created session for the Issue, in any state."""
         with self._lock, sqlite3.connect(self.db_path, timeout=10) as c:
@@ -110,11 +98,6 @@ class IssueWorkspaceStore(ActionReceiptMixin):
                 (repo.casefold(), number),
             ).fetchone()
         return VerificationSession.model_validate_json(row[0]) if row else None
-
-    def active(self, repo: str, number: int) -> VerificationSession | None:
-        """Return the current blocking session, if one still owns verification work."""
-        latest = self.latest(repo, number)
-        return latest if latest and latest.state in BLOCKING_STATES else None
 
     def create_or_active(
         self, session: VerificationSession
@@ -473,7 +456,3 @@ class IssueWorkspaceStore(ActionReceiptMixin):
                     (recovered.updated_at, recovered.model_dump_json(), recovered.id),
                 )
             return len(rows)
-
-
-def utc_now() -> datetime:
-    return datetime.now(timezone.utc)

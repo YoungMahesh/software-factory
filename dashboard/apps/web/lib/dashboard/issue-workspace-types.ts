@@ -257,7 +257,7 @@ export interface ImplementationRun {
   summary?: string | null;
   pr_url?: string | null;
   publication_id?: string | null;
-  verification?: Array<{ command?: string[]; exit_code?: number }>;
+  verification?: Array<{ command?: string[]; exit_code?: number; source?: string }>;
   comment_url?: string | null;
   comment_state?: string | null;
   failed_stage?: string | null;

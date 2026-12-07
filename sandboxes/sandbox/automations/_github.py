@@ -22,6 +22,7 @@ from ._models import (
     Blocker,
     IssueDependencyGraph,
     IssueSnapshot,
+    issue_fingerprint,
     issue_page_run,
     now_iso,
     resolve_catalog_repository,
@@ -170,9 +171,7 @@ class AutomationGitHub(AutomationComments, IssueActionMixin):
 
     @staticmethod
     def _issue_fingerprint(row: dict, labels: list[str]) -> str:
-        spec = json.dumps({"title": row.get("title", ""), "body": row.get("body") or "",
-                           "labels": sorted(labels)}, sort_keys=True, ensure_ascii=False, separators=(",", ":"))
-        return hashlib.sha256(spec.encode()).hexdigest()
+        return issue_fingerprint(row, labels)
 
     def _blocked_by(self, repo: str, number: int) -> list[Blocker]:
         result: list[Blocker] = []
@@ -375,24 +374,25 @@ class AutomationGitHub(AutomationComments, IssueActionMixin):
         if task is None:
             return None
         repo, _ = self._repo(task)
-        return self._reconcile_run_pr(repo, task.id, run.id, run.issue)
+        return self._reconcile_run_pr(repo, task.id, run.publication_id or run.id, run.issue)
 
     def prepare_publication(self, run, bundle_path, base_commit, summary, verification, *, guard=lambda: None) -> dict[str, Any]:
         """Import agent commit objects into a fresh trusted checkout, then publish safely."""
         task = self.automation_store.get_run_snapshot(run.id)
         if task is None:
             return {"state": "needs_verification", "error": _SAFE_ERROR}
+        operation_id = run.publication_id or run.id
         pushed_phase = False
         try:
             repo, default_branch = self._repo(task)
             token = self._token()
-            branch = f"factory/automation-{run.id}"
-            prior = self.automation_store.get_receipt(run.id)
+            branch = f"factory/automation-{operation_id}"
+            prior = self.automation_store.get_receipt(operation_id)
             if prior and prior.get("state") == "published":
                 return {"state": "published", "pr_url": prior.get("pr_url"), "branch": branch}
-            existing = self._reconcile_run_pr(repo, task.id, run.id, run.issue)
+            existing = self._reconcile_run_pr(repo, task.id, operation_id, run.issue)
             if existing:
-                self.automation_store.receipt(run.id, "published", branch=branch, pr_url=existing)
+                self.automation_store.receipt(operation_id, "published", branch=branch, pr_url=existing)
                 self.automation_store.record_proposal(repo, f"issue:{run.issue.number}" if run.issue else f"task:{task.id}", "open", existing)
                 return {"state": "published", "pr_url": existing, "branch": branch}
             if prior and prior.get("state") in {"pr_intent", "needs_verification"}:
@@ -426,14 +426,14 @@ class AutomationGitHub(AutomationComments, IssueActionMixin):
                 fingerprint = hashlib.sha256((task.id + ":" + patch).encode()).hexdigest()
                 previous = self.automation_store.get_proposal(repo, f"change:{fingerprint}")
                 if previous and previous.get("state") in {"closed", "declined"}:
-                    self.automation_store.receipt(run.id, "needs_decision", branch=branch, commit_sha=candidate,
+                    self.automation_store.receipt(operation_id, "needs_decision", branch=branch, commit_sha=candidate,
                                                   pr_url=previous.get("pr_url"), detail="previously closed change")
                     return {"state": "previously_closed", "pr_url": previous.get("pr_url")}
                 self._git_run(["git", "-C", str(trusted), "fetch", "origin", base_commit], token=token)
                 self._git_run(["git", "-C", str(trusted), "merge-base", "--is-ancestor", base_commit, candidate], token=token)
                 self._git_run(["git", "-C", str(trusted), "-c", "core.hooksPath=/dev/null", "checkout", "-B", branch, candidate], token=token)
                 pushed_phase = True
-                self.automation_store.receipt(run.id, "push_intent", branch=branch, commit_sha=candidate, detail="push")
+                self.automation_store.receipt(operation_id, "push_intent", branch=branch, commit_sha=candidate, detail="push")
                 try:
                     guard()
                     self._git_run(["git", "-C", str(trusted), "-c", "core.hooksPath=/dev/null", "push", "origin", f"HEAD:refs/heads/{branch}"], token=token)
@@ -441,20 +441,20 @@ class AutomationGitHub(AutomationComments, IssueActionMixin):
                     # A deterministic branch is safe to inspect; never assume a failed push failed remotely.
                     remote_sha = self._git_run(["git", "-C", str(trusted), "ls-remote", "origin", f"refs/heads/{branch}"], token=token)
                     if remote_sha == "":
-                        self.automation_store.receipt(run.id, "failed", branch=branch, commit_sha=candidate, detail="push failed before remote branch creation")
+                        self.automation_store.receipt(operation_id, "failed", branch=branch, commit_sha=candidate, detail="push failed before remote branch creation")
                         return {"state": "failed", "error": "Trusted git push failed before updating remote branch"}
                     if not remote_sha.startswith(candidate + "\t"):
-                        self.automation_store.receipt(run.id, "needs_verification", branch=branch, commit_sha=candidate)
+                        self.automation_store.receipt(operation_id, "needs_verification", branch=branch, commit_sha=candidate)
                         return {"state": "needs_verification", "error": _SAFE_ERROR}
                 issue_line = ""
                 if run.issue is not None:
                     keyword = "Refs" if issue_page_run(run) else "Closes"
                     issue_line = f"\n\n{keyword} #{run.issue.number}"
                 body = (f"{summary}{issue_line}\n\nVerification: {verification}\n\n"
-                        f"{self._marker(task.id, run.id, run.issue)}")
-                self.automation_store.receipt(run.id, "pr_intent", branch=branch, commit_sha=candidate, detail="create_pr")
+                        f"{self._marker(task.id, operation_id, run.issue)}")
+                self.automation_store.receipt(operation_id, "pr_intent", branch=branch, commit_sha=candidate, detail="create_pr")
                 # Reconcile first, including after restart at the PR intent boundary.
-                pr_url = self._reconcile_run_pr(repo, task.id, run.id, run.issue)
+                pr_url = self._reconcile_run_pr(repo, task.id, operation_id, run.issue)
                 if not pr_url:
                     try:
                         guard()
@@ -464,11 +464,11 @@ class AutomationGitHub(AutomationComments, IssueActionMixin):
                         pr_url = self._valid_pr_url(repo, created)
                     except Exception:
                         # Any uncertain POST is reconciled exactly once; no blind create retry.
-                        pr_url = self._reconcile_run_pr(repo, task.id, run.id, run.issue)
+                        pr_url = self._reconcile_run_pr(repo, task.id, operation_id, run.issue)
                         if not pr_url:
-                            self.automation_store.receipt(run.id, "needs_verification", branch=branch, commit_sha=candidate)
+                            self.automation_store.receipt(operation_id, "needs_verification", branch=branch, commit_sha=candidate)
                             return {"state": "needs_verification", "error": _SAFE_ERROR}
-                self.automation_store.receipt(run.id, "published", branch=branch, commit_sha=candidate, pr_url=pr_url)
+                self.automation_store.receipt(operation_id, "published", branch=branch, commit_sha=candidate, pr_url=pr_url)
                 self.automation_store.record_proposal(repo, f"issue:{run.issue.number}" if run.issue else f"task:{task.id}", "open", pr_url)
                 self.automation_store.record_proposal(repo, f"change:{fingerprint}", "open", pr_url)
                 return {"state": "published", "pr_url": pr_url, "branch": branch, "commit_sha": candidate}
@@ -476,5 +476,5 @@ class AutomationGitHub(AutomationComments, IssueActionMixin):
             if not pushed_phase:
                 return {"state": "failed", "error": "Trusted publication preparation failed before touching GitHub"}
             # Persist ambiguity even when a low-level API or git operation raises a sensitive exception.
-            self.automation_store.receipt(run.id, "needs_verification", detail="publication failed or uncertain")
+            self.automation_store.receipt(operation_id, "needs_verification", detail="publication failed or uncertain")
             return {"state": "needs_verification", "error": _SAFE_ERROR}

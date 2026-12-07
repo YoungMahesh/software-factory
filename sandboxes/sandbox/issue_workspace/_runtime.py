@@ -103,7 +103,7 @@ def baseline_for(baseline_factory, root_dir, session, container, image, clock, c
 def bootstrap(container, image, session, clock, check) -> None:
     result = container.stage(
         image,
-        ["repo-bootstrap", "--directory", "/workspace"],
+        ["repo-bootstrap", "--directory", "/workspace", "--include", "python"],
         timeout=min(900, remaining(session, clock)),
         check_cancel=check,
     )

@@ -48,9 +48,10 @@ def setup(tmp_path):
     return store, service, github, TestClient(app)
 
 
-def save_ready(service):
+def save_ready(service, *, orchestrator=None, subagent=None):
     result = service.save_repository_settings(TaskCreate(name="Inbox", repo="widgets", prompt="Implement selected issue",
-        models=[{"provider": "codex", "sign_in_id": "primary", "model": "gpt", "options": {}}]))
+        models=[{"provider": "codex", "sign_in_id": "primary", "model": "gpt", "options": {}}],
+        orchestrator=orchestrator, subagent=subagent))
     task = result["task"]
     task = service.store.set_task(type(task).model_validate({**task.model_dump(), "readiness": {"ready": True, "detail": "checked", "checks": []}, "image_digest": "sha256:pinned"}))
     return task
@@ -284,20 +285,21 @@ def test_issue_claim_observes_proposal_with_canonical_repository_case(tmp_path):
     assert store.list_runs() == []
 
 
-def test_issue_run_persists_both_run_scoped_models_without_mutating_task_settings(tmp_path):
+def test_issue_run_uses_saved_task_roles_and_ignores_per_request_overrides(tmp_path):
     store, service, _github, client = setup(tmp_path)
-    save_ready(service)
-    orchestrator = {"provider": "codex", "sign_in_id": "primary", "model": "gpt-orchestrator",
-                    "options": {"reasoningEffort": "high"}}
-    subagent = {"provider": "claude", "sign_in_id": "primary", "model": "claude-subagent",
-                "options": {"effort": "high"}}
+    orchestrator = {"provider": "codex", "sign_in_id": "primary",
+                    "model": "gpt-orchestrator", "options": {"reasoningEffort": "high"}}
+    subagent = {"provider": "claude", "sign_in_id": "primary",
+                "model": "claude-subagent", "options": {"effort": "high"}}
+    save_ready(service, orchestrator=orchestrator, subagent=subagent)
     response = client.post("/api/automation-issues/run", json={
         "repo": "widgets", "number": 17, "fingerprint": "spec-a",
-        "orchestrator": orchestrator, "subagent": subagent})
+        "orchestrator": {**orchestrator, "model": "request-override"},
+        "subagent": {**subagent, "model": "request-override"}})
     assert response.status_code == 200
     run = response.json()["run"]
-    assert run["orchestrator"] == orchestrator
-    assert run["subagent"] == subagent
+    assert run["orchestrator"]["model"] == "gpt-orchestrator"
+    assert run["subagent"]["model"] == "claude-subagent"
 
     saved = store.get_run(run["id"])
     assert saved.orchestrator.model == "gpt-orchestrator"
@@ -306,29 +308,18 @@ def test_issue_run_persists_both_run_scoped_models_without_mutating_task_setting
     assert snapshot.orchestrator == saved.orchestrator
     assert snapshot.subagent == saved.subagent
 
-    # Later repository-settings edits never rewrite the saved run's choices.
-    service.save_repository_settings(TaskCreate(name="Inbox", repo="widgets", prompt="Implement",
-        models=[{"provider": "codex", "sign_in_id": "primary", "model": "changed", "options": {}}]))
-    assert store.get_run(run["id"]).orchestrator.model == "gpt-orchestrator"
-    assert store.get_run(run["id"]).subagent.model == "claude-subagent"
 
-
-def test_issue_run_rejects_partial_or_unavailable_run_scoped_models_before_claiming(tmp_path):
+def test_inbox_run_body_ignores_partial_role_selections(tmp_path):
     store, service, _github, client = setup(tmp_path)
     save_ready(service)
-    partial = client.post("/api/automation-issues/run", json={
+    response = client.post("/api/automation-issues/run", json={
         "repo": "widgets", "number": 17, "fingerprint": "spec-a",
-        "orchestrator": {"provider": "codex", "sign_in_id": "primary", "model": "gpt", "options": {}}})
-    assert partial.status_code == 400
-    assert store.list_runs() == []
-
-    service.sign_in_ready = lambda *_: False
-    unavailable = client.post("/api/automation-issues/run", json={
-        "repo": "widgets", "number": 17, "fingerprint": "spec-a",
-        "orchestrator": {"provider": "codex", "sign_in_id": "primary", "model": "gpt", "options": {}},
-        "subagent": {"provider": "claude", "sign_in_id": "missing", "model": "claude", "options": {}}})
-    assert unavailable.status_code == 400
-    assert store.list_runs() == []
+        "orchestrator": {"provider": "codex", "sign_in_id": "primary",
+                         "model": "gpt", "options": {}}})
+    assert response.status_code == 200
+    run = store.get_run(response.json()["run"]["id"])
+    assert run is not None
+    assert run.orchestrator is None and run.subagent is None
 
 
 def test_fetch_reuses_list_payload_and_one_pr_list_for_the_page(tmp_path):

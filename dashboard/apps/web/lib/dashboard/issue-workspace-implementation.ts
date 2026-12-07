@@ -104,21 +104,20 @@ const STAGES = [
   { key: "terminal", label: "Terminal" },
 ] as const;
 
+const STAGE_BY_STATUS: Record<string, number> = {
+  queued: 0,
+  preparing: 1,
+  awaiting_input: 3,
+  checking: 4,
+  publishing: 5,
+};
+const TERMINAL_STAGE = 6;
+const DEFAULT_STAGE = 2;
+
 export function implementationStage(status: string | null | undefined) {
-  const index =
-    status === "queued"
-      ? 0
-      : status === "preparing"
-        ? 1
-        : status === "awaiting_input"
-          ? 3
-          : status === "checking"
-            ? 4
-            : status === "publishing"
-              ? 5
-              : status && IMPLEMENTATION_TERMINAL.has(status)
-                ? 6
-                : 2;
+  let index = DEFAULT_STAGE;
+  if (status && status in STAGE_BY_STATUS) index = STAGE_BY_STATUS[status];
+  else if (status && IMPLEMENTATION_TERMINAL.has(status)) index = TERMINAL_STAGE;
   return { ...STAGES[index], index };
 }
 

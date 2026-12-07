@@ -18,7 +18,6 @@ from ._models import (
     IssueUnavailable,
     IssueVersion,
     SessionConflict,
-    SessionNotFound,
     SessionProgress,
     VerificationSession,
 )
@@ -131,15 +130,12 @@ class IssueWorkspaceService:
     def session(self, session_id: str) -> VerificationSession:
         if self.store is None:
             raise IssueUnavailable("Issue verification storage is not configured.")
+        session = self.store.require(session_id)
         try:
-            session = self.store.require(session_id)
-        except SessionNotFound:
-            raise
+            receipts = self.store.receipts(session_id)
         except Exception as error:
             raise IssueUnavailable(str(error)) from None
-        return session.model_copy(
-            update={"action_receipts": self.store.receipts(session_id)}
-        )
+        return session.model_copy(update={"action_receipts": receipts})
 
     def apply_action(
         self,
@@ -164,8 +160,13 @@ class IssueWorkspaceService:
             body=body,
         )
 
-    def implement(self, session_id: str, orchestrator: dict, subagent: dict,
-                  brief: str | None = None) -> SessionProgress:
+    def implement(
+        self,
+        session_id: str,
+        orchestrator: dict,
+        subagent: dict,
+        brief: str | None = None,
+    ) -> SessionProgress:
         return start_implementation(self, session_id, orchestrator, subagent, brief)
 
     def progress(self, session_id: str) -> SessionProgress:

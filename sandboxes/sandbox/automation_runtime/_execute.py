@@ -7,7 +7,7 @@ from pathlib import Path
 
 from sandbox.automations._github import AutomationGitHub
 from sandbox.automations._store import AutomationConflict
-from sandbox.automations._models import now_iso
+from sandbox.automations._models import issue_page_run, now_iso
 from ._authority import delegate_target, role_selection_stop, shell_subagent_issue
 from ._credentials import OrchestrationSpecUnavailable, RuntimeCredentials
 from ._attempt_support import log, quota_identity, record_attempt, skip_attempt
@@ -348,7 +348,10 @@ class RuntimeExecutor:
             self._quiesce(container, credentials)
             return self._finish(run, fence, "failed", error="T3 response did not contain a valid final decision")
         commands = final.get("verification_commands")
-        if not isinstance(commands, list) or not commands or any(not self._argv(argv) for argv in commands):
+        if not issue_page_run(run) and (
+            not isinstance(commands, list) or not commands
+            or any(not self._argv(argv) for argv in commands)
+        ):
             self._quiesce(container, credentials)
             return self._finish(run, fence, "failed", error="Implementation requires valid verification commands")
         if hasattr(container, "directory"):
@@ -470,7 +473,7 @@ class RuntimeExecutor:
 
     @staticmethod
     def _branch(run):
-        return f"factory/automation-{run.id}"
+        return f"factory/automation-{run.publication_id or run.id}"
 
     _request_id = staticmethod(request_id)
     _load_meta = staticmethod(load_meta)

@@ -131,6 +131,12 @@ def _runtime_settings(service, repo: str) -> Task:
             "The repository automation runtime is not ready: "
             f"{detail}. Run the repository runtime check and try again"
         )
+    if not task.required_checks:
+        raise ImplementationBlocked(
+            "Repository automation settings declare no required checks. Add at least "
+            "one required verification command in Repository settings before "
+            "implementing an Issue; the agent's own verification commands are not used."
+        )
     return task
 
 
@@ -244,9 +250,7 @@ def _implementation_context(
         "operator_questions": [
             item.model_dump(mode="json") for item in session.operator_questions
         ],
-        "operator_brief": brief.strip()[:20000]
-        if brief and brief.strip()
-        else None,
+        "operator_brief": brief.strip()[:20000] if brief and brief.strip() else None,
     }
 
 
@@ -322,8 +326,9 @@ def _implementation_prompt(session: VerificationSession, brief: str | None) -> s
         [
             "",
             "The structured review context is in /state/task-inputs/implementation.json.",
-            "Implement the Issue, include the required verification commands, and report "
-            "the final decision using the contract below.",
+            "Implement the Issue and report the final decision using the contract below. "
+            "The host runs the repository's declared required checks; your own "
+            "verification_commands are not used for publication.",
         ]
     )
     return "\n".join(lines)

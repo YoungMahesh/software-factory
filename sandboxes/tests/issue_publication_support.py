@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import json
 from types import SimpleNamespace
 
 import httpx
@@ -67,6 +68,7 @@ def task(repo="acme/widgets"):
         repo=repo,
         branch="main",
         prompt="Implement the Issue",
+        required_checks=[["pytest", "-q"]],
         readiness=Readiness(ready=True, detail="ready"),
         image_digest="sha256:" + "c" * 64,
         models=[
@@ -109,6 +111,65 @@ def issue_run(
     )
     assert run is not None and existing is None and proposal is None
     return run, issue
+
+
+class CheckContainer:
+    def __init__(self, *, failed=False, children=None):
+        self.failed = failed
+        self.children = children or []
+
+    def stage(self, _image, argv, **_kwargs):
+        from types import SimpleNamespace
+
+        code = 1 if self.failed and argv == ["fail"] else 0
+        return SimpleNamespace(returncode=code, stdout="", stderr="")
+
+    def threads(self):
+        return {"threads": self.children}
+
+
+def executor_for(tmp_path, store, server):
+    from types import SimpleNamespace
+
+    from sandbox.automation_runtime import RuntimeExecutor
+
+    value = RuntimeExecutor.__new__(RuntimeExecutor)
+    value.store = store
+    value.factory_store = SimpleNamespace(root_dir=tmp_path)
+    value.github_factory = lambda *_args: server.github(store)
+    value.clock = lambda: 0
+    value.sleep = lambda _seconds: None
+    value._persist = lambda run, _fence, **updates: store.update_run(run.id, **updates)
+    value._check = lambda *_args: None
+    value._quiesce = lambda *_args: None
+    value._bundle = lambda *_args: tmp_path / "change.bundle"
+    value._remaining = lambda _run: 30
+    value._load_meta = lambda *_args: {}
+    return value
+
+
+def final(commands):
+    return {
+        "decision": "implement",
+        "summary": "Implemented the reviewed Issue",
+        "verification_commands": commands,
+    }
+
+
+def projection(commands):
+    return {
+        "turnItems": [
+            {
+                "type": "assistant_message",
+                "runId": "t3-1",
+                "text": json.dumps(final(commands)),
+            }
+        ]
+    }
+
+
+def declared_task(checks):
+    return task().model_copy(update={"required_checks": checks})
 
 
 class CommentServer:
@@ -184,11 +245,20 @@ class CommentServer:
             return httpx.Response(201, json=row)
         return httpx.Response(404, json={"message": "not found"})
 
-    def github(self, store):
+    def github(self, store, *, git=git_runner):
         return AutomationGitHub(
             fake_factory_store(),
             store,
             token_resolver=lambda: "synthetic-token",
             http_transport=httpx.MockTransport(self.handler),
-            git_runner=git_runner,
+            git_runner=git,
         )
+
+
+def setup(tmp_path, *, authorized=True, server=None):
+    store = AutomationStore(tmp_path / "factory.db")
+    store.create_task(task())
+    labels = ["bug"] if authorized else ["ready-for-agent", "bug"]
+    server = server or CommentServer(issue_labels=labels)
+    run, issue = issue_run(store, authorized=authorized, labels=labels)
+    return store, run, issue, server, server.github(store)

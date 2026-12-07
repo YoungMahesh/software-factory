@@ -18,7 +18,7 @@ def resume_run(service, run_id: str):
     if (
         run.status in ("failed", "timed_out")
         and not run.base_commit
-        and not service.store.get_receipt(run_id)
+        and not service.store.get_receipt(run.publication_id or run_id)
     ):
         raise ValueError(
             f"Run in {run.status} state has no preserved workspace or publication receipt to resume"
@@ -40,7 +40,7 @@ def resume_run(service, run_id: str):
             "GitHub issue access is unavailable; the issue run cannot be resumed safely"
         )
     issue_page = bool(run.issue_authorized or run.source_session_id)
-    receipt = service.store.get_receipt(run_id)
+    receipt = service.store.get_receipt(run.publication_id or run_id)
     comment_only = bool(issue_page and receipt and receipt.get("state") == "published")
     current_issue = run.issue
     if not comment_only:

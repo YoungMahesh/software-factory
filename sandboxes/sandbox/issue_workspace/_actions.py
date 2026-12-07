@@ -7,9 +7,8 @@ an Issue/main freshness comparison against the reviewed session.
 
 from __future__ import annotations
 
-import threading
-
 from ._github import read_issue_current
+from ._locks import KeyedLocks
 from ._models import (
     ActionName,
     ActionOutcome,
@@ -32,14 +31,12 @@ _STALE_SESSION = (
     "This verification session is stale. Start a new verification session and "
     "review refreshed findings before applying an action."
 )
-_LOCKS: dict[str, threading.Lock] = {}
-_LOCKS_GUARD = threading.Lock()
+_LOCKS = KeyedLocks()
 
 
-def _lock(session_id: str) -> threading.Lock:
-    """Serialize one session's actions in this process across request-scoped services."""
-    with _LOCKS_GUARD:
-        return _LOCKS.setdefault(session_id, threading.Lock())
+def _lock(session_id: str):
+    """Serialize one session's actions in this process; completed entries are pruned."""
+    return _LOCKS.hold(session_id)
 
 
 def apply_reviewed_action(
