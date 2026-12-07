@@ -36,6 +36,7 @@ export default function AutomationsPage() {
   const [isNew, setIsNew] = useState(false);
   const [fileEdit, setFileEdit] = useState({ key: "", value: "{}" });
   const [toolEdit, setToolEdit] = useState({ key: "", value: "[]" });
+  const [checksEdit, setChecksEdit] = useState({ key: "", value: "[]" });
   const [labelEdit, setLabelEdit] = useState({ key: "", value: "" });
   const [formError, setFormError] = useState("");
 
@@ -44,9 +45,11 @@ export default function AutomationsPage() {
   const editorKey = `${draft.id ?? "new"}:${draft.revision ?? 0}`;
   const filesText = fileEdit.key === editorKey ? fileEdit.value : toText(draft.files);
   const toolsText = toolEdit.key === editorKey ? toolEdit.value : JSON.stringify(draft.required_tools ?? [], null, 2);
+  const checksText = checksEdit.key === editorKey ? checksEdit.value : JSON.stringify(draft.required_checks ?? [], null, 2);
   const labelsText = labelEdit.key === editorKey ? labelEdit.value : (draft.issue_labels ?? []).join(", ");
   const setFilesText = (value: string) => setFileEdit({ key: editorKey, value });
   const setToolsText = (value: string) => setToolEdit({ key: editorKey, value });
+  const setChecksText = (value: string) => setChecksEdit({ key: editorKey, value });
   const setLabelsText = (value: string) => setLabelEdit({ key: editorKey, value });
 
   function editTask(next: AutomationTask | Partial<AutomationTask> | null) {
@@ -56,6 +59,7 @@ export default function AutomationsPage() {
     const key = `${next?.id ?? "new"}:${next?.revision ?? 0}`;
     setFileEdit({ key, value: toText(next?.files) });
     setToolEdit({ key, value: JSON.stringify(next?.required_tools ?? [], null, 2) });
+    setChecksEdit({ key, value: JSON.stringify(next?.required_checks ?? [], null, 2) });
     setLabelEdit({ key, value: (next?.issue_labels ?? []).join(", ") });
     setFormError("");
   }
@@ -90,6 +94,7 @@ export default function AutomationsPage() {
       toolsText,
       labelsText,
       draft.revision ?? task?.revision,
+      checksText,
     );
     setFormError(result.error);
     if (result.task) {
@@ -163,6 +168,7 @@ export default function AutomationsPage() {
           <label className="block text-sm">Supporting files <span className="text-muted">(JSON object: relative path → text)</span><textarea className={`${input} mt-1 font-mono`} rows={5} value={filesText} onChange={(e) => setFilesText(e.target.value)} /></label>
           <label className="block text-sm">Dockerfile extension<textarea className={`${input} mt-1 font-mono`} rows={5} value={draft.dockerfile ?? ""} onChange={(e) => field("dockerfile", e.target.value)} /></label>
           <label className="block text-sm">Required runtime tools <span className="text-muted">(JSON list of name, command, optional expected)</span><textarea className={`${input} mt-1 font-mono`} rows={4} value={toolsText} onChange={(e) => setToolsText(e.target.value)} /></label>
+          <label className="block text-sm">Required verification checks <span className="text-muted">(JSON list of argv lists; Issue-page runs execute only these)</span><textarea className={`${input} mt-1 font-mono`} rows={4} value={checksText} onChange={(e) => setChecksText(e.target.value)} /></label>
           <label className="block text-sm">Optional issue labels (comma separated)<input className={`${input} mt-1`} value={labelsText} onChange={(e) => setLabelsText(e.target.value)} /></label>
           <fieldset className="space-y-3 rounded-lg border border-hairline p-3">
             <legend className="px-1 text-sm font-semibold">Primary and ordered fallback models</legend>
@@ -241,7 +247,7 @@ export default function AutomationsPage() {
               <h4 className="font-medium">Run {auto.selectedRun.id} · {auto.selectedRun.status}</h4>
               <div className="flex gap-2">
                 {["queued", "preparing", "running", "checking", "publishing"].includes(auto.selectedRun.status) && <button className={button} disabled={auto.busy} onClick={() => void auto.cancel(auto.selectedRun!.id)}>Cancel</button>}
-                {["quota_blocked", "interrupted", "failed", "timed_out", "needs_verification"].includes(auto.selectedRun.status) && <button className={button} disabled={auto.busy} onClick={() => void auto.resume(auto.selectedRun!.id)}>Resume</button>}
+                {["quota_blocked", "interrupted", "failed", "timed_out", "needs_verification", "partial"].includes(auto.selectedRun.status) && <button className={button} disabled={auto.busy} onClick={() => void auto.resume(auto.selectedRun!.id)}>Resume</button>}
               </div>
             </div>
             <p className="text-sm">{auto.selectedRun.summary || auto.selectedRun.error || "No run summary yet."}</p>

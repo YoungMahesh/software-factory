@@ -144,6 +144,10 @@ Builder Workspaces in one Development Sandbox share compute resources and sandbo
 
 A Filesystem Snapshot covers the whole sandbox's root filesystem, including all workspaces sharing it. Resumption starts a new sandbox from the captured files; it does not restore separately stored Builder Workspace tracking records or mounted volume data. See [snapshots](../architecture/snapshots.md) and the [glossary](../reference/glossary.md).
 
+## Issue verification workspace
+
+Every Issue Dependency Graph node opens the internal Issue Workspace at `/automations/issues/<number>?repo=<owner/name>`. It reads one Issue independently of the Automation Inbox and the retained graph, records a durable Issue Verification Session against the latest remote `main`, accepts yes/custom answer rounds and operator questions, applies reviewed Close/Update payloads behind freshness guards, and dispatches an explicitly authorized implementation Automation Run with run-scoped Orchestrator and Subagent Models. The operator workflow is documented in the [Issue verification workspace guide](issue-workspace.md); the architectural decision is [ADR 0170](../adr/0170-issue-verification-sessions-precede-reviewed-actions.md).
+
 ## API routes
 
 Codex Sign-in administration uses the existing operator Basic authentication. It is separate from the sandbox-scoped Bearer status route. See [Codex Sign-ins](ai-tooling.md#codex-sign-ins) for sign-in, reservations, and rollout requirements.
@@ -207,6 +211,15 @@ The API retains its existing `/api/apps` routes and `app_id` fields for Builder 
 | `POST` | `/api/automation-issues/run` | Basic | Revalidate the selected `repo`/`number` and reviewed `fingerprint`; return queued work, an updated specification requiring review, a blocker, or existing run/PR without duplicate execution |
 | `GET` | `/api/automation-issue-graph` | Basic | Read the retained per-repository Issue dependency graph and refresh timestamp from Factory state without contacting GitHub |
 | `POST` | `/api/automation-issue-graph/refresh` | Basic | Fetch every open Issue and its direct blockers, then atomically replace the saved graph; an incomplete fetch keeps the previous snapshot |
+| `GET` | `/api/issue-workspace/issue` | Basic | Read one open or closed Issue by catalog `repo` and `number`, independent of `ready-for-agent` and the retained graph; returns labels, full Markdown body, blocked-by/blocking context, fingerprint, and fetch time, with a useful `404` or `403` detail |
+| `POST` | `/api/issue-workspace/sessions` | Basic | Body `{repo, number, model}`. Return the blocking Issue Verification Session, or create a new session when the latest is ready, failed, paused, or cancelled: validate the catalog repository and the selected Provider/model/Sign-in, record the Issue version, and queue latest-main analysis; analysis never edits GitHub or opens a PR |
+| `GET` | `/api/issue-workspace/sessions` | Basic | Return the latest verification session for `repo` and `number`, or `null`, from Factory state without contacting GitHub or T3 |
+| `POST` | `/api/issue-workspace/sessions/{session_id}/answers` | Basic | Body `{round, answers:[{question_id, mode:"yes"\|"custom", custom_answer?}]}`. Atomically mark one complete awaiting round submitted and queue exactly one same-thread continuation; reject unknown, stale, incomplete, duplicate, or repeated rounds |
+| `POST` | `/api/issue-workspace/sessions/{session_id}/questions` | Basic | Body `{text}`. Queue an operator-originated question or challenge against ready findings; the agent replies and may open the next question round |
+| `POST` | `/api/issue-workspace/sessions/{session_id}/actions` | Basic | Body `{action:"close"\|"update", expected_version, comment?, title?, body?}`. Apply exactly one explicitly reviewed Close or Update after re-reading the Issue and remote main; a changed fingerprint or main commit returns `409`, marks the session stale, and applies nothing. Reject no-op updates and arbitrary fields; persist an idempotent receipt so retries reconcile instead of duplicating comments, closes, or edits |
+| `POST` | `/api/issue-workspace/sessions/{session_id}/implement` | Basic | Body `{orchestrator, subagent, brief?}`. Explicitly authorize one implementation Automation Run after ready findings: validate both model/Sign-in selections, re-read the open Issue, require the reviewed fingerprint and remote main commit, verify blockers and repository runtime readiness, honour the atomic Issue claim and open-PR guard, persist the reviewed brief and verification context, and link the run to the session without requiring `ready-for-agent` |
+| `GET` | `/api/issue-workspace/sessions/{session_id}` | Basic | Read one durable session: state, recorded Issue version, main commit and verification time, model, findings/evidence, every question round and answer, operator questions, reviewed action payloads and stale reason, durable action receipts, linked implementation run, runtime identity, errors, and timestamps; never secrets |
+| `GET` | `/api/issue-workspace/sessions/{session_id}/progress` | Basic | Read the session plus its linked implementation run: status, timestamps, error, summary, PR link, pending inputs, logs, orchestration projection, and publication receipt from Factory state without contacting GitHub or T3; a status read failure is reported separately from a confirmed run failure |
 | `GET` | `/api/automation-repository-settings` | Basic | Read the saved execution task for `repo` from Factory state without fetching GitHub Issues |
 | `PUT` | `/api/automation-repository-settings` | Basic | Save the repository's versioned execution task without enabling a schedule or starting a run |
 | `GET` | `/api/automations` | Basic | List Automation Tasks and recent runs |
@@ -219,7 +232,7 @@ The API retains its existing `/api/apps` routes and `app_id` fields for Builder 
 | `GET` | `/api/automation-runs/{run_id}` | Basic | Read one run, including attempts, logs, and publication state |
 | `GET` | `/api/automation-runs/{run_id}/canvas` | Basic | Read the run, its task, and the normalized T3 orchestrator and subagent snapshot for the run canvas |
 | `POST` | `/api/automation-runs/{run_id}/cancel` | Basic | Cancel an active Automation Run |
-| `POST` | `/api/automation-runs/{run_id}/resume` | Basic | Create an explicit continuation for a resumable run state |
+| `POST` | `/api/automation-runs/{run_id}/resume` | Basic | Create an explicit continuation for a resumable run state; for an issue-page run whose PR is already published, post only the missing completion comment without rerunning implementation |
 | `POST` | `/api/automation-runs/{run_id}/answer` | Basic | Answer the specified pending input request and queue continuation of the same Automation Run with its preserved execution budget |
 | `GET` | `/api/automations/credentials` | Basic | List registration credential IDs and repository scopes without secrets |
 | `POST` | `/api/automations/credentials` | Basic | Issue a one-time repository-scoped credential for task registration and checks |

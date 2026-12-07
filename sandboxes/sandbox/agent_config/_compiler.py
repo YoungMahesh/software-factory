@@ -23,6 +23,10 @@ _EFFORT_OPTION_KEY = {
 }
 
 
+def _value(entry: Any, name: str, default: Any = None) -> Any:
+    return entry.get(name, default) if isinstance(entry, dict) else getattr(entry, name, default)
+
+
 def _driver(provider: str) -> str:
     row = get_provider(provider)
     if row.automation is not None:
@@ -82,7 +86,52 @@ def _delegation_sentence(spec: dict[str, Any]) -> str:
     return "".join(parts)
 
 
-def compile_codex(spec: dict[str, Any]) -> str:
+def _run_target(selection: Any, instance_id: str | None = None) -> dict[str, Any]:
+    """The exact T3 `delegate_task` target for one run-scoped selection."""
+    target: dict[str, Any] = {
+        "providerInstanceId": instance_id or _driver(_value(selection, "provider")),
+        "model": _value(selection, "model"),
+    }
+    options = _value(selection, "options", {}) or {}
+    if options:
+        target["options"] = dict(options)
+    return target
+
+
+def _run_delegation_sentence(selection: Any, instance_id: str | None = None) -> str:
+    target = json.dumps(_run_target(selection, instance_id), separators=(",", ":"))
+    return (
+        "Run delegation policy: this run selected a Subagent Model. For every T3 "
+        "`delegate_task` child, including discovery, review, and verification tasks, always "
+        f"pass `target` explicitly: {target}. Do not use provider-native subagents. Do not "
+        "substitute another model or a fallback. If `orchestrator_capabilities` does not list "
+        "this target, stop and report to the operator (an unattended run reports `Needs "
+        "decision`). Never omit `target` for delegated work."
+    )
+
+
+def _run_codex_agents(selection: Any) -> str:
+    if _value(selection, "provider") != "codex":
+        return ""
+    agents = f"default_subagent_model = {json.dumps(_value(selection, 'model'))}\n"
+    options = _value(selection, "options", {}) or {}
+    effort = options.get("reasoningEffort") or options.get("effort")
+    if effort:
+        agents += f"default_subagent_reasoning_effort = {json.dumps(effort)}\n"
+    return agents
+
+
+def compile_codex(
+    spec: dict[str, Any], *, run_selection: Any = None, run_instance_id: str | None = None
+) -> str:
+    if run_selection is not None:
+        instruction = _run_delegation_sentence(run_selection, run_instance_id)
+        agents = _run_codex_agents(run_selection)
+        return (
+            "# Factory-managed sandbox defaults. User, project, and explicit spawn settings can override these.\n"
+            "# This run selected one Subagent Model; delegate only through T3 `delegate_task`.\n"
+            "developer_instructions = \'\'\'\n" + instruction + "\n\'\'\'\n" + ("\n[agents]\n" + agents if agents else "")
+        )
     role = spec["subagents"]["roles"]["default"]
     delegate = role["delegate"]
     # A Codex subagent cannot leave Codex, so [agents] takes the role's native Codex model, or the
@@ -102,7 +151,15 @@ def compile_codex(spec: dict[str, Any]) -> str:
     )
 
 
-def compile_claude(spec: dict[str, Any]) -> str:
+def compile_claude(
+    spec: dict[str, Any], *, run_selection: Any = None, run_instance_id: str | None = None
+) -> str:
+    if run_selection is not None:
+        return (
+            "# Factory run delegation policy\n\n"
+            + _run_delegation_sentence(run_selection, run_instance_id)
+            + "\n"
+        )
     instruction = _delegation_sentence(spec).removeprefix("Factory delegation default: ")
     instruction = instruction[0].upper() + instruction[1:]
     entry = spec["subagents"]["roles"]["default"]["delegate"]
@@ -147,11 +204,22 @@ def compile_claude_subagent_model(spec: dict[str, Any]) -> str | None:
     return None if model == "off" else model
 
 
-def compile_files(spec: dict[str, Any]) -> dict[str, str]:
-    model = compile_claude_subagent_model(spec)
+def compile_files(
+    spec: dict[str, Any], *, run_selection: Any = None, run_instance_id: str | None = None
+) -> dict[str, str]:
+    if run_selection is None:
+        model = compile_claude_subagent_model(spec)
+    else:
+        # A run-scoped Claude choice becomes the managed native default; another provider
+        # leaves no forced Claude model behind and the instruction forbids native children.
+        model = _value(run_selection, "model") if _value(run_selection, "provider") == "claude" else None
     files = {
-        CODEX_PATH: compile_codex(spec),
-        CLAUDE_PATH: compile_claude(spec),
+        CODEX_PATH: compile_codex(
+            spec, run_selection=run_selection, run_instance_id=run_instance_id
+        ),
+        CLAUDE_PATH: compile_claude(
+            spec, run_selection=run_selection, run_instance_id=run_instance_id
+        ),
         T3_DEFAULTS_PATH: json.dumps(compile_t3_defaults(spec), separators=(",", ":")),
         OPENCODE_PATH: compile_opencode(spec),
     }

@@ -67,7 +67,10 @@ class RunContainer:
             ) from None
         if check and result.returncode:
             detail = (result.stderr or result.stdout or "").strip()[-800:]
-            raise DockerError("Automation container operation failed" + (f": {detail}" if detail else ""))
+            raise DockerError(
+                "Automation container operation failed"
+                + (f": {detail}" if detail else "")
+            )
         return result
 
     def _mount(self, local, destination):
@@ -190,6 +193,27 @@ class RunContainer:
         )
         result = self.command(*args)
         return result.stdout.strip()
+
+    def resume(self):
+        """Start a previously stopped container with its saved workspace and T3 state."""
+        info = self.inspect()
+        if not info:
+            raise DockerError("The saved runtime container is unavailable")
+        if not info["State"]["Running"]:
+            self.command("start", self.name, timeout=30)
+            info = self.inspect()
+        if not info or not info["State"]["Running"]:
+            raise DockerError("The saved runtime container could not be resumed")
+        return info["Id"]
+
+    def ensure_started(self, image):
+        """Reconnect to the saved container, starting it or creating it only if absent."""
+        info = self.inspect()
+        if info and info["State"]["Running"]:
+            return info["Id"]
+        if info:
+            return self.resume()
+        return self.start(image)
 
     def control(self, *, timeout=25, **request):
         result = self.command(

@@ -34,6 +34,7 @@ GOLDEN_BASE_IMAGE_FILES = [
     ("shared/writing_model.py", "/usr/local/lib/factory/writing_model.py"),
     ("shared/git-hooks/post-checkout", "/root/.git-hooks/post-checkout"),
     ("shared/desktop-service", "/usr/local/bin/desktop-service"),
+    ("shared/repo_bootstrap.py", "/usr/local/bin/repo-bootstrap"),
 ]
 
 GOLDEN_BASE_IMAGE_ENV = {
@@ -106,7 +107,7 @@ GOLDEN_BASE_IMAGE_APT_PACKAGES = (
 # The single `run_commands` block that chmods the staged tools, links their
 # aliases, and marks the post-checkout hook executable. Order is significant.
 GOLDEN_TOOL_COMMANDS = [
-    "chmod +x /usr/local/bin/ghls /usr/local/bin/ghpr /usr/local/bin/ghclone /usr/local/bin/push-repo-env /usr/local/bin/pull-repo-env /usr/local/bin/create-db /usr/local/bin/create-s3 /usr/local/bin/create-app /usr/local/bin/t3-usage-sync /usr/local/bin/desktop-service /root/.scripts/setup.sh 2>/dev/null || true",
+    "chmod +x /usr/local/bin/ghls /usr/local/bin/ghpr /usr/local/bin/ghclone /usr/local/bin/push-repo-env /usr/local/bin/pull-repo-env /usr/local/bin/create-db /usr/local/bin/create-s3 /usr/local/bin/create-app /usr/local/bin/t3-usage-sync /usr/local/bin/desktop-service /usr/local/bin/repo-bootstrap /root/.scripts/setup.sh 2>/dev/null || true",
     "ln -sf /usr/local/bin/push-repo-env /usr/local/bin/push_repo_env.py 2>/dev/null || true",
     "ln -sf /usr/local/bin/pull-repo-env /usr/local/bin/pull_repo_env.py 2>/dev/null || true",
     "ln -sf /usr/local/bin/create-db /usr/local/bin/create_db.py 2>/dev/null || true",

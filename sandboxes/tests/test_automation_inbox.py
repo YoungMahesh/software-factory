@@ -15,6 +15,8 @@ from sandbox.automations._github import AutomationGitHub
 class FakeGitHub:
     def __init__(self):
         self.reads = 0
+        self.authorized_reads = []
+        self.guard_calls = 0
         self.issue = IssueSnapshot(repo="acme/widgets", number=17, title="Add a feature",
             body="Full issue body", url="https://github.com/acme/widgets/issues/17",
             updated_at="2026-01-01T00:00:00Z", fingerprint="spec-a", labels=["ready-for-agent"])
@@ -23,11 +25,14 @@ class FakeGitHub:
         self.reads += 1
         return {"repo": task.repo, "issues": [self.issue.model_copy(deep=True)], "next_cursor": "next"}
 
-    def issue_snapshot(self, task, number):
+    def issue_snapshot(self, task, number, *, authorized=False):
         self.reads += 1
-        return self.issue.model_copy(deep=True)
+        self.authorized_reads.append(authorized)
+        ready = authorized or "ready-for-agent" in self.issue.labels
+        return self.issue.model_copy(deep=True, update={"status": "ready" if ready else "blocked"})
 
     def open_pr_guard(self, task, issue=None):
+        self.guard_calls += 1
         return None
 
 
@@ -43,9 +48,10 @@ def setup(tmp_path):
     return store, service, github, TestClient(app)
 
 
-def save_ready(service):
+def save_ready(service, *, orchestrator=None, subagent=None):
     result = service.save_repository_settings(TaskCreate(name="Inbox", repo="widgets", prompt="Implement selected issue",
-        models=[{"provider": "codex", "sign_in_id": "primary", "model": "gpt", "options": {}}]))
+        models=[{"provider": "codex", "sign_in_id": "primary", "model": "gpt", "options": {}}],
+        orchestrator=orchestrator, subagent=subagent))
     task = result["task"]
     task = service.store.set_task(type(task).model_validate({**task.model_dump(), "readiness": {"ready": True, "detail": "checked", "checks": []}, "image_digest": "sha256:pinned"}))
     return task
@@ -129,6 +135,67 @@ def test_issue_resume_rechecks_spec_and_preserves_the_original_snapshot(tmp_path
         service.resume(original.id)
     assert len(store.list_runs()) == 1
     assert store.get_run(original.id).issue.body == "Full issue body"
+
+
+def test_issue_page_resume_carries_explicit_authorization_and_reviewed_context(tmp_path):
+    store, service, github, _ = setup(tmp_path)
+    task = save_ready(service)
+    context = {"baseline": {"commit": "a" * 40, "ref": "refs/heads/main"}}
+    original, _, _ = store.claim_issue_run(
+        task,
+        github.issue,
+        source_session_id="s" * 32,
+        issue_authorized=True,
+        verification_context=context,
+    )
+    store.update_run(original.id, status="failed", base_commit="a" * 40)
+    github.issue = github.issue.model_copy(update={"labels": ["bug"]})
+
+    resumed = service.resume(original.id)
+
+    assert github.authorized_reads[-1] is True
+    assert resumed.resume_of == original.id
+    assert resumed.issue_authorized is True
+    assert resumed.source_session_id == original.source_session_id
+    assert resumed.verification_context == context
+    assert resumed.publication_id == (original.publication_id or original.id)
+
+
+def test_partial_issue_page_resume_skips_open_pr_and_issue_revalidation(tmp_path):
+    store, service, github, _ = setup(tmp_path)
+    task = save_ready(service)
+    original, _, _ = store.claim_issue_run(
+        task,
+        github.issue,
+        source_session_id="s" * 32,
+        issue_authorized=True,
+        verification_context={"baseline": {"commit": "a" * 40}},
+    )
+    store.receipt(original.id, "published", pr_url="https://github.com/acme/widgets/pull/12")
+    store.update_run(
+        original.id,
+        status="partial",
+        pr_url="https://github.com/acme/widgets/pull/12",
+        comment_state="needs_verification",
+    )
+
+    resumed = service.resume(original.id)
+
+    assert github.authorized_reads == []
+    assert github.guard_calls == 0
+    assert resumed.publication_id == (original.publication_id or original.id)
+    assert resumed.issue_authorized is True
+
+
+def test_inbox_resume_still_requires_ready_for_agent(tmp_path):
+    store, service, github, _ = setup(tmp_path)
+    task = save_ready(service)
+    original, _, _ = store.claim_issue_run(task, github.issue)
+    store.update_run(original.id, status="failed", base_commit="a" * 40)
+    github.issue = github.issue.model_copy(update={"labels": []})
+
+    with pytest.raises(ValueError, match="no longer ready"):
+        service.resume(original.id)
 
 
 def test_repository_authorization_and_missing_settings_fail_without_run(tmp_path):
@@ -216,6 +283,43 @@ def test_issue_claim_observes_proposal_with_canonical_repository_case(tmp_path):
     assert run is None and existing is None
     assert proposal["state"] == "open"
     assert store.list_runs() == []
+
+
+def test_issue_run_uses_saved_task_roles_and_ignores_per_request_overrides(tmp_path):
+    store, service, _github, client = setup(tmp_path)
+    orchestrator = {"provider": "codex", "sign_in_id": "primary",
+                    "model": "gpt-orchestrator", "options": {"reasoningEffort": "high"}}
+    subagent = {"provider": "claude", "sign_in_id": "primary",
+                "model": "claude-subagent", "options": {"effort": "high"}}
+    save_ready(service, orchestrator=orchestrator, subagent=subagent)
+    response = client.post("/api/automation-issues/run", json={
+        "repo": "widgets", "number": 17, "fingerprint": "spec-a",
+        "orchestrator": {**orchestrator, "model": "request-override"},
+        "subagent": {**subagent, "model": "request-override"}})
+    assert response.status_code == 200
+    run = response.json()["run"]
+    assert run["orchestrator"]["model"] == "gpt-orchestrator"
+    assert run["subagent"]["model"] == "claude-subagent"
+
+    saved = store.get_run(run["id"])
+    assert saved.orchestrator.model == "gpt-orchestrator"
+    assert saved.subagent.options == {"effort": "high"}
+    snapshot = store.get_run_snapshot(run["id"])
+    assert snapshot.orchestrator == saved.orchestrator
+    assert snapshot.subagent == saved.subagent
+
+
+def test_inbox_run_body_ignores_partial_role_selections(tmp_path):
+    store, service, _github, client = setup(tmp_path)
+    save_ready(service)
+    response = client.post("/api/automation-issues/run", json={
+        "repo": "widgets", "number": 17, "fingerprint": "spec-a",
+        "orchestrator": {"provider": "codex", "sign_in_id": "primary",
+                         "model": "gpt", "options": {}}})
+    assert response.status_code == 200
+    run = store.get_run(response.json()["run"]["id"])
+    assert run is not None
+    assert run.orchestrator is None and run.subagent is None
 
 
 def test_fetch_reuses_list_payload_and_one_pr_list_for_the_page(tmp_path):

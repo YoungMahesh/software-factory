@@ -36,27 +36,33 @@ function IssueAction({ issue, onRun, onInspect, canRun }: { issue: AutomationIss
   return <button className={primary} disabled={blocked || !canRun} title={blocked ? "Resolve the blockers or restore the issue’s ready-for-agent state." : !canRun ? "Configure and check repository run settings first." : undefined} onClick={onRun}>Run issue</button>;
 }
 
-export default function AutomationInboxPage() {
+export default function AutomationInboxPage({ initialRepo = "" }: { initialRepo?: string }) {
   const inbox = useAutomationInbox();
   const auto = useAutomations();
   const factory = useFactorySettings();
   const defaultRepo = factory.settings?.default_repository ?? "";
   const [showSettings, setShowSettings] = useState(false);
   const [draft, setDraft] = useState<Partial<AutomationTaskSettings>>({});
-  const [advancedDraft, setAdvancedDraft] = useState<{ key: string; toolsText: string; dockerfile: string } | null>(null);
+  const [advancedDraft, setAdvancedDraft] = useState<{ key: string; toolsText: string; checksText: string; dockerfile: string } | null>(null);
   const [advanced, setAdvanced] = useState(false);
   const [selectedRunId, setSelectedRunId] = useState<string | null>(null);
   const [settingsFormError, setSettingsFormError] = useState("");
-  const seedDefaultRepository = inbox.seedDefaultRepository;
   const settingsDraft = draft.repo === inbox.repo ? draft : (inbox.settings ?? { repo: inbox.repo });
   const settingsKey = `${inbox.repo}:${inbox.settings?.id ?? "new"}:${inbox.settings?.revision ?? 0}`;
   const toolsText = advancedDraft?.key === settingsKey ? advancedDraft.toolsText : JSON.stringify(inbox.settings?.required_tools ?? [], null, 2);
+  const checksText = advancedDraft?.key === settingsKey ? advancedDraft.checksText : JSON.stringify(inbox.settings?.required_checks ?? [], null, 2);
   const dockerfile = advancedDraft?.key === settingsKey ? advancedDraft.dockerfile : (inbox.settings?.dockerfile ?? "");
 
-  useEffect(() => { seedDefaultRepository(defaultRepo); }, [defaultRepo, seedDefaultRepository]);
+  const ensureRepository = inbox.seedDefaultRepository;
+  const selectRepository = inbox.selectRepository;
+
+  useEffect(() => {
+    if (initialRepo) selectRepository(initialRepo);
+    else ensureRepository(defaultRepo);
+  }, [defaultRepo, initialRepo, ensureRepository, selectRepository]);
 
   function chooseRepo(repo: string) {
-    inbox.selectRepository(repo);
+    selectRepository(repo);
     setShowSettings(false);
   }
 
@@ -88,9 +94,24 @@ export default function AutomationInboxPage() {
 
   async function saveSettings() {
     let requiredTools: unknown;
+    let requiredChecks: unknown;
     try { requiredTools = JSON.parse(toolsText); }
     catch { setSettingsFormError("Required tools must be valid JSON."); return; }
     if (!Array.isArray(requiredTools)) { setSettingsFormError("Required tools must be a JSON list."); return; }
+    try { requiredChecks = JSON.parse(checksText); }
+    catch { setSettingsFormError("Required checks must be valid JSON."); return; }
+    if (
+      !Array.isArray(requiredChecks) ||
+      requiredChecks.some(
+        (argv) =>
+          !Array.isArray(argv) ||
+          !argv.length ||
+          argv.some((part) => typeof part !== "string" || !part.trim()),
+      )
+    ) {
+      setSettingsFormError("Required checks must be a list of nonempty argv string lists.");
+      return;
+    }
     setSettingsFormError("");
     const taskPayload = {
       ...settingsDraft,
@@ -101,6 +122,7 @@ export default function AutomationInboxPage() {
       files: settingsDraft.files ?? {},
       dockerfile,
       required_tools: requiredTools,
+      required_checks: requiredChecks,
       schedule_time: settingsDraft.schedule_time ?? "09:00",
       timezone: "Asia/Kolkata",
       grace_minutes: settingsDraft.grace_minutes ?? 30,
@@ -180,8 +202,9 @@ export default function AutomationInboxPage() {
         <details open={advanced} onToggle={(e) => setAdvanced(e.currentTarget.open)} className="rounded-xl border border-hairline p-3">
           <summary className="cursor-pointer text-sm font-semibold">Advanced runtime tools</summary>
           <p className="mt-2 text-xs text-muted">Optional Dockerfile additions and required tool checks for this repository’s checked runtime.</p>
-          <label className="mt-3 block text-sm">Dockerfile extension<textarea className={`${field} mt-1 font-mono`} rows={4} value={dockerfile} onChange={(e) => setAdvancedDraft({ key: settingsKey, toolsText, dockerfile: e.target.value })} /></label>
-          <label className="mt-3 block text-sm">Required tools (JSON list)<textarea className={`${field} mt-1 font-mono`} rows={4} value={toolsText} onChange={(e) => setAdvancedDraft({ key: settingsKey, toolsText: e.target.value, dockerfile })} /></label>
+          <label className="mt-3 block text-sm">Dockerfile extension<textarea className={`${field} mt-1 font-mono`} rows={4} value={dockerfile} onChange={(e) => setAdvancedDraft({ key: settingsKey, toolsText, checksText, dockerfile: e.target.value })} /></label>
+          <label className="mt-3 block text-sm">Required tools (JSON list)<textarea className={`${field} mt-1 font-mono`} rows={4} value={toolsText} onChange={(e) => setAdvancedDraft({ key: settingsKey, toolsText: e.target.value, checksText, dockerfile })} /></label>
+          <label className="mt-3 block text-sm">Required verification checks (JSON list of argv lists)<textarea className={`${field} mt-1 font-mono`} rows={4} value={checksText} onChange={(e) => setAdvancedDraft({ key: settingsKey, toolsText, checksText: e.target.value, dockerfile })} /></label>
         </details>
         {settingsFormError && <p role="alert" className="text-sm text-error">{settingsFormError}</p>}
         {inbox.settings?.readiness && <p className={`text-sm ${isReady ? "text-success" : "text-warning"}`}>{isReady ? "Runtime and Sign-ins ready" : !credentialsReady ? "A selected Provider Sign-in is missing or not ready. " : "Runtime needs a check: "}{!credentialsReady && <Link className="underline" href="/providers">Open Providers</Link>}{" · "}{inbox.settings.readiness.detail}</p>}

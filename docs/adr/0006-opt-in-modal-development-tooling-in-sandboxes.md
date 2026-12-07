@@ -14,6 +14,7 @@ Previously, sandboxes supported `--python` for runtime virtual environment isola
 - `--modal` is supported in both `standard_sandbox/main.py` and `vm_sandbox/main.py`.
 - In `startup.sh` (both standard and VM sandboxes), SOPS bootstrapping triggers if `ENABLE_ANTIGRAVITY=1` or `ENABLE_MODAL=1`, requiring `AGE_PRIVATE_KEY` and passing the active flags (`--modal`, `--agy`, or both) to `scripts/setup.sh`.
 - Sandboxes launched with `--modal` have `$TARGET_DIR/.venv` provisioned with the `modal` Python SDK pre-installed and project dependencies installed from `requirements.txt`.
+- Development Sandbox startup keeps that Python `.venv`/`requirements.txt` install gated on `ENABLE_MODAL=1`; Node pnpm/npm installation stays unconditional and a gated install failure aborts startup. The shared `repo-bootstrap` declaration owns the commands, and the host verification path requests the Python part explicitly with `--include python`. Issue-page implementation checks are repository-owned required checks, not agent-declared commands.
 - Sandboxes launched without `--modal` do not provision Python tooling, `.venv`, or `~/.modal.toml`.
 - Inspection utility `/usr/local/bin/check-modal` verifies Python, `.venv`, and Modal authentication status, with `/usr/local/bin/check-python` maintained as a symlink.
 - Documentation in `CONTEXT.md`, `readme.md`, `standard_sandbox/readme.md`, and `vm_sandbox/readme.md` is updated to reflect Modal Development Tooling.

@@ -78,6 +78,7 @@ nav:
   - Application Creation & Deployment: guides/applications.md
   - Connecting Existing Projects: guides/connecting-projects.md
   - Factory Backend: guides/control-plane.md
+  - Issue Verification Workspace: guides/issue-workspace.md
   - Deployment Backend: guides/deployment-backend.md
   - Resource Plane VPS Deployment: guides/resource-plane-deployment.md
   - Object Storage Recovery: guides/storage-recovery.md
@@ -256,6 +257,7 @@ nav:
     - '0167: T3 Connect Account Device Inventory and Explicit Removal': adr/0167-t3-connect-account-devices-and-explicit-removal.md
     - '0168: The Factory Host Runs Its Own T3 Code Server': adr/0168-the-factory-host-runs-its-own-t3-code-server.md
     - '0169: T3 Code Usage Records Are Stored on the Factory Host': adr/0169-t3-usage-records-stored-on-factory-host.md
+    - '0170: Issue Verification Sessions Precede Reviewed GitHub Actions': adr/0170-issue-verification-sessions-precede-reviewed-actions.md
 - Agent Guidelines:
   - Domain Documentation: agents/domain.md
   - Issue Tracker: agents/issue-tracker.md

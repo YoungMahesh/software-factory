@@ -118,7 +118,7 @@ def test_graph_shapes_open_context_ready_and_blocked_nodes():
 def test_mermaid_source_uses_blocker_to_dependent_arrows_links_and_context():
     graph = graph_for(
         [row(10, "Root"), row(20, "Dependent")],
-        {20: [blocker(10), blocker(5, state="closed")]},
+        {20: [blocker(10), blocker(5, state="closed"), blocker(7, repo="acme/other")]},
     )
 
     assert graph.mermaid.startswith("flowchart LR\n")
@@ -128,11 +128,21 @@ def test_mermaid_source_uses_blocker_to_dependent_arrows_links_and_context():
     )
     assert "  n0 --> n1" in graph.mermaid
     assert "  n2 --> n1" in graph.mermaid
+    assert "  n3 --> n1" in graph.mermaid
     assert (
-        'click n0 "https://github.com/acme/widgets/issues/10" "Open Issue #10"'
+        'click n0 "/automations/issues/10?repo=acme%2Fwidgets" "Open Issue #10" _self'
         in graph.mermaid
     )
-    assert "class n2 context" in graph.mermaid
+    assert (
+        'click n2 "/automations/issues/5?repo=acme%2Fwidgets" "Open Issue #5" _self'
+        in graph.mermaid
+    )
+    assert (
+        'click n3 "/automations/issues/7?repo=acme%2Fother" "Open Issue #7" _self'
+        in graph.mermaid
+    )
+    assert "https://github.com" not in graph.mermaid
+    assert "class n2,n3 context" in graph.mermaid
     assert "classDef context stroke-dasharray: 5 5" in graph.mermaid
     assert "context - closed" in graph.mermaid
     assert "cycle" not in graph.mermaid

@@ -1,9 +1,11 @@
 "use client";
 
 import { useEffect, useId, useRef, useState } from "react";
+import Link from "next/link";
 import { ChevronDown, LoaderCircle, RotateCcw, RefreshCw, ZoomIn, ZoomOut } from "lucide-react";
 import { useAutomationGraph } from "@/hooks/use-dashboard";
 import { cycleLabels, type DependencyGraph } from "@/lib/dashboard/automation-dependency-graph";
+import { issueWorkspaceHref } from "@/lib/dashboard/issue-links";
 
 const card = "rounded-2xl border border-hairline bg-surface-card p-4 shadow-sm";
 const button = "inline-flex items-center justify-center gap-2 rounded-lg border border-hairline bg-canvas px-3 py-2 text-sm font-medium hover:bg-surface-soft disabled:cursor-not-allowed disabled:opacity-45";
@@ -41,6 +43,18 @@ function DependencyDiagram({ graph }: { graph: DependencyGraph }) {
         const { svg } = await mermaid.render(id, graph.mermaid);
         if (!cancelled && host.current) {
           host.current.innerHTML = svg;
+          for (const anchor of host.current.querySelectorAll("a")) {
+            const href =
+              anchor.getAttribute("href") ??
+              anchor.getAttribute("xlink:href") ??
+              "";
+            if (!href.startsWith("/automations/issues/")) continue;
+            anchor.setAttribute("href", href);
+            anchor.setAttribute("target", "_self");
+            anchor.setAttribute("rel", "noreferrer");
+            anchor.setAttribute("tabindex", "0");
+            anchor.setAttribute("focusable", "true");
+          }
           setRenderError("");
         }
       } catch {
@@ -77,6 +91,7 @@ function DependencyDiagram({ graph }: { graph: DependencyGraph }) {
     <div
       className="min-h-[18rem] cursor-grab touch-none active:cursor-grabbing"
       onPointerDown={(event) => {
+        if ((event.target as Element | null)?.closest("a")) return;
         drag.current = { x: event.clientX, y: event.clientY, originX: offset.x, originY: offset.y };
         event.currentTarget.setPointerCapture(event.pointerId);
       }}
@@ -140,7 +155,15 @@ export default function AutomationDependencyGraph({ repo }: { repo: string }) {
       {repo && loading && <p role="status" className="flex items-center gap-2 text-sm text-muted"><LoaderCircle className="h-4 w-4 animate-spin" />Loading the saved graph…</p>}
       {repo && !loading && !graph && !error && <p className="text-sm text-muted">No saved graph—click Refresh.</p>}
       {graph && graph.open_issues === 0 && <p className="rounded-lg border border-hairline bg-canvas p-3 text-sm text-muted">No open issues in {graph.repo}, so the saved graph is empty.</p>}
-      {graph && graph.open_issues > 0 && <DependencyDiagram graph={graph} />}
+      {graph && graph.open_issues > 0 && <>
+        <DependencyDiagram graph={graph} />
+        <nav aria-label="Issue graph navigation" className="rounded-xl border border-hairline bg-canvas p-3">
+          <p className="text-xs font-semibold text-ink">Open an Issue page</p>
+          <ul className="mt-2 flex flex-wrap gap-x-4 gap-y-1.5 text-xs">
+            {graph.nodes.map((node) => <li key={node.key}><Link className="text-primary-active underline" href={issueWorkspaceHref(node.repo, node.number)}>{node.repo} #{node.number}: {node.title}</Link></li>)}
+          </ul>
+        </nav>
+      </>}
 
       <ul className="flex flex-wrap gap-x-4 gap-y-1 text-xs text-muted">
         <li>Arrow: blocker → dependent (#10 blocks #20).</li>

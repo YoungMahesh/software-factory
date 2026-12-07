@@ -1,14 +1,14 @@
 """Durable host-side executor for one Automation Run."""
 from __future__ import annotations
 
-import json
 import time
 from datetime import datetime, timezone
 from pathlib import Path
 
 from sandbox.automations._github import AutomationGitHub
 from sandbox.automations._store import AutomationConflict
-from sandbox.automations._models import now_iso
+from sandbox.automations._models import issue_page_run, now_iso
+from ._authority import delegate_target, role_selection_stop, shell_subagent_issue
 from ._credentials import OrchestrationSpecUnavailable, RuntimeCredentials
 from ._attempt_support import log, quota_identity, record_attempt, skip_attempt
 from ._docker import DockerError, RunContainer
@@ -17,6 +17,8 @@ from ._outcome import ACTIVE, RuntimeProtocolError, inspect_attempt
 from ._dispatch import dispatch, ensure_project, prepare_branch, wait_t3_ready
 from ._orchestration import capture_and_persist, handle_terminal
 from ._interaction import dispatch_pending_answer, pause_run, pending_questions
+from ._publication import verify_and_publish
+from ._reconcile import reconcile_original
 from ._state import (
     build_prompt,
     bundle_script,
@@ -26,7 +28,6 @@ from ._state import (
     request_id,
     save_meta,
     stage_task_inputs,
-    verification_tail,
 )
 
 
@@ -76,7 +77,7 @@ class RuntimeExecutor:
                 return self._finish(run, fence, "failed", error="Task revision has no verified runtime image")
             # A resumed uncertain publication is resolved under its original receipt and identity.
             if run.resume_of or recovering:
-                reconciled = self._reconcile_original(run, fence)
+                reconciled = reconcile_original(self, run, fence)
                 if reconciled is not None:
                     return reconciled
             guard = github.open_pr_guard(task, issue=run.issue) if run.issue else github.open_pr_guard(task)
@@ -99,7 +100,7 @@ class RuntimeExecutor:
                 base = meta.get("base_commit") or run.base_commit
                 final = meta.get("final")
                 if (run.status in {"checking", "publishing"} or isinstance(final, dict) and final) and base and isinstance(final, dict) and final:
-                    return self._verify_and_publish(task, run, fence, container, github, base, final)
+                    return verify_and_publish(self, task, run, fence, container, github, base, final)
                 return self._finish(run, fence, "interrupted", error="Runtime container stopped; workspace is preserved")
             if recovering:
                 meta = self._load_meta(container)
@@ -126,13 +127,29 @@ class RuntimeExecutor:
             self._save_meta(container, meta)
             self._persist(run, fence, status="preparing", container_id=existing.get("Id") if existing else container.name,
                           workspace_path=str(container.workspace), branch=meta["branch"], base_commit=base)
+            if issue_page_run(run) and not recovering and not run.resume_of:
+                bootstrapped = container.stage(
+                    task.image_digest,
+                    ["repo-bootstrap", "--directory", "/workspace", "--include", "python"],
+                    timeout=min(900, self._remaining(run)),
+                    check_cancel=lambda: self._check(run, fence),
+                )
+                if bootstrapped.returncode:
+                    return self._finish(run, fence, "failed",
+                                        error="Repository dependency preparation failed; no pull request was created",
+                                        failed_stage="preparation")
+                self._check(run, fence)
             credential_context = self.credentials_factory(
                 self.factory_store, task, run.id, container.state,
-                self._remaining(run),
+                self._remaining(run), run=run,
             )
             credentials = credential_context.__enter__()
             self._save_meta(container, {"unavailable": credentials.unavailable})
-            if credentials.unavailable and len(credentials.unavailable) == len(task.models):
+            selection_stop = role_selection_stop(credentials, run)
+            if selection_stop is not None:
+                return self._finish(run, fence, selection_stop[0], error=selection_stop[1])
+            if (run.orchestrator is None and credentials.unavailable
+                    and len(credentials.unavailable) == len(task.models)):
                 return self._finish(run, fence, "failed", error="No configured Provider Sign-in is ready")
             if existing:
                 wait_t3_ready(container, lambda: self._check(run, fence), lambda: self._remaining(run), self.sleep)
@@ -186,6 +203,17 @@ class RuntimeExecutor:
                     pass
 
     def _attempts(self, task, run, fence, container, credentials, project, github, base, recovering):
+        selections = [run.orchestrator] if run.orchestrator is not None else list(task.models)
+        delegation_target = None
+        if run.subagent is not None:
+            try:
+                delegation_target = delegate_target(credentials.selection(run.subagent))
+            except (KeyError, ValueError):
+                return self._finish(
+                    run, fence, "needs_decision",
+                    error="The run-selected Subagent Model Provider Sign-in is unavailable; "
+                          "no substitution was made",
+                )
         meta = self._load_meta(container)
         if getattr(run, "continue_pending", False):
             recovering = dispatch_pending_answer(container, run, meta)
@@ -212,9 +240,9 @@ class RuntimeExecutor:
             saved_active = self._load_meta(container).get("active_run_id")
             if pending:
                 t3_run = pending.get("id")
-                selection = task.models[start_at] if 0 <= start_at < len(task.models) else None
+                selection = selections[start_at] if 0 <= start_at < len(selections) else None
                 chosen = credentials.selection(selection) if selection is not None else None
-                result, t3_run = self._wait(container, thread_id, t3_run, run, fence, chosen) if pending.get("status") in ACTIVE else (projection, t3_run)
+                result, t3_run = self._wait(container, thread_id, t3_run, run, fence, chosen, credentials) if pending.get("status") in ACTIVE else (projection, t3_run)
                 outcome = inspect_attempt(result, t3_run)
                 if outcome.needs_input and pending_questions(result):
                     raise _AwaitingInput(pending_questions(result))
@@ -255,11 +283,15 @@ class RuntimeExecutor:
                     start_at = recorded["index"]
                 else:
                     return self._finish(run, fence, "failed", error="Recovered attempt failed without a quota fallback")
-        for index in range(start_at, len(task.models)):
+        for index in range(start_at, len(selections)):
             self._check(run, fence)
-            selection = task.models[index]
+            selection = selections[index]
             if any(row.get("provider") == selection.provider and row.get("sign_in_id") == selection.sign_in_id
                    for row in credentials.unavailable):
+                if run.orchestrator is not None:
+                    return self._finish(
+                        run, fence, "needs_decision",
+                        error="The run-selected Orchestrator Model Sign-in is unavailable; no substitution was made")
                 if index == 0:
                     return self._finish(run, fence, "failed", error="Primary Provider Sign-in is unavailable; no quota fallback was authorized")
                 skip_attempt(self, run, fence, container, attempts, index, selection, "sign_in_unavailable", False)
@@ -272,13 +304,15 @@ class RuntimeExecutor:
                 log(self, run, fence, f"Switching fallback to {selection.provider}/{selection.model}")
             chosen = credentials.selection(selection)
             thread_id, t3_run = dispatch(container, run, index, project, self._branch(run),
-                                          chosen, build_prompt(task, attempts), self._save_meta)
+                                          chosen, build_prompt(task, attempts, delegation_target=delegation_target,
+                                                               repository_checks=issue_page_run(run)),
+                                          self._save_meta)
             if not t3_run:
                 raise RuntimeProtocolError("T3 dispatch did not return an attempt identifier")
             self._save_meta(container, {"thread_id": thread_id, "active_run_id": t3_run,
                                         "attempts": attempts, "base_commit": base, "project_id": project})
             self._persist(run, fence, status="running", thread_id=thread_id)
-            projection, t3_run = self._wait(container, thread_id, t3_run, run, fence, chosen)
+            projection, t3_run = self._wait(container, thread_id, t3_run, run, fence, chosen, credentials)
             outcome = inspect_attempt(projection, t3_run)
             if outcome.needs_input and pending_questions(projection):
                 raise _AwaitingInput(pending_questions(projection))
@@ -308,6 +342,12 @@ class RuntimeExecutor:
         return self._finish(run, fence, "failed", error="No configured Provider Sign-in is ready")
 
     def _complete(self, task, run, fence, container, credentials, github, base, projection, t3_run):
+        if run.subagent is not None:
+            thread_id = self._load_meta(container).get("thread_id") or run.thread_id
+            issue = shell_subagent_issue(container, run, thread_id, credentials, strict=True)
+            if issue is not None:
+                self._quiesce(container, credentials)
+                return self._finish(run, fence, issue[0], error=issue[1])
         final = final_response(projection, t3_run)
         decision = final.get("decision")
         summary = str(final.get("summary", ""))[:1000]
@@ -321,54 +361,20 @@ class RuntimeExecutor:
             self._quiesce(container, credentials)
             return self._finish(run, fence, "failed", error="T3 response did not contain a valid final decision")
         commands = final.get("verification_commands")
-        if not isinstance(commands, list) or not commands or any(not self._argv(argv) for argv in commands):
+        if not issue_page_run(run) and (
+            not isinstance(commands, list) or not commands
+            or any(not self._argv(argv) for argv in commands)
+        ):
             self._quiesce(container, credentials)
             return self._finish(run, fence, "failed", error="Implementation requires valid verification commands")
         if hasattr(container, "directory"):
             self._save_meta(container, {"final": final})
         self._quiesce(container, credentials)
-        return self._verify_and_publish(task, run, fence, container, github, base, final)
+        return verify_and_publish(self, task, run, fence, container, github, base, final)
 
-    def _verify_and_publish(self, task, run, fence, container, github, base, final):
-        summary = str(final.get("summary", ""))[:1000]
-        commands = final.get("verification_commands") or []
-        self._persist(run, fence, status="checking")
-        verification = []
-        for argv in commands:
-            self._check(run, fence)
-            result = container.stage(task.image_digest, argv, timeout=self._remaining(run),
-                                     check_cancel=lambda: self._check(run, fence))
-            verification.append({"command": argv, "exit_code": result.returncode})
-            log(self, run, fence, f"Verification {' '.join(argv)} exited {result.returncode}")
-            if result.returncode:
-                tail = verification_tail(result)
-                if tail:
-                    log(self, run, fence, f"Verification output tail: {tail}")
-                return self._finish(run, fence, "failed", summary=summary,
-                                    error="Independent verification failed; no pull request was created")
-        bundle = self._bundle(container, task.image_digest, run, fence, base)
-        if not bundle:
-            return self._finish(run, fence, "no_change", summary=summary or "Verification passed with no changes")
-        self._persist(run, fence, status="publishing")
-        self._check(run, fence)
-        receipt = github.prepare_publication(run, bundle, base, summary or f"Automation: {task.name}",
-                                             json.dumps(verification, separators=(",", ":")),
-                                             guard=lambda: self._check(run, fence))
-        state = receipt.get("state")
-        if state == "published":
-            return self._finish(run, fence, "completed", summary=summary, pr_url=receipt.get("pr_url"))
-        if state == "open_pr":
-            return self._finish(run, fence, "skipped", summary="An automation pull request is already open", pr_url=receipt.get("pr_url"))
-        if state == "previously_closed":
-            return self._finish(run, fence, "needs_decision", summary="A prior proposal for this change was closed")
-        if state == "needs_decision":
-            return self._finish(run, fence, "needs_decision", summary=receipt.get("detail") or "Selected issue needs operator review")
-        if state == "needs_verification":
-            return self._finish(run, fence, "needs_verification", error="Publication response is uncertain; reconcile before retrying")
-        return self._finish(run, fence, "failed", error="Publication did not produce a verified result")
-
-    def _wait(self, container, thread_id, t3_run, run, fence, selection=None):
+    def _wait(self, container, thread_id, t3_run, run, fence, selection=None, credentials=None):
         next_capture = 0.0
+        next_authority = 0.0
         continuations = 0
         while True:
             try:
@@ -383,11 +389,21 @@ class RuntimeExecutor:
                         pass
                 raise
             projection = container.projection(thread_id)
-            if time.monotonic() >= next_capture:
+            now = time.monotonic()
+            if credentials is not None and now >= next_authority:
+                issue = shell_subagent_issue(container, run, thread_id, credentials, strict=False)
+                if issue is not None:
+                    raise _Stopped(*issue)
+                next_authority = now + 5
+            if now >= next_capture:
                 capture_and_persist(self, container, run, thread_id, projection, fence)
-                next_capture = time.monotonic() + 5
+                next_capture = now + 5
             outcome = inspect_attempt(projection, t3_run)
             if outcome.terminal or outcome.needs_input:
+                if outcome.terminal and credentials is not None:
+                    issue = shell_subagent_issue(container, run, thread_id, credentials, strict=True)
+                    if issue is not None:
+                        raise _Stopped(*issue)
                 capture_and_persist(self, container, run, thread_id, projection, fence)
                 projection, t3_run, again = handle_terminal(
                     self, container, run, thread_id, t3_run, projection, outcome, fence, selection, continuations,
@@ -400,28 +416,7 @@ class RuntimeExecutor:
             self.sleep(min(self.poll_seconds, max(0.05, self._remaining(run))))
 
     def _reconcile_original(self, run, fence):
-        target_id = run.resume_of or run.id
-        original = self.store.get_run(target_id)
-        receipt = self.store.get_receipt(target_id)
-        if not receipt:
-            return None
-        state = receipt.get("state")
-        if state == "published":
-            return self._finish(run, fence, "completed", pr_url=receipt.get("pr_url"),
-                                summary="Reconciled the original run's published pull request")
-        if state in {"push_intent", "pr_intent", "needs_verification"}:
-            # The trusted publisher's stable run marker is the reconciliation authority.
-            result = self.github_factory(self.factory_store, self.store)
-            if original is None:
-                return self._finish(run, fence, "needs_verification", error="Original publication receipt cannot be reconciled")
-            guard = result.reconcile_publication(original)
-            if guard:
-                return self._finish(run, fence, "completed", pr_url=guard,
-                                    summary="Reconciled the original run's pull request")
-            if state == "push_intent":
-                return None
-            return self._finish(run, fence, "needs_verification", error="Original publication remains uncertain; no new publication was attempted")
-        return None
+        return reconcile_original(self, run, fence)
 
     def _record_attempt(self, run, fence, container, attempts, index, outcome, t3_run, selection=None):
         record_attempt(self, run, fence, container, attempts, index, outcome, t3_run, selection)
@@ -430,8 +425,10 @@ class RuntimeExecutor:
         original = self.docker_factory(self.factory_store.root_dir, run.resume_of)
         original.stop()
         if original.state.is_dir():
+            original_run = self.store.get_run(run.resume_of)
             with self.credentials_factory(self.factory_store, task, run.resume_of,
-                                          original.state, self._remaining(run)) as credentials:
+                                          original.state, self._remaining(run),
+                                          run=original_run) as credentials:
                 credentials.save()
 
     def _bundle(self, container, image, run, fence, base):
@@ -489,7 +486,7 @@ class RuntimeExecutor:
 
     @staticmethod
     def _branch(run):
-        return f"factory/automation-{run.id}"
+        return f"factory/automation-{run.publication_id or run.id}"
 
     _request_id = staticmethod(request_id)
     _load_meta = staticmethod(load_meta)

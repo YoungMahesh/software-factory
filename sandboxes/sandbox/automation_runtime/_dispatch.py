@@ -62,3 +62,27 @@ def dispatch(container, run, index, project, branch, selection, prompt, save):
         raise RuntimeProtocolError("T3 dispatch could not be reconciled to its message")
     save(container, {"pending_message": None, "active_run_id": rows[0]["id"], "active_index": index})
     return thread_id, rows[0]["id"]
+
+
+def continue_thread(container, thread_id, message_id, selection, prompt, save):
+    """Dispatch one follow-up to an existing T3 thread and reconcile its run.
+
+    Repeating the same deterministic message id after a worker restart is safe:
+    T3 deduplicates the command and the projection still holds exactly one run
+    whose userMessageId is this message.
+    """
+    save(container, {"thread_id": thread_id, "pending_message": message_id})
+    container.control(rpc="orchestration.dispatchCommand", payload={
+        "type": "message.dispatch", "commandId": message_id,
+        "threadId": thread_id, "messageId": message_id, "text": prompt,
+        "modelSelection": selection, "attachments": [], "createdBy": "user",
+        "creationSource": "server", "dispatchMode": {"type": "start_immediately"},
+    })
+    projection = container.projection(thread_id)
+    if projection.get("thread", {}).get("runtimeMode") != "full-access":
+        raise RuntimeProtocolError("T3 did not persist the unattended runtime mode")
+    rows = [row for row in projection.get("runs", []) if row.get("userMessageId") == message_id]
+    if len(rows) != 1:
+        raise RuntimeProtocolError("T3 continuation could not be reconciled to its message")
+    save(container, {"pending_message": None, "active_run_id": rows[0]["id"]})
+    return rows[0]["id"]

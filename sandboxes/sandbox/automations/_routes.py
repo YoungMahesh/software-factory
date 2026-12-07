@@ -6,6 +6,8 @@ from typing import Any, Callable
 from fastapi import APIRouter, Header, HTTPException, Request
 from pydantic import BaseModel, Field
 
+from sandbox._route_helpers import authorize_dashboard, invoke_route
+
 from ._models import TaskCreate, TaskUpdate
 from ._service import AutomationService
 from ._store import AutomationConflict
@@ -45,11 +47,7 @@ def create_router(
         return service_getter()
 
     def dashboard(request: Request):
-        if management_permission is None:
-            raise HTTPException(403, "Dashboard authentication required")
-        # Existing auth dependencies raise HTTPException on failure.
-        if management_permission(request) is False:
-            raise HTTPException(403, "Dashboard authentication required")
+        authorize_dashboard(request, management_permission)
 
     def registration_scope(
         request: Request, credential_id: str | None, credential: str | None
@@ -67,16 +65,15 @@ def create_router(
         return None
 
     def invoke(fn):
-        try:
-            return fn()
-        except KeyError:
-            raise HTTPException(404, "Automation record not found") from None
-        except AutomationConflict as exc:
-            raise HTTPException(409, str(exc)) from None
-        except ValueError as exc:
-            raise HTTPException(400, str(exc)) from None
-        except RuntimeError as exc:
-            raise HTTPException(502, str(exc)) from None
+        return invoke_route(
+            fn,
+            (
+                (KeyError, 404, "Automation record not found"),
+                (AutomationConflict, 409, str),
+                (ValueError, 400, str),
+                (RuntimeError, 502, str),
+            ),
+        )
 
     @router.post("/api/automations")
     def create_task(
@@ -125,7 +122,13 @@ def create_router(
     @router.post("/api/automation-issues/run")
     def run_automation_issue(request: Request, payload: IssueRunBody):
         dashboard(request)
-        return invoke(lambda: service().run_automation_issue(payload.repo, payload.number, payload.fingerprint))
+        return invoke(
+            lambda: service().run_automation_issue(
+                payload.repo,
+                payload.number,
+                payload.fingerprint,
+            )
+        )
 
     @router.get("/api/automations")
     def list_tasks(request: Request):
@@ -194,7 +197,9 @@ def create_router(
     @router.post("/api/automation-runs/{run_id}/answer")
     def answer_run(request: Request, run_id: str, payload: AnswerBody):
         dashboard(request)
-        return invoke(lambda: service().answer_run(run_id, payload.request_id, payload.answers))
+        return invoke(
+            lambda: service().answer_run(run_id, payload.request_id, payload.answers)
+        )
 
     @router.post("/api/automation-runs/{run_id}/resume")
     def resume_run(request: Request, run_id: str):

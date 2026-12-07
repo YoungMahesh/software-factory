@@ -1,11 +1,10 @@
 from datetime import datetime, timezone
 
 from sandbox.apps import FactoryStateStore
-from sandbox.automations import AutomationStore, Readiness, Task
-from sandbox.automations import AutomationService
 from sandbox.apps._github_repos import CachedGitHubRepo, RepositoryCatalogCache
 from sandbox.automation_runtime._checks import RuntimeCheckQueue
 from sandbox.automation_runtime._worker import AutomationWorker
+from sandbox.automations import AutomationService, AutomationStore, Readiness, Task
 
 
 class FakeExecutor:
@@ -114,3 +113,166 @@ def test_backend_mount_keeps_scoped_registration_auth_and_host_signins_basic(mon
     assert scoped.status_code == 403
     assert client.get("/api/host-sign-ins").status_code == 401
 
+
+
+def _verification_session(state="queued"):
+    import uuid
+
+    from sandbox.automations import ModelSelection
+    from sandbox.issue_workspace import (
+        IssueVersion,
+        VerificationSession,
+    )
+
+    return VerificationSession(
+        id=uuid.uuid4().hex,
+        repo="acme/widgets",
+        number=9,
+        state=state,
+        issue_version=IssueVersion(
+            title="Verify", body="Body", labels=[], fingerprint="fingerprint",
+            updated_at="2026-12-07T00:00:00Z",
+        ),
+        model=ModelSelection(
+            provider="codex", sign_in_id="fixture", model="verification"
+        ),
+    )
+
+
+class FakeVerificationExecutor:
+    def __init__(self, state="ready"):
+        self.state = state
+        self.calls = []
+        self.sessions = []
+
+    def execute(self, session, *, fence):
+        from sandbox.issue_workspace import (
+            VerificationEvidence,
+            VerificationResult,
+        )
+
+        self.calls.append((session.id, fence))
+        self.sessions.append(session)
+        findings = VerificationResult(
+            recommendation="valid",
+            summary="The Issue still applies",
+            evidence=[VerificationEvidence(file="src/app.py", lines="10-20")],
+        )
+        updates = {"findings": findings.model_dump(), "verified_at": "2026-12-07T00:00:00Z"}
+        if self.state == "awaiting_answers":
+            updates["questions"] = [
+                {"id": "q1-1", "round": 1, "text": "Proceed?", "recommended_answer": "Yes"}
+            ]
+        else:
+            updates["finished_at"] = "2026-12-07T00:00:00Z"
+        return {"state": self.state, **updates}
+
+
+def _verification_worker(tmp_path, *, executor_state="ready"):
+    from datetime import datetime as _dt
+    from datetime import timezone as _tz
+
+    from sandbox.issue_workspace import IssueWorkspaceStore
+
+    now = _dt(2026, 12, 7, tzinfo=_tz.utc)
+    factory = FactoryStateStore(db_path=tmp_path / "factory.db")
+    store = AutomationStore(factory.db_path)
+    verification_store = IssueWorkspaceStore(
+        factory.db_path, automations=store, clock=lambda: now.timestamp()
+    )
+    executor = FakeVerificationExecutor(executor_state)
+    worker = AutomationWorker(
+        factory, store, FakeExecutor(),
+        verification_store=verification_store,
+        verification_executor=executor,
+    )
+    return now, factory, store, verification_store, executor, worker
+
+
+def test_worker_claims_a_queued_verification_and_releases_the_host_slot(tmp_path):
+    now, _factory, store, verification_store, executor, worker = _verification_worker(tmp_path)
+    session, _created = verification_store.create_or_active(_verification_session())
+
+    assert worker._process_verification(now)
+    ready = verification_store.get(session.id)
+    assert ready.state == "ready"
+    assert ready.findings.recommendation == "valid"
+    assert executor.calls == [(session.id, 1)]
+    assert store.claim_host_lease("different", "other", now.timestamp()) is not None
+
+
+def test_worker_releases_the_slot_while_a_session_awaits_answers(tmp_path):
+    now, _factory, store, verification_store, executor, worker = _verification_worker(
+        tmp_path, executor_state="awaiting_answers"
+    )
+    session, _created = verification_store.create_or_active(_verification_session())
+
+    assert worker._process_verification(now)
+    waiting = verification_store.get(session.id)
+    assert waiting.state == "awaiting_answers"
+    assert waiting.finished_at is None
+    assert waiting.questions[0].recommended_answer == "Yes"
+    assert store.claim_host_lease("different", "other", now.timestamp()) is not None
+
+
+def test_verification_claim_is_atomic_and_operations_are_fenced(tmp_path):
+    now, _factory, _store, verification_store, _executor, _worker = _verification_worker(tmp_path)
+    session, _created = verification_store.create_or_active(_verification_session())
+
+    claimed, fence = verification_store.claim_queued("worker-one", now)
+    assert claimed.id == session.id and fence == 1
+    assert verification_store.claim_queued("worker-two", now) is None
+    from sandbox.issue_workspace import SessionConflict
+
+    with __import__("pytest").raises(SessionConflict):
+        verification_store.update_session(session.id, fence=99, state="ready")
+
+
+def test_worker_recovery_requeues_an_interrupted_verification(tmp_path):
+    now, _factory, _store, verification_store, _executor, worker = _verification_worker(tmp_path)
+    session, _created = verification_store.create_or_active(_verification_session("preparing"))
+
+    worker.recover_active()
+
+    assert verification_store.get(session.id).state == "queued"
+
+
+def test_worker_claims_a_queued_continuation_with_its_runtime_identity(tmp_path):
+    from sandbox.issue_workspace import VerificationRound, VerificationQuestion
+
+    now, _factory, store, verification_store, executor, worker = _verification_worker(tmp_path)
+    session, _created = verification_store.create_or_active(_verification_session())
+    verification_store.update_session(
+        session.id,
+        state="awaiting_answers",
+        thread_id="t" * 32,
+        container_id="factory-automation-" + session.id,
+        workspace_path="/workspace/" + session.id,
+        remaining_seconds=120,
+        deadline_at=None,
+        rounds=[
+            VerificationRound(
+                index=1,
+                state="awaiting",
+                questions=[
+                    VerificationQuestion(
+                        id="r1-1",
+                        round=1,
+                        text="Proceed?",
+                        recommended_answer="Yes",
+                    )
+                ],
+            )
+        ],
+    )
+    verification_store.submit_answers(
+        session.id, 1, [{"question_id": "r1-1", "mode": "yes"}]
+    )
+
+    assert worker._process_verification(now)
+
+    claimed = verification_store.get(session.id)
+    assert executor.sessions[0].continue_pending is True
+    assert executor.sessions[0].thread_id == "t" * 32
+    assert claimed.state == "ready"
+    assert store.claim_host_lease("different", "other", now.timestamp()) is not None

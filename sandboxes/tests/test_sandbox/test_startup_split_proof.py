@@ -58,7 +58,7 @@ def test_only_cross_cutting_enable_checks_stay_in_the_main_script():
         'if [ "${ENABLE_MODAL:-}" = "1" ] || [ "${ENABLE_SOPS:-}" = "1" ] || [ "${ENABLE_T3:-}" = "1" ]; then',
         'if [ "${ENABLE_MODAL:-}" = "1" ]; then',
         'if [ "${ENABLE_T3:-}" = "1" ]; then',
-        'if [ "${ENABLE_MODAL:-}" = "1" ] && [ -f "requirements.txt" ]; then',
+        'if [ "${ENABLE_MODAL:-}" = "1" ]; then',
         'if [ "${ENABLE_T3_PERSISTENCE:-0}" = "1" ] && [ -x "/usr/local/bin/t3-usage-sync" ] && [ -d "/root/.t3-storage" ]; then',
     ]
 
