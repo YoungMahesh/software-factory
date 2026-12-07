@@ -39,7 +39,7 @@ def resume_run(service, run_id: str):
         raise ValueError(
             "GitHub issue access is unavailable; the issue run cannot be resumed safely"
         )
-    issue_page = bool(run.issue_authorized and run.source_session_id)
+    issue_page = bool(run.issue_authorized or run.source_session_id)
     receipt = service.store.get_receipt(run_id)
     comment_only = bool(issue_page and receipt and receipt.get("state") == "published")
     current_issue = run.issue

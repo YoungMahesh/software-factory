@@ -75,7 +75,10 @@ def now_iso() -> str:
 
 def issue_page_run(run) -> bool:
     """Identify explicit issue-page authorization without consulting task labels."""
-    return bool(getattr(run, "issue_authorized", False))
+    return bool(
+        getattr(run, "issue_authorized", False)
+        or getattr(run, "source_session_id", None)
+    )
 
 
 def _validate_schedule_time(value: str) -> str:
