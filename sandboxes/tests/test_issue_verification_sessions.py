@@ -271,3 +271,44 @@ def test_session_conflicts_map_to_409(tmp_path):
 
     assert response.status_code == 409
     assert response.json()["detail"] == "The verification round is stale"
+
+
+def test_route_reports_preparation_failure_and_model_pause_without_external_reads(tmp_path):
+    from datetime import datetime, timezone
+
+    handler, calls = handler_for()
+    store = IssueWorkspaceStore(tmp_path / "factory.db")
+    client = client_for(service_for(tmp_path, handler, store=store))
+    first = start(client).json()
+    claimed, fence = store.claim_queued(
+        "worker", datetime.now(timezone.utc)
+    )
+    store.update_session(
+        claimed.id, fence=fence, state="failed", failure_stage="preparation",
+        error="Latest main preparation failed: no remote main branch",
+        finished_at="2026-12-07T01:00:00Z",
+    )
+    store.release(claimed.id, fence)
+    calls.clear()
+
+    failed = client.get(f"/api/issue-workspace/sessions/{first['id']}")
+    assert failed.status_code == 200
+    assert failed.json()["state"] == "failed"
+    assert failed.json()["failure_stage"] == "preparation"
+    assert "no remote main branch" in failed.json()["error"]
+    assert failed.json()["findings"] is None
+    assert calls == []
+
+    paused = start(client).json()
+    claimed, fence = store.claim_queued(
+        "worker", datetime.now(timezone.utc)
+    )
+    store.update_session(
+        claimed.id, fence=fence, state="needs_decision",
+        error="The selected Provider Sign-in is unavailable; choose another Sign-in",
+    )
+    store.release(claimed.id, fence)
+    paused = client.get(f"/api/issue-workspace/sessions/{paused['id']}")
+    assert paused.status_code == 200
+    assert paused.json()["state"] == "needs_decision"
+    assert "choose another Sign-in" in paused.json()["error"]
