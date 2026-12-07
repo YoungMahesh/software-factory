@@ -28,8 +28,10 @@ def _delegation_blocker(executor, container, run, fence):
             "needs_verification",
             "Delegated subagent state could not be read; no pull request was created",
         )
+    waits = 0
     while any(_status(row) in {"running", "queued"} for row in children):
-        if executor._remaining(run) <= 1:
+        waits += 1
+        if executor._remaining(run) <= 1 or waits > 30:
             return (
                 "needs_verification",
                 "Delegated subagents are still active; no pull request was created",

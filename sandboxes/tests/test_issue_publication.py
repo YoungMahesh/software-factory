@@ -342,3 +342,72 @@ def test_partial_comment_failure_resumes_only_the_missing_comment(tmp_path):
     again = reconcile_original(value, resumed, 1)
     assert again is not None
     assert len(server.comments) == 1
+
+
+def test_existing_comment_marker_is_reconciled_without_posting(tmp_path):
+    store, run, _issue, server, github = setup(tmp_path)
+    published = github.prepare_publication(
+        run, tmp_path / "change.bundle", BASE, "Implemented the fix", "[]"
+    )
+    marker = github._comment_marker(
+        "task", run.publication_id or run.id, run.issue
+    )
+    server.comments.append(
+        {
+            "id": 700,
+            "body": f"{marker}\nAlready posted before the restart.",
+            "html_url": (
+                "https://github.com/acme/widgets/issues/9#issuecomment-700"
+            ),
+        }
+    )
+
+    result = github.publish_completion_comment(
+        run, "Implemented the fix", [], pr_url=published["pr_url"]
+    )
+
+    assert result["state"] == "commented"
+    assert result["comment_url"].endswith("#issuecomment-700")
+    assert len(server.comments) == 1
+    assert (
+        len(
+            [
+                call
+                for call in server.calls
+                if call == ("POST", "/repos/acme/widgets/issues/9/comments")
+            ]
+        )
+        == 0
+    )
+
+
+def test_unintegrated_failed_delegated_work_blocks_publication(tmp_path):
+    store, run, _issue, server, github = setup(tmp_path)
+    value = executor_for(tmp_path, store, server)
+    children = [
+        {
+            "id": "child-1",
+            "lineage": {
+                "parentThreadId": "thread-1",
+                "relationshipToParent": "subagent",
+            },
+            "status": "failed",
+        }
+    ]
+    value._load_meta = lambda *_args: {"thread_id": "thread-1"}
+
+    result = value._complete(
+        task(),
+        run,
+        1,
+        CheckContainer(children=children),
+        None,
+        github,
+        BASE,
+        projection([["pass"]]),
+        "t3-1",
+    )
+
+    assert result["status"] == "failed"
+    assert "did not complete or integrate" in store.get_run(run.id).error
+    assert server.pulls == []

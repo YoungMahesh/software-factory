@@ -108,12 +108,16 @@ def read_implementation_progress(
             # A confirmation write failure must not turn readable run progress into
             # a transport error; the next poll retries the durable mapping.
             pass
+    identity = run.publication_id or run_id
     try:
-        publication = service.store.automations.get_receipt(run_id)
+        publication = (
+            service.store.automations.get_receipt(run_id)
+            or service.store.automations.get_receipt(identity)
+        )
     except Exception:
         publication = None
     try:
-        comment = service.store.automations.get_comment_receipt(run_id)
+        comment = service.store.automations.get_comment_receipt(identity)
     except Exception:
         comment = None
     if publication or comment or run.comment_state:
