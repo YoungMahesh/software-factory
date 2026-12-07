@@ -235,16 +235,38 @@ def test_a_binary_file_is_skipped_and_counted():
 
 
 @pytest.mark.parametrize("text", ["see my-\napp here", "see my\u200b-app", "see \uff4d\uff59-app", "see M\u00adY_APP",
-                                  "see my\u2060app"])
-def test_a_name_split_by_a_line_break_or_hidden_or_lookalike_characters_is_refused(text):
+                                  "see my\u2060app", "see my\\_app here", "see my<wbr>-app here",
+                                  "see my<x-wbr>-app here", "see my<!-- -->-app here",
+                                  "see m\u0443-app here", "see my-\u03b1\u03c1\u03c1 here",
+                                  "see <my-app> here", "see <myapp> here"])
+def test_a_name_split_by_a_line_break_hidden_markup_or_lookalike_characters_is_refused(text):
     assert rules(check(text)) == {"project-name"}
+
+
+def test_a_copied_line_is_found_when_only_spacing_around_punctuation_changes():
+    project = {"src/orders.ts": "const ledger = orders.load ( account_id, currency );\n"}
+    assert rules(check("const ledger = orders.load(account_id, currency);", project=project)) == {"copied-line"}
+    compact = {"src/orders.ts": "const ledger = orders.load(account_id, currency);\n"}
+    assert rules(check("const ledger = orders.load ( account_id , currency ) ;", project=compact)) == {"copied-line"}
 
 
 def test_a_secret_spelled_with_hidden_characters_is_refused():
     secrets = SecretValues(values={SECRET: "API_KEY in default.env"})
     assert rules(check(f"key {SECRET[:6]}\u200b{SECRET[6:]}", secrets=secrets)) == {"secret-value"}
-    assert rules(check(f"key {SECRET[:6]}  \n {SECRET[6:]}", secrets=secrets)) == set()  # a value is not split by prose
+    assert rules(check(f"key {SECRET[:6]}  \n {SECRET[6:]}", secrets=secrets)) == {"secret-value"}
+    assert rules(check(f"key {SECRET[:7]}\\{SECRET[7:]}", secrets=secrets)) == {"secret-value"}
+    assert rules(check(f"key {SECRET[:6]}<wbr>{SECRET[6:]}", secrets=secrets)) == {"secret-value"}
+    assert rules(check(f"key {SECRET.upper()}", secrets=secrets)) == {"secret-value"}
+    assert rules(check(f"key {SECRET[:4].upper()}  \n {SECRET[4:]}", secrets=secrets)) == {"secret-value"}
+    assert rules(check(f"key {SECRET[:6]} {SECRET[6:]}", secrets=secrets)) == set()
     assert rules(check(f"key {SECRET}", secrets=secrets)) == {"secret-value"}
+
+
+def test_a_secret_with_spaces_or_markup_chars_is_still_refused():
+    secrets = SecretValues(values={"alpha secret phrase": "PHRASE in default.env", "abc<tag>def": "TAG in default.env"})
+    assert rules(check("alpha\n  secret phrase", secrets=secrets)) == {"secret-value"}
+    assert rules(check("use abc<tag>def here", secrets=secrets)) == {"secret-value"}
+    assert rules(check("alphasecretphrase", secrets=secrets)) == set()
 
 
 def test_a_matched_line_that_holds_a_secret_shows_no_characters_at_all():
