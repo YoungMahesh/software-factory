@@ -114,7 +114,10 @@ def test_automation_runtime_receives_managed_delegation_files_from_run_state():
     assert "RUN mkdir -p /etc/codex /etc/claude-code" in dockerfile
     assert "!sandboxes/shared/claude-managed-memory.md" not in dockerignore
     assert "!sandboxes/shared/codex-config.toml" not in dockerignore
-    assert "!sandboxes/shared/" not in dockerignore
+    assert [
+        line for line in dockerignore.splitlines()
+        if line.startswith("!sandboxes/shared/") and line != "!sandboxes/shared/repo_bootstrap.py"
+    ] == []
     assert not (root / "automation-runtime/claude-managed-memory.md").exists()
     assert not (root / "automation-runtime/codex-config.toml").exists()
     assert not (root / "shared/claude-managed-memory.md").exists()

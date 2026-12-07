@@ -1,23 +1,60 @@
-"""HTTP boundary for the authenticated Issue workspace."""
+"""HTTP boundary for the authenticated Issue workspace and verification sessions."""
 
 from __future__ import annotations
 
-from typing import Callable
+from collections.abc import Callable
+from typing import Any
 
 from fastapi import APIRouter, HTTPException, Query, Request, Response
+from pydantic import BaseModel, Field
 
 from ._models import (
+    InvalidModel,
     IssueAccessDenied,
     IssueDetail,
     IssueNotFound,
     IssueUnavailable,
+    SessionConflict,
+    SessionNotFound,
+    SessionProgress,
+    VerificationSession,
 )
+
+
+class SessionBody(BaseModel):
+    repo: str = Field(min_length=1, max_length=200)
+    number: int = Field(ge=1)
+    model: dict[str, Any]
 
 
 def create_router(
     service_getter: Callable, *, management_permission: Callable | None
 ) -> APIRouter:
     router = APIRouter()
+
+    def authorized(request: Request) -> None:
+        if management_permission is None:
+            raise HTTPException(403, "Dashboard authentication required")
+        if management_permission(request) is False:
+            raise HTTPException(403, "Dashboard authentication required")
+
+    def invoke(fn):
+        try:
+            return fn()
+        except IssueAccessDenied as error:
+            raise HTTPException(403, str(error)) from None
+        except (IssueNotFound, SessionNotFound) as error:
+            raise HTTPException(404, str(error)) from None
+        except SessionConflict as error:
+            raise HTTPException(409, str(error)) from None
+        except InvalidModel as error:
+            raise HTTPException(400, str(error)) from None
+        except IssueUnavailable as error:
+            raise HTTPException(502, str(error)) from None
+        except ValueError as error:
+            raise HTTPException(400, str(error)) from None
+        except RuntimeError as error:
+            raise HTTPException(502, str(error)) from None
 
     @router.get("/api/issue-workspace/issue", response_model=IssueDetail)
     def get_issue(
@@ -26,23 +63,54 @@ def create_router(
         repo: str = Query(min_length=1, max_length=200),
         number: int = Query(ge=1),
     ):
-        if management_permission is None:
-            raise HTTPException(403, "Dashboard authentication required")
-        if management_permission(request) is False:
-            raise HTTPException(403, "Dashboard authentication required")
-        try:
-            detail = service_getter().issue(repo, number)
-        except IssueAccessDenied as error:
-            raise HTTPException(403, str(error)) from None
-        except IssueNotFound as error:
-            raise HTTPException(404, str(error)) from None
-        except IssueUnavailable as error:
-            raise HTTPException(502, str(error)) from None
-        except ValueError as error:
-            raise HTTPException(400, str(error)) from None
-        except RuntimeError as error:
-            raise HTTPException(502, str(error)) from None
+        authorized(request)
+        detail = invoke(lambda: service_getter().issue(repo, number))
         response.headers["Cache-Control"] = "no-store"
         return detail
+
+    @router.post("/api/issue-workspace/sessions", response_model=VerificationSession)
+    def start_session(request: Request, response: Response, payload: SessionBody):
+        authorized(request)
+        session = invoke(
+            lambda: service_getter().start_session(
+                payload.repo, payload.number, payload.model
+            )
+        )
+        response.headers["Cache-Control"] = "no-store"
+        return session
+
+    @router.get(
+        "/api/issue-workspace/sessions", response_model=VerificationSession | None
+    )
+    def active_session(
+        request: Request,
+        response: Response,
+        repo: str = Query(min_length=1, max_length=200),
+        number: int = Query(ge=1),
+    ):
+        authorized(request)
+        session = invoke(lambda: service_getter().active_session(repo, number))
+        response.headers["Cache-Control"] = "no-store"
+        return session
+
+    @router.get(
+        "/api/issue-workspace/sessions/{session_id}/progress",
+        response_model=SessionProgress,
+    )
+    def session_progress(request: Request, response: Response, session_id: str):
+        authorized(request)
+        progress = invoke(lambda: service_getter().progress(session_id))
+        response.headers["Cache-Control"] = "no-store"
+        return progress
+
+    @router.get(
+        "/api/issue-workspace/sessions/{session_id}",
+        response_model=VerificationSession,
+    )
+    def session_detail(request: Request, response: Response, session_id: str):
+        authorized(request)
+        session = invoke(lambda: service_getter().session(session_id))
+        response.headers["Cache-Control"] = "no-store"
+        return session
 
     return router

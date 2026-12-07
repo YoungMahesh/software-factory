@@ -12,6 +12,7 @@ _VERSIONS = manifest.versions
 RUFF_VERSION = _VERSIONS.ruff
 NODE_MAJOR = _VERSIONS.node_major
 PNPM_VERSION = _VERSIONS.pnpm
+PYTHON_VERSION = manifest.base.image.python
 SOPS_VERSION = _VERSIONS.sops
 
 # T3 Code release and the Codex and Claude Code CLIs it drives

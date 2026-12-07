@@ -1,29 +1,49 @@
-"""Repository authorization and Issue detail use cases for the issue workspace."""
+"""Repository authorization, Issue detail reads, and verification session use cases."""
 
 from __future__ import annotations
 
-from sandbox.automations._models import resolve_catalog_repository
+import uuid
+
+from sandbox.automations._models import ModelSelection, resolve_catalog_repository
 
 from ._github import read_issue_detail
 from ._models import (
+    InvalidModel,
     IssueAccessDenied,
     IssueDetail,
     IssueUnavailable,
+    IssueVersion,
+    SessionNotFound,
+    SessionProgress,
+    VerificationSession,
 )
+from ._store import IssueWorkspaceStore
 
 
 class IssueWorkspaceService:
-    """Reads one Issue for an authenticated dashboard operator.
+    """Reads one Issue and owns its durable verification session for a dashboard operator.
 
     The Repository Catalog is the repository-access boundary, so a cross-repository
     context Issue is readable when its repository is catalogued. Outside repositories
     and factory infrastructure repositories are denied by the shared resolver.
     """
 
-    def __init__(self, catalog, allowed_org: str | None, github):
+    def __init__(
+        self,
+        catalog,
+        allowed_org: str | None,
+        github,
+        *,
+        store: IssueWorkspaceStore | None = None,
+        model_catalog=None,
+        sign_in_ready=None,
+    ):
         self.catalog = catalog
         self.allowed_org = allowed_org
         self.github = github
+        self.store = store
+        self.model_catalog = model_catalog
+        self.sign_in_ready = sign_in_ready
 
     def repository(self, raw: str) -> str:
         try:
@@ -41,3 +61,117 @@ class IssueWorkspaceService:
         if self.github is None:
             raise IssueUnavailable("GitHub issue access is not configured.")
         return read_issue_detail(self.github, repo, number)
+
+    def start_session(
+        self, raw_repo: str, number: int, model: dict | ModelSelection
+    ) -> VerificationSession:
+        if number < 1:
+            raise ValueError("Issue number must be positive")
+        if self.store is None:
+            raise IssueUnavailable("Issue verification storage is not configured.")
+        selection = self._valid_model(model)
+        repo = self.repository(raw_repo)
+        if self.store is None:
+            raise IssueUnavailable("Issue verification storage is not configured.")
+        existing = self.store.active(repo, number)
+        if existing is not None:
+            return existing
+        if self.github is None:
+            raise IssueUnavailable("GitHub issue access is not configured.")
+        detail = read_issue_detail(self.github, repo, number)
+        session = VerificationSession(
+            id=uuid.uuid4().hex,
+            repo=detail.repo,
+            number=detail.number,
+            state="queued",
+            issue_version=IssueVersion(
+                title=detail.title,
+                body=detail.body,
+                labels=detail.labels,
+                fingerprint=detail.fingerprint,
+                updated_at=detail.updated_at,
+            ),
+            model=selection,
+        )
+        saved, _created = self.store.create_or_active(session)
+        return saved
+
+    def active_session(self, raw_repo: str, number: int) -> VerificationSession | None:
+        if number < 1:
+            raise ValueError("Issue number must be positive")
+        repo = self.repository(raw_repo)
+        if self.store is None:
+            raise IssueUnavailable("Issue verification storage is not configured.")
+        return self.store.active(repo, number)
+
+    def session(self, session_id: str) -> VerificationSession:
+        if self.store is None:
+            raise IssueUnavailable("Issue verification storage is not configured.")
+        try:
+            return self.store.require(session_id)
+        except SessionNotFound:
+            raise
+        except Exception as error:
+            raise IssueUnavailable(str(error)) from None
+
+    def progress(self, session_id: str) -> SessionProgress:
+        return SessionProgress(session=self.session(session_id))
+
+    def _valid_model(self, model: dict | ModelSelection) -> ModelSelection:
+        try:
+            selection = (
+                model
+                if isinstance(model, ModelSelection)
+                else ModelSelection.model_validate(model)
+            )
+        except ValueError:
+            raise InvalidModel(
+                "Select a supported Provider, model, and Sign-in."
+            ) from None
+        if not selection.sign_in_id.strip() or not selection.model.strip():
+            raise InvalidModel("Select a supported Provider, model, and Sign-in.")
+        choices = self._catalog()
+        choice = next(
+            (
+                row
+                for row in choices
+                if str(row.get("provider")) == selection.provider
+                and str(row.get("model")) == selection.model
+            ),
+            None,
+        )
+        if choice is None:
+            raise InvalidModel(
+                f"The selected model is not available for {selection.provider}."
+            )
+        option_key = choice.get("option_key")
+        allowed = {str(value) for value in choice.get("options") or []}
+        if option_key in selection.options and allowed:
+            if str(selection.options[option_key]) not in allowed:
+                raise InvalidModel("The selected reasoning option is not supported.")
+        if any(isinstance(value, (dict, list)) for value in selection.options.values()):
+            raise InvalidModel("Model options must be scalar values.")
+        if self.sign_in_ready is None:
+            raise IssueUnavailable("Provider Sign-in readiness is not configured.")
+        try:
+            ready = self.sign_in_ready(selection.provider, selection.sign_in_id)
+        except Exception:
+            raise IssueUnavailable(
+                "The selected Provider Sign-in could not be checked."
+            ) from None
+        if not ready:
+            raise InvalidModel("The selected Provider Sign-in is not ready.")
+        return selection
+
+    def _catalog(self) -> list[dict]:
+        try:
+            if self.model_catalog is not None:
+                return list(self.model_catalog())
+            from sandbox.agent_config._core import load_default
+
+            return list(load_default()["t3"]["models"])
+        except Exception:
+            raise IssueUnavailable("The Provider model catalog is unavailable.") from None
+
+
+__all__ = ["IssueWorkspaceService"]

@@ -136,7 +136,7 @@ pnpm --dir dashboard build
 
 For the Device Sign-in browser workflow check, run `pnpm --dir dashboard/apps/web exec node scripts/verify-device-sign-ins.mjs --browser /path/to/chromium`. It starts its own local dashboard and Chromium, uses synthetic API responses and Basic Auth, verifies explicit login/callback/replacement/cancellation/sign-out/removal behavior independently of Modal, checks desktop/mobile layouts, and cleans up its processes. `--screenshots /path/to/output` retains the images; otherwise they are temporary. This check does not establish a live Connect/OpenAI sign-in.
 
-For the Issue workspace browser workflow check, run `pnpm --dir dashboard/apps/web exec node scripts/verify-issue-workspace.mjs --browser /path/to/chromium`. It starts the same isolated dashboard, uses synthetic graph and Issue responses, and verifies internal SVG-node navigation, keyboard focus, Back to graph repository restoration, a single-Issue refresh, and not-found/access-denied states on desktop and mobile. `--screenshots /path/to/output` retains the images. It does not contact GitHub.
+For the Issue workspace browser workflow check, run `pnpm --dir dashboard/apps/web exec node scripts/verify-issue-workspace.mjs --browser /path/to/chromium`. It starts the same isolated dashboard, uses synthetic graph and Issue responses, and verifies internal SVG-node navigation, keyboard focus, Back to graph repository restoration, a single-Issue refresh, verification start/findings/reload states, and not-found/access-denied states on desktop and mobile. `--screenshots /path/to/output` retains the images. It does not contact GitHub.
 
 ## Production Deployment
 

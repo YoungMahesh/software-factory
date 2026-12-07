@@ -576,19 +576,8 @@ fi
 
 # 3. Install dependencies if package manifest exists
 if [ "${RESUME_SNAPSHOT:-0}" != "1" ]; then
-    # Node sizes its default heap from the VM's initial RAM, which can be much
-    # smaller than Modal's burst limit. Keep this override local to installation.
-    INSTALL_NODE_OPTIONS="--max-old-space-size=4096${NODE_OPTIONS:+ $NODE_OPTIONS}"
-    if [ -f "pnpm-lock.yaml" ]; then
-        NODE_OPTIONS="$INSTALL_NODE_OPTIONS" pnpm install
-    elif [ -f "package.json" ]; then
-        NODE_OPTIONS="$INSTALL_NODE_OPTIONS" npm install
-    fi
-
-    if [ "${ENABLE_MODAL:-}" = "1" ] && [ -f "requirements.txt" ]; then
-        echo "📦 Installing Python dependencies from requirements.txt into .venv..."
-        uv pip install --python "$TARGET_DIR/.venv/bin/python" -r requirements.txt
-    fi
+    echo "📦 Installing repository dependencies from the shared declaration..."
+    repo-bootstrap --directory "$TARGET_DIR"
 else
     echo "♻️  Resuming from filesystem snapshot: skipping git clone and package installation."
 fi

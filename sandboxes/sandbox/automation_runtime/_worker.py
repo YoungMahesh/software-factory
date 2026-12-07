@@ -1,30 +1,35 @@
 """Single-host scheduler and Docker-owning Automation worker process."""
 from __future__ import annotations
 
-from contextlib import contextmanager
 import fcntl
 import os
-from pathlib import Path
 import signal
 import threading
 import time
 import uuid
+from contextlib import contextmanager
 from datetime import datetime, timezone
+from pathlib import Path
 
-from sandbox.automations import AutomationConflict, AutomationStore, dispatch_due
 from sandbox.apps import FactoryStateStore
+from sandbox.automations import AutomationConflict, AutomationStore, dispatch_due
 from sandbox.automations._models import Readiness
+from sandbox.issue_workspace import IssueWorkspaceStore, SessionConflict
+
 from ._checks import RuntimeCheckQueue
-from ._integration import make_runtime_executor
+from ._integration import make_runtime_executor, make_verification_executor
 
 ACTIVE = {"preparing", "running", "checking", "publishing", "cancel_requested"}
 
 
 class AutomationWorker:
-    def __init__(self, factory_store, automation_store, executor, *, poll_seconds=5, lease_seconds=60):
+    def __init__(self, factory_store, automation_store, executor, *, poll_seconds=5,
+                 lease_seconds=60, verification_store=None, verification_executor=None):
         self.factory_store = factory_store
         self.store = automation_store
         self.executor = executor
+        self.verification_store = verification_store
+        self.verification_executor = verification_executor
         self.checks = RuntimeCheckQueue(factory_store.db_path)
         self.poll_seconds = poll_seconds
         self.lease_seconds = lease_seconds
@@ -44,6 +49,8 @@ class AutomationWorker:
         self._touch_heartbeat()
         dispatch_due(self.store, now=now)
         if self._process_check():
+            return True
+        if self._process_verification(now):
             return True
         return self._process_run(now)
 
@@ -82,6 +89,41 @@ class AutomationWorker:
                 self._execute(current, fence)
                 return True
         return False
+
+    def _process_verification(self, now: datetime) -> bool:
+        if self.verification_store is None or self.verification_executor is None:
+            return False
+        claimed = self.verification_store.claim_queued(
+            self.owner, now, self.lease_seconds
+        )
+        if not claimed:
+            return False
+        session, fence = claimed
+        try:
+            with self._lease_heartbeat(session.id, fence):
+                updates = self.verification_executor.execute(session, fence=fence)
+                if not isinstance(updates, dict):
+                    raise ValueError("Verification executor returned invalid updates")
+                latest = self.verification_store.get(session.id)
+                if latest and latest.state != "cancelled":
+                    self.verification_store.update_session(session.id, fence=fence, **updates)
+        except (AutomationConflict, SessionConflict):
+            # A newer worker owns the lease now; leave its session state alone.
+            pass
+        except Exception as exc:
+            latest = self.verification_store.get(session.id)
+            if latest and latest.state not in {"cancelled"}:
+                try:
+                    self.verification_store.update_session(
+                        session.id, fence=fence, state="failed", failure_stage="execution",
+                        error=f"Verification worker failed: {type(exc).__name__}: {exc}"[:2000],
+                        finished_at=datetime.now(timezone.utc).isoformat(),
+                    )
+                except (AutomationConflict, SessionConflict):
+                    pass
+        finally:
+            self.verification_store.release(session.id, fence)
+        return True
 
     def _heartbeat(self, run_id: str, fence: int, done: threading.Event) -> None:
         while not done.wait(15):
@@ -156,6 +198,8 @@ class AutomationWorker:
             finally:
                 if not released:
                     self.store.release_host_lease(run.id, fence)
+        if self.verification_store is not None:
+            self.verification_store.recover_incomplete()
 
     def serve(self) -> None:
         self.checks.recover_claims()
@@ -180,7 +224,17 @@ def run_worker() -> None:
             raise RuntimeError("An Automation worker already holds the host state lock") from None
         automation_store = AutomationStore(factory_store.db_path)
         executor = make_runtime_executor(factory_store, automation_store)
-        worker = AutomationWorker(factory_store, automation_store, executor)
+        verification_store = IssueWorkspaceStore(
+            factory_store.db_path, automations=automation_store
+        )
+        verification_executor = make_verification_executor(
+            factory_store, verification_store
+        )
+        worker = AutomationWorker(
+            factory_store, automation_store, executor,
+            verification_store=verification_store,
+            verification_executor=verification_executor,
+        )
         for sig in (signal.SIGTERM, signal.SIGINT):
             signal.signal(sig, lambda *_args: worker.stop.set())
         worker.recover_active()

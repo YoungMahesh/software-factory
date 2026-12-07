@@ -1,14 +1,26 @@
-FROM node:24-bookworm-slim AS base
+ARG NODE_MAJOR=24
+ARG PYTHON_VERSION=3.12
+FROM node:${NODE_MAJOR}-bookworm-slim AS node
+
+FROM python:${PYTHON_VERSION}-slim-bookworm AS base
 
 ARG T3_VERSION=0.1.11
 ARG T3_SHA256=2b691c07f5bcb5adea4a863d5324aae7db21bd6d82280cec7787836dcaa013e1
+ARG PNPM_VERSION=12.25.1
 ENV HOME=/home/automation \
     T3CODE_HOME=/state/t3 \
     AGY_CLI_DISABLE_AUTO_UPDATE=1
 
+COPY --from=node /usr/local/bin/node /usr/local/bin/node
+COPY --from=node /usr/local/lib/node_modules /usr/local/lib/node_modules
+RUN ln -sf ../lib/node_modules/npm/bin/npm-cli.js /usr/local/bin/npm \
+    && ln -sf ../lib/node_modules/npm/bin/npx-cli.js /usr/local/bin/npx
 RUN apt-get update && apt-get install -y --no-install-recommends \
-    ca-certificates curl git python3 \
+    ca-certificates curl git \
     && rm -rf /var/lib/apt/lists/*
+RUN npm install --global pnpm@${PNPM_VERSION}
+RUN curl -LsSf https://astral.sh/uv/install.sh | env UV_INSTALL_DIR=/usr/local/bin UV_NO_MODIFY_PATH=1 sh \
+    && uv --version
 RUN curl -fsSL "https://github.com/pingdotgg/t3code/releases/download/v${T3_VERSION}/t3-${T3_VERSION}-linux-x64.tar.gz" -o /tmp/t3.tar.gz \
     && echo "${T3_SHA256}  /tmp/t3.tar.gz" | sha256sum -c - \
     && mkdir -p /opt/t3 \
@@ -20,6 +32,8 @@ RUN useradd --create-home --uid 10001 automation \
     && chown -R automation:automation /state /workspace
 RUN mkdir -p /etc/codex /etc/claude-code
 COPY sandboxes/automation-runtime/control.mjs /opt/factory-runtime/control.mjs
+COPY sandboxes/shared/repo_bootstrap.py /usr/local/bin/repo-bootstrap
+RUN chmod 0755 /usr/local/bin/repo-bootstrap
 
 USER automation
 WORKDIR /workspace
