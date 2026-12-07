@@ -33,7 +33,7 @@ from sandbox.launch_options import apply_launch_options, launch_values, resolve_
 from sandbox._sandbox_startup import STARTUP_READY_CHECK, _sandbox_has_t3, sandbox_startup_args, wait_for_startup
 from sandbox.agent_config._compiler import compile_claude_subagent_model, compile_files, resolve_effective_spec
 from sandbox.formatting import append_ssh_config, generate_ssh_config_snippet
-from sandbox.t3 import setup_t3 as _setup_t3
+from sandbox.t3 import configure_t3 as _configure_t3
 from shared.image import REMOTE_STARTUP_SCRIPT, build_sandbox_image, load_ssh_pub_key
 
 
@@ -398,12 +398,10 @@ class SandboxLauncher:
         except Exception as exc:
             self._emit_log(f"⚠️ Failed resolving tunnel URLs: {exc}")
 
-        t3_pair_url, t3_qr_code = None, None
         if has_t3 and t3_url:
-            self._emit_log("⚡ Initializing T3 Code server and pairing credentials...")
-            t3_pair_url, t3_qr_code = _setup_t3(sandbox, t3_url, sandbox_name)
-            if t3_pair_url:
-                self._emit_log(f"✓ T3 Code server ready: {t3_pair_url}")
+            self._emit_log("⚡ Configuring T3 Code server access...")
+            _configure_t3(sandbox, t3_url, sandbox_name)
+            self._emit_log(f"✓ T3 Code server ready: {t3_url}")
             from sandbox.writing_model import apply_on_launch
             apply_on_launch(sandbox, {**os.environ, **creds.extra_env}, self._emit_log)
 
@@ -419,7 +417,7 @@ class SandboxLauncher:
             from sandbox.lifecycle import record_sandbox_connection_info
             record_sandbox_connection_info(
                 sandbox.object_id, ssh_command=ssh_cmd, ssh_config=ssh_config_snippet,
-                t3_pair_url=t3_pair_url, has_t3=has_t3,
+                t3_pair_url=None, has_t3=has_t3,
                 created_at=created_at_iso, timeout_secs=TIMEOUT_SECS,
             )
         except Exception:
@@ -441,7 +439,7 @@ class SandboxLauncher:
             ssh_info=ssh_info, ssh_command=ssh_cmd, ssh_config=ssh_config_snippet,
             metro_url=metro_url, metro_port=req.metro_port if req.react_native else None,
             t3_url=t3_url, t3_port=DEFAULT_T3_PORT if has_t3 else None,
-            t3_pair_url=t3_pair_url, t3_qr_code=t3_qr_code,
+            t3_pair_url=None, t3_qr_code=None,
             codex_profile=claims.label("codex"),
             claude_profile=claims.label("claude"),
             t3_persist=t3_persist_enabled,

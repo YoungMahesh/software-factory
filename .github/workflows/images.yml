@@ -51,6 +51,11 @@ jobs:
             dockerfile: sandboxes/automation-runtime/Dockerfile
             target: runtime
             build_args: ""
+          - name: t3-host
+            context: .
+            dockerfile: sandboxes/Dockerfile
+            target: t3-host
+            build_args: ""
           - name: dashboard-web
             context: dashboard
             dockerfile: dashboard/Dockerfile

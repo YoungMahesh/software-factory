@@ -88,6 +88,14 @@ export const SandboxT3LinksResponseSchema = z.object({
 });
 export type SandboxT3LinksResponse = z.infer<typeof SandboxT3LinksResponseSchema>;
 
+export const HostT3LinksResponseSchema = z.object({
+  available: z.boolean(),
+  reason: z.string().nullable().optional(),
+  t3_url: z.string().nullable().optional(),
+  links: z.array(T3PairingLinkEntrySchema).default([]),
+});
+export type HostT3LinksResponse = z.infer<typeof HostT3LinksResponseSchema>;
+
 export const SandboxCostSchema = z.object({
   sandbox_id: z.string(),
   profile: z.string().nullable().optional(),

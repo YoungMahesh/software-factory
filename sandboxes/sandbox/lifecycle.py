@@ -113,19 +113,8 @@ def resolve_sandbox_connection_info(sb: modal.Sandbox) -> tuple[str | None, str 
             has_t3 = True
             t3_tunnel_url = getattr(tunnels[3775], "url", None)
             if t3_tunnel_url:
-                clean_url = t3_tunnel_url.rstrip("/")
-                if hasattr(sb, "exec"):
-                    try:
-                        proc = sb.exec("cat", "/tmp/t3-pairing.json")
-                        if proc.wait() == 0:
-                            data = json.loads(proc.stdout.read().strip())
-                            token = data.get("credential")
-                            if token:
-                                t3_pair_url = f"{clean_url}/pair#token={token}"
-                    except Exception:
-                        pass
-                if not t3_pair_url:
-                    t3_pair_url = clean_url
+                # The running server's public URL, not a Pairing URL: never mint access here.
+                t3_pair_url = t3_tunnel_url.rstrip("/")
     except Exception as exc:
         logger.debug("Failed resolving tunnels for %s: %s", sb.object_id, exc)
 

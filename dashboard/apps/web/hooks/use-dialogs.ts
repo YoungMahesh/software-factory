@@ -9,6 +9,7 @@ export interface Dialogs {
   openSnapshot(target: SnapshotTarget): void;
   openLaunchFromSnapshot(target: SnapshotLaunchTarget): void;
   openT3Links(sandbox: SandboxSummary): void;
+  openHostT3Links(): void;
 }
 
 export const DialogsContext = createContext<Dialogs | null>(null);
