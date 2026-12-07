@@ -3,8 +3,6 @@ import assert from 'node:assert/strict'
 import React from 'react'
 import { renderToString } from 'react-dom/server'
 import { useHydrated } from '../lib/useHydrated'
-import { HydrationProgressBar } from '../components/HydrationProgressBar'
-import { Devtools } from '../components/Devtools'
 import { HydratedButton } from '../components/HydratedButton'
 
 test('Hydration Hook Seam', async (t) => {
@@ -21,35 +19,6 @@ test('Hydration Hook Seam', async (t) => {
 
   await t.test('useHydrated contract exposes hydration boolean safely', () => {
     assert.strictEqual(typeof useHydrated, 'function')
-  })
-})
-
-test('Hydration Loading Bar & Devtools Deferral Seam', async (t) => {
-  await t.test('HydrationProgressBar renders neon-green 2px loading bar when unhydrated', () => {
-    const html = renderToString(React.createElement(HydrationProgressBar as any, { isHydrated: false }))
-    assert.ok(html.includes('data-testid="hydration-progress-bar"'))
-    assert.ok(html.includes('opacity-100'))
-    assert.ok(html.includes('#00e599') || html.includes('bg-[#00e599]'))
-    assert.ok(html.includes('h-[2px]') || html.includes('h-0.5'))
-    assert.ok(html.includes('aria-hidden="false"'))
-  })
-
-  await t.test('HydrationProgressBar fades out and marks aria-hidden when hydrated', () => {
-    const html = renderToString(React.createElement(HydrationProgressBar as any, { isHydrated: true }))
-    assert.ok(html.includes('data-testid="hydration-progress-bar"'))
-    assert.ok(html.includes('opacity-0'))
-    assert.ok(html.includes('aria-hidden="true"'))
-  })
-
-  await t.test('Devtools renders null in production environment', () => {
-    const prevEnv = process.env.NODE_ENV
-    try {
-      (process.env as any).NODE_ENV = 'production'
-      const html = renderToString(React.createElement(Devtools))
-      assert.strictEqual(html, '')
-    } finally {
-      (process.env as any).NODE_ENV = prevEnv
-    }
   })
 })
 

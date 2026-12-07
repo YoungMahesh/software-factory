@@ -2,7 +2,7 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import React from 'react'
 import { renderToString } from 'react-dom/server'
-import { CaCertificateSection } from '../routes/projects/$projectId'
+import { CaCertificateSection } from '../components/CaCertificateSection'
 import fs from 'node:fs'
 import path from 'node:path'
 
@@ -39,8 +39,8 @@ test('Dashboard TLS UI Affordances Seam', async (t) => {
     assert.ok(hydratedHtml.includes('cursor-pointer'), 'Copy button must show cursor-pointer when hydrated')
   })
 
-  await t.test('src/routes/projects/$projectId.tsx embeds CA Certificate section in Credentials Modal', () => {
-    const filePath = path.resolve(process.cwd(), 'src/routes/projects/$projectId.tsx')
+  await t.test('app/projects/[projectId]/project-detail-client.tsx embeds CA Certificate section in Credentials Modal', () => {
+    const filePath = path.resolve(process.cwd(), 'app/projects/[projectId]/project-detail-client.tsx')
     const fileContent = fs.readFileSync(filePath, 'utf8')
 
     // Find credentials modal section
@@ -54,8 +54,8 @@ test('Dashboard TLS UI Affordances Seam', async (t) => {
     )
   })
 
-  await t.test('src/routes/projects/$projectId.tsx embeds CA Certificate section in Reset Password Success view', () => {
-    const filePath = path.resolve(process.cwd(), 'src/routes/projects/$projectId.tsx')
+  await t.test('app/projects/[projectId]/project-detail-client.tsx embeds CA Certificate section in Reset Password Success view', () => {
+    const filePath = path.resolve(process.cwd(), 'app/projects/[projectId]/project-detail-client.tsx')
     const fileContent = fs.readFileSync(filePath, 'utf8')
 
     const resetSuccessIdx = fileContent.indexOf('resetSuccessCreds ?')

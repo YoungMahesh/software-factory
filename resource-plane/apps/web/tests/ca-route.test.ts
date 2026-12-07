@@ -8,22 +8,10 @@ test('Public Root CA Certificate HTTP Route Seam (/api/ca.crt)', async (t) => {
   await ensureTlsCertificates()
 
   await t.test('GET /api/ca.crt serves raw PEM Root CA certificate with proper headers', async () => {
-    // Dynamic import of the route module
-    const routeModule = await import('../routes/api/ca[.]crt.js')
-    const route = routeModule.Route
+    const routeModule = await import('../app/api/ca.crt/route.js')
+    assert.strictEqual(typeof routeModule.GET, 'function', 'Route must export a GET handler')
 
-    assert.ok(route, 'Route must be exported from route module')
-
-    // Find GET handler from route server handlers
-    const handlers = (route.options as any)?.server?.handlers
-    assert.ok(handlers, 'Route must have server handlers defined')
-    assert.strictEqual(typeof handlers.GET, 'function', 'Route must define a GET handler')
-
-    const request = new Request('http://localhost:3000/api/ca.crt', {
-      method: 'GET',
-    })
-
-    const response = await handlers.GET({ request })
+    const response = await routeModule.GET()
     assert.strictEqual(response.status, 200)
 
     // Verify headers
@@ -48,14 +36,10 @@ test('Public Root CA Certificate HTTP Route Seam (/api/ca.crt)', async (t) => {
   })
 
   await t.test('GET /api/ca.crt lazily provisions certificates if not yet generated', async () => {
-    const routeModule = await import('../routes/api/ca[.]crt.js')
-    const handlers = (routeModule.Route.options as any)?.server?.handlers
-    assert.ok(handlers?.GET)
+    const routeModule = await import('../app/api/ca.crt/route.js')
+    assert.strictEqual(typeof routeModule.GET, 'function')
 
-    const request = new Request('http://localhost:3000/api/ca.crt', {
-      method: 'GET',
-    })
-    const response = await handlers.GET({ request })
+    const response = await routeModule.GET()
     assert.strictEqual(response.status, 200)
     const pem = await response.text()
     assert.ok(pem.includes('-----BEGIN CERTIFICATE-----'))

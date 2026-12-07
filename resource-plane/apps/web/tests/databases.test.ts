@@ -466,21 +466,5 @@ test('Database Provisioning & Security Isolation Seam', async (t) => {
       },
     )
   })
-
-  await t.test('server functions (createDatabaseFn, listDatabasesFn, getDatabaseCredentialsFn, resetDatabasePasswordFn, deleteDatabaseFn) are properly defined', async () => {
-    const {
-      createDatabaseFn,
-      listDatabasesFn,
-      getDatabaseCredentialsFn,
-      resetDatabasePasswordFn,
-      deleteDatabaseFn,
-    } = await import('../services/databases.js')
-
-    assert.strictEqual(typeof createDatabaseFn, 'function')
-    assert.strictEqual(typeof listDatabasesFn, 'function')
-    assert.strictEqual(typeof getDatabaseCredentialsFn, 'function')
-    assert.strictEqual(typeof resetDatabasePasswordFn, 'function')
-    assert.strictEqual(typeof deleteDatabaseFn, 'function')
-  })
 })
 
