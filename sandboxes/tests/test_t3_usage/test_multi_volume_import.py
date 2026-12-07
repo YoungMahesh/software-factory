@@ -201,10 +201,27 @@ def test_import_usage_dirs_and_verify_with_t3_binary_and_cli(tmp_path):
         "--from-dir", str(src_b),
     ]) == 0
 
-    # Verify profile:volume parsing helper.
+    # Verify profile:volume parsing helper and --all-profiles expansion against real profile dict shape.
     specs = resolve_profile_volume_specs(["prof1:vol1", "vol2"], ["prof2"])
     assert specs == [("prof1", "vol1"), ("prof2", "vol2")]
 
     # Direct library call returns structured result.
     direct = import_usage_dirs([src_a, src_b], tmp_path / "direct-out", verify=False)
     assert direct["cache_files"] == 2
+
+
+def test_resolve_profile_volume_specs_all_profiles_reads_profile_dict(monkeypatch):
+    from sandbox.t3_usage import _migrate
+
+    monkeypatch.setattr(
+        _migrate,
+        "load_profiles_config",
+        lambda: {
+            "alpha": {"token_id": "t1", "token_secret": "s1"},
+            "beta": {"token_id": "t2", "token_secret": "s2"},
+        },
+    )
+    assert resolve_profile_volume_specs(None, None, all_profiles=True) == [
+        ("alpha", "t3code-usage-v2"),
+        ("beta", "t3code-usage-v2"),
+    ]

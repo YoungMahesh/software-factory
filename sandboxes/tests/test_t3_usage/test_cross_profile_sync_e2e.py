@@ -246,3 +246,40 @@ def test_caddy_wildcard_routes_t3_usage_directly_to_factory_backend():
     )
     assert "@sandbox_dashboard_cli {" in caddyfile
     assert "/api/t3-usage/*" in caddyfile
+
+
+def test_pull_bundle_chunks_large_manifests(tmp_path, host_client, monkeypatch):
+    import shared.t3_usage_sync as sync_mod
+
+    client, store = host_client
+    creds = _mint(client, "chunk-check")
+    usage_dir = store.root_dir / "t3-usage"
+    for idx in range(5):
+        p = usage_dir / "cache" / "deltas" / f"w{idx}.json"
+        p.parent.mkdir(parents=True, exist_ok=True)
+        p.write_text(json.dumps({"version": 17, "files": {f"/root/.codex/sessions/f{idx}.jsonl": _entry(10 + idx)}}))
+
+    seen_urls: list[str] = []
+    real_opener = _asgi_opener(client)
+
+    def _recording_opener(request: urllib.request.Request, timeout: float):
+        seen_urls.append(request.full_url)
+        assert timeout >= 120.0
+        return real_opener(request, timeout)
+
+    monkeypatch.setattr(sync_mod, "BUNDLE_CHUNK_ITEMS", 2)
+    syncer = T3UsageSync(
+        storage_dir=tmp_path / "chunked-storage",
+        userdata_dir=tmp_path / "chunked-userdata",
+        home_dir=tmp_path / "chunked-home",
+        usage_url=creds["T3_USAGE_URL"],
+        usage_token=creds["T3_USAGE_TOKEN"],
+        writer_id=creds["T3_USAGE_WRITER_ID"],
+        http_opener=_recording_opener,
+    )
+    syncer.hydrate()
+
+    bundle_calls = [u for u in seen_urls if "/bundle" in u]
+    assert len(bundle_calls) == 3
+    for idx in range(5):
+        assert (syncer.storage_cache / "deltas" / f"w{idx}.json").is_file()

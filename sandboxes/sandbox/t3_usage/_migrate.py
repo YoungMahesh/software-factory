@@ -352,7 +352,7 @@ def resolve_profile_volume_specs(
     raw_profiles = list(profiles or [])
     if all_profiles:
         cfg = load_profiles_config()
-        raw_profiles = list(cfg.get("profiles", {}).keys()) or [None]  # type: ignore[list-item]
+        raw_profiles = list(cfg.keys()) or [None]  # type: ignore[list-item]
 
     pairs: list[tuple[str | None, str]] = []
     for vol in raw_vols:

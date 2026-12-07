@@ -235,7 +235,7 @@ class T3UsageStore:
                 selected = [rel for rel in selected if rel in requested]
 
             buf = io.BytesIO()
-            with tarfile.open(fileobj=buf, mode="w:gz") as tar:
+            with tarfile.open(fileobj=buf, mode="w:gz", compresslevel=1) as tar:
                 for rel in selected:
                     data = allowed[rel].read_bytes()
                     st = allowed[rel].stat()
