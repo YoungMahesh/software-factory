@@ -1,14 +1,17 @@
 "use client";
 
 import { createContext, useCallback, useContext, useEffect, useState, type ReactNode } from "react";
-import type { ApplyWritingModelResult, FallbackPolicy, QuotaPolicy } from "@dashboard/types";
-import { canonicalEqual } from "@/lib/agent-config";
+import type { FallbackPolicy, QuotaPolicy } from "@dashboard/types";
+import { canonicalEqual, type AgentConfigApplyResult } from "@/lib/agent-config";
 import { useFactorySettings, useHostConfig, useModelFallback } from "@/hooks/use-dashboard";
 import { loadQuotaPolicy, policiesEqual } from "@/lib/quota-policy";
 import type { SettingsSectionId } from "./sections";
 
 export interface GeneralDraft {
   writingModel?: string;
+  writingEffort?: string;
+  subagentModel?: string;
+  subagentEffort?: string;
   defaultRepo?: string;
 }
 
@@ -60,13 +63,19 @@ export interface SettingsDraftsValue {
   syncOrchestrationYamlServer: (serverYaml: string, force?: boolean) => void;
   specWritingModel: string | null;
   setSpecWritingModel: (writingModel: string | null) => void;
+  specWritingEffort: string | null;
+  setSpecWritingEffort: (writingEffort: string | null) => void;
+  specSubagentModel: string | null;
+  setSpecSubagentModel: (subagentModel: string | null) => void;
+  specSubagentEffort: string | null;
+  setSpecSubagentEffort: (subagentEffort: string | null) => void;
   specPrompts: PromptsSpecBaseline | null;
   setSpecPrompts: (baseline: PromptsSpecBaseline | null) => void;
   general: GeneralDraft;
   setGeneral: (patch: GeneralDraft) => void;
   clearGeneral: () => void;
-  applyResults: ApplyWritingModelResult[] | null;
-  setApplyResults: (results: ApplyWritingModelResult[] | null) => void;
+  applyResults: AgentConfigApplyResult[] | null;
+  setApplyResults: (results: AgentConfigApplyResult[] | null) => void;
   prompts: PromptsDraft;
   setPrompts: (patch: PromptsDraft) => void;
   clearPrompts: () => void;
@@ -113,8 +122,11 @@ export function SettingsDraftsProvider({ children }: { children: ReactNode }) {
     baseline: string | null;
   }>({ draft: null, baseline: null });
   const [specWritingModel, setSpecWritingModel] = useState<string | null>(null);
+  const [specWritingEffort, setSpecWritingEffort] = useState<string | null>(null);
+  const [specSubagentModel, setSpecSubagentModel] = useState<string | null>(null);
+  const [specSubagentEffort, setSpecSubagentEffort] = useState<string | null>(null);
   const [specPrompts, setSpecPrompts] = useState<PromptsSpecBaseline | null>(null);
-  const [applyResults, setApplyResults] = useState<ApplyWritingModelResult[] | null>(null);
+  const [applyResults, setApplyResults] = useState<AgentConfigApplyResult[] | null>(null);
   const [prompts, setPromptsState] = useState<PromptsDraft>({});
   const [hostValues, setHostValues] = useState<Record<string, string>>({});
   const [secretValues, setSecretValues] = useState<Record<string, string>>({});
@@ -215,9 +227,15 @@ export function SettingsDraftsProvider({ children }: { children: ReactNode }) {
     });
 
   const baselineWritingModel = specWritingModel ?? settings?.writing_model ?? "";
+  const baselineWritingEffort = specWritingEffort ?? settings?.writing_effort ?? "";
+  const baselineSubagentModel = specSubagentModel ?? settings?.subagent_model ?? "";
+  const baselineSubagentEffort = specSubagentEffort ?? settings?.subagent_effort ?? "";
   const generalDirty =
     (!!specWritingModel || !!settings) &&
     ((general.writingModel !== undefined && general.writingModel !== baselineWritingModel) ||
+      (general.writingEffort !== undefined && general.writingEffort !== baselineWritingEffort) ||
+      (general.subagentModel !== undefined && general.subagentModel !== baselineSubagentModel) ||
+      (general.subagentEffort !== undefined && general.subagentEffort !== baselineSubagentEffort) ||
       (!!settings &&
         general.defaultRepo !== undefined &&
         general.defaultRepo !== (settings.default_repository ?? "")));
@@ -269,6 +287,12 @@ export function SettingsDraftsProvider({ children }: { children: ReactNode }) {
     syncOrchestrationYamlServer,
     specWritingModel,
     setSpecWritingModel,
+    specWritingEffort,
+    setSpecWritingEffort,
+    specSubagentModel,
+    setSpecSubagentModel,
+    specSubagentEffort,
+    setSpecSubagentEffort,
     specPrompts,
     setSpecPrompts,
     general,

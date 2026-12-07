@@ -7,7 +7,7 @@ from sandbox.agent_config._compiler import (
     CLAUDE_SETTINGS_PATH, compile_claude, compile_claude_subagent_model, compile_codex,
     compile_files, compile_opencode, compile_t3_defaults,
 )
-from sandbox.agent_config._core import load_default
+from sandbox.agent_config._core import load_default, resolve_writing_entry
 
 
 CODEX_GOLDEN = """# Factory-managed sandbox defaults. User, project, and explicit spawn settings can override these.
@@ -91,12 +91,14 @@ def test_builtin_default_compiles_to_characterized_artifacts():
     default = load_default()
     assert compile_codex(default) == CODEX_GOLDEN
     assert compile_claude(default) == CLAUDE_GOLDEN
-    selected = next(row for row in default["models"]["writing"] if row["id"] == default["writing_model"]["selected"])
+    selected = resolve_writing_entry(default)
     assert compile_t3_defaults(default) == {
         "defaultThreadEnvMode": "worktree",
         "favorites": [{"provider": "opencode", "model": "opencode-go/deepseek-v4.1-flash"}],
         "writingModelEntry": selected,
     }
+    assert selected["model"] == "gemini-4-hydrogen"
+    assert selected["options"] == [{"id": "thought_level", "value": "low"}]
     assert _parse_jsonc(compile_opencode(default)) == OPENCODE_GOLDEN
     assert json.loads(compile_files(default)[CLAUDE_SETTINGS_PATH]) == {
         "env": {"CLAUDE_CODE_SUBAGENT_MODEL": "claude-haiku-5-5"}
@@ -142,3 +144,27 @@ def test_every_provider_env_list_is_unwrapped_not_only_opencode_go():
     provider = _parse_jsonc(compile_opencode(document))["provider"]
     assert provider["other"]["env"] == ["OTHER_API_KEY", "PLAIN"]
     assert provider["opencode-go"]["env"] == ["OPENCODE_GO_API_KEY"]
+
+
+def test_subagent_compiler_supports_hydrogen_and_deepseek_with_provider_options():
+    from copy import deepcopy
+
+    for provider, model, option_key, effort in [
+        ("antigravity", "gemini-4-hydrogen", "thought_level", "high"),
+        ("opencode", "opencode-go/deepseek-v4.1-flash", "variant", "max"),
+        ("claude", "claude-haiku-5-5", "effort", "ultrathink"),
+    ]:
+        document = deepcopy(load_default())
+        document["subagents"]["roles"]["default"]["delegate"] = {
+            "provider": provider, "model": model, "effort": effort,
+        }
+        document["subagents"]["roles"]["lookup"]["delegate"] = {
+            "provider": provider, "model": model, "effort": effort,
+        }
+        compiled = compile_claude(document)
+        assert f'"model":"{model}"' in compiled
+        assert f'"options":{{"{option_key}":"{effort}"}}' in compiled
+        assert f', or "{effort}" for read-only lookups.' in compiled
+        if provider == "claude":
+            # Same provider/model as fallback[0]: never tell the agent to fall back to itself.
+            assert "lists no `claude-haiku-5-5`" not in compiled

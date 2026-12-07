@@ -48,6 +48,7 @@ export interface FactorySettings extends Observable<FactorySettingsState> {
 /** What Save sends. An omitted Work on Issues Template or Issue Improvement Prompt keeps the saved one. */
 export interface SettingsInput {
   writingModel: string;
+  writingEffort?: string;
   defaultRepository: string;
   workOnIssuesTemplate?: string;
   issueImprovementPrompt?: string;
@@ -101,6 +102,7 @@ export function createFactorySettings(
 
   async function save({
     writingModel,
+    writingEffort,
     defaultRepository,
     workOnIssuesTemplate,
     issueImprovementPrompt,
@@ -111,6 +113,7 @@ export function createFactorySettings(
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
           writing_model: writingModel,
+          ...(writingEffort === undefined ? {} : { writing_effort: writingEffort }),
           default_repository: defaultRepository || null,
           ...(workOnIssuesTemplate === undefined ? {} : { work_on_issues_template: workOnIssuesTemplate }),
           ...(issueImprovementPrompt === undefined ? {} : { issue_improvement_prompt: issueImprovementPrompt }),

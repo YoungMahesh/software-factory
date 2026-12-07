@@ -52,10 +52,21 @@ def test_generic_apply_route_uses_saved_effective_spec(client):
 
 def test_defaults_seed_the_repository_and_offer_only_configured_providers(client):
     view = client.get("/api/settings").json()
-    assert view["writing_model"] == "antigravity-hydrogen-low"
+    assert view["writing_model"] == "antigravity-hydrogen"
+    assert view["writing_effort"] == "low"
+    assert view["subagent_model"] == "codex-luna"
+    assert view["subagent_effort"] == "xhigh"
     assert view["default_repository"] == "owner/software-factory"
     assert view["updated_at"] is None and view["org"] == "owner"
-    assert [o["id"] for o in view["options"]] == ["antigravity-hydrogen-low"]
+    assert [o["id"] for o in view["options"]] == ["antigravity-hydrogen"]
+    assert view["options"][0]["thought_levels"] == [
+        {"id": "low", "label": "Low"},
+        {"id": "medium", "label": "Medium"},
+        {"id": "high", "label": "High"},
+        {"id": "xhigh", "label": "Extra High"},
+    ]
+    assert view["options"][0]["default_thought_level"] == "xhigh"
+    assert [o["id"] for o in view["subagent_options"]] == ["antigravity-hydrogen", "codex-luna"]
 
 
 def test_gating_and_issue_readiness_from_profile_b_observations(client, monkeypatch):
@@ -64,8 +75,7 @@ def test_gating_and_issue_readiness_from_profile_b_observations(client, monkeypa
     monkeypatch.setenv("OPENCODE_GO_API_KEY", "k")
     options = {o["id"]: o for o in client.get("/api/settings").json()["options"]}
     assert set(options) == {
-        "antigravity-hydrogen-low", "codex-luna", "claude-haiku", "opencode-mimo-free",
-        "opencode-go-deepseek",
+        "antigravity-hydrogen", "codex-luna", "claude-haiku", "opencode-go-deepseek",
     }
     assert options["codex-luna"]["provider"] == "codex" and options["claude-haiku"]["provider"] == "claudeAgent"
     assert options["codex-luna"]["issues_ready"] and "not been checked" in options["codex-luna"]["issues_detail"]
@@ -74,22 +84,25 @@ def test_gating_and_issue_readiness_from_profile_b_observations(client, monkeypa
     with patch.object(FactoryStateStore, "get_quota_state", return_value=state):
         options = {o["id"]: o for o in client.get("/api/settings").json()["options"]}
     assert options["codex-luna"]["issues_ready"] is False and "unavailable" in options["codex-luna"]["issues_detail"]
-    assert options["opencode-mimo-free"]["issues_ready"] is True
-    assert options["opencode-mimo-free"]["issues_detail"] == "Free OpenCode models need no credentials"
     assert options["opencode-go-deepseek"]["issues_ready"] is True
     assert "OpenCode Go sign-in" in options["opencode-go-deepseek"]["issues_detail"]
+    assert [l["id"] for l in options["opencode-go-deepseek"]["thought_levels"]] == ["low", "high", "max"]
+    assert options["opencode-go-deepseek"]["default_thought_level"] == "high"
 
 
 def test_save_validates_persists_and_allows_clearing_the_default_repository(client):
     assert client.put("/api/settings", json={"writing_model": "nope"}).status_code == 400
-    assert client.put("/api/settings", json={"writing_model": "antigravity-hydrogen-low",
+    assert client.put("/api/settings", json={"writing_model": "opencode-go-deepseek", "writing_effort": "medium"}).status_code == 400
+    assert client.put("/api/settings", json={"writing_model": "antigravity-hydrogen",
                                              "default_repository": "owner/missing"}).status_code == 400
-    saved = client.put("/api/settings", json={"writing_model": "antigravity-hydrogen-low",
+    saved = client.put("/api/settings", json={"writing_model": "antigravity-hydrogen",
+                                              "writing_effort": "high",
                                               "default_repository": "app"}).json()
     assert saved["default_repository"] == "owner/app" and saved["updated_at"]
+    assert saved["writing_effort"] == "high"
     assert "operator" not in str(saved)  # single shared Basic Auth login: no actor is recorded
     assert client.get("/api/settings").json()["default_repository"] == "owner/app"
-    cleared = client.put("/api/settings", json={"writing_model": "antigravity-hydrogen-low",
+    cleared = client.put("/api/settings", json={"writing_model": "antigravity-hydrogen",
                                                 "default_repository": None}).json()
     assert cleared["default_repository"] is None  # cleared stays cleared; it is not re-seeded
     assert client.get("/api/settings").json()["default_repository"] is None
@@ -198,16 +211,16 @@ def test_cli_launch_fetches_settings_and_uses_the_default_when_unreachable(monke
     config = {"MODAL_SANDBOX_ENDPOINT_URL": "https://factory.example/", "WEB_UI_USERNAME": "u", "WEB_UI_PASSWORD": "p"}
     reply = MagicMock()
     spec = load_default()
-    spec["writing_model"]["selected"] = "opencode-mimo-free"
+    spec["writing_model"] = {"selected": "opencode-go-deepseek", "effort": "high"}
     reply.json.return_value = {"yaml": yaml_text(spec)}
     with patch("modal.is_local", return_value=True), patch("httpx.get", return_value=reply) as get:
-        assert writing_model.resolve_launch_entry(config) == ("opencode-mimo-free", None)
+        assert writing_model.resolve_launch_entry(config) == ("opencode-go-deepseek", None)
     assert get.call_args.args[0] == "https://factory.example/api/agent-config"
     with patch("modal.is_local", return_value=True), patch("httpx.get", side_effect=OSError("down")):
         entry, note = writing_model.resolve_launch_entry(config)
-    assert entry == "antigravity-hydrogen-low" and "using the Built-in Default" in note
+    assert entry == "antigravity-hydrogen" and "using the Built-in Default" in note
     with patch("modal.is_local", return_value=True):
-        assert writing_model.resolve_launch_entry({})[0] == "antigravity-hydrogen-low"
+        assert writing_model.resolve_launch_entry({})[0] == "antigravity-hydrogen"
 
 
 def test_apply_on_launch_never_fails_the_launch():

@@ -98,7 +98,7 @@ def test_host_writer_uses_saved_accounts_and_preserves_preference_after_rename(s
     class Profile:
         def __init__(self, source):
             selected.append(source.instance_id)
-        def generate(self, prompt):
+        def generate(self, prompt, model=None, effort=None):
             return "draft"
     monkeypatch.setattr(_antigravity, "AntigravityProfile", Profile)
     assert _run._antigravity({}, "prompt", service.store) == "draft"

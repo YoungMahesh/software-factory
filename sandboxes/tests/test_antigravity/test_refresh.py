@@ -94,7 +94,7 @@ def test_writing_does_not_require_quota_endpoint_success(service, signed, monkey
     signed()
     account = _antigravity.AntigravityProfile(host_profiles(service.store)[0][1])
     monkeypatch.setattr(account, "fetch_numbers", lambda: pytest.fail("Writing must not depend on quota schema"))
-    monkeypatch.setattr(account, "_run_cli", lambda *args: "written text")
+    monkeypatch.setattr(account, "_run_cli", lambda *args, **kwargs: "written text")
     assert account.generate("draft") == "written text"
 
 

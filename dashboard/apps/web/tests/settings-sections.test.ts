@@ -101,6 +101,8 @@ describe("Factory Settings section registry, routing, and search", () => {
     expect(resolveSettingsSection("unknown")).toBe("general");
     expect(resolveSettingsSection("prompts")).toBe("prompts");
     expect(resolveSettingsSection("model-fallback")).toBe("model-fallback");
+    expect(resolveSettingsSection(null, "#settings-writing-model")).toBe("general");
+    expect(resolveSettingsSection(null, "#settings-subagent-model")).toBe("general");
     expect(resolveSettingsSection(null, "#settings-connections")).toBe("connections");
     expect(resolveSettingsSection(null, "#settings-modal-profiles")).toBe("connections");
     expect(resolveSettingsSection(null, "#settings-model-fallback")).toBe("model-fallback");
