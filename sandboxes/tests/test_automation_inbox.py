@@ -218,6 +218,53 @@ def test_issue_claim_observes_proposal_with_canonical_repository_case(tmp_path):
     assert store.list_runs() == []
 
 
+def test_issue_run_persists_both_run_scoped_models_without_mutating_task_settings(tmp_path):
+    store, service, _github, client = setup(tmp_path)
+    save_ready(service)
+    orchestrator = {"provider": "codex", "sign_in_id": "primary", "model": "gpt-orchestrator",
+                    "options": {"reasoningEffort": "high"}}
+    subagent = {"provider": "claude", "sign_in_id": "primary", "model": "claude-subagent",
+                "options": {"effort": "high"}}
+    response = client.post("/api/automation-issues/run", json={
+        "repo": "widgets", "number": 17, "fingerprint": "spec-a",
+        "orchestrator": orchestrator, "subagent": subagent})
+    assert response.status_code == 200
+    run = response.json()["run"]
+    assert run["orchestrator"] == orchestrator
+    assert run["subagent"] == subagent
+
+    saved = store.get_run(run["id"])
+    assert saved.orchestrator.model == "gpt-orchestrator"
+    assert saved.subagent.options == {"effort": "high"}
+    snapshot = store.get_run_snapshot(run["id"])
+    assert snapshot.orchestrator == saved.orchestrator
+    assert snapshot.subagent == saved.subagent
+
+    # Later repository-settings edits never rewrite the saved run's choices.
+    service.save_repository_settings(TaskCreate(name="Inbox", repo="widgets", prompt="Implement",
+        models=[{"provider": "codex", "sign_in_id": "primary", "model": "changed", "options": {}}]))
+    assert store.get_run(run["id"]).orchestrator.model == "gpt-orchestrator"
+    assert store.get_run(run["id"]).subagent.model == "claude-subagent"
+
+
+def test_issue_run_rejects_partial_or_unavailable_run_scoped_models_before_claiming(tmp_path):
+    store, service, _github, client = setup(tmp_path)
+    save_ready(service)
+    partial = client.post("/api/automation-issues/run", json={
+        "repo": "widgets", "number": 17, "fingerprint": "spec-a",
+        "orchestrator": {"provider": "codex", "sign_in_id": "primary", "model": "gpt", "options": {}}})
+    assert partial.status_code == 400
+    assert store.list_runs() == []
+
+    service.sign_in_ready = lambda *_: False
+    unavailable = client.post("/api/automation-issues/run", json={
+        "repo": "widgets", "number": 17, "fingerprint": "spec-a",
+        "orchestrator": {"provider": "codex", "sign_in_id": "primary", "model": "gpt", "options": {}},
+        "subagent": {"provider": "claude", "sign_in_id": "missing", "model": "claude", "options": {}}})
+    assert unavailable.status_code == 400
+    assert store.list_runs() == []
+
+
 def test_fetch_reuses_list_payload_and_one_pr_list_for_the_page(tmp_path):
     store, service, _github, _client = setup(tmp_path)
     save_ready(service)

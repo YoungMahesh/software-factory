@@ -96,7 +96,7 @@ def execution(tmp_path):
     class Credentials:
         unavailable = []
 
-        def __init__(self, *_args):
+        def __init__(self, *_args, **_kwargs):
             pass
 
         def __enter__(self):
