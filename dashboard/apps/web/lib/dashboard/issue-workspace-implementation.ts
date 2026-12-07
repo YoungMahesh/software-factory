@@ -65,6 +65,29 @@ export function orchestratorPrefill(
   return session?.model ?? null;
 }
 
+/** Backend states that accept an explicit resume request. */
+export const PUBLICATION_RESUMABLE = new Set([
+  "partial",
+  "quota_blocked",
+  "interrupted",
+  "failed",
+  "timed_out",
+  "needs_verification",
+]);
+
+/**
+ * Whether the page may offer comment-only publication recovery.
+ *
+ * A PR link and an unconfirmed comment are required, so a publishing window or
+ * a legacy completed run cannot show a button the backend would reject.
+ */
+export function canResumePublication(
+  run: ImplementationRun | null | undefined,
+) {
+  if (!run || !run.pr_url || run.comment_state === "commented") return false;
+  return PUBLICATION_RESUMABLE.has(run.status);
+}
+
 export function isImplementationRunActive(
   run: ImplementationRun | null | undefined,
 ) {

@@ -6,6 +6,7 @@ import {
 } from "@/components/issue-implementation-panel";
 import { createDashboard } from "@/lib/dashboard";
 import {
+  canResumePublication,
   createIssueWorkspace,
   implementationReady,
   implementationStage,
@@ -201,6 +202,41 @@ describe("Issue implementation domain", () => {
     expect(subject.snapshot().progress?.run?.comment_state).toBe("commented");
   });
 
+  it("offers comment recovery only for a resumable run with a published PR", () => {
+    expect(
+      canResumePublication(
+        run({ status: "partial", pr_url: "https://github.com/org/repo/pull/9" }),
+      ),
+    ).toBe(true);
+    expect(
+      canResumePublication(
+        run({
+          status: "needs_verification",
+          pr_url: "https://github.com/org/repo/pull/9",
+        }),
+      ),
+    ).toBe(true);
+    expect(
+      canResumePublication(
+        run({ status: "publishing", pr_url: "https://github.com/org/repo/pull/9" }),
+      ),
+    ).toBe(false);
+    expect(
+      canResumePublication(
+        run({ status: "completed", pr_url: "https://github.com/org/repo/pull/9" }),
+      ),
+    ).toBe(false);
+    expect(
+      canResumePublication(
+        run({
+          status: "partial",
+          pr_url: "https://github.com/org/repo/pull/9",
+          comment_state: "commented",
+        }),
+      ),
+    ).toBe(false);
+  });
+
   it("requires two valid catalogued and ready role selections", () => {
     expect(implementationReady(selection, null, models, signIns)).toBe(false);
     expect(implementationReady(selection, subagent, models, signIns)).toBe(true);
@@ -369,6 +405,56 @@ describe("Issue implementation rendering", () => {
     expect(html).toContain("Completion comment posted");
     expect(html).toContain("Open completion comment");
     expect(html).not.toContain("Partial completion");
+  });
+
+  it("does not offer comment recovery while publishing or for a legacy completed run", () => {
+    const publishing = renderWithDashboard(
+      <IssueWorkspacePage repo="org/repo" number={4} />,
+      createDashboard({
+        initial: {
+          issueWorkspace: {
+            repo: "org/repo",
+            number: 4,
+            issue,
+            session: session({ state: "publishing", run_id: "run-1" }),
+            progress: progress({
+              session: session({ state: "publishing", run_id: "run-1" }),
+              run: run({
+                status: "publishing",
+                pr_url: "https://github.com/org/repo/pull/9",
+              }),
+            }),
+          },
+          automations: { models, signIns },
+        },
+      }),
+    );
+    expect(publishing).toContain("Open pull request");
+    expect(publishing).not.toContain("Resume completion comment");
+
+    const legacy = renderWithDashboard(
+      <IssueWorkspacePage repo="org/repo" number={4} />,
+      createDashboard({
+        initial: {
+          issueWorkspace: {
+            repo: "org/repo",
+            number: 4,
+            issue,
+            session: session({ state: "completed", run_id: "run-1" }),
+            progress: progress({
+              session: session({ state: "completed", run_id: "run-1" }),
+              run: run({
+                status: "completed",
+                pr_url: "https://github.com/org/repo/pull/9",
+              }),
+            }),
+          },
+          automations: { models, signIns },
+        },
+      }),
+    );
+    expect(legacy).toContain("Open pull request");
+    expect(legacy).not.toContain("Resume completion comment");
   });
 
   it("shows partial completion with the retained PR, failed stage, and comment recovery", () => {

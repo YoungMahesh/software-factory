@@ -23,6 +23,7 @@ import {
   type AutomationSignIn,
 } from "@/lib/dashboard/automations";
 import {
+  canResumePublication,
   implementationQuestions,
   implementationReady,
   implementationStage,
@@ -649,8 +650,7 @@ function ImplementationProgress({
             </>
           )}
         </p>
-        {(run?.status === "partial" ||
-          (run?.pr_url && run?.comment_state !== "commented")) && (
+        {canResumePublication(run) && (
           <button
             type="button"
             className={button}

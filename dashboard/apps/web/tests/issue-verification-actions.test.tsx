@@ -211,6 +211,46 @@ describe("Reviewed action domain module", () => {
     expect(subject.snapshot().actionBusy).toBeNull();
   });
 
+  it("reloads the session by id so a needs_verification receipt survives an action error", async () => {
+    const receipt = {
+      ...outcome().receipt,
+      state: "needs_verification" as const,
+      detail: "closing comment result is unconfirmed",
+    };
+    const request = vi
+      .fn()
+      .mockResolvedValueOnce(
+        response(
+          { detail: "GitHub could not confirm the action." },
+          502,
+        ),
+      )
+      .mockResolvedValueOnce(
+        response(reviewed({ action_receipts: [receipt] })),
+      );
+    const subject = createIssueWorkspace(
+      { request: request as typeof fetch },
+      { repo: "org/repo", number: 4, issue, session: reviewed() },
+    );
+
+    const result = await subject.applyAction("session-1", {
+      action: "close",
+      expectedVersion: "fingerprint-1234567890",
+      comment: "The feature already exists on main.",
+    });
+
+    expect(result).toBeNull();
+    expect(request.mock.calls[1]?.[0]).toBe(
+      "/api/issue-workspace/sessions/session-1",
+    );
+    expect(subject.snapshot().actionError).toContain(
+      "GitHub could not confirm the action.",
+    );
+    expect(subject.snapshot().session?.action_receipts?.[0]?.state).toBe(
+      "needs_verification",
+    );
+  });
+
   it("ignores another action while one is already busy", async () => {
     const request = vi.fn();
     const subject = createIssueWorkspace(
