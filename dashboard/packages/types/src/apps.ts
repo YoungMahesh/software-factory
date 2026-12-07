@@ -155,6 +155,7 @@ export const FactoryAppRecordSchema = z.object({
   database_name: z.string().nullable().optional(),
   dev_port: z.number().int().nullable().optional(),
   requested_sandbox_id: z.string().nullable().optional(),
+  decision_id: z.string().nullable().optional(),
   last_error: z.string().nullable().optional(),
   created_at: z.string(),
   updated_at: z.string(),

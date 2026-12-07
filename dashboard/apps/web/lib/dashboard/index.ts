@@ -17,6 +17,7 @@ import { createT3Connect, type T3Connect, type T3ConnectState } from "./t3-conne
 import { createAutomations, type Automations, type AutomationState } from "./automations";
 import { createHostSignIns, type HostSignIns, type HostSignInsState } from "./host-sign-ins";
 import { createAutomationInbox, type AutomationInbox, type AutomationInboxState } from "./automation-inbox";
+import { createDecisions, type Decisions, type DecisionsState } from "./decisions";
 
 export type { BrowserPort } from "./browser";
 
@@ -47,6 +48,7 @@ export interface Dashboard {
   automations: Automations;
   automationInbox: AutomationInbox;
   hostSignIns: HostSignIns;
+  decisions: Decisions;
   /** Begin route-scoped behaviour and first-load fetching. Returns a function that stops it. */
   start(): () => void;
 }
@@ -80,6 +82,7 @@ export interface DashboardOptions {
     automations?: Partial<AutomationState>;
     automationInbox?: Partial<AutomationInboxState>;
     hostSignIns?: Partial<HostSignInsState>;
+    decisions?: Partial<DecisionsState>;
   };
 }
 
@@ -137,6 +140,7 @@ export function createDashboard({
   const automations = createAutomations({ route, notify: feedback.notify }, initial.automations);
   const automationInbox = createAutomationInbox({ runs: automations }, initial.automationInbox);
   const hostSignIns = createHostSignIns({ notify: feedback.notify }, initial.hostSignIns);
+  const decisions = createDecisions({ notify: feedback.notify }, initial.decisions);
 
   let bootstrapped = false;
 
@@ -151,6 +155,7 @@ export function createDashboard({
     void hostConfig.load();
     void connections.load();
     void toolsReport.load();
+    void decisions.load(true);
     await Promise.all([
       modalProfile.load(),
       builder.loadModels(),
@@ -182,6 +187,7 @@ export function createDashboard({
     automations,
     automationInbox,
     hostSignIns,
+    decisions,
     start() {
       const stopInventory = inventory.start();
       const stopBuilder = builder.start();

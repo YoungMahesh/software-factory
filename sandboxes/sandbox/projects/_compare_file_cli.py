@@ -15,6 +15,7 @@ import sys
 from collections.abc import Callable, Mapping
 from typing import Any
 
+from sandbox.decisions import DecisionError, DecisionStore
 from sandbox.projects._comparison import ComparisonError, DecisionRefusedError, Proposal
 from sandbox.projects._comparison_store import ComparisonStore, StoredComparison
 from sandbox.projects._filing import FilingDeps, FilingError, build_deps
@@ -39,6 +40,8 @@ def add_check_and_file_parsers(sub: Any) -> tuple[Any, Any]:
     file.add_argument("--confirm", metavar="SHA256", default=None,
                       help="The sha256 that a previous run printed for the exact text. The issue is filed only if it "
                            "equals the sha256 of the text as it is now.")
+    file.add_argument("--decision", metavar="DECISION_ID", default=None,
+                      help="Approved decision record ID in decisions/<id>.yml authorizing filing.")
     file.add_argument("--record-filed", metavar="ISSUE_URL", default=None,
                       help="Only record an issue that was already created (after a run that filed it but could not "
                            "record it). Checks nothing and calls no GitHub API.")
@@ -102,8 +105,8 @@ def run_proposal_command(
             raise DecisionRefusedError(f"Proposal '{proposal.id}' was declined by the operator. Reopen it with "
                                        f"`decide {proposal.id} deferred` before filing it.")
         if args.record_filed:
-            if args.confirm:
-                raise ComparisonError("--record-filed records an issue that already exists; do not combine it with --confirm.")
+            if args.confirm or getattr(args, "decision", None):
+                raise ComparisonError("--record-filed records an issue that already exists; do not combine it with --confirm or --decision.")
             return _record_filed(store, repo, proposal.id, args.record_filed, repository)
     filing = filing or build_deps(owner, repo, token, repository, store.store, environ)
     issue, result = _guard(proposal, repo, owner, repository, filing)
@@ -115,11 +118,24 @@ def run_proposal_command(
     if command == "check":
         print("`projects compare file` runs every check again and files it only after the operator confirms this sha256.")
         return 0
-    if args.confirm is None:
+    decision_id = getattr(args, "decision", None)
+    if decision_id is not None:
+        try:
+            DecisionStore(store.store).require_approved(
+                decision_id,
+                expected_kind="absorption-proposal",
+                expected_repo=repo,
+                expected_text=issue.text,
+                expected_sha256=args.confirm,
+            )
+        except DecisionError as exc:
+            print(f"Nothing was filed: {exc}", file=sys.stderr)
+            return 1
+    elif args.confirm is None:
         print("Nothing was filed. After you have read the exact text above, file it with:\n"
               f"  modal-sandbox projects compare file {repo} {proposal.id} --confirm {issue.sha256}")
         return 0
-    if not hmac.compare_digest(args.confirm.strip().lower(), issue.sha256):
+    elif not hmac.compare_digest(args.confirm.strip().lower(), issue.sha256):
         print("Nothing was filed: --confirm does not equal the sha256 of this text. The text, the repository, the labels "
               "or the title changed since it was approved; read it again and confirm this sha256.", file=sys.stderr)
         return 1

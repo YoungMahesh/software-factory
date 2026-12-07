@@ -1,4 +1,6 @@
 import { z } from "zod";
+import { FactoryAppViewSchema } from "./apps";
+import { DecisionSchema } from "./decisions";
 
 /** One verified Factory Feature of a connected project, from `GET /api/projects`. */
 export const ProjectFeatureSchema = z.object({
@@ -15,5 +17,126 @@ export const ProjectSchema = z.object({
 
 export const ProjectsSchema = z.array(ProjectSchema);
 
+export const CatalogFeatureSchema = z.object({
+  id: z.string(),
+  version: z.string(),
+  package: z.string().nullable().optional(),
+  requires: z.array(z.string()).optional().default([]),
+  detectable: z.boolean().optional().default(false),
+  provisionable: z.boolean().optional().default(false),
+  verifiable: z.boolean().optional().default(false),
+});
+
+export const DetectedServiceSchema = z.object({
+  feature: z.string(),
+  adopted: z.boolean(),
+  libraries: z.array(z.string()),
+  files: z.array(z.string()),
+});
+
+export const UnrecognizedLibrarySchema = z.object({
+  library: z.string(),
+  suggested_feature: z.string().nullable().optional(),
+  files: z.array(z.string()),
+});
+
+export const ProjectAdoptedEntrySchema = z.object({
+  feature: z.string(),
+  version: z.string(),
+  verified_commit: z.string(),
+  latest: z.string(),
+  behind: z.boolean(),
+});
+
+export const ProjectStaleEntrySchema = z.object({
+  feature: z.string(),
+  version: z.string(),
+  verified_commit: z.string(),
+});
+
+export const ProjectBehindEntrySchema = z.object({
+  feature: z.string(),
+  recorded: z.string(),
+  latest: z.string(),
+});
+
+export const ProjectDetectionSchema = z.object({
+  repository: z.string(),
+  connected: z.boolean(),
+  default_branch: z.string().nullable().optional(),
+  commit: z.string().nullable().optional(),
+  services: z.array(DetectedServiceSchema).optional().default([]),
+  adopted: z.array(ProjectAdoptedEntrySchema).optional().default([]),
+  stale: z.array(ProjectStaleEntrySchema).optional().default([]),
+  behind: z.array(ProjectBehindEntrySchema).optional().default([]),
+  unrecognized_libraries: z.array(UnrecognizedLibrarySchema).optional().default([]),
+  legacy_entries: z.array(z.string()).optional().default([]),
+  unknown_entries: z.array(z.string()).optional().default([]),
+  feature_catalog: z.array(CatalogFeatureSchema).optional().default([]),
+});
+
+export const PlannedResourceSchema = z.object({
+  feature: z.string(),
+  kind: z.string(),
+  name: z.string(),
+  env_keys: z.string(),
+});
+
+export const AdoptionPreviewSchema = z.object({
+  repo: z.string(),
+  requested_features: z.array(z.string()),
+  dependencies: z.array(z.string()),
+  all_features: z.array(z.string()),
+  provisionable_features: z.array(z.string()),
+  unverified_features: z.array(z.string()),
+  signup_emails: z.array(z.string()),
+  resources: z.array(PlannedResourceSchema),
+  exact_text: z.string(),
+  sha256: z.string(),
+});
+
+export const ProjectResourceOutcomeSchema = z.object({
+  feature: z.string(),
+  kind: z.string(),
+  name: z.string(),
+  created: z.boolean(),
+});
+
+export const ProjectProvisionResultSchema = z.object({
+  repo: z.string(),
+  decision_id: z.string(),
+  confirmed_features: z.array(z.string()),
+  resource_plane_project: z.string(),
+  resources: z.array(ProjectResourceOutcomeSchema).optional().default([]),
+  added_keys: z.array(z.string()).optional().default([]),
+  kept_keys: z.array(z.string()).optional().default([]),
+  replaced_keys: z.array(z.string()).optional().default([]),
+  wrote_staging_env: z.boolean(),
+});
+
+export const ProvisionReadinessSchema = z.object({
+  ready: z.boolean(),
+  missing: z.array(z.string()).optional().default([]),
+});
+
+export const ProjectDetailSchema = z.object({
+  repo: z.string(),
+  features: z.array(ProjectFeatureSchema),
+  feature_catalog: z.array(CatalogFeatureSchema).optional().default([]),
+  decisions: z.array(DecisionSchema).optional().default([]),
+  integration_apps: z.array(FactoryAppViewSchema).optional().default([]),
+  provision_readiness: ProvisionReadinessSchema,
+});
+
 export type ProjectFeature = z.infer<typeof ProjectFeatureSchema>;
 export type Project = z.infer<typeof ProjectSchema>;
+export type CatalogFeature = z.infer<typeof CatalogFeatureSchema>;
+export type DetectedService = z.infer<typeof DetectedServiceSchema>;
+export type UnrecognizedLibrary = z.infer<typeof UnrecognizedLibrarySchema>;
+export type ProjectDetection = z.infer<typeof ProjectDetectionSchema>;
+export type PlannedResource = z.infer<typeof PlannedResourceSchema>;
+export type AdoptionPreview = z.infer<typeof AdoptionPreviewSchema>;
+export type ProjectResourceOutcome = z.infer<typeof ProjectResourceOutcomeSchema>;
+export type ProjectProvisionResult = z.infer<typeof ProjectProvisionResultSchema>;
+export type ProvisionReadiness = z.infer<typeof ProvisionReadinessSchema>;
+export type ProjectDetail = z.infer<typeof ProjectDetailSchema>;

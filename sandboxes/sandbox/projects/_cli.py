@@ -139,6 +139,8 @@ def main(argv: list[str] | None = None, *, receipt_store: InventoryReceiptStore 
         if args.command == "connect":
             return _connect(args.repo, args.org, args.token, receipts)
         if args.command == "provision":
+            if not args.features and not getattr(args, "decision", None):
+                args.provision_parser.error("provide at least one feature or --decision <id>.")
             return run_provision(args, *_credentials(args.token, args.org))
         if args.command == "sync":
             return run_sync(args)

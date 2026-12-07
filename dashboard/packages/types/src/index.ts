@@ -23,4 +23,5 @@ export * from "./tools-report";
 export * from "./credentials-transfer";
 
 export * from "./model-fallback";
+export * from "./decisions";
 export * from "./projects";
