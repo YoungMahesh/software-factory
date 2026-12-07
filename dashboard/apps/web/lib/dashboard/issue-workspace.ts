@@ -490,7 +490,7 @@ export function createIssueWorkspace(
       } catch (error) {
         if (own !== sessionGeneration) return null;
         store.set({ actionBusy: null, actionError: message(error) });
-        const { repo, number } = store.snapshot();
+        const { repo, number, session: current } = store.snapshot();
         if (repo && number) {
           const refresh = ++sessionGeneration;
           try {
@@ -498,8 +498,12 @@ export function createIssueWorkspace(
               repo,
               number: String(number),
             });
+            // Reload the single session by id: it merges durable action receipts,
+            // so an uncertain needs_verification receipt survives the error.
             const session = await json<VerificationSession | null>(
-              `/api/issue-workspace/sessions?${params}`,
+              current?.id === sessionId
+                ? `/api/issue-workspace/sessions/${encodeURIComponent(sessionId)}`
+                : `/api/issue-workspace/sessions?${params}`,
             );
             if (refresh === sessionGeneration) {
               store.set({ session, sessionLoading: false });

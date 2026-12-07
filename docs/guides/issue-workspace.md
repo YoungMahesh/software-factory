@@ -1,0 +1,121 @@
+# Issue Verification Workspace
+
+The Issue Workspace is the Factory Dashboard page for one GitHub Issue. It keeps the dashboard context that a direct GitHub link loses: the Issue's dependency picture, a durable verification session against current `main`, saved clarification, and reviewed Close, Update, and Implement actions.
+
+This guide describes the operator workflow. The architectural decisions are recorded in [ADR 0167](../adr/0167-issue-verification-sessions-precede-reviewed-actions.md), with extensions to [ADR 0147](../adr/0147-automation-tasks-outlive-their-authoring-sandboxes.md), [ADR 0155](../adr/0155-the-orchestration-spec-declares-how-agents-and-subagents-work.md), [ADR 0160](../adr/0160-manually-selected-github-issues-drive-automation-runs.md), and [ADR 0164](../adr/0164-manually-refreshed-issue-dependency-graph.md).
+
+## Open an Issue page
+
+The page URL is stable and shareable:
+
+```text
+/automations/issues/<number>?repo=<owner/name>
+```
+
+For example, `/automations/issues/42?repo=acme/widgets`. The query carries the repository so the same page can be reopened directly.
+
+Every node in the **Issue Dependency Graph** opens this internal page, including open Issues, closed context nodes, and cross-repository blockers. Dependency links inside the page also open internal issue pages. **Open on GitHub** is a secondary action in the page header. If the Issue or its repository is unavailable, inaccessible, or no longer readable, the page shows an in-dashboard error with an optional GitHub link; it never redirects automatically.
+
+**Back to graph** returns to `/automations?repo=<owner/name>` and restores the originating repository's retained graph.
+
+## Read an Issue and understand freshness
+
+The page shows the repository, Issue number, title, open/closed state, labels, full Markdown description, and recorded `Blocked by` and `Blocking` context. Dependency context is GitHub's native blocking relationship, not prose inferred from the description. If the dependency read fails, the Issue itself still renders with a dependency warning.
+
+Two freshness readings are separate:
+
+- **Issue read** is the time the page last read this Issue. **Refresh issue** re-reads only this Issue and its direct dependency context.
+- **Graph snapshot** is the last successful manual **Refresh graph** on the Automations page.
+
+Opening or refreshing the Issue page does **not** refresh the retained Issue Dependency Graph, and it does not fetch the Automation Inbox. The graph stays a retained snapshot until an operator explicitly refreshes it. Closing or updating an Issue through its page also does not make the graph claim to be current.
+
+For Inbox behavior, see [Automations and the Factory Dashboard](../guides/control-plane.md) and the [Factory Dashboard README](https://github.com/YoungMahesh/software-factory/blob/main/dashboard/README.md#automations).
+
+## Verify Issue
+
+Verification is analysis only. It does not edit the Issue, close it, create a pull request, or start implementation.
+
+1. Choose a **Provider**, **Sign-in**, **model**, and supported reasoning option. The choices come from the same model catalog and saved Sign-ins used by Automation Runs.
+2. Select **Verify Issue**. The Factory Host resolves the latest remote `main`, clones the repository's bare cache if it does not exist, fetches it if it does, and creates an isolated checkout at the resolved commit. It never substitutes an automation branch, the repository default branch, or an old workspace.
+3. The page records and displays the exact **main commit** and **Issue version**. The Issue version is a fingerprint of the reviewed title, body, and labels. The baseline stays fixed for the session.
+4. When analysis completes, the page shows the agent's recommendation (`valid`, `close`, or `update`), a summary, and evidence that references real files or code excerpts.
+
+A missing repository, an unavailable `main`, or a missing repository dependency setup produces a visible preparation failure with the failed stage. The page does not silently review other code. If the selected Sign-in is unavailable or its quota is blocked, the session pauses for a decision instead of substituting another model.
+
+## Answer questions and challenge findings
+
+When the agent needs a decision, it opens a **Verification Round** with one or more questions. Each question displays a concrete recommended answer.
+
+- **Yes** accepts the displayed recommendation exactly. It does not store a generic "yes".
+- **Custom Answer** records your own nonempty text, including disagreement.
+
+**Submit answers** is disabled until every pending question in the current round has an answer. The backend enforces the same rule, so an incomplete round cannot advance even if the button is bypassed. A submitted round is append-only: earlier questions, recommendations, answers, findings, and evidence remain visible in **Round history** after later rounds.
+
+Submission continues the same session and checkout, then produces revised findings and any genuinely necessary follow-up questions. Reloading the page or returning later restores the pending round and saved history. Repeated clicks cannot advance the session twice.
+
+When findings are ready, you can also **ask the agent a question or challenge a finding**. The agent replies in the same session and may open another round. An operator question does not restart verification from a new baseline.
+
+## Review Close and Update proposals
+
+Reviewed actions become available when findings are ready and no question round is pending. Nothing is applied until you explicitly confirm.
+
+- **Close issue** shows the exact closing explanation. Confirming posts that explanation and closes the Issue. A retry reuses the same comment marker and reconciles instead of posting a second comment.
+- **Update issue** shows the exact reviewed title and body diff. Confirming applies only those changed fields; labels and other GitHub fields are not changed.
+
+Immediately before applying either action, the backend re-reads the Issue and re-resolves remote `main`. If the Issue fingerprint or main commit differs from the reviewed session, the action is refused, the session is marked stale, and nothing is applied. Run **Verify Issue** again and review new findings before retrying.
+
+Each attempt has a durable **action receipt**. A `needs_verification` receipt means GitHub could not confirm the result; inspect the Issue before retrying. The receipt is saved even when the page shows an error, and a retry reconciles the prior attempt before repeating a mutation.
+
+## Implement an Issue
+
+Implementation is an explicit action, separate from verification. It is available from a ready session with no pending question round, even when the agent recommended closing or updating the Issue. The recommendation never decides for you.
+
+Select **Implement** to reveal the implementation form:
+
+1. Choose an **Orchestrator Model** and a **Subagent Model**. Each requires a supported Provider, Sign-in, model, and reasoning option. The verification model prefills the orchestrator choice and remains editable; you may use the same or different Providers for the two roles.
+2. Optionally add an implementation brief for instructions beyond the reviewed findings and answers.
+3. **Start implementation** stays disabled until both role selections are valid. The selected models and options are saved with the run and do not change Factory Settings or the shared Orchestration Spec defaults.
+
+Implementation does **not** require the `ready-for-agent` label. It does preserve every other guard: the Issue must be open, its native blockers must be verified and resolved, the repository automation runtime must be ready, the atomic per-Issue claim must be available, no active run may exist for the Issue, and no automation pull request may already be open. A changed Issue version or main commit blocks dispatch until verification is refreshed. The Automation Inbox's own rules are unchanged and still require `ready-for-agent` for Inbox runs.
+
+The run's orchestrator plans and manages T3 subagents. Every direct T3 child, including discovery and review work, must use the selected Subagent Model and options. A provider-native subagent or a mismatched child is rejected; the run pauses rather than substituting or falling back to the factory delegation default. An unavailable or quota-blocked selected role also pauses for an operator decision with the work preserved.
+
+Verification and implementation use the same shared `repo-bootstrap` declaration for repository dependencies that Development Sandboxes use, and the Automation Runtime image declares the same Node, pnpm, Python, and bootstrap tool versions as the shared image. This is development-tooling and dependency-setup parity, not a claim that the host container equals every optional VM or desktop sandbox service.
+
+## Follow progress and answer implementation questions
+
+The page shows durable progress, including queued, preparing, implementing, awaiting input, checking, publishing, and terminal states. It also shows the plan and subtask states, the selected models, logs, errors, the failed stage, and publication receipts.
+
+If the implementation asks a question, the page opens **Implementation questions** with the options and a free-text answer. Sending the answer continues the same run and workspace; it does not restart verification or create a second run. You can leave the page and return later: host work continues independently of the browser.
+
+Progress reads come from saved Factory state. A progress read failure shows **Progress could not be refreshed** with the last known state; that is a transport problem, not a confirmed run failure. A confirmed failure shows its error and failed stage.
+
+## Checks, pull request, and completion comment
+
+After the orchestrator integrates the plan, the host runs the repository's required verification commands in the runtime and records each command and exit code. Only passing required checks permit the trusted publisher to push a branch and create one pull request. The coding agent does not publish, merge, deploy, or edit GitHub itself.
+
+For an issue-page run, publication also posts one completion comment on the Issue containing the implementation summary, check results, and PR link. The Issue stays open: the PR body uses `Refs #<n>`, not `Closes #<n>`, so closure follows the PR's eventual merge. The page reports success with the PR link only after both the PR and the completion comment are confirmed.
+
+Publication is recoverable:
+
+- If required checks fail, no PR is created and the page shows the failed check.
+- If PR publication is uncertain, the host reconciles before retrying and does not create a duplicate.
+- If the PR exists but the completion comment cannot be confirmed, the run becomes **Partial completion**, retains the PR link and failed stage, and offers **Resume completion comment**.
+- Resume posts only the missing comment. It never reruns implementation and never creates another PR or comment.
+
+## What remains manual
+
+- **PR merge** is always a human review action. Publication does not merge, deploy, or close the Issue.
+- **Refresh graph** is always manual. Issue reads, verification, and reviewed actions do not refresh the retained graph.
+- **Inbox eligibility** is unchanged. The Automation Inbox still lists open `ready-for-agent` Issues and applies its own Run authorization, blocker, claim, and PR rules.
+- **Production rollout** of the Factory Backend, dashboard, and Automation Runtime image remains an operator deployment step.
+
+## Verification evidence and limits
+
+The delivered workflow is verified with scripted GitHub, T3, Provider, and Docker collaborators, real temporary SQLite databases, and real temporary git repositories with a controlled remote. The tests cover the authenticated HTTP routes, graph navigation, latest-main clone/fetch and stale-baseline protection, complete-round and duplicate-submission semantics, operator questions, reviewed Close/Update freshness, run-scoped model enforcement, implementation guards, checks, PR and completion-comment receipts, partial recovery, and restart durability. Repository checks also pin the T3 protocol with fixture Providers and the shared tooling declarations. Dashboard domain tests, typecheck, and lint cover the rendered issue-page states. A synthetic browser check script exercises those states on desktop and mobile with fixture responses; it is not live verification.
+
+Those checks do **not** establish live GitHub writes, live Provider inference, a production Factory Host restart, or hosted Docker/T3 execution. The synthetic browser check uses fixture responses and does not contact GitHub. Any live verification must use disposable authorized resources and be reported separately.
+
+## Related API routes
+
+The authenticated Factory Backend routes are listed in the [Factory Backend API reference](control-plane.md#api-routes). The issue-workspace routes cover Issue detail, session creation and reads, round answers, operator questions, reviewed actions, implementation dispatch, and progress.

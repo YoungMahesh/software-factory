@@ -211,6 +211,34 @@ The repository-scoped list of open GitHub Issues labeled `ready-for-agent`, offe
 **Issue Dependency Graph**:
 The repository-scoped view of all open GitHub Issues and their blocking relationships, regardless of readiness labels. It informs the operator's work selection without authorizing execution.
 
+**Issue Workspace**:
+The internal Factory Dashboard page for one GitHub Issue at `/automations/issues/<number>?repo=<owner/name>`, showing its details, dependency context, Issue Verification Session, reviewed actions, and implementation progress. It is independent of the Automation Inbox and the retained Issue Dependency Graph.
+_Avoid_: Inbox Issue, GitHub Issue view
+
+**Issue Verification Session**:
+The durable analysis of one recorded Issue Version against one recorded latest-main commit, with findings, evidence, question rounds, answers, operator questions, and reviewed proposals. It never implements, edits GitHub, or opens a pull request; implementation is a separate Automation Run started by explicit Implementation Authorization.
+_Avoid_: Verification run, Analysis run (both imply an Automation Run)
+
+**Verification Round**:
+One set of agent questions and the operator's answers for that set within an Issue Verification Session. Rounds are append-only, and every pending question must be answered before the round can be submitted.
+_Avoid_: Q&A turn, clarification message
+
+**Issue Version**:
+The title, body, labels, update time, and fingerprint that an Issue Verification Session recorded and reviewed. A different current fingerprint makes the session's Reviewed Proposal stale.
+_Avoid_: Issue snapshot (unqualified), latest Issue
+
+**Verification Baseline**:
+The latest remote `main` commit recorded for one Issue Verification Session and fixed for that session. A reviewed action rechecks it and requires re-verification when main has moved.
+_Avoid_: Task branch, default branch
+
+**Reviewed Proposal**:
+The findings plus the exact Close explanation or Update title/body payload that an operator reviews before an Issue action. It is not applied until explicitly confirmed, and a changed Issue Version or Verification Baseline makes it stale.
+_Avoid_: Recommendation (the agent's `valid`, `close`, or `update` advice, not the reviewed payload)
+
+**Implementation Authorization**:
+The operator's explicit choice on an Issue Workspace to start one implementation Automation Run from a ready Issue Verification Session, with selected Orchestrator and Subagent Models chosen from supported model options and saved Sign-ins. The selections govern that run without changing the Orchestration Spec or Factory Settings defaults. Implementation Authorization replaces only the Automation Inbox's `ready-for-agent` requirement; the open-Issue, blocker, runtime, claim, active-run, and open-PR guards still apply.
+_Avoid_: `ready-for-agent` label, automatic implementation, unqualified approval
+
 **Awaiting Input**:
 The state of an Automation Run paused for an operator's answer, after which that run can continue.
 

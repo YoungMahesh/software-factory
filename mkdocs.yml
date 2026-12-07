@@ -78,6 +78,7 @@ nav:
   - Application Creation & Deployment: guides/applications.md
   - Connecting Existing Projects: guides/connecting-projects.md
   - Factory Backend: guides/control-plane.md
+  - Issue Verification Workspace: guides/issue-workspace.md
   - Deployment Backend: guides/deployment-backend.md
   - Resource Plane VPS Deployment: guides/resource-plane-deployment.md
   - Object Storage Recovery: guides/storage-recovery.md
@@ -253,6 +254,7 @@ nav:
     - '0164: Manually Refreshed Issue Dependency Graph': adr/0164-manually-refreshed-issue-dependency-graph.md
     - '0165: Snapshot Workspace Target Persistence and Virtualenv Preservation': adr/0165-snapshot-workspace-target-persistence-and-venv-preservation.md
     - '0166: Dashboard Launch Dialogs Share Launch Options': adr/0166-dashboard-launch-dialogs-share-launch-options.md
+    - '0167: Issue Verification Sessions Precede Reviewed GitHub Actions': adr/0167-issue-verification-sessions-precede-reviewed-actions.md
 - Agent Guidelines:
   - Domain Documentation: agents/domain.md
   - Issue Tracker: agents/issue-tracker.md
