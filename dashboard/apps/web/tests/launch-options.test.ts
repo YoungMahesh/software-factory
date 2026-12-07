@@ -54,4 +54,53 @@ describe("the dashboard's Launch Options manifest", () => {
   it("records a Sandbox Feature for every matched option", () => {
     for (const flag of FEATURE_FLAGS) expect(Object.keys(SandboxFeaturesSchema.shape)).toContain(flag);
   });
+
+  it("drives both FreshSandboxModal and SnapshotLaunchModal from the shared launch-options manifest", async () => {
+    const { createElement } = await import("react");
+    const { FreshSandboxModal } = await import("@/components/modals/fresh-sandbox-modal");
+    const { LaunchResultModal } = await import("@/components/modals/launch-result-modal");
+    const { EMPTY_T3_CONNECT } = await import("@/lib/t3-connect");
+    const { renderWithDashboard } = await import("./support/render");
+
+    const freshHtml = renderWithDashboard(
+      createElement(FreshSandboxModal, {
+        open: true,
+        profiles: [{ name: "alpha", active: true }],
+        selectedProfile: "alpha",
+        t3Connect: EMPTY_T3_CONNECT,
+        defaultRepository: "software-factory",
+        onClose: () => {},
+        onToast: () => {},
+        onLaunched: () => {},
+      }),
+    );
+    expect(freshHtml).toContain("Linux VM Sandbox Mode");
+    expect(freshHtml).toContain("Swap base (GB)");
+    expect(freshHtml).toContain("Full Git clone (bypass depth 50 limit)");
+    expect(freshHtml).not.toContain("Integrated Tooling");
+    expect(freshHtml).not.toContain("Modal SDK");
+    expect(freshHtml).not.toContain("SOPS");
+
+    const warnHtml = renderWithDashboard(
+      createElement(LaunchResultModal, {
+        result: {
+          sandbox_id: "sb-q10",
+          app_name: "demo",
+          sandbox_name: "demo-1",
+          t3_persist: false,
+          cloudflare_enabled: true,
+          sops_enabled: false,
+          is_vm: false,
+          launch_config_recorded: false,
+          launch_config_warning: "Database unavailable; snapshots blocked.",
+        },
+        logs: [],
+        onClose: () => {},
+        onViewSandboxes: () => {},
+        onToast: () => {},
+      }),
+    );
+    expect(warnHtml).toContain("Launch Configuration Not Recorded");
+    expect(warnHtml).toContain("Database unavailable; snapshots blocked.");
+  });
 });

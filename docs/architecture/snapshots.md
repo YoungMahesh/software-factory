@@ -17,18 +17,17 @@ The factory default retention is 30 days, and capture timeout is 180 seconds. Bo
 
 The snapshot module records metadata in the named Modal Dict `sandbox-snapshots`, with a local fallback at `~/.modal/sandbox-snapshots.json`. The hosted dashboard can list records, resume images, and delete registry records. Deleting a registry record does not delete the underlying image or its retained data.
 
-New captures record the Source Sandbox's instance name separately from the editable snapshot label when the name can be resolved. This preserves the source name even if the operator gives the snapshot a different label.
+New captures require a complete recorded [Sandbox Launch Configuration](../reference/glossary.md) on the source sandbox (validated before touching Modal), copy it into the snapshot metadata, and record the Source Sandbox's instance name separately from the editable snapshot label when the name can be resolved. Sandboxes whose launch configuration was not recorded cannot be snapshotted (HTTP `409` / CLI error).
 
 ## Resume
 
 ```bash
 modal-sandbox --from-snapshot <image-id> --name resumed-box
-
-# Reuse VM capabilities when appropriate for the saved image.
-modal-sandbox --from-snapshot <image-id> --name resumed-box --vm
 ```
 
-Use `--name` for a standalone restore or `--repo` for a repository launch, never both. Browser tooling is always available. T3 Code starts on port `3775` when it exists in the saved image; an older image without T3 restores without T3 services, and the launch log says T3 is absent. The snapshot is not migrated, and restoring does not rebuild an image with new tooling layers. See [ADR 0152](../adr/0152-t3-code-is-part-of-every-development-sandbox.md).
+Restoring a snapshot preserves the snapshot's retained runtime and tooling settings (`vm`, `memory`, `modal`, `sops`, `react_native`, `metro_port`, `no_cloudflare`, `xfce`, `xfce_port`, `xfce_password`, and `testing`), regardless of later repository default changes. Only the sandbox `name` and destination Modal `profile` remain editable on restore; omitted runtime/tooling fields or matching explicit values are accepted, while conflicting overrides are rejected across the API, dashboard, and CLI. Legacy snapshots captured without a complete launch configuration are marked **Frozen** in the dashboard (Launch Sandbox disabled; Delete remains available) and refused by the backend. See [ADR 0166](../adr/0166-dashboard-launch-dialogs-share-launch-options.md) and [ADR 0152](../adr/0152-t3-code-is-part-of-every-development-sandbox.md).
+
+Browser tooling is always available. T3 Code starts on port `3775` when it exists in the saved image; an older image without T3 restores without T3 services, and the launch log says T3 is absent. The snapshot is not migrated, and restoring does not rebuild an image with new tooling layers.
 
 Startup resolves the saved workspace markers and preserves the existing virtualenv. It skips repository cloning and package installation. Updating `requirements.txt` in the factory therefore affects fresh launches, while a resumed sandbox needs a manual install to acquire new dependencies:
 

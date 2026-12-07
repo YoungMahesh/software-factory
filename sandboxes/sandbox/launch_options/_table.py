@@ -7,7 +7,7 @@ from __future__ import annotations
 
 from sandbox.config import DEFAULT_METRO_PORT, DEFAULT_T3_PORT, DEFAULT_WEB_PORT, DEFAULT_XFCE_PORT
 
-from ._option import EnvVar, LaunchOption, Tunnel, UnconditionalEffect
+from ._option import DashboardControl, EnvVar, LaunchOption, Tunnel, UnconditionalEffect
 from ._stages import Stage
 from ._validate import validate_options
 
@@ -20,6 +20,15 @@ LAUNCH_OPTIONS: tuple[LaunchOption, ...] = (
         "Clone complete Git commit history instead of default shallow clone (--depth 50).",
         env=(EnvVar("FULL_CLONE", _ON),),
         doc='Perform a full Git clone (default is shallow clone with depth 50).',
+        dashboard=DashboardControl(
+            label="Full Git clone (bypass depth 50 limit)",
+            order=20,
+            fresh="editable",
+            snapshot="omitted",
+            fresh_default=False,
+            fresh_scope="repo",
+            retained=False,
+        ),
     ),
     LaunchOption(
         "react_native", "--react-native", "switch", False,
@@ -28,6 +37,14 @@ LAUNCH_OPTIONS: tuple[LaunchOption, ...] = (
         tunnel=Tunnel("metro_port", rank=3), hook="gradle_volumes", match_rank=2,
         stage=(Stage("tooling", "react-native", 20),), image_layers=("react_native",),
         doc='Install Android SDK/NDK, OpenJDK 17, Watchman, and Metro bundler tunnel.',
+        dashboard=DashboardControl(
+            label="React Native",
+            order=70,
+            fresh="hidden",
+            snapshot="readonly",
+            fresh_default=False,
+            retained=True,
+        ),
     ),
     LaunchOption(
         "modal", "--modal", "switch", False,
@@ -35,18 +52,44 @@ LAUNCH_OPTIONS: tuple[LaunchOption, ...] = (
         env=(EnvVar("ENABLE_MODAL", _ON),), match_rank=5,
         stage=(Stage("tooling", "modal", 30),), image_layers=("modal_tooling",),
         doc='Create the sandbox virtualenv, install Modal and requirements.txt, and configure Modal Profiles from required `MODAL_TOKENS`.',
+        dashboard=DashboardControl(
+            label="Modal SDK",
+            order=50,
+            fresh="hidden",
+            snapshot="readonly",
+            fresh_default=False,
+            retained=True,
+            omit_when_hidden_in_fresh=True,
+        ),
     ),
     LaunchOption(
         "profile", "--profile", "value", None,
         "Modal workspace profile to launch the sandbox in and set as active in the sandbox.",
         env=(EnvVar("MODAL_PROFILE", option="profile"),),
         doc='Modal Profile for launch and in-sandbox tooling.',
+        dashboard=DashboardControl(
+            label="Target Modal Profile Workspace",
+            order=10,
+            fresh="editable",
+            snapshot="editable",
+            fresh_default=None,
+            retained=False,
+        ),
     ),
     LaunchOption(
         "metro_port", "--metro-port", "value", DEFAULT_METRO_PORT,
         f"Port for the React Native Metro bundler, only used with --react-native (default: {DEFAULT_METRO_PORT})",
         type=int,
         doc='Metro port, used with `--react-native`.',
+        dashboard=DashboardControl(
+            label="Metro Bundler Port",
+            order=80,
+            fresh="hidden",
+            snapshot="readonly",
+            fresh_default=DEFAULT_METRO_PORT,
+            retained=True,
+            applies_when="react_native",
+        ),
     ),
     LaunchOption(
         "vm", "--vm", "switch", False,
@@ -54,6 +97,15 @@ LAUNCH_OPTIONS: tuple[LaunchOption, ...] = (
         env=(EnvVar("ENABLE_DOCKER", _ON),), hook="vm_swap", match_rank=1,
         stage=(Stage("daemons", "docker", 20),),
         doc='Provision a Linux VM Sandbox with Docker daemon instead of standard container.',
+        dashboard=DashboardControl(
+            label="Linux VM Sandbox Mode",
+            description="Enables virtualized hardware and Docker daemon",
+            order=30,
+            fresh="editable",
+            snapshot="readonly",
+            fresh_default=True,
+            retained=True,
+        ),
     ),
     LaunchOption(
         "memory", "--memory", "value", None,
@@ -62,6 +114,19 @@ LAUNCH_OPTIONS: tuple[LaunchOption, ...] = (
         requires_error=MEMORY_ERROR,
         check_rank=-1,
         doc='With `--vm`, sizes the swapfile to 2 x this value in GB (2 GB by default); VM RAM is burstable up to 16 GB.',
+        dashboard=DashboardControl(
+            label="Swap base (GB)",
+            description="The swapfile is 2 x this value. VM RAM is burstable up to 16 GB.",
+            order=40,
+            fresh="editable",
+            snapshot="readonly",
+            fresh_default=1,
+            retained=True,
+            applies_when="vm",
+            min_value=1,
+            max_value=16,
+            placeholder="1",
+        ),
     ),
     LaunchOption(
         "no_cloudflare", "--no-cloudflare", "switch", False,
@@ -69,6 +134,15 @@ LAUNCH_OPTIONS: tuple[LaunchOption, ...] = (
         env=(EnvVar("ENABLE_CLOUDFLARE", "0"),),
         stage=(Stage("daemons", "cloudflare-tunnel", 10), Stage("tooling", "cloudflare-inspector", 60)),  # on unless this is set
         doc='Disable Cloudflare application ingress; without a tunnel token startup also skips initialization.',
+        dashboard=DashboardControl(
+            label="Cloudflare Tunnel",
+            order=90,
+            fresh="hidden",
+            snapshot="readonly",
+            fresh_default=False,
+            retained=True,
+            inverted_label=True,
+        ),
     ),
     LaunchOption(
         "sops", "--sops", "switch", False,
@@ -76,6 +150,15 @@ LAUNCH_OPTIONS: tuple[LaunchOption, ...] = (
         env=(EnvVar("ENABLE_SOPS", _ON),), match_rank=6,
         stage=(Stage("credentials", "sops", 10),),
         doc='Retain Age private key in `~/.config/sops` for interactive debugging.',
+        dashboard=DashboardControl(
+            label="SOPS",
+            order=60,
+            fresh="hidden",
+            snapshot="readonly",
+            fresh_default=False,
+            retained=True,
+            omit_when_hidden_in_fresh=True,
+        ),
     ),
     LaunchOption(
         "xfce", "--xfce", "switch", False,
@@ -87,16 +170,43 @@ LAUNCH_OPTIONS: tuple[LaunchOption, ...] = (
         tunnel=Tunnel("xfce_port", rank=2, skip_port=DEFAULT_WEB_PORT), implies=("vm",), match_rank=4,
         stage=(Stage("tooling", "xfce-inspector", 70), Stage("services", "xfce-desktop", 10)), image_layers=("xfce",),
         doc='Provision an interactive XFCE 4 desktop and Google Chrome (automatically enforces `--vm`).',
+        dashboard=DashboardControl(
+            label="XFCE Desktop",
+            order=100,
+            fresh="hidden",
+            snapshot="readonly",
+            fresh_default=False,
+            retained=True,
+        ),
     ),
     LaunchOption(
         "xfce_port", "--xfce-port", "value", DEFAULT_XFCE_PORT,
         f"Port for the noVNC web server, only used with --xfce (default: {DEFAULT_XFCE_PORT})", type=int,
         doc='Port for the noVNC websockify desktop bridge.',
+        dashboard=DashboardControl(
+            label="XFCE noVNC Port",
+            order=110,
+            fresh="hidden",
+            snapshot="readonly",
+            fresh_default=DEFAULT_XFCE_PORT,
+            retained=True,
+            applies_when="xfce",
+        ),
     ),
     LaunchOption(
         "xfce_password", "--xfce-password", "value", None,
         "Optional password for VNC / noVNC authentication (defaults to passwordless with auto-connect).",
         doc='Optional password for VNC session authentication (defaults to passwordless).',
+        dashboard=DashboardControl(
+            label="VNC Password",
+            order=120,
+            fresh="hidden",
+            snapshot="readonly",
+            fresh_default=None,
+            retained=True,
+            applies_when="xfce",
+            secret=True,
+        ),
     ),
 )
 

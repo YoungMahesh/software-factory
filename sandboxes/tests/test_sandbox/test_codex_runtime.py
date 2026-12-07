@@ -150,6 +150,19 @@ def test_launcher_provisions_agent_system_defaults_for_fresh_and_restored_sandbo
     monkeypatch.setattr("sandbox.launcher.resolve_factory_credentials", lambda **kw:
                         SimpleNamespace(gh_token=None, extra_env={}))
     monkeypatch.setattr("sandbox._launcher_secrets.build_sandbox_secrets", lambda _, **kwargs: [])
+    if from_snapshot:
+        monkeypatch.setattr(
+            "sandbox.snapshots.get_snapshot",
+            lambda image_id, **_kw: {
+                "image_id": image_id,
+                "launch_config": {
+                    "vm": False, "memory": None, "modal": False, "sops": False,
+                    "react_native": False, "metro_port": 8081, "no_cloudflare": False,
+                    "xfce": False, "xfce_port": 3000, "xfce_password": None,
+                    "testing": False, "repo": None, "github_branch": None,
+                },
+            },
+        )
     launcher = SandboxLauncher(repo_root=tmp_path, build_image_fn=MagicMock(),
                                load_pubkey_fn=lambda: "test-key", resolve_provenance_fn=lambda _: {})
     launcher.launch(LaunchRequest(name="codex-defaults",

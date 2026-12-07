@@ -252,6 +252,7 @@ nav:
     - '0163: Device-local Codex Sign-ins Managed Through Factory Dashboard': adr/0163-device-local-codex-sign-ins.md
     - '0164: Manually Refreshed Issue Dependency Graph': adr/0164-manually-refreshed-issue-dependency-graph.md
     - '0165: Snapshot Workspace Target Persistence and Virtualenv Preservation': adr/0165-snapshot-workspace-target-persistence-and-venv-preservation.md
+    - '0166: Dashboard Launch Dialogs Share Launch Options': adr/0166-dashboard-launch-dialogs-share-launch-options.md
 - Agent Guidelines:
   - Domain Documentation: agents/domain.md
   - Issue Tracker: agents/issue-tracker.md

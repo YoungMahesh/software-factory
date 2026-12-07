@@ -173,6 +173,7 @@ export function FactoryAppGrid({
                     {app.runtime_status === "running" && app.sandbox_id && (
                       <button
                         type="button"
+                        disabled={app.sandbox_snapshotable === false}
                         onClick={() =>
                           onSnapshot({
                             id: app.sandbox_id!,
@@ -180,8 +181,12 @@ export function FactoryAppGrid({
                             profile: app.profile,
                           })
                         }
-                        title="Capture a filesystem snapshot of this sandbox (includes every workspace on it)"
-                        className="px-2.5 py-2 sm:py-1.5 rounded-lg bg-canvas hover:bg-surface-card text-body border border-hairline"
+                        title={
+                          app.sandbox_snapshotable === false
+                            ? "Snapshot unavailable: sandbox lacks a recorded launch configuration (relaunch to enable snapshots)"
+                            : "Capture a filesystem snapshot of this sandbox (includes every workspace on it)"
+                        }
+                        className="px-2.5 py-2 sm:py-1.5 rounded-lg bg-canvas hover:bg-surface-card text-body border border-hairline disabled:opacity-40"
                       >
                         Snapshot Sandbox
                       </button>
@@ -221,15 +226,23 @@ export function FactoryAppGrid({
                       app.snapshot_image_id && (
                         <button
                           type="button"
+                          disabled={app.snapshot_restorable === false}
                           onClick={() =>
                             onResumeSnapshot({
                               image_id: app.snapshot_image_id!,
                               name: app.snapshot_name || app.slug,
                               profile: app.profile,
                               is_vm: app.vm,
+                              launch_config: app.snapshot_launch_config,
+                              restorable: app.snapshot_restorable,
                             })
                           }
-                          className="px-2.5 py-2 sm:py-1.5 rounded-lg bg-canvas hover:bg-surface-card text-primary-active border border-hairline"
+                          title={
+                            app.snapshot_restorable === false
+                              ? "Frozen snapshot: lacks a complete launch configuration and can only be deleted"
+                              : "Launch sandbox from this snapshot"
+                          }
+                          className="px-2.5 py-2 sm:py-1.5 rounded-lg bg-canvas hover:bg-surface-card text-primary-active border border-hairline disabled:opacity-40"
                         >
                           Resume Snapshot
                         </button>

@@ -73,8 +73,18 @@ class TestLaunchRoutesRecordSandboxFeatures(unittest.TestCase):
         rec = self._recorded()
         self.assertEqual((rec.sandbox_id, rec.origin, rec.browser), ("sb-stream", "sandboxes", True))
 
+    @patch("sandbox.snapshots.get_snapshot")
     @patch(LAUNCH)
-    def test_snapshot_launch_records_the_resume_options(self, mock_launch):
+    def test_snapshot_launch_records_the_resume_options(self, mock_launch, mock_get_snapshot):
+        mock_get_snapshot.return_value = {
+            "image_id": "im-1",
+            "launch_config": {
+                "vm": True, "memory": 1, "modal": True, "sops": False,
+                "react_native": False, "metro_port": 8081, "no_cloudflare": False,
+                "xfce": False, "xfce_port": 3000, "xfce_password": None,
+                "testing": False, "repo": None, "github_branch": None,
+            },
+        }
         mock_launch.return_value = (MagicMock(), _response("sb-snap"))
 
         res = self.client.post("/api/snapshots/im-1/launch", json={"name": "resumed", "vm": True, "modal": True, "sops": False})
@@ -83,6 +93,9 @@ class TestLaunchRoutesRecordSandboxFeatures(unittest.TestCase):
         rec = self._recorded()
         self.assertEqual((rec.sandbox_id, rec.origin), ("sb-snap", "snapshot"))
         self.assertEqual((rec.vm, rec.modal, rec.sops, rec.react_native), (True, True, False, False))
+        self.assertIsNotNone(rec.launch_config)
+        self.assertTrue(rec.launch_config.vm)
+        self.assertTrue(rec.launch_config.modal)
 
     @patch(LAUNCH)
     def test_remote_cli_launch_records_features(self, mock_launch):
@@ -109,7 +122,10 @@ class TestLaunchRoutesRecordSandboxFeatures(unittest.TestCase):
             res = self.client.post("/api/sandboxes", json={"mode": "standalone", "name": "demo"})
 
         self.assertEqual(res.status_code, 200)
-        self.assertEqual(res.json()["sandbox_id"], "sb-new")
+        body = res.json()
+        self.assertEqual(body["sandbox_id"], "sb-new")
+        self.assertFalse(body["launch_config_recorded"])
+        self.assertIn("could not be saved", body["launch_config_warning"])
 
 
 if __name__ == "__main__":

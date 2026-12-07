@@ -245,6 +245,13 @@ def display_launch_summary(
         is_vm=data.get("is_vm", False),
     )
 
+    launch_config_warning = data.get("launch_config_warning")
+    if launch_config_warning or data.get("launch_config_recorded") is False:
+        print(
+            f"⚠️  Warning: {launch_config_warning or 'Sandbox launch configuration could not be saved; snapshot capture is blocked.'}",
+            file=sys.stderr,
+        )
+
     if ssh_info and register_ssh:
         instance_name = sandbox_name or app_name
         main_append = getattr(main_mod, "append_ssh_config", None) if main_mod else None

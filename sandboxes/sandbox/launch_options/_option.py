@@ -36,6 +36,27 @@ class Tunnel:
 
 
 @dataclass(frozen=True)
+class DashboardControl:
+    """How a Launch Option behaves in the Fresh Launch and Snapshot Launch dashboard dialogs (ADR 0166)."""
+
+    label: str
+    order: int
+    fresh: Literal["editable", "hidden"] = "hidden"
+    snapshot: Literal["editable", "readonly", "omitted"] = "readonly"
+    fresh_default: bool | int | str | None = None
+    fresh_scope: Literal["all", "repo", "standalone"] = "all"
+    description: str = ""
+    retained: bool = True
+    applies_when: str | None = None
+    min_value: int | None = None
+    max_value: int | None = None
+    placeholder: str | None = None
+    inverted_label: bool = False
+    secret: bool = False
+    omit_when_hidden_in_fresh: bool = False
+
+
+@dataclass(frozen=True)
 class LaunchOption:
     """One thing a Development Sandbox can be launched with (ADR 0150).
 
@@ -74,6 +95,7 @@ class LaunchOption:
     image_layers: tuple[str, ...] = ()
     doc: str = ""
     doc_default: str | None = None
+    dashboard: DashboardControl | None = None
 
     @property
     def flags(self) -> tuple[str, ...]:

@@ -1,7 +1,27 @@
 import { z } from "zod";
 import raw from "./launch-options.json";
 
-/** One Launch Option as `GET /api/launch-options` serves it (ADR 0150): structural facts only. */
+export const DashboardControlSchema = z.object({
+  label: z.string(),
+  description: z.string(),
+  order: z.number().int(),
+  fresh: z.enum(["editable", "hidden"]),
+  snapshot: z.enum(["editable", "readonly", "omitted"]),
+  fresh_default: z.union([z.boolean(), z.number(), z.string(), z.null()]),
+  fresh_scope: z.enum(["all", "repo", "standalone"]),
+  retained: z.boolean(),
+  applies_when: z.string().nullable(),
+  min_value: z.number().int().nullable(),
+  max_value: z.number().int().nullable(),
+  placeholder: z.string().nullable(),
+  inverted_label: z.boolean(),
+  secret: z.boolean(),
+  omit_when_hidden_in_fresh: z.boolean(),
+});
+
+export type DashboardControl = z.infer<typeof DashboardControlSchema>;
+
+/** One Launch Option as `GET /api/launch-options` serves it (ADR 0150, ADR 0166). */
 export const LaunchOptionManifestEntrySchema = z.object({
   name: z.string(),
   flag: z.string(),
@@ -16,6 +36,7 @@ export const LaunchOptionManifestEntrySchema = z.object({
   requires: z.array(z.string()),
   implies: z.array(z.string()),
   conflicts: z.array(z.string()),
+  dashboard: DashboardControlSchema,
 });
 
 export const LaunchOptionsManifestSchema = z.array(LaunchOptionManifestEntrySchema);
@@ -27,6 +48,80 @@ export type LaunchOptionManifestEntry = z.infer<typeof LaunchOptionManifestEntry
  * every launch-option list from this table: feature flags, draft defaults, request fields and payload schemas.
  */
 export const LAUNCH_OPTIONS = LaunchOptionsManifestSchema.parse(raw);
+
+export const LAUNCH_OPTION_NAMES = LAUNCH_OPTIONS.map((option) => option.name);
+
+export const DASHBOARD_ORDERED_OPTIONS = [...LAUNCH_OPTIONS].sort(
+  (a, b) => a.dashboard.order - b.dashboard.order,
+);
+
+export const FRESH_DIALOG_OPTIONS = DASHBOARD_ORDERED_OPTIONS.filter(
+  (option) => option.dashboard.fresh === "editable",
+);
+
+export const SNAPSHOT_EDITABLE_OPTIONS = DASHBOARD_ORDERED_OPTIONS.filter(
+  (option) => option.dashboard.snapshot === "editable",
+);
+
+export const SNAPSHOT_READONLY_OPTIONS = DASHBOARD_ORDERED_OPTIONS.filter(
+  (option) => option.dashboard.snapshot === "readonly",
+);
+
+export const RETAINED_LAUNCH_OPTION_NAMES = DASHBOARD_ORDERED_OPTIONS.filter(
+  (option) => option.dashboard.retained,
+).map((option) => option.name);
+
+export function launchOptionByName(name: string): LaunchOptionManifestEntry | undefined {
+  return LAUNCH_OPTIONS.find((option) => option.name === name);
+}
+
+export type LaunchOptionValues = Record<string, boolean | number | string | null>;
+
+export function initialFreshOptionValues(): LaunchOptionValues {
+  return Object.fromEntries(
+    LAUNCH_OPTIONS.map((option) => [option.name, option.dashboard.fresh_default]),
+  );
+}
+
+export function isOptionApplicable(
+  option: LaunchOptionManifestEntry,
+  values: Record<string, unknown>,
+): boolean {
+  const parent = option.dashboard.applies_when;
+  if (!parent) return true;
+  return Boolean(values[parent]);
+}
+
+export function buildFreshOptionPayload(
+  values: LaunchOptionValues,
+  mode: "repo" | "standalone",
+): LaunchOptionValues {
+  const out: LaunchOptionValues = {};
+  for (const option of LAUNCH_OPTIONS) {
+    const dash = option.dashboard;
+    if (dash.fresh === "hidden") {
+      if (!dash.omit_when_hidden_in_fresh && option.name === "no_cloudflare") {
+        out[option.name] = dash.fresh_default;
+      }
+      continue;
+    }
+    if (dash.fresh_scope !== "all" && dash.fresh_scope !== mode) {
+      if (option.kind === "switch") out[option.name] = false;
+      continue;
+    }
+    if (!isOptionApplicable(option, values)) {
+      out[option.name] = null;
+      continue;
+    }
+    const rawVal = values[option.name];
+    if (option.name === "profile") {
+      out[option.name] = typeof rawVal === "string" && rawVal.trim() ? rawVal : null;
+    } else {
+      out[option.name] = rawVal ?? dash.fresh_default;
+    }
+  }
+  return out;
+}
 
 /** Sandbox Features the Builder matches on, in the backend's match order (ADR 0121, ADR 0150). */
 export const FEATURE_FLAGS = [...LAUNCH_OPTIONS]
