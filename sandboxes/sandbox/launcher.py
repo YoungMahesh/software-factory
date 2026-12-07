@@ -11,8 +11,6 @@ from dataclasses import dataclass
 import os
 from pathlib import Path
 import json
-import secrets
-import subprocess
 from typing import Any, Callable
 import uuid
 
@@ -21,8 +19,7 @@ import base64
 import modal
 
 from sandbox.env_store import (
-    VaultBundle, fetch_vault_env, fetch_vault_env_bundle, fetch_vault_env_raw,
-    fetch_vault_git_identity, parse_env_text, resolve_sandbox_bundle, serialize_env_dict,
+    VaultBundle, parse_env_text, resolve_sandbox_bundle, serialize_env_dict,
 )
 from sandbox import host_config
 from sandbox.provenance import resolve_host_git_identity, resolve_host_software_factory_provenance
@@ -32,7 +29,7 @@ from sandbox.config import (
 )
 from sandbox.profile_pool import sandbox_claims
 from sandbox.core import LaunchRequest, LaunchResponse, validate_launch_request
-from sandbox.launch_options import apply_launch_options, launch_values
+from sandbox.launch_options import apply_launch_options, launch_values, resolve_snapshot_launch_request
 from sandbox._sandbox_startup import STARTUP_READY_CHECK, _sandbox_has_t3, sandbox_startup_args, wait_for_startup
 from sandbox.agent_config._compiler import compile_claude_subagent_model, compile_files, resolve_effective_spec
 from sandbox.formatting import append_ssh_config, generate_ssh_config_snippet
@@ -144,6 +141,8 @@ class SandboxLauncher:
     ) -> RunningSandbox:
         """Provisions a Modal sandbox and executes the post-launch setup pipeline."""
         self._emit_log("▶ Validating launch request...")
+        if req.from_snapshot:
+            req, _ = resolve_snapshot_launch_request(req)
         validate_launch_request(req)
         repo_root = self._resolve_repo_root()
         dotenv_file = repo_root / ".env"

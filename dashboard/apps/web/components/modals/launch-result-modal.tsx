@@ -2,7 +2,7 @@
 
 import { useState } from "react";
 import type { LaunchResponse } from "@dashboard/types";
-import { CheckCircle2, ChevronDown, ChevronRight, Copy, X } from "lucide-react";
+import { AlertTriangle, CheckCircle2, ChevronDown, ChevronRight, Copy, X } from "lucide-react";
 import { copyToClipboard, getLaunchSshCommand, getLaunchSshConfig } from "@/lib/format";
 import { safeT3ConnectMessage } from "@/lib/t3-connect";
 
@@ -59,6 +59,22 @@ export function LaunchResultModal({
         </div>
 
         <div className="space-y-4 text-sm flex-1 min-h-0 overflow-y-auto py-4">
+          {(result.launch_config_recorded === false || result.launch_config_warning) && (
+            <div
+              role="alert"
+              className="p-3 bg-accent-amber/15 border border-accent-amber/40 rounded-xl text-xs text-ink flex items-start gap-2.5"
+            >
+              <AlertTriangle className="w-4 h-4 text-warning flex-shrink-0 mt-0.5" />
+              <div className="space-y-0.5">
+                <div className="font-semibold">Launch Configuration Not Recorded</div>
+                <p className="text-body">
+                  {result.launch_config_warning ||
+                    "This sandbox was left running, but its launch configuration could not be persisted. Snapshot capture is blocked until you relaunch a new sandbox."}
+                </p>
+              </div>
+            </div>
+          )}
+
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 text-xs">
             <div className="bg-surface-soft p-2.5 rounded-lg border border-hairline min-w-0">
               <div className="text-muted">Sandbox ID</div>

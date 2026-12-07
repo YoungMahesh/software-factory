@@ -1,6 +1,6 @@
 # Centralized Organization Credentials and In-Repo Secrets Architecture
 
-**Status**: Accepted (Amends [ADR 0002](0013-unified-sandbox-runner.md))
+**Status**: Accepted (Amends [ADR 0013](0013-unified-sandbox-runner.md))
 
 ## Context
 Previously, repository authentication and environment secrets were bound to individual host-side directories under `secrets/<project>/` (e.g., `secrets/<project>/fetch.env` and `secrets/<project>/env.map`) or `secrets_org/<org>/token`. This model had several limitations:

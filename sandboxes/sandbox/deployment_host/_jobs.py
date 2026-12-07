@@ -4,7 +4,7 @@ from sandbox.deployments._kinds import DISPATCH_FAILURE, DeployKind
 
 
 class HostJobs:
-    """The six verbs of one kind over the SQLite job table, with the surface of the JSON volume ``DeployJobs``."""
+    """The six verbs of one kind over the SQLite job table."""
 
     def __init__(self, store, deploy_kind: DeployKind):
         self._store = store

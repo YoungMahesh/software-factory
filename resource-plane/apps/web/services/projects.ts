@@ -1,5 +1,4 @@
 import { eq, or, sql } from "drizzle-orm";
-import { z } from "zod";
 import { db } from "../db/index";
 import { projects, databases, objectStorages } from "../db/schema";
 import { ensureSystemReady } from "./bootstrap";
@@ -143,25 +142,4 @@ export async function getProject(
 		.limit(1);
 
 	return rows[0] || null;
-}
-
-export const createProjectSchema = z.object({
-	name: z.string().min(1, "Project name is required").max(64),
-	slug: z.string().max(64).optional(),
-	region: z.string().optional(),
-});
-
-export async function listProjectsFn(): Promise<ProjectWithStats[]> {
-	return listProjects();
-}
-
-export async function getProjectFn(opts: { data: string } | string): Promise<ProjectWithStats> {
-	const idOrSlug = typeof opts === "object" && opts !== null && "data" in opts ? opts.data : opts;
-	const p = await getProject(idOrSlug);
-	if (!p) throw new Error("Project not found");
-	return p;
-}
-
-export async function createProjectFn(opts: { data: { name: string; slug?: string; region?: string } }): Promise<Project> {
-	return createProject(opts.data);
 }

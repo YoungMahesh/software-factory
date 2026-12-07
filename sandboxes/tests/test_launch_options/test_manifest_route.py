@@ -66,3 +66,33 @@ def test_matched_options_expose_the_feature_and_its_match_order(client):
 
 def test_manifest_stays_readable_during_maintenance():
     assert _admission.is_read_only_http_request("GET", URL)
+
+
+def test_dashboard_manifest_projection_stays_in_sync_and_declares_dialog_metadata(tmp_path):
+    from pathlib import Path
+    from sandbox.launch_options import (
+        DASHBOARD_MANIFEST_REL_PATH,
+        FACTORY_REPOSITORY_TOOLING,
+        check_dashboard_manifest,
+        render_dashboard_manifest_json,
+    )
+
+    repo_root = Path(__file__).resolve().parents[3]
+    assert check_dashboard_manifest(repo_root) is None
+
+    stale_file = tmp_path / DASHBOARD_MANIFEST_REL_PATH
+    stale_file.parent.mkdir(parents=True)
+    stale_file.write_text("[]\n", encoding="utf-8")
+    drift = check_dashboard_manifest(tmp_path)
+    assert drift is not None and "stale" in drift
+
+    rows = {row["name"]: row for row in __import__("json").loads(render_dashboard_manifest_json())}
+    for tool in FACTORY_REPOSITORY_TOOLING:
+        assert rows[tool]["dashboard"]["fresh"] == "hidden"
+        assert rows[tool]["dashboard"]["omit_when_hidden_in_fresh"] is True
+        assert rows[tool]["dashboard"]["snapshot"] == "readonly"
+        assert rows[tool]["dashboard"]["retained"] is True
+    assert rows["full_clone"]["dashboard"]["fresh_scope"] == "repo"
+    assert rows["full_clone"]["dashboard"]["snapshot"] == "omitted"
+    assert rows["profile"]["dashboard"]["fresh"] == "editable"
+    assert rows["profile"]["dashboard"]["snapshot"] == "editable"

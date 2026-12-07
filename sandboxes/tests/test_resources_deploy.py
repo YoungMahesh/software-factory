@@ -2,17 +2,13 @@
 
 from __future__ import annotations
 
-from datetime import datetime, timedelta, timezone
-import os
 from pathlib import Path
-from unittest.mock import Mock, patch
+from unittest.mock import Mock
 
 import pytest
 
-from sandbox.dashboard_self_deploy import DashboardDeployConflictError
-from sandbox.deployments._state import DeploymentState
+from sandbox.deployment_host._store import DeploymentStore
 from sandbox.resources_deploy import (
-    ResourcesDeployConflictError,
     ResourcesDeployRecord,
     execute_resources_deploy,
     redact_deploy_log_line,
@@ -27,10 +23,13 @@ OLD_COMMIT = "d" * 40
 def store(tmp_path, monkeypatch):
     monkeypatch.delenv("GHCR_TOKEN", raising=False)
     monkeypatch.delenv("GHCR_USERNAME", raising=False)
-    return DeploymentState(root_dir=tmp_path)
+    host_store = DeploymentStore(root_dir=tmp_path)
+    host_store.set_submissions(True)
+    host_store.set_enabled(True)
+    return host_store
 
 
-def _create_job(store: DeploymentState, commit: str = COMMIT) -> ResourcesDeployRecord:
+def _create_job(store: DeploymentStore, commit: str = COMMIT) -> ResourcesDeployRecord:
     rec = store.jobs("resources").create()
     return store.jobs("resources").update(rec.deploy_id, commit=commit, commit_short=commit[:7])
 
@@ -56,13 +55,13 @@ def _fake_checkout(dest: Path, _commit: str, _values: dict[str, str]) -> Path:
     return dest
 
 
-def test_resources_deploy_stale_timeout_and_mutual_exclusion(store):
+def test_resources_deploy_mutual_exclusion(store):
     res = _create_job(store)
     assert res.deploy_id.startswith("res-")
 
-    with pytest.raises(ResourcesDeployConflictError):
+    with pytest.raises(RuntimeError):
         store.jobs("resources").create()
-    with pytest.raises(DashboardDeployConflictError):
+    with pytest.raises(RuntimeError):
         store.jobs("dashboard").create()
 
     # Factory Docs deployments stay independent of Resources Dashboard deployments.
@@ -70,18 +69,12 @@ def test_resources_deploy_stale_timeout_and_mutual_exclusion(store):
     assert docs.deploy_id.startswith("docs-")
     store.jobs("docs").update(docs.deploy_id, status="ready")
 
-    # Active non-stale resources deploy blocks upgrade.
-    with pytest.raises(RuntimeError, match="Wait for deployment"):
-        store.begin_upgrade()
-
-    # Stale resources deploy (>20 minutes old) unblocks new resources and dashboard deploys.
-    stale_ts = (datetime.now(timezone.utc) - timedelta(minutes=25)).isoformat()
-    store.jobs("resources").update(res.deploy_id, status="building", updated_at=stale_ts)
+    store.jobs("resources").update(res.deploy_id, status="ready")
     dash = store.jobs("dashboard").create()
     assert dash.deploy_id.startswith("dash-")
 
     # Active dashboard deploy blocks resources deploy until terminal.
-    with pytest.raises(ResourcesDeployConflictError, match="Factory Dashboard"):
+    with pytest.raises(RuntimeError):
         store.jobs("resources").create()
     store.jobs("dashboard").update(dash.deploy_id, status="ready")
 
@@ -90,8 +83,8 @@ def test_resources_deploy_stale_timeout_and_mutual_exclusion(store):
 
 
 def test_upgrade_gate_blocks_resources_deploy(store):
-    store.begin_upgrade()
-    with pytest.raises(ResourcesDeployConflictError, match="upgraded"):
+    store.close_admission("deployment-backend-upgrade")
+    with pytest.raises(RuntimeError):
         store.jobs("resources").create()
 
 

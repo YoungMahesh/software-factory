@@ -1,11 +1,17 @@
 "use client";
 
 import { useState } from "react";
-import type { LaunchResponse, ProfileInfo } from "@dashboard/types";
-import { Loader2, Play, X } from "lucide-react";
+import {
+  isSnapshotRestorable,
+  type LaunchResponse,
+  type ProfileInfo,
+  type SandboxLaunchConfig,
+} from "@dashboard/types";
+import { AlertTriangle, Loader2, Play, X } from "lucide-react";
 import { extractApiError } from "@/lib/format";
 import { BlockedNotice } from "@/components/blocked-notice";
 import { useBlockedReason } from "@/hooks/use-setup-checklist";
+import { ProfileOptionSelect, SnapshotRetainedConfig } from "./launch-option-controls";
 
 export interface SnapshotLaunchTarget {
   image_id: string;
@@ -13,6 +19,8 @@ export interface SnapshotLaunchTarget {
   source_sandbox_name?: string | null;
   profile?: string | null;
   is_vm?: boolean;
+  launch_config?: SandboxLaunchConfig | null;
+  restorable?: boolean;
 }
 
 export interface SnapshotLaunchModalProps {
@@ -73,19 +81,16 @@ function SnapshotLaunchModalContent({
 }: SnapshotLaunchModalProps & { target: SnapshotLaunchTarget }) {
   const launchBlocked = useBlockedReason("launch-sandbox") !== null;
   const activeProf = profiles.find((p) => p.active)?.name || profiles[0]?.name || "";
-  const isVm = Boolean(target.is_vm);
+  const restorable = isSnapshotRestorable(target);
 
   const [profile, setProfile] = useState(
     target.profile || (selectedProfile !== "all" ? selectedProfile : activeProf),
   );
   const [name, setName] = useState(deriveLaunchName(target));
-  const [vm, setVm] = useState(isVm);
-  const [memory, setMemory] = useState<number | null>(isVm ? 1 : null);
-  const [modalSdk, setModalSdk] = useState(true);
-  const [sops, setSops] = useState(true);
   const [submitting, setSubmitting] = useState(false);
 
   async function handleLaunch() {
+    if (!restorable || submitting || launchBlocked) return;
     setSubmitting(true);
     try {
       const res = await fetch(`/api/snapshots/${encodeURIComponent(target.image_id)}/launch`, {
@@ -94,10 +99,6 @@ function SnapshotLaunchModalContent({
         body: JSON.stringify({
           profile: profile || null,
           name: name.trim() || deriveLaunchName(target),
-          vm,
-          memory: vm ? memory : null,
-          sops,
-          modal: modalSdk,
         }),
       });
       if (!res.ok) {
@@ -147,23 +148,7 @@ function SnapshotLaunchModalContent({
         </div>
 
         <div className="space-y-4 flex-1 min-h-0 overflow-y-auto py-4">
-          <div>
-            <label className="block text-xs font-medium text-muted mb-1">
-              Target Modal Profile Workspace
-            </label>
-            <select
-              value={profile}
-              onChange={(e) => setProfile(e.target.value)}
-              className="w-full bg-surface-soft border border-hairline rounded-lg px-3 py-2 text-base sm:text-sm text-ink focus:outline-none focus:border-primary"
-            >
-              {profiles.map((p) => (
-                <option key={p.name} value={p.name}>
-                  {p.name}
-                  {p.active ? " (active)" : ""}
-                </option>
-              ))}
-            </select>
-          </div>
+          <ProfileOptionSelect profiles={profiles} value={profile} onChange={setProfile} />
 
           <div>
             <label className="block text-xs font-medium text-muted mb-1">
@@ -185,76 +170,31 @@ function SnapshotLaunchModalContent({
               type="text"
               value={name}
               onChange={(e) => setName(e.target.value)}
+              disabled={!restorable}
               placeholder="sandbox-name"
-              className="w-full bg-surface-soft border border-hairline rounded-lg px-3 py-2 text-base sm:text-sm text-ink focus:outline-none focus:border-primary"
+              className={`w-full bg-surface-soft border border-hairline rounded-lg px-3 py-2 text-base sm:text-sm text-ink focus:outline-none focus:border-primary ${
+                restorable ? "" : "opacity-50 cursor-not-allowed"
+              }`}
             />
           </div>
 
-          <div className="p-3 bg-surface-soft border border-hairline rounded-xl space-y-2">
-            <label className="flex items-center justify-between gap-3 text-xs text-ink cursor-pointer select-none">
-              <div>
-                <div className="font-medium">Linux VM Sandbox Mode</div>
-                <div className="text-muted text-[11px]">
-                  Enables virtualized hardware and Docker daemon
-                </div>
-              </div>
-              <input
-                type="checkbox"
-                checked={vm}
-                onChange={(e) => {
-                  const checked = e.target.checked;
-                  setVm(checked);
-                  if (checked && !memory) setMemory(1);
-                }}
-                className="rounded border-hairline text-primary focus:ring-0 flex-shrink-0"
-              />
-            </label>
-            {vm && (
-              <div className="pt-2 border-t border-hairline">
-                <label className="block text-[11px] font-medium text-muted mb-1">
-                  Swap base (GB)
-                </label>
-                <input
-                  type="number"
-                  min={1}
-                  max={16}
-                  value={memory ?? ""}
-                  onChange={(e) =>
-                    setMemory(e.target.value ? Number.parseInt(e.target.value, 10) : null)
-                  }
-                  placeholder="1"
-                  className="w-full sm:w-24 bg-canvas border border-hairline rounded px-2.5 py-1.5 sm:py-1 text-base sm:text-xs text-ink"
-                />
-                <p className="text-[11px] text-muted mt-1">
-                  The swapfile is 2 x this value. VM RAM is burstable up to 16 GB.
+          {restorable && target.launch_config ? (
+            <SnapshotRetainedConfig launchConfig={target.launch_config} />
+          ) : (
+            <div
+              role="alert"
+              className="p-3 bg-accent-amber/15 border border-accent-amber/40 rounded-xl text-xs text-ink flex items-start gap-2.5"
+            >
+              <AlertTriangle className="w-4 h-4 text-warning flex-shrink-0 mt-0.5" />
+              <div className="space-y-0.5">
+                <div className="font-semibold">Frozen Legacy Snapshot</div>
+                <p className="text-body">
+                  This snapshot has no complete launch configuration and can no longer be launched.
+                  Delete it from the Snapshots view when ready.
                 </p>
               </div>
-            )}
-          </div>
-
-          <div className="space-y-2">
-            <span className="block text-xs font-medium text-muted">Integrated Tooling</span>
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 text-xs text-ink">
-              <label className="flex items-center gap-2 bg-surface-soft p-2.5 rounded-lg border border-hairline cursor-pointer">
-                <input
-                  type="checkbox"
-                  checked={modalSdk}
-                  onChange={(e) => setModalSdk(e.target.checked)}
-                  className="rounded border-hairline text-primary focus:ring-0"
-                />
-                <span>Modal SDK</span>
-              </label>
-              <label className="flex items-center gap-2 bg-surface-soft p-2.5 rounded-lg border border-hairline cursor-pointer">
-                <input
-                  type="checkbox"
-                  checked={sops}
-                  onChange={(e) => setSops(e.target.checked)}
-                  className="rounded border-hairline text-primary focus:ring-0"
-                />
-                <span>SOPS</span>
-              </label>
             </div>
-          </div>
+          )}
         </div>
 
         <BlockedNotice featureId="launch-sandbox" className="pt-2" />
@@ -270,7 +210,7 @@ function SnapshotLaunchModalContent({
           </button>
           <button
             type="button"
-            disabled={submitting || launchBlocked}
+            disabled={submitting || launchBlocked || !restorable}
             onClick={() => void handleLaunch()}
             className="w-full sm:w-auto inline-flex items-center justify-center px-4 py-2.5 sm:py-2 rounded-lg bg-primary hover:bg-primary-active text-sm font-medium text-on-primary shadow-sm disabled:opacity-50"
           >

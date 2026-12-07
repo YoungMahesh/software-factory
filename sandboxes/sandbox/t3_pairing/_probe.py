@@ -11,8 +11,6 @@ from sandbox.core import DEFAULT_T3_PORT
 logger = logging.getLogger(__name__)
 
 T3_BASE_DIR = "/root/.t3"
-T3_PAIRING_FILE = "/tmp/t3-pairing.json"
-T3_PAIRING_LINKS_FILE = "/tmp/t3-pairing-links.json"
 
 # Reads T3 server runtime, public URL, file-stored tokens, and statev2.sqlite auth_pairing_links in one exec.
 # Reading statev2.sqlite gives authoritative consumed_at/revoked_at/expires_at and catches `t3 pair` CLI tokens,

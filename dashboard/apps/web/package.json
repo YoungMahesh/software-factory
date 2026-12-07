@@ -11,9 +11,9 @@
     "test": "vitest run"
   },
   "dependencies": {
-    "@dashboard/theme": "workspace:*",
     "@dashboard/types": "workspace:*",
     "lucide-react": "^1.77.0",
+    "mermaid": "^12.4.1",
     "next": "16.3.4",
     "react": "19.2.8",
     "react-dom": "19.2.8",

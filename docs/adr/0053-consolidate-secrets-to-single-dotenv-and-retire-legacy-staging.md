@@ -1,6 +1,6 @@
 # Consolidate Secrets to Single .env and Retire Legacy Staging
 
-**Status**: Accepted (Amends [ADR 0005](0011-shared-workspace-secret-share0-for-age-private-key.md), [ADR 0038](0038-centralized-org-credentials-and-in-repo-secrets.md), [ADR 0043](0043-sandbox-dot-directories-for-secrets-and-scripts.md), and [ADR 0005](0051-control-plane-secret-staging-and-credential-validation.md))
+**Status**: Accepted (Amends [ADR 0011](0011-shared-workspace-secret-share0-for-age-private-key.md), [ADR 0038](0038-centralized-org-credentials-and-in-repo-secrets.md), [ADR 0043](0043-sandbox-dot-directories-for-secrets-and-scripts.md), and [ADR 0051](0051-control-plane-secret-staging-and-credential-validation.md)) **Amended by**: [ADR 0130](0130-host-configuration-in-the-factory-dashboard.md) — runtime configuration moved to Host Configuration; `.env` is bootstrap-only.
 
 We consolidate all factory control plane credentials, single-organization GitHub tokens, ingress tokens, and AI tooling credentials into a single root `.env` configuration file (templated via `.env.example`), inject them as native container process environment variables via Modal Secrets, and retire the legacy `secrets/` directory and in-image secret staging.
 

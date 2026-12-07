@@ -5,7 +5,6 @@ from __future__ import annotations
 import base64
 import json
 import os
-import re
 import subprocess
 import urllib.error
 import urllib.parse
@@ -52,14 +51,6 @@ class GitHubPushResult:
     default_branch: str | None
     project_commit: str | None
     default_branch_commit: str | None
-
-
-def sanitize_db_name(project_name: str) -> str:
-    """Derives a safe PostgreSQL database identifier from project_name."""
-    cleaned = re.sub(r"[^a-z0-9]+", "_", project_name.strip().lower()).strip("_") or "app_db"
-    if cleaned[0].isdigit():
-        cleaned = f"app_{cleaned}"
-    return cleaned[:48]
 
 
 def _github_api_request(

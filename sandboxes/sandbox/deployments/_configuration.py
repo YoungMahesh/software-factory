@@ -34,10 +34,6 @@ def configuration() -> dict[str, str]:
     return values
 
 
-def snapshot_root() -> Path:
-    return Path(os.environ.get("FACTORY_DEPLOYMENT_SNAPSHOT_DIR", "/snapshots"))
-
-
 def load_snapshot(config_id: str) -> dict[str, str]:
     from sandbox.deployment_host._snapshots import SnapshotStore
     return SnapshotStore().get(config_id)

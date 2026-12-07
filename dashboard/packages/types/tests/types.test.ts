@@ -20,6 +20,14 @@ import {
   ScratchpadDeleteResponseSchema,
   ScratchpadNoteDetailViewSchema,
   SnapshotSummarySchema,
+  SandboxLaunchConfigSchema,
+  isSnapshotRestorable,
+  FRESH_DIALOG_OPTIONS,
+  SNAPSHOT_READONLY_OPTIONS,
+  SNAPSHOT_EDITABLE_OPTIONS,
+  RETAINED_LAUNCH_OPTION_NAMES,
+  initialFreshOptionValues,
+  buildFreshOptionPayload,
   HostConfigRemoveResponseSchema,
   HostConfigViewSchema,
   StoredModalProfilesViewSchema,
@@ -299,5 +307,46 @@ describe("@dashboard/types Zod contracts", () => {
     expect(report.tools[0].hint).toBe("Install it.");
     expect(ToolsReportSchema.parse({ available: false, generated_at: null, tools: [] }).tools).toEqual([]);
     expect(ToolsReportSchema.safeParse({ available: true, generated_at: null, tools: [{ name: "x", tier: "detected", status: "odd", detail: "" }] }).success).toBe(false);
+  });
+
+  it("derives fresh and snapshot dialog options and validates SnapshotLaunchConfig restorability", () => {
+    expect(FRESH_DIALOG_OPTIONS.map((o) => o.name)).toEqual(["profile", "full_clone", "vm", "memory"]);
+    expect(SNAPSHOT_EDITABLE_OPTIONS.map((o) => o.name)).toEqual(["profile"]);
+    expect(SNAPSHOT_READONLY_OPTIONS.map((o) => o.name)).toEqual(RETAINED_LAUNCH_OPTION_NAMES);
+    expect(SNAPSHOT_READONLY_OPTIONS.map((o) => o.name)).toContain("modal");
+    expect(SNAPSHOT_READONLY_OPTIONS.map((o) => o.name)).toContain("sops");
+
+    const init = initialFreshOptionValues();
+    const repoPayload = buildFreshOptionPayload({ ...init, full_clone: true, profile: "work" }, "repo");
+    expect(repoPayload).not.toHaveProperty("modal");
+    expect(repoPayload).not.toHaveProperty("sops");
+    expect(repoPayload.vm).toBe(true);
+    expect(repoPayload.memory).toBe(1);
+    expect(repoPayload.full_clone).toBe(true);
+
+    const standalonePayload = buildFreshOptionPayload({ ...init, vm: false, full_clone: true }, "standalone");
+    expect(standalonePayload.full_clone).toBe(false);
+    expect(standalonePayload.memory).toBeNull();
+
+    const validConfig = SandboxLaunchConfigSchema.parse({
+      vm: true,
+      memory: 2,
+      modal: true,
+      sops: false,
+      react_native: false,
+      metro_port: 8081,
+      no_cloudflare: false,
+      xfce: false,
+      xfce_port: 3000,
+      xfce_password: null,
+      xfce_password_configured: false,
+      testing: false,
+      repo: "software-factory",
+      github_branch: "main",
+    });
+    expect(isSnapshotRestorable({ launch_config: validConfig, restorable: true })).toBe(true);
+    expect(isSnapshotRestorable({ launch_config: null, restorable: false })).toBe(false);
+    expect(isSnapshotRestorable({ launch_config: validConfig, restorable: false })).toBe(false);
+    expect(isSnapshotRestorable({})).toBe(false);
   });
 });

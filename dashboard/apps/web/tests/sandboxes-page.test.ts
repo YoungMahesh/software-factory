@@ -57,4 +57,50 @@ describe("Sandboxes page", () => {
     );
     expect(html).toMatch(/aria-label="Link sb-1 to T3 Connect"[^>]*disabled/);
   });
+
+  it("disables Snapshot on running sandboxes missing a recorded launch_config and enables it when present", () => {
+    const recordedSandbox = {
+      id: "sb-recorded",
+      name: "Recorded",
+      running: true,
+      profile: "alpha",
+      features: {
+        sandbox_id: "sb-recorded",
+        launch_config: {
+          vm: true,
+          memory: 1,
+          modal: false,
+          sops: false,
+          react_native: false,
+          metro_port: 8081,
+          no_cloudflare: false,
+          xfce: false,
+          xfce_port: 3000,
+          xfce_password: null,
+          testing: false,
+          repo: "software-factory",
+          github_branch: "main",
+        },
+      },
+    };
+    const legacySandbox = {
+      id: "sb-legacy",
+      name: "Legacy",
+      running: true,
+      profile: "alpha",
+      features: null,
+    };
+    const html = renderWithDashboard(
+      createElement(SandboxesPage),
+      createDashboard({
+        path: "/sandboxes",
+        initial: { inventory: { sandboxes: [recordedSandbox, legacySandbox] as never } },
+      }),
+    );
+    const blockedBtns = html.match(/<button[^>]*disabled=""[^>]*title="Snapshot unavailable: sandbox lacks a recorded launch configuration[^"]*"[^>]*>/g) ?? [];
+    const enabledBtns = html.match(/<button[^>]*title="Capture a filesystem snapshot"[^>]*>/g) ?? [];
+    expect(blockedBtns.length).toBeGreaterThanOrEqual(2);
+    expect(enabledBtns.length).toBeGreaterThanOrEqual(2);
+    for (const btn of enabledBtns) expect(btn).not.toMatch(/\sdisabled=/);
+  });
 });

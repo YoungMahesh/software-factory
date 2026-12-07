@@ -132,6 +132,43 @@ class TestSnapshotRunnerExecution(unittest.TestCase):
     from accidentally writing fixture image IDs into the live modal.Dict registry.
     """
 
+    def setUp(self):
+        from sandbox.apps._features import SandboxFeatures
+        from sandbox.apps._store import get_default_store
+        from sandbox.launch_options import SandboxLaunchConfiguration
+
+        store = get_default_store()
+        for sid, is_vm in (
+            ("sb-test-123", False),
+            ("sb-vm-123", True),
+            ("sb-999", False),
+            ("sb-restored", False),
+            ("sb-without-t3", False),
+            ("sb-source", False),
+        ):
+            store.record_sandbox_features(
+                SandboxFeatures(
+                    sandbox_id=sid,
+                    sandbox_name=sid,
+                    vm=is_vm,
+                    launch_config=SandboxLaunchConfiguration(
+                        vm=is_vm,
+                        memory=1 if is_vm else None,
+                        modal=False,
+                        sops=False,
+                        react_native=False,
+                        metro_port=8081,
+                        no_cloudflare=False,
+                        xfce=False,
+                        xfce_port=3000,
+                        xfce_password=None,
+                        testing=False,
+                        repo=None,
+                        github_branch=None,
+                    ),
+                )
+            )
+
     @patch("modal.Sandbox.from_id")
     def test_capture_snapshot_invokes_sync_and_snapshot_filesystem(self, mock_from_id, mock_record):
         import io
@@ -250,6 +287,8 @@ class TestSnapshotRunnerExecution(unittest.TestCase):
         res = capture_sandbox_snapshot("sb-999", ttl_days=15, name="custom-name", profile="test-prof")
         self.assertEqual(res.image_id, "im-catalog-123")
         self.assertEqual(res.name, "custom-name")
+        from sandbox.launch_options import SandboxLaunchConfiguration
+
         mock_record.assert_called_once_with(
             image_id="im-catalog-123",
             sandbox_id="sb-999",
@@ -261,6 +300,21 @@ class TestSnapshotRunnerExecution(unittest.TestCase):
             profile="test-prof",
             store_name="sandbox-snapshots",
             has_t3=None,
+            launch_config=SandboxLaunchConfiguration(
+                vm=False,
+                memory=None,
+                modal=False,
+                sops=False,
+                react_native=False,
+                metro_port=8081,
+                no_cloudflare=False,
+                xfce=False,
+                xfce_port=3000,
+                xfce_password=None,
+                testing=False,
+                repo=None,
+                github_branch=None,
+            ),
         )
 
     @patch("sandbox.snapshots._get_modal_dict", return_value=None)
@@ -351,7 +405,19 @@ class TestSnapshotRunnerExecution(unittest.TestCase):
         parser = create_parser()
         args = parser.parse_args(["--from-snapshot", "im-snap-123", "--name", "my-restored-app"])
 
-        run_sandbox_launch(args)
+        with patch(
+            "sandbox.snapshots.get_snapshot",
+            return_value={
+                "image_id": "im-snap-123",
+                "launch_config": {
+                    "vm": False, "memory": None, "modal": False, "sops": False,
+                    "react_native": False, "metro_port": 8081, "no_cloudflare": False,
+                    "xfce": False, "xfce_port": 3000, "xfce_password": None,
+                    "testing": False, "repo": None, "github_branch": None,
+                },
+            },
+        ):
+            run_sandbox_launch(args)
 
         mock_build_image.assert_not_called()
         mock_image_from_id.assert_called_once_with("im-snap-123")
@@ -397,7 +463,19 @@ class TestSnapshotRunnerExecution(unittest.TestCase):
             parser = create_parser()
             args = parser.parse_args(["--from-snapshot", "im-snap-456", "-r", "my-repo"])
 
-            run_sandbox_launch(args, repo_root=Path(tmp_secrets))
+            with patch(
+                "sandbox.snapshots.get_snapshot",
+                return_value={
+                    "image_id": "im-snap-456",
+                    "launch_config": {
+                        "vm": False, "memory": None, "modal": False, "sops": False,
+                        "react_native": False, "metro_port": 8081, "no_cloudflare": False,
+                        "xfce": False, "xfce_port": 3000, "xfce_password": None,
+                        "testing": False, "repo": "my-repo", "github_branch": "main",
+                    },
+                },
+            ):
+                run_sandbox_launch(args, repo_root=Path(tmp_secrets))
 
         mock_build_image.assert_not_called()
         mock_image_from_id.assert_called_once_with("im-snap-456")

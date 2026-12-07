@@ -2,20 +2,15 @@
 
 import {
   createProject,
-  listProjects,
-  getProject,
 } from "@/services/projects";
 import {
   createDatabase,
   deleteDatabase,
-  listDatabases,
   resetDatabasePassword,
-  getDatabaseCredentials,
 } from "@/services/databases";
 import {
   createObjectStorage,
   deleteObjectStorage,
-  listObjectStorages,
   getStorageCredentials,
 } from "@/services/storage";
 import { executeSqlQuery, type SqlExecutionResult } from "@/services/scratchpad";
@@ -32,7 +27,6 @@ import {
   deleteRawConfFile,
   deleteStructuredRoute,
   getIngressSnapshot,
-  getIngressSummary,
   reloadCurrentIngress,
   saveRawConfFile,
   saveStructuredRoute,
@@ -41,7 +35,6 @@ import {
   type DeleteConfFileInput,
   type IngressMutationResult,
   type IngressSnapshot,
-  type IngressSummary,
   type SaveRawConfFileInput,
   type SaveStructuredRouteInput,
 } from "@/services/ingress";
@@ -53,16 +46,6 @@ export async function createProjectFn(opts: { data: { name: string; slug?: strin
 
 export async function createDatabaseFn(opts: { data: { projectId: string; name: string } }) {
   return createDatabase(opts.data);
-}
-
-export async function listDatabasesFn(opts: { data: { projectId: string } } | string) {
-  const projectId = typeof opts === "string" ? opts : opts.data.projectId;
-  return listDatabases(projectId);
-}
-
-export async function getDatabaseCredentialsFn(opts: { data: { databaseId: string } } | string) {
-  const databaseId = typeof opts === "string" ? opts : opts.data.databaseId;
-  return getDatabaseCredentials(databaseId);
 }
 
 export async function resetDatabasePasswordFn(opts: { data: { databaseId: string; newPassword?: string } } | string) {
@@ -77,11 +60,6 @@ export async function deleteDatabaseFn(opts: { data: { databaseId: string } } | 
 
 export async function createObjectStorageFn(opts: { data: { projectId: string; bucketName: string } }) {
   return createObjectStorage(opts.data);
-}
-
-export async function listObjectStoragesFn(opts: { data: string } | string) {
-  const projectId = typeof opts === "string" ? opts : opts.data;
-  return listObjectStorages(projectId);
 }
 
 export async function getStorageCredentialsFn(opts: { data: string } | string) {
@@ -117,10 +95,6 @@ export async function getObjectContentFn(opts: { data: { storageId: string; key:
 
 export async function getIngressSnapshotFn(): Promise<IngressSnapshot> {
   return getIngressSnapshot();
-}
-
-export async function getIngressSummaryFn(): Promise<IngressSummary> {
-  return getIngressSummary();
 }
 
 export async function validateIngressFn(): Promise<{ valid: boolean; message: string }> {

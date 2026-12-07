@@ -1,6 +1,6 @@
 # Factory State About a Project Lives Only in the Central Config Store
 
-**Status**: Accepted design; implementation pending. Extends [ADR 0102](0102-factory-project-inventory-and-app-template-releases.md) and [ADR 0093](0093-central-config-store-and-dashboard-scratchpad.md).
+**Status**: Accepted; implementation present; rollout/release remains operator-gated. Extends [ADR 0102](0102-factory-project-inventory-and-app-template-releases.md) and [ADR 0093](0093-central-config-store-and-dashboard-scratchpad.md).
 
 Everything Software Factory records about a connected Factory Project lives in the Central Config Store, in its Project Feature Manifest. Connected repositories carry no factory declaration, marker or manifest file. The rule behind it: nothing goes into a project's repository unless it gives the project value.
 

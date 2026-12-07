@@ -1,10 +1,28 @@
 import { createElement } from "react";
 import { describe, expect, it, vi } from "vitest";
+import type { SandboxLaunchConfig } from "@dashboard/types";
 import {
   SnapshotLaunchModal,
   type SnapshotLaunchTarget,
 } from "@/components/modals/snapshot-launch-modal";
 import { renderWithDashboard } from "./support/render";
+
+const sampleConfig: SandboxLaunchConfig = {
+  vm: true,
+  memory: 2,
+  modal: false,
+  sops: true,
+  react_native: false,
+  metro_port: 8081,
+  no_cloudflare: false,
+  xfce: false,
+  xfce_port: 3000,
+  xfce_password: null,
+  xfce_password_configured: false,
+  testing: false,
+  repo: "software-factory",
+  github_branch: "main",
+};
 
 describe("snapshot launch name", () => {
   it.each([
@@ -21,7 +39,7 @@ describe("snapshot launch name", () => {
     "prefills an editable name from %j",
     (metadata, expected) => {
       const html = renderWithDashboard(createElement(SnapshotLaunchModal, {
-        target: { image_id: "im-1234567890", ...metadata },
+        target: { image_id: "im-1234567890", launch_config: sampleConfig, ...metadata },
         profiles: [], selectedProfile: "all",
         onClose: vi.fn(), onToast: vi.fn(), onLaunched: vi.fn(),
       }));
@@ -33,13 +51,28 @@ describe("snapshot launch name", () => {
 });
 
 describe("snapshot launch controls", () => {
-  it("does not offer T3 as a selectable snapshot launch feature", () => {
+  it("does not offer T3 or Integrated Tooling checkboxes and shows retained settings read-only", () => {
     const html = renderWithDashboard(createElement(SnapshotLaunchModal, {
-      target: { image_id: "im-1234567890", name: "golden" },
+      target: { image_id: "im-1234567890", name: "golden", launch_config: sampleConfig },
       profiles: [], selectedProfile: "all",
       onClose: vi.fn(), onToast: vi.fn(), onLaunched: vi.fn(),
     }));
     expect(html).not.toContain("T3 Code Server");
     expect(html).not.toContain('"t3":');
+    expect(html).not.toContain("Integrated Tooling");
+    expect(html).not.toContain('type="checkbox"');
+    expect(html).toContain("Retained Launch Configuration (read-only)");
+    expect(html).toContain("software-factory");
+    expect(html).toContain("2 GB");
+  });
+
+  it("blocks launch on frozen legacy snapshots lacking launch_config", () => {
+    const html = renderWithDashboard(createElement(SnapshotLaunchModal, {
+      target: { image_id: "im-frozen", name: "legacy" },
+      profiles: [{ name: "dev", active: true }], selectedProfile: "dev",
+      onClose: vi.fn(), onToast: vi.fn(), onLaunched: vi.fn(),
+    }));
+    expect(html).toContain("Frozen Legacy Snapshot");
+    expect(html).toMatch(/<button[^>]*disabled[^>]*>.*Launch Sandbox/s);
   });
 });

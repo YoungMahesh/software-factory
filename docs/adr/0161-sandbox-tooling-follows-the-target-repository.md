@@ -6,6 +6,8 @@ The **Launch Fresh Sandbox** dialog offered **Modal SDK** and **SOPS** checkboxe
 
 ## Decisions
 
+The snapshot-dialog exclusion below is amended by [ADR 0166](0166-dashboard-launch-dialogs-share-launch-options.md): the Snapshot launch dialog now also omits Integrated Tooling controls and displays the captured sandbox's retained launch configuration read-only.
+
 1. **The fresh-launch form asks only for the target and its runtime options.** The Sandboxes tab's **Launch Fresh Sandbox** dialog shows no Modal SDK or SOPS controls and sends neither field. The Central Config Store blocked notice stays: it reports a missing decryption key, not a launch switch.
 2. **The repository decides the default.** A fresh launch whose target repository's bare name is `software-factory` (case-insensitive, so `owner/software-factory` matches) gets `modal` and `sops` when the request omits them. Every other repository and every standalone launch gets neither. The rule uses the same bare-name factory-repository scope as the Staging Key.
 3. **Explicit choices still win.** `modal` and `sops` remain in the fresh-launch payload. A field the request sends, including `false`, is not overridden. A request that omits them follows the repository rule. The CLI keeps `--modal` and `--sops` as explicit flags; this decision changes no command-line default.

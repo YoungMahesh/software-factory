@@ -40,9 +40,6 @@ class DbHostConfig:
     base_url: str
 
 
-ResourcePlaneConfig = DbHostConfig
-
-
 class ResourcePlaneAuthError(RuntimeError):
     """The Resource Plane answered 401: the admin token is stale or wrong. The message never holds the value."""
 
@@ -346,7 +343,3 @@ class DbHostClient:
             timeout=timeout,
             client=self.http_client,
         )
-
-# Canonical domain aliases for Resource Plane
-ResourcePlaneClient = DbHostClient
-resolve_resource_plane_config = resolve_db_host_config

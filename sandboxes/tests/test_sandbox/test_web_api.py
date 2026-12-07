@@ -224,9 +224,19 @@ class TestWebAPI(unittest.TestCase):
         response404 = self.client.delete("/api/snapshots/im-missing")
         self.assertEqual(response404.status_code, 404)
 
+    @patch("sandbox.snapshots.get_snapshot")
     @patch("sandbox.profiles.get_client_for_profile")
     @patch("sandbox.launcher.launch_sandbox")
-    def test_launch_from_snapshot_with_profile(self, mock_launch, mock_get_client):
+    def test_launch_from_snapshot_with_profile(self, mock_launch, mock_get_client, mock_get_snapshot):
+        mock_get_snapshot.return_value = {
+            "image_id": "im-snap1",
+            "launch_config": {
+                "vm": False, "memory": None, "modal": False, "sops": False,
+                "react_native": False, "metro_port": 8081, "no_cloudflare": False,
+                "xfce": False, "xfce_port": 3000, "xfce_password": None,
+                "testing": False, "repo": None, "github_branch": None,
+            },
+        }
         mock_client = MagicMock()
         mock_get_client.return_value = mock_client
         mock_response = LaunchResponse(
@@ -276,8 +286,18 @@ class TestWebAPI(unittest.TestCase):
         _, kwargs = mock_launch.call_args
         self.assertEqual(kwargs.get("client"), mock_client)
 
+    @patch("sandbox.snapshots.get_snapshot")
     @patch("sandbox.launcher.launch_sandbox")
-    def test_launch_from_snapshot_default_payload(self, mock_launch):
+    def test_launch_from_snapshot_default_payload(self, mock_launch, mock_get_snapshot):
+        mock_get_snapshot.return_value = {
+            "image_id": "im-snap1",
+            "launch_config": {
+                "vm": False, "memory": None, "modal": False, "sops": False,
+                "react_native": False, "metro_port": 8081, "no_cloudflare": False,
+                "xfce": False, "xfce_port": 3000, "xfce_password": None,
+                "testing": False, "repo": None, "github_branch": None,
+            },
+        }
         mock_response = LaunchResponse(
             sandbox_id="sb-default",
             app_name="resumed-sandbox",
@@ -410,9 +430,16 @@ class TestWebAPI(unittest.TestCase):
             self.assertIn(label, shell_src)
 
     def test_index_page_contains_updated_launch_defaults(self):
-        modal_src = (Path(__file__).resolve().parents[3] / "dashboard" / "apps" / "web" / "components" / "modals" / "snapshot-launch-modal.tsx").read_text(encoding="utf-8")
-        self.assertIn("useState(true)", modal_src)
-        self.assertIn("isVm ? 1 : null", modal_src)
+        modals_dir = Path(__file__).resolve().parents[3] / "dashboard" / "apps" / "web" / "components" / "modals"
+        modal_src = (modals_dir / "snapshot-launch-modal.tsx").read_text(encoding="utf-8")
+        controls_src = (modals_dir / "launch-option-controls.tsx").read_text(encoding="utf-8")
+        self.assertIn("isSnapshotRestorable", modal_src)
+        self.assertIn("SnapshotRetainedConfig", modal_src)
+        self.assertIn("SNAPSHOT_READONLY_OPTIONS", controls_src)
+        for text in (modal_src, controls_src):
+            self.assertNotIn("Integrated Tooling", text)
+            self.assertNotIn("Modal SDK", text)
+            self.assertNotIn("SOPS", text)
 
     def test_index_page_contains_actions_section_elements(self):
         web_root = Path(__file__).resolve().parents[3] / "dashboard" / "apps" / "web"

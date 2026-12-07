@@ -19,6 +19,11 @@ import modal
 
 from sandbox.config import DEFAULT_SNAPSHOT_TIMEOUT
 from sandbox._sandbox_startup import _sandbox_has_t3
+from sandbox.launch_options import (
+    SandboxLaunchConfiguration,
+    SnapshotLaunchConfigError,
+    parse_launch_configuration,
+)
 
 logger = logging.getLogger(__name__)
 
@@ -105,8 +110,14 @@ def record_snapshot(
     source_sandbox_name: str | None = None,
     has_t3: bool | None = None,
     repository: str | None = None,
+    launch_config: SandboxLaunchConfiguration | dict[str, Any] | None = None,
 ) -> dict[str, Any]:
     """Records metadata for a captured snapshot in the registry."""
+    parsed_config: SandboxLaunchConfiguration | None = None
+    if launch_config is not None:
+        parsed_config = parse_launch_configuration(launch_config)
+        if parsed_config is None:
+            raise SnapshotLaunchConfigError("Snapshot launch configuration must be complete before recording.")
     now_iso = datetime.now(timezone.utc).isoformat()
     if software_factory_commit is None:
         try:
@@ -134,6 +145,7 @@ def record_snapshot(
         "software_factory_dirty": software_factory_dirty or "0",
         "rootfs_bytes": rootfs_bytes,
         "has_t3": has_t3,
+        **({"launch_config": parsed_config.model_dump()} if parsed_config is not None else {}),
     }
 
     modal_dict = _get_modal_dict(store_name)
@@ -213,7 +225,30 @@ def _normalize_repository_name(value: Any) -> str | None:
 def snapshot_repository(image_id: str) -> str | None:
     """Returns the source repository recorded for a snapshot, or None for legacy records."""
     record = get_snapshot(image_id)
-    return _normalize_repository_name(record.get("repository") if record else None)
+    if not record:
+        return None
+    direct = _normalize_repository_name(record.get("repository"))
+    if direct:
+        return direct
+    config = parse_launch_configuration(record.get("launch_config"))
+    return _normalize_repository_name(config.repo if config else None)
+
+
+def snapshot_summary_view(record: dict[str, Any]) -> dict[str, Any]:
+    """Returns a dashboard-safe projection of a snapshot record with restorability and redacted VNC secret."""
+    config = parse_launch_configuration(record.get("launch_config"))
+    out = dict(record)
+    if config is None:
+        out["launch_config"] = None
+        out["restorable"] = False
+        return out
+    dumped = config.model_dump()
+    pw = dumped.pop("xfce_password", None)
+    dumped["xfce_password"] = None
+    dumped["xfce_password_configured"] = bool(pw)
+    out["launch_config"] = dumped
+    out["restorable"] = True
+    return out
 
 
 def _source_repository(sandbox: modal.Sandbox) -> str | None:
@@ -290,6 +325,25 @@ def _measure_rootfs_used_bytes(sandbox: modal.Sandbox) -> int | None:
     return None
 
 
+def _require_sandbox_launch_config(
+    sandbox_id: str,
+    launch_config: SandboxLaunchConfiguration | dict[str, Any] | None = None,
+) -> SandboxLaunchConfiguration:
+    if launch_config is not None:
+        parsed = parse_launch_configuration(launch_config)
+    else:
+        from sandbox.apps._store import get_default_store
+
+        features = get_default_store().get_sandbox_features(sandbox_id)
+        parsed = parse_launch_configuration(features.launch_config if features else None)
+    if parsed is None:
+        raise SnapshotLaunchConfigError(
+            f"Snapshot capture is blocked for sandbox {sandbox_id}: no complete recorded launch configuration "
+            "was found. Relaunch the sandbox to enable snapshot capture."
+        )
+    return parsed
+
+
 def capture_sandbox_snapshot(
     sandbox_id: str,
     ttl_days: int = 30,
@@ -300,8 +354,10 @@ def capture_sandbox_snapshot(
     timeout: int = DEFAULT_SNAPSHOT_TIMEOUT,
     store_name: str = SNAPSHOT_DICT_NAME,
     echo: bool = False,
+    launch_config: SandboxLaunchConfiguration | dict[str, Any] | None = None,
 ) -> SnapshotResult:
     """Flushes buffers, captures a filesystem snapshot, records it in the registry, and optionally terminates."""
+    resolved_config = _require_sandbox_launch_config(sandbox_id, launch_config)
     if echo:
         print(f"🔄 Flushing filesystem buffers inside sandbox {sandbox_id}...")
 
@@ -342,18 +398,19 @@ def capture_sandbox_snapshot(
         source_sandbox_name = resolve_instance_name(sandbox)
     except Exception as exc:
         logger.warning("Failed to resolve source sandbox name for %s: %s", sandbox_id, exc)
-    repository = _source_repository(sandbox)
+    repository = _source_repository(sandbox) or _normalize_repository_name(resolved_config.repo)
 
     sync_proc = sandbox.exec("sync")
     sync_proc.wait()
 
-    is_vm = False
-    try:
-        vm_proc = sandbox.exec("sh", "-c", "[ -S /var/run/docker.sock ] || [ -f /swapfile ]")
-        if vm_proc.wait() == 0:
-            is_vm = True
-    except Exception:
-        is_vm = False
+    is_vm = resolved_config.vm
+    if not is_vm:
+        try:
+            vm_proc = sandbox.exec("sh", "-c", "[ -S /var/run/docker.sock ] || [ -f /swapfile ]")
+            if vm_proc.wait() == 0:
+                is_vm = True
+        except Exception:
+            is_vm = False
 
     if is_vm and echo:
         print(
@@ -383,6 +440,7 @@ def capture_sandbox_snapshot(
             "profile": target_profile,
             "store_name": store_name,
             "has_t3": has_t3,
+            "launch_config": resolved_config,
         }
         if rootfs_bytes is not None:
             record_kwargs["rootfs_bytes"] = rootfs_bytes

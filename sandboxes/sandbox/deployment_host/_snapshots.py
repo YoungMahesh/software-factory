@@ -79,11 +79,3 @@ class SnapshotStore:
         if actual != identity or canonical != raw:
             raise ValueError(f"Snapshot integrity check failed: {identity}")
         return values
-
-    def list_ids(self) -> list[str]:
-        result = []
-        for path in self.root.glob("factory-config-*.json"):
-            identity = path.name[:-5]
-            if NAME.fullmatch(identity):
-                result.append(identity)
-        return sorted(result)

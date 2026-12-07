@@ -67,6 +67,18 @@ def run_case(kwargs: dict) -> dict:
         patch("sandbox.profiles.get_client_for_profile"),
         patch("sandbox.profiles.parse_modal_tokens_env", return_value={"p": "t"}),
         patch("sandbox._launcher_secrets.build_sandbox_secrets", return_value=[]),
+        patch(
+            "sandbox.snapshots.get_snapshot",
+            side_effect=lambda image_id, **_: {
+                "image_id": image_id,
+                "launch_config": {
+                    "vm": False, "memory": None, "modal": False, "sops": False,
+                    "react_native": False, "metro_port": 8081, "no_cloudflare": False,
+                    "xfce": False, "xfce_port": 3000, "xfce_password": None,
+                    "testing": False, "repo": None, "github_branch": None,
+                },
+            },
+        ),
     ):
         running = SandboxLauncher.run(
             req=LaunchRequest(**kwargs),

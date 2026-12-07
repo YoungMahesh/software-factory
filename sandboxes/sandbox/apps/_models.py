@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 from datetime import datetime, timezone
-from typing import Literal, cast
+from typing import Any, Literal, cast
 
 from pydantic import BaseModel, Field, model_validator
 
@@ -212,6 +212,9 @@ class FactoryAppView(FactoryAppRecord):
     runtime_status: Literal["provisioning", "running", "stopped", "failed"] = "provisioning"
     snapshot_image_id: str | None = None
     snapshot_name: str | None = None
+    snapshot_restorable: bool = False
+    snapshot_launch_config: dict[str, Any] | None = None
+    sandbox_snapshotable: bool = False
 
 
 class LaunchRequestRecord(BaseModel):

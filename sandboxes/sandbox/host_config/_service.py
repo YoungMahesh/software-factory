@@ -5,7 +5,7 @@ from collections.abc import Mapping
 from . import _state
 from ._errors import Rejected, Unavailable
 from ._registry import REGISTRY, Key, Registry, launch_scope_allows
-from ._state import Entry, now_iso
+from ._state import Entry
 from .._masking import mask_hint
 
 

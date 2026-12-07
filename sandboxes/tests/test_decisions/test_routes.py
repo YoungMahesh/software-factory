@@ -12,7 +12,7 @@ from sandbox import web as sandbox_web
 from sandbox.config_store import StoredFile
 from sandbox.decisions import DecisionEvidence, DecisionLeakCheck, DecisionStore, _routes as decision_routes
 from sandbox.deployments import _admission
-from sandbox.deployments._state import DeploymentState, dispatch
+from sandbox.apps._store import get_default_store
 from sandbox.projects._comparison import AreaFinding, ComparisonReport, Proposal
 from sandbox.projects._comparison_store import ComparisonStore
 from sandbox.projects._filing import FilingDeps
@@ -207,11 +207,10 @@ def test_blocked_leak_check_cannot_be_approved_via_api(monkeypatch) -> None:
     assert resp.status_code == 409
 
 
-def test_maintenance_allows_read_only_decisions_and_project_detail_only(tmp_path, monkeypatch) -> None:
-    state = DeploymentState(root_dir=tmp_path)
-    state.close_admission("upgrade")
+def test_maintenance_allows_read_only_decisions_and_project_detail_only(monkeypatch) -> None:
+    get_default_store().close_maintenance_gate("upgrade")
+    _admission.local_tracker.reset()
     monkeypatch.setenv("FACTORY_MAINTENANCE_TRACKING", "1")
-    monkeypatch.setattr(_admission, "_send_override", lambda op, *args, **kwargs: dispatch(state, op, args, kwargs))
 
     app = FastAPI()
     app.add_middleware(_admission.MaintenanceMiddleware)

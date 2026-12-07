@@ -278,8 +278,15 @@ export default function SandboxesPage() {
               })()}
               <button
                 type="button"
-                disabled={!sb.running}
+                disabled={!sb.running || !sb.features?.launch_config}
                 onClick={() => openSnapshot(sb)}
+                title={
+                  !sb.running
+                    ? "Sandbox is not running"
+                    : !sb.features?.launch_config
+                      ? "Snapshot unavailable: sandbox lacks a recorded launch configuration (relaunch to enable snapshots)"
+                      : "Capture a filesystem snapshot"
+                }
                 className="inline-flex items-center justify-center px-3 py-2 rounded-lg bg-primary/10 hover:bg-primary/20 text-primary-active border border-primary/25 text-xs font-medium transition-colors disabled:opacity-40"
               >
                 <Camera className="w-3.5 h-3.5 mr-1.5" />
@@ -426,8 +433,15 @@ export default function SandboxesPage() {
                     })()}
                     <button
                       type="button"
-                      disabled={!sb.running}
+                      disabled={!sb.running || !sb.features?.launch_config}
                       onClick={() => openSnapshot(sb)}
+                      title={
+                        !sb.running
+                          ? "Sandbox is not running"
+                          : !sb.features?.launch_config
+                            ? "Snapshot unavailable: sandbox lacks a recorded launch configuration (relaunch to enable snapshots)"
+                            : "Capture a filesystem snapshot"
+                      }
                       className="inline-flex items-center px-3 py-1.5 rounded-md bg-primary/10 hover:bg-primary/20 text-primary-active border border-primary/25 text-xs font-medium transition-colors disabled:opacity-40"
                     >
                       <Camera className="w-3.5 h-3.5 mr-1" />

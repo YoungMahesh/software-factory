@@ -1,10 +1,12 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { fetchHealth } from '../services/health'
+import { GET } from '../app/api/health/route'
 
 test('Live Service Health Status Seam', async (t) => {
-  await t.test('fetchHealth returns valid services health structure', async () => {
-    const health = await fetchHealth()
+  await t.test('GET /api/health returns valid services health structure', async () => {
+    const response = await GET()
+    assert.strictEqual(response.status, 200)
+    const health = await response.json()
     assert.ok(health)
     assert.strictEqual(health.postgres.name, 'PostgreSQL')
     assert.strictEqual(health.seaweedfs.name, 'SeaweedFS')

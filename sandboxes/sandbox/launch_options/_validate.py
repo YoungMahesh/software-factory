@@ -7,6 +7,7 @@ from pathlib import Path
 
 from shared.image import OPTIONAL_LAYER_IDS
 
+from ._defaults import FACTORY_REPOSITORY_TOOLING
 from ._hooks import HOOKS
 from ._option import LaunchOption, UnconditionalEffect
 from ._stages import STAGE_NAME, STARTUP_PHASES
@@ -57,6 +58,7 @@ def validate_options(
             raise ValueError(f"launch option {option.name!r} names unknown hook {option.hook!r}")
         if option.requires_error and not option.requires:
             raise ValueError(f"launch option {option.name!r}: requires_error without requires")
+    _validate_dashboard(options, names)
     for effect in unconditional:
         for var in effect.env:
             if sum((var.value is not None, var.option is not None, var.instance_name)) != 1:
@@ -101,3 +103,31 @@ def validate_stage_files(options: Sequence[LaunchOption | UnconditionalEffect], 
     found = {file.relative_to(stages_dir).as_posix() for file in stages_dir.rglob("*") if file.is_file()}
     if found - declared:
         raise ValueError(f"startup.d holds scripts no launch option declares: {sorted(found - declared)}")
+
+
+def _validate_dashboard(options: Sequence[LaunchOption], names: set[str]) -> None:
+    orders: list[int] = []
+    for option in options:
+        dash = option.dashboard
+        if dash is None:
+            raise ValueError(f"launch option {option.name!r}: dashboard control metadata is required")
+        if not dash.label:
+            raise ValueError(f"launch option {option.name!r}: dashboard label is required")
+        if dash.fresh not in ("editable", "hidden"):
+            raise ValueError(f"launch option {option.name!r}: invalid dashboard fresh visibility {dash.fresh!r}")
+        if dash.snapshot not in ("editable", "readonly", "omitted"):
+            raise ValueError(f"launch option {option.name!r}: invalid dashboard snapshot visibility {dash.snapshot!r}")
+        if dash.fresh_scope not in ("all", "repo", "standalone"):
+            raise ValueError(f"launch option {option.name!r}: invalid dashboard fresh_scope {dash.fresh_scope!r}")
+        if dash.applies_when is not None and dash.applies_when not in names:
+            raise ValueError(f"launch option {option.name!r} dashboard applies_when refers to unknown option {dash.applies_when!r}")
+        if dash.retained != (dash.snapshot == "readonly"):
+            raise ValueError(f"launch option {option.name!r}: retained={dash.retained} must match snapshot='readonly'")
+        if option.name in FACTORY_REPOSITORY_TOOLING and (
+            dash.fresh != "hidden" or not dash.omit_when_hidden_in_fresh or dash.snapshot != "readonly"
+        ):
+            raise ValueError(
+                f"launch option {option.name!r}: repository tooling must stay hidden/omitted in fresh and readonly in snapshot"
+            )
+        orders.append(dash.order)
+    _unique("dashboard order", orders)

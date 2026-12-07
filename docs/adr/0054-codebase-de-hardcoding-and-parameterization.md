@@ -1,6 +1,6 @@
 # Codebase De-Hardcoding and Parameterization
 
-**Status**: Accepted (Amends [ADR 0003](0012-prebaked-cloudflared-and-default-tunnel-ingress.md), [ADR 0038](0038-centralized-org-credentials-and-in-repo-secrets.md), [ADR 0063](0063-replace-secret-flag-with-repo-flag-in-sandbox-runner.md), and [ADR 0053](0053-consolidate-secrets-to-single-dotenv-and-retire-legacy-staging.md))
+**Status**: Accepted (Amends [ADR 0012](0012-prebaked-cloudflared-and-default-tunnel-ingress.md), [ADR 0038](0038-centralized-org-credentials-and-in-repo-secrets.md), [ADR 0063](0063-replace-secret-flag-with-repo-flag-in-sandbox-runner.md), and [ADR 0053](0053-consolidate-secrets-to-single-dotenv-and-retire-legacy-staging.md))
 
 We decouple the software factory codebase, runner tooling, container startup scripts, and base images from personal Git identities, private directory conditional routing, and hardcoded organization defaults, parameterizing configurable domains and namespaces to prepare the repository for open-source adoption.
 

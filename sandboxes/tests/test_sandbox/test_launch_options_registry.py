@@ -214,3 +214,33 @@ def test_active_options_only_contains_launch_options():
 def test_volumes_are_listed_by_mount_path_gradle_before_t3_code():
     effects = apply_launch_options(_values(react_native=True))
     assert list(effects.volumes) == ["/root/.gradle/caches", "/root/.gradle/wrapper", "/root/.t3-storage"]
+
+
+def test_retained_launch_configuration_matches_registry_and_cli_tracks_explicit_flags():
+    from sandbox.cli import create_parser
+    from sandbox.launch_options import (
+        FACTORY_REPOSITORY_TOOLING,
+        LAUNCH_OPTIONS,
+        RETAINED_OPTION_NAMES,
+        SandboxLaunchConfiguration,
+        explicit_cli_fields,
+    )
+
+    retained_fields = tuple(SandboxLaunchConfiguration.model_fields)
+    for name in RETAINED_OPTION_NAMES:
+        assert name in retained_fields
+    assert set(retained_fields) == {*RETAINED_OPTION_NAMES, "testing", "repo", "github_branch"}
+    for tool in FACTORY_REPOSITORY_TOOLING:
+        option = next(opt for opt in LAUNCH_OPTIONS if opt.name == tool)
+        assert option.dashboard is not None
+        assert option.dashboard.fresh == "hidden"
+        assert option.dashboard.snapshot == "readonly"
+
+    parser = create_parser()
+    args = parser.parse_args(["--from-snapshot", "im-1", "--vm", "--profile", "work"])
+    assert vars(args)["sops"] is False
+    explicit = explicit_cli_fields(args)
+    assert explicit is not None
+    assert {"from_snapshot", "vm", "profile"} <= explicit
+    assert "sops" not in explicit
+    assert "modal" not in explicit

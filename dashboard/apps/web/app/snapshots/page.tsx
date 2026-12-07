@@ -1,6 +1,7 @@
 "use client";
 
 import { useMemo } from "react";
+import { isSnapshotRestorable } from "@dashboard/types";
 import { Copy, Play, RefreshCw, Trash2 } from "lucide-react";
 import { useDialogs } from "@/hooks/use-dialogs";
 import { useSearchQuery } from "@/components/search-query";
@@ -66,6 +67,11 @@ export default function SnapshotsPage() {
                   >
                     {snap.is_vm ? "Linux VM" : "Container"}
                   </span>
+                  {!isSnapshotRestorable(snap) && (
+                    <span className="px-1.5 py-0.5 text-[10px] rounded font-mono bg-error/15 text-error border border-error/25">
+                      Frozen
+                    </span>
+                  )}
                 </div>
               </div>
               <span className="inline-flex items-center px-2 py-0.5 rounded-md text-xs font-medium bg-surface-card text-primary-active border border-hairline font-mono flex-shrink-0">
@@ -120,8 +126,14 @@ export default function SnapshotsPage() {
             <div className="flex items-center gap-2 pt-1">
               <button
                 type="button"
+                disabled={!isSnapshotRestorable(snap)}
                 onClick={() => openLaunchFromSnapshot(snap)}
-                className="flex-1 inline-flex items-center justify-center px-3 py-2.5 rounded-lg bg-primary hover:bg-primary-active text-on-primary text-xs font-semibold transition-colors shadow-2xs"
+                title={
+                  isSnapshotRestorable(snap)
+                    ? "Launch sandbox from this snapshot"
+                    : "Frozen snapshot: lacks a complete launch configuration and can only be deleted"
+                }
+                className="flex-1 inline-flex items-center justify-center px-3 py-2.5 rounded-lg bg-primary hover:bg-primary-active text-on-primary text-xs font-semibold transition-colors shadow-2xs disabled:opacity-40"
               >
                 <Play className="w-3.5 h-3.5 mr-1.5" />
                 Launch Sandbox
@@ -199,6 +211,11 @@ export default function SnapshotsPage() {
                       >
                         {snap.is_vm ? "Linux VM" : "Container"}
                       </span>
+                      {!isSnapshotRestorable(snap) && (
+                        <span className="px-1.5 py-0.5 text-[10px] rounded font-mono bg-error/15 text-error border border-error/25">
+                          Frozen
+                        </span>
+                      )}
                     </div>
                   </td>
 
@@ -246,8 +263,14 @@ export default function SnapshotsPage() {
                   <td className="px-6 py-4 whitespace-nowrap text-right font-sans space-x-2">
                     <button
                       type="button"
+                      disabled={!isSnapshotRestorable(snap)}
                       onClick={() => openLaunchFromSnapshot(snap)}
-                      className="inline-flex items-center px-3 py-1.5 rounded-md bg-primary hover:bg-primary-active text-on-primary text-xs font-medium transition-colors shadow-2xs"
+                      title={
+                        isSnapshotRestorable(snap)
+                          ? "Launch sandbox from this snapshot"
+                          : "Frozen snapshot: lacks a complete launch configuration and can only be deleted"
+                      }
+                      className="inline-flex items-center px-3 py-1.5 rounded-md bg-primary hover:bg-primary-active text-on-primary text-xs font-medium transition-colors shadow-2xs disabled:opacity-40"
                     >
                       <Play className="w-3.5 h-3.5 mr-1" />
                       Launch Sandbox

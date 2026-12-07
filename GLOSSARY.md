@@ -208,6 +208,9 @@ One execution of an Automation Task, with its own progress and outcome. A run ma
 **Automation Inbox**:
 The repository-scoped list of open GitHub Issues labeled `ready-for-agent`, offered to the operator for explicit selection and execution.
 
+**Issue Dependency Graph**:
+The repository-scoped view of all open GitHub Issues and their blocking relationships, regardless of readiness labels. It informs the operator's work selection without authorizing execution.
+
 **Awaiting Input**:
 The state of an Automation Run paused for an operator's answer, after which that run can continue.
 
@@ -234,6 +237,9 @@ _Avoid_: Capabilities, Compatibility key
 **Launch Option**:
 One entry of the table of things a Development Sandbox can be launched with (the VM runtime, XFCE, React Native, and so on). It declares the option's command-line flag, its effect on the launch environment, ports and startup stage once, and the command line, the launcher, the recorded Sandbox Features and the CLI reference derive from it (ADR 0150).
 _Avoid_: Launch flag, Sandbox switch
+
+**Sandbox Launch Configuration**:
+The resolved runtime and tooling choices used to start a Development Sandbox. A Filesystem Snapshot retains these choices so a new sandbox can start with the same configuration.
 
 **XFCE Desktop Sandbox**:
 A VM Sandbox with an XFCE graphical desktop available through noVNC Web Ingress.

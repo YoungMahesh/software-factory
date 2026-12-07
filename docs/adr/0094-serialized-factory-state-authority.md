@@ -1,6 +1,6 @@
 # Serialized Factory State Authority
 
-**Status**: Accepted (amends [ADR 0089](0089-prompt-homepage-and-t3-launch-coordinator.md) and [ADR 0090](0090-prime-sandbox-multi-app-reuse.md)).
+**Status**: Superseded by [ADR 0111](0111-factory-host-backend-and-sqlite-state.md) and [ADR 0116](0116-drop-the-state-rpc-transport.md) — host SQLite replaced the Volume authority and the RPC transport was removed.
 
 Factory App and Launch Request records remain JSON on `factory-state-v1`, but only the Factory State Authority mounts that Volume. The dashboard and launch workers call named state operations through a remote adapter. The authority function has `max_containers=1` and the default one input per container; provisioning and T3 operations remain outside it. This keeps the control plane independent of the Resource Plane while giving competing workers one serialization point for claims, workspace slugs, port reservations, readiness and failure disposition.
 

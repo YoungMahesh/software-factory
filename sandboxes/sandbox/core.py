@@ -2,8 +2,7 @@
 
 from __future__ import annotations
 
-from pathlib import Path
-from typing import Any, Callable
+from typing import Any
 
 from pydantic import BaseModel
 
@@ -64,6 +63,8 @@ class LaunchResponse(BaseModel):
     cloudflare_enabled: bool = True
     sops_enabled: bool = False
     is_vm: bool = False
+    launch_config_recorded: bool = True
+    launch_config_warning: str | None = None
 
 
 class SnapshotRequest(BaseModel):
