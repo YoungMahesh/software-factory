@@ -32,6 +32,8 @@ DEFAULT_STORAGE_DIR = Path(os.environ.get("T3_STORAGE_DIR", "/root/.t3-storage")
 DEFAULT_USERDATA_DIR = Path(os.environ.get("T3_USERDATA_DIR", "/root/.t3/userdata"))
 DEFAULT_INTERVAL_SECS = int(os.environ.get("T3_SYNC_INTERVAL", "30"))
 ACK_FILE = ".t3-usage-sync-ack.json"
+BUNDLE_CHUNK_BYTES = 32 * 1024 * 1024
+BUNDLE_CHUNK_ITEMS = 64
 
 HttpOpener = Callable[[urllib.request.Request, float], tuple[int, dict[str, str], bytes]]
 
@@ -65,6 +67,20 @@ def _atomic_write(dest: Path, data: bytes, *, mtime_ns: int | None = None) -> No
     except Exception:
         tmp_path.unlink(missing_ok=True)
         raise
+
+
+def _bundle_chunks(remote_files: dict[str, dict[str, Any]], needed: list[str]) -> list[list[str]]:
+    chunks: list[list[str]] = []
+    current: list[str] = []
+    cur_bytes = 0
+    for rel in sorted(needed):
+        size = int((remote_files.get(rel) or {}).get("size") or 0)
+        if current and (cur_bytes + size > BUNDLE_CHUNK_BYTES or len(current) >= BUNDLE_CHUNK_ITEMS):
+            chunks.append(current)
+            current, cur_bytes = [], 0
+        current.append(rel)
+        cur_bytes += size
+    return [*chunks, current] if current else chunks
 
 
 class T3UsageSync:
@@ -141,7 +157,7 @@ class T3UsageSync:
         t3_usage_layout._atomic_json(self.userdata_dir / ACK_FILE, ack)
 
     def _http_call(
-        self, method: str, path: str, *, body: bytes | None = None, headers: dict[str, str] | None = None, timeout: float = 30.0
+        self, method: str, path: str, *, body: bytes | None = None, headers: dict[str, str] | None = None, timeout: float = 120.0
     ) -> tuple[int, dict[str, str], bytes]:
         req_headers = {"Authorization": f"Bearer {self.remote_token}", **(headers or {})}
         req = urllib.request.Request(f"{self.remote_url}/{path.lstrip('/')}", data=body, headers=req_headers, method=method)
@@ -223,25 +239,32 @@ class T3UsageSync:
         self._save_ack(ack)
 
     def _pull_bundle(self, remote_files: dict[str, dict[str, Any]], needed_set: set[str], ack: dict[str, str]) -> None:
-        status_code, _hdrs, raw = self._http_call("GET", "/bundle")
-        if status_code >= 400:
-            logger.warning("Host bundle fetch returned HTTP %s", status_code)
-            return
-        with tarfile.open(fileobj=io.BytesIO(raw), mode="r:gz") as tar:
-            for member in tar.getmembers():
-                if not member.isreg() or member.issym() or member.islnk():
-                    continue
-                rel = member.name.lstrip("/")
-                if rel not in needed_set or ".." in Path(rel).parts or rel.startswith("/"):
-                    continue
-                extracted = tar.extractfile(member)
-                if extracted is None:
-                    continue
-                data = extracted.read()
-                meta = remote_files.get(rel, {})
-                mtime_ns = int(meta.get("mtime_ns") or 0) or (int(member.mtime * 1_000_000_000) if member.mtime else None)
-                _atomic_write(self.storage_dir / rel, data, mtime_ns=mtime_ns)
-                ack[rel] = str(meta.get("sha256") or _sha256_bytes(data))
+        chunks = _bundle_chunks(remote_files, list(needed_set))
+        queries = (
+            ["/bundle"]
+            if len(chunks) <= 1 and len(needed_set) == len(remote_files)
+            else ["/bundle?" + urllib.parse.urlencode([("paths", rel) for rel in chunk]) for chunk in chunks]
+        )
+        for query in queries:
+            status_code, _hdrs, raw = self._http_call("GET", query)
+            if status_code >= 400:
+                logger.warning("Host bundle fetch returned HTTP %s", status_code)
+                continue
+            with tarfile.open(fileobj=io.BytesIO(raw), mode="r:gz") as tar:
+                for member in tar.getmembers():
+                    if not member.isreg() or member.issym() or member.islnk():
+                        continue
+                    rel = member.name.lstrip("/")
+                    if rel not in needed_set or ".." in Path(rel).parts or rel.startswith("/"):
+                        continue
+                    extracted = tar.extractfile(member)
+                    if extracted is None:
+                        continue
+                    data = extracted.read()
+                    meta = remote_files.get(rel, {})
+                    mtime_ns = int(meta.get("mtime_ns") or 0) or (int(member.mtime * 1_000_000_000) if member.mtime else None)
+                    _atomic_write(self.storage_dir / rel, data, mtime_ns=mtime_ns)
+                    ack[rel] = str(meta.get("sha256") or _sha256_bytes(data))
 
     def _pull_individual(self, remote_files: dict[str, dict[str, Any]], needed: list[str], ack: dict[str, str]) -> None:
         for rel in needed:
