@@ -142,6 +142,10 @@ Builder Workspaces in one Development Sandbox share compute resources and sandbo
 
 A Filesystem Snapshot covers the whole sandbox's root filesystem, including all workspaces sharing it. Resumption starts a new sandbox from the captured files; it does not restore separately stored Builder Workspace tracking records or mounted volume data. See [snapshots](../architecture/snapshots.md) and the [glossary](../reference/glossary.md).
 
+## Issue verification workspace
+
+Every Issue Dependency Graph node opens the internal Issue Workspace at `/automations/issues/<number>?repo=<owner/name>`. It reads one Issue independently of the Automation Inbox and the retained graph, records a durable Issue Verification Session against the latest remote `main`, accepts yes/custom answer rounds and operator questions, applies reviewed Close/Update payloads behind freshness guards, and dispatches an explicitly authorized implementation Automation Run with run-scoped Orchestrator and Subagent Models. The operator workflow is documented in the [Issue verification workspace guide](issue-workspace.md); the architectural decision is [ADR 0167](../adr/0167-issue-verification-sessions-precede-reviewed-actions.md).
+
 ## API routes
 
 Codex Sign-in administration uses the existing operator Basic authentication. It is separate from the sandbox-scoped Bearer status route. See [Codex Sign-ins](ai-tooling.md#codex-sign-ins) for sign-in, reservations, and rollout requirements.
@@ -226,7 +230,7 @@ The API retains its existing `/api/apps` routes and `app_id` fields for Builder 
 | `GET` | `/api/automation-runs/{run_id}` | Basic | Read one run, including attempts, logs, and publication state |
 | `GET` | `/api/automation-runs/{run_id}/canvas` | Basic | Read the run, its task, and the normalized T3 orchestrator and subagent snapshot for the run canvas |
 | `POST` | `/api/automation-runs/{run_id}/cancel` | Basic | Cancel an active Automation Run |
-| `POST` | `/api/automation-runs/{run_id}/resume` | Basic | Create an explicit continuation for a resumable run state |
+| `POST` | `/api/automation-runs/{run_id}/resume` | Basic | Create an explicit continuation for a resumable run state; for an issue-page run whose PR is already published, post only the missing completion comment without rerunning implementation |
 | `POST` | `/api/automation-runs/{run_id}/answer` | Basic | Answer the specified pending input request and queue continuation of the same Automation Run with its preserved execution budget |
 | `GET` | `/api/automations/credentials` | Basic | List registration credential IDs and repository scopes without secrets |
 | `POST` | `/api/automations/credentials` | Basic | Issue a one-time repository-scoped credential for task registration and checks |

@@ -1,6 +1,6 @@
 # Automation Tasks Outlive Their Authoring Sandboxes
 
-**Status**: Accepted; implementation present, live provider authentication verification pending. Extends [ADR 0111](0111-factory-host-backend-and-sqlite-state.md). Automation-specific model fallback is separate from the Writing Model selected by [ADR 0115](0115-unified-writing-model-and-default-repository.md).
+**Status**: Accepted; implementation present, live provider authentication verification pending. Extends [ADR 0111](0111-factory-host-backend-and-sqlite-state.md). Automation-specific model fallback is separate from the Writing Model selected by [ADR 0115](0115-unified-writing-model-and-default-repository.md). Extended by [ADR 0167](0167-issue-verification-sessions-precede-reviewed-actions.md) for the Issue Workspace, the completion comment, and comment-only publication recovery.
 
 The operator authors Automation Tasks during everyday work in Development Sandboxes and closes those sandboxes before scheduled work begins. The Factory Backend saves task definitions and schedules in SQLite on the Factory Host, where scheduled execution also takes place. Once registration succeeds, task discovery and execution must work with the authoring sandbox terminated. Keeping the schedule or its required instructions only in that sandbox would defeat the overnight workflow.
 
@@ -27,6 +27,14 @@ The operator authors Automation Tasks during everyday work in Development Sandbo
 ## Issue-backed runs
 
 [ADR 0160](0160-manually-selected-github-issues-drive-automation-runs.md) extends this design with a manually fetched, repository-scoped Automation Inbox, issue-specific execution and publication guards, and durable T3-backed operator input. Its issue-backed rules supersede the per-task open-PR guard and terminal input-request handling for that workflow; recurring tasks retain the behavior described above unless explicitly extended there.
+
+## Issue Workspace extension
+
+[ADR 0167](0167-issue-verification-sessions-precede-reviewed-actions.md) adds the Issue Verification Session, the internal Issue Workspace, and a reviewed implementation path without replacing this runtime. Its analysis and implementation reuse the worker, T3 control adapter, Factory Host Sign-in handling, credential staging, checkpoints, leases, fencing, container recovery, and durable lifecycle described here. There is still one host scheduler and one automation runtime; the issue page does not start a second worker or a browser-owned process.
+
+Verification runs in its own isolated host container with a dedicated latest-main checkout. It is analysis-only and never publishes. Implementation creates a normal Automation Run linked to the session, with the reviewed brief, answers, findings, baseline, and both model selections in its snapshot. Both paths prepare repository dependencies through the shared `repo-bootstrap` declaration, and the Automation Runtime image declares the same Node, pnpm, Python, and bootstrap tooling versions as the shared sandbox image. That is development-tooling and dependency-setup parity, not a claim that the host container equals every optional VM or desktop sandbox service.
+
+For issue-page runs, publication keeps the Issue open: the PR body uses `Refs #<n>` rather than `Closes #<n>`, and after a confirmed PR the trusted publisher posts one Issue completion comment with the implementation summary, required-check results, and PR link. A run is successful only when both the PR and the comment receipts are confirmed. If the PR is confirmed and the comment is not, the run is `partial`, retains the PR link, and Resume posts only the missing comment; it does not rerun implementation or create another PR or comment. Uncertain responses are reconciled against stable publication markers before any retry, preserving the existing no-duplicate-PR contract and extending it to the completion comment.
 
 ## Implementation record
 
