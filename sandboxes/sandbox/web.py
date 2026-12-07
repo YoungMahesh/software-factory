@@ -70,7 +70,7 @@ from sandbox.snapshots import (
 )
 from sandbox.automation_runtime._integration import host_signin_store, make_service
 from sandbox.automations import create_router as create_automations_router
-from sandbox.issue_workspace import GitBaseline, IssueWorkspaceService, IssueWorkspaceStore, create_router as create_issue_workspace_router
+from sandbox.issue_workspace import IssueWorkspaceService, IssueWorkspaceStore, create_router as create_issue_workspace_router
 from sandbox.host_signins import create_router as create_host_signins_router
 
 logger = logging.getLogger(__name__)
@@ -444,12 +444,6 @@ def _issue_workspace_store():
     return IssueWorkspaceStore(get_default_store().db_path)
 
 
-def _issue_workspace_baseline():
-    from sandbox.host_config import github_token
-
-    return GitBaseline(get_default_store().root_dir, token_resolver=github_token)
-
-
 def _issue_workspace_service():
     automation = _automation_service()
     return IssueWorkspaceService(
@@ -459,7 +453,6 @@ def _issue_workspace_service():
         store=_issue_workspace_store(),
         model_catalog=automation.model_catalog,
         sign_in_ready=automation.sign_in_ready,
-        baseline=_issue_workspace_baseline(),
     )
 
 
