@@ -52,6 +52,7 @@ export function createIssueWorkspace(
     implementing: false,
     implementationError: "",
     implementationAnswering: false,
+    resumingPublication: false,
     actionBusy: null,
     actionError: "",
     lastAction: null,
@@ -60,6 +61,7 @@ export function createIssueWorkspace(
   let generation = 0;
   let sessionGeneration = 0;
   let poll: ReturnType<typeof setInterval> | null = null;
+  let resumePolls = 0;
 
   async function json<T>(url: string, init?: RequestInit): Promise<T> {
     const response = await request(url, { cache: "no-store", ...init });
@@ -84,7 +86,12 @@ export function createIssueWorkspace(
 
   function startPolling() {
     if (poll !== null) return;
-    if (!isVerificationPolling(store.snapshot().session)) return;
+    if (
+      !isVerificationPolling(store.snapshot().session) &&
+      !store.snapshot().resumingPublication
+    ) {
+      return;
+    }
     poll = timer(() => void pollSession(), POLL_MS);
   }
 
@@ -104,13 +111,35 @@ export function createIssueWorkspace(
       }
       if (own !== sessionGeneration) return;
       if (store.snapshot().session?.id !== current.id) return;
+      const resuming = store.snapshot().resumingPublication;
+      const stillPartial =
+        progress.session.state === "partial" ||
+        progress.run?.status === "partial";
+      const resumeTimedOut = resuming && stillPartial && ++resumePolls > 120;
       store.set({
         session: progress.session,
         progress,
         progressError: "",
         sessionError: "",
+        ...(resuming && (!stillPartial || resumeTimedOut)
+          ? {
+              resumingPublication: false,
+              ...(resumeTimedOut
+                ? {
+                    implementationError:
+                      "The resume did not confirm the missing publication receipt; refresh the Issue.",
+                  }
+                : {}),
+            }
+          : {}),
       });
-      if (!isVerificationPolling(progress.session)) stopPolling();
+      if (resumeTimedOut) resumePolls = 0;
+      if (
+        !isVerificationPolling(progress.session) &&
+        !store.snapshot().resumingPublication
+      ) {
+        stopPolling();
+      }
     } catch (error) {
       if (own === sessionGeneration) {
         store.set({ progressError: message(error) });
@@ -181,6 +210,7 @@ export function createIssueWorkspace(
           implementing: false,
           implementationError: "",
           implementationAnswering: false,
+          resumingPublication: false,
           sessionAnswering: false,
           sessionAsking: false,
           actionBusy: null,
@@ -208,6 +238,7 @@ export function createIssueWorkspace(
           implementing: false,
           implementationError: "",
           implementationAnswering: false,
+          resumingPublication: false,
           sessionLoading: false,
           sessionAnswering: false,
           sessionAsking: false,
@@ -371,6 +402,34 @@ export function createIssueWorkspace(
         if (own === sessionGeneration) {
           store.set({
             implementationAnswering: false,
+            implementationError: message(error),
+          });
+        }
+      }
+    },
+    async resumePublication(runId) {
+      if (!runId || store.snapshot().resumingPublication) return;
+      const own = sessionGeneration;
+      resumePolls = 0;
+      store.set({
+        resumingPublication: true,
+        implementationError: "",
+        progressError: "",
+      });
+      try {
+        await json(`/api/automation-runs/${encodeURIComponent(runId)}/resume`, {
+          method: "POST",
+        });
+        if (own !== sessionGeneration) return;
+        await pollSession();
+        if (own === sessionGeneration) {
+          if (store.snapshot().resumingPublication) startPolling();
+        }
+      } catch (error) {
+        resumePolls = 0;
+        if (own === sessionGeneration) {
+          store.set({
+            resumingPublication: false,
             implementationError: message(error),
           });
         }

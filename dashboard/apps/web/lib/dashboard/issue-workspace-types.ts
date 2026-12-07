@@ -256,6 +256,11 @@ export interface ImplementationRun {
   error?: string | null;
   summary?: string | null;
   pr_url?: string | null;
+  publication_id?: string | null;
+  verification?: Array<{ command?: string[]; exit_code?: number }>;
+  comment_url?: string | null;
+  comment_state?: string | null;
+  failed_stage?: string | null;
   pending_inputs?: ImplementationPendingInput[];
   input_answers?: Array<Record<string, unknown>>;
   awaiting_input_since?: string | null;
@@ -279,6 +284,9 @@ export interface PublicationReceipt {
   commit_sha?: string | null;
   pr_url?: string | null;
   detail?: string | null;
+  comment_state?: string | null;
+  comment_id?: number | null;
+  comment_url?: string | null;
 }
 
 export interface SessionProgress {
@@ -315,6 +323,7 @@ export interface IssueWorkspaceState {
   implementing: boolean;
   implementationError: string;
   implementationAnswering: boolean;
+  resumingPublication: boolean;
   actionBusy: ActionName | null;
   actionError: string;
   lastAction: ReviewedActionOutcome | null;
@@ -365,6 +374,8 @@ export interface IssueWorkspace extends Observable<IssueWorkspaceState> {
     requestId: string,
     answers: Record<string, string>,
   ): Promise<void>;
+  /** Resume only a missing publication receipt; implementation is never restarted. */
+  resumePublication(runId: string): Promise<void>;
   /** Fetch one progress update while verification or implementation is active. */
   pollSession(): Promise<void>;
   stopPolling(): void;

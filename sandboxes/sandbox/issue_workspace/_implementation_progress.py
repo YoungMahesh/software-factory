@@ -21,6 +21,7 @@ _ACTIVE_STATES = {
     "publishing": "publishing",
     "completed": "completed",
     "no_change": "completed",
+    "partial": "partial",
     "cancelled": "cancelled",
     "needs_decision": "needs_decision",
     "quota_blocked": "quota_blocked",
@@ -44,6 +45,11 @@ _RUN_FIELDS = (
     "error",
     "summary",
     "pr_url",
+    "publication_id",
+    "verification",
+    "comment_url",
+    "comment_state",
+    "failed_stage",
     "pending_inputs",
     "input_answers",
     "awaiting_input_since",
@@ -102,10 +108,25 @@ def read_implementation_progress(
             # A confirmation write failure must not turn readable run progress into
             # a transport error; the next poll retries the durable mapping.
             pass
+    identity = run.publication_id or run_id
     try:
-        publication = service.store.automations.get_receipt(run_id)
+        publication = (
+            service.store.automations.get_receipt(run_id)
+            or service.store.automations.get_receipt(identity)
+        )
     except Exception:
         publication = None
+    try:
+        comment = service.store.automations.get_comment_receipt(identity)
+    except Exception:
+        comment = None
+    if publication or comment or run.comment_state:
+        publication = {
+            **(publication or {}),
+            "comment_state": (comment or {}).get("state") or run.comment_state,
+            "comment_id": (comment or {}).get("comment_id"),
+            "comment_url": (comment or {}).get("comment_url") or run.comment_url,
+        }
     return SessionProgress(
         session=session,
         run=project_run(run),

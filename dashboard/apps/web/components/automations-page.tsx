@@ -241,7 +241,7 @@ export default function AutomationsPage() {
               <h4 className="font-medium">Run {auto.selectedRun.id} · {auto.selectedRun.status}</h4>
               <div className="flex gap-2">
                 {["queued", "preparing", "running", "checking", "publishing"].includes(auto.selectedRun.status) && <button className={button} disabled={auto.busy} onClick={() => void auto.cancel(auto.selectedRun!.id)}>Cancel</button>}
-                {["quota_blocked", "interrupted", "failed", "timed_out", "needs_verification"].includes(auto.selectedRun.status) && <button className={button} disabled={auto.busy} onClick={() => void auto.resume(auto.selectedRun!.id)}>Resume</button>}
+                {["quota_blocked", "interrupted", "failed", "timed_out", "needs_verification", "partial"].includes(auto.selectedRun.status) && <button className={button} disabled={auto.busy} onClick={() => void auto.resume(auto.selectedRun!.id)}>Resume</button>}
               </div>
             </div>
             <p className="text-sm">{auto.selectedRun.summary || auto.selectedRun.error || "No run summary yet."}</p>

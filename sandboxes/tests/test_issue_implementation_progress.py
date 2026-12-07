@@ -92,6 +92,7 @@ def dispatch(client, session_id="s" * 32, brief=None):
         ("timed_out", "failed"),
         ("interrupted", "failed"),
         ("needs_verification", "failed"),
+        ("partial", "partial"),
         ("cancelled", "cancelled"),
     ],
 )
@@ -254,6 +255,52 @@ def test_answering_an_implementation_question_resumes_the_same_run_and_session(
     assert progress["run"]["id"] == run_id
     assert progress["run"]["status"] == "queued"
     assert progress["session"]["state"] == "implementing"
+
+
+def test_progress_exposes_pr_and_comment_receipts_for_success_and_partial(tmp_path):
+    _remote, _work, _first, _handler, _calls, store, service, session = setup(tmp_path)
+    client = app_for(service, store)
+    body = dispatch(client)
+    run_id = body["run"]["id"]
+    store.automations.receipt(
+        run_id, "published", pr_url="https://github.com/acme/widgets/pull/12"
+    )
+    store.automations.comment_receipt(
+        run_id,
+        "commented",
+        comment_id=501,
+        comment_url="https://github.com/acme/widgets/issues/9#issuecomment-501",
+    )
+    store.automations.update_run(
+        run_id,
+        status="completed",
+        pr_url="https://github.com/acme/widgets/pull/12",
+        comment_state="commented",
+        comment_url="https://github.com/acme/widgets/issues/9#issuecomment-501",
+        verification=[{"command": ["pytest"], "exit_code": 0}],
+    )
+
+    success = client.get(f"/api/issue-workspace/sessions/{session.id}/progress").json()
+    assert success["session"]["state"] == "completed"
+    assert success["publication"]["state"] == "published"
+    assert success["publication"]["pr_url"].endswith("/pull/12")
+    assert success["publication"]["comment_state"] == "commented"
+    assert success["publication"]["comment_url"].endswith("#issuecomment-501")
+    assert success["run"]["verification"] == [{"command": ["pytest"], "exit_code": 0}]
+
+    store.automations.update_run(
+        run_id,
+        status="partial",
+        comment_state="needs_verification",
+        error="The pull request was published, but the completion comment was not confirmed",
+        failed_stage="commenting",
+    )
+    partial = client.get(f"/api/issue-workspace/sessions/{session.id}/progress").json()
+    assert partial["session"]["state"] == "partial"
+    assert partial["run"]["pr_url"].endswith("/pull/12")
+    assert partial["run"]["comment_state"] == "needs_verification"
+    assert partial["run"]["failed_stage"] == "commenting"
+    assert partial["publication"]["comment_state"] == "commented"
 
 
 def test_progress_survives_a_reopened_store_and_service(tmp_path):

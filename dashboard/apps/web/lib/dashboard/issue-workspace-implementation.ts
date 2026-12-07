@@ -17,6 +17,7 @@ export const IMPLEMENTATION_TERMINAL = new Set([
   "missed",
   "skipped",
   "needs_verification",
+  "partial",
 ]);
 
 export function selectionReady(

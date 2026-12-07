@@ -100,6 +100,10 @@ export interface AutomationRun {
   summary?: string | null;
   error?: string | null;
   pr_url?: string | null;
+  comment_url?: string | null;
+  comment_state?: string | null;
+  failed_stage?: string | null;
+  verification?: Array<{ command?: string[]; exit_code?: number }>;
   resume_of?: string | null;
   issue?: { repo: string; number: number; title?: string } | null;
 }

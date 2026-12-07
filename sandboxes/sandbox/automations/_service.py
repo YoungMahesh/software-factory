@@ -17,6 +17,7 @@ from ._models import (
     now_iso,
     resolve_catalog_repository,
 )
+from ._resume import resume_run
 from ._scheduler import next_run_at
 from ._selection import role_pair, validate_selection
 from ._store import AutomationConflict, AutomationStore
@@ -382,60 +383,7 @@ class AutomationService:
         return self.store.update_run(run_id, status="cancel_requested")
 
     def resume(self, run_id: str) -> Run:
-        run = self._run(run_id)
-        if run.status not in (
-            "quota_blocked",
-            "interrupted",
-            "failed",
-            "timed_out",
-            "needs_verification",
-        ):
-            raise ValueError(f"Run in {run.status} state cannot be resumed")
-        if (
-            run.status in ("failed", "timed_out")
-            and not run.base_commit
-            and not self.store.get_receipt(run_id)
-        ):
-            raise ValueError(
-                f"Run in {run.status} state has no preserved workspace or publication receipt to resume"
-            )
-        snapshot = self.store.get_run_snapshot(run_id)
-        if snapshot is None:
-            raise KeyError(run_id)
-        if run.issue is not None:
-            if self.github is None:
-                raise ValueError(
-                    "GitHub issue access is unavailable; the issue run cannot be resumed safely"
-                )
-            current_issue = self.github.issue_snapshot(snapshot, run.issue.number)
-            if current_issue.status != "ready":
-                raise ValueError(
-                    "The selected issue is no longer ready; review its blockers and ready-for-agent label"
-                )
-            if current_issue.fingerprint != run.issue.fingerprint:
-                raise ValueError(
-                    "Issue specification changed; review the updated issue and start a new run"
-                )
-            guarded = self.github.open_pr_guard(snapshot, issue=current_issue)
-            if guarded:
-                raise ValueError(
-                    "An existing automation pull request must be reconciled before resuming this issue"
-                )
-            resumed, existing, proposal = self.store.claim_issue_run(
-                snapshot, current_issue, source="resume", resume_of=run_id,
-                orchestrator=run.orchestrator, subagent=run.subagent,
-            )
-            if existing:
-                return existing
-            if proposal:
-                raise ValueError(
-                    "An automation pull request is already open for this issue"
-                )
-            return resumed
-        return self.store.create_run(
-            snapshot, "resume", resume_of=run_id,
-            orchestrator=run.orchestrator, subagent=run.subagent,
-        )
+        return resume_run(self, run_id)
 
     def get_run(self, run_id: str) -> Run:
         return self._run(run_id)
