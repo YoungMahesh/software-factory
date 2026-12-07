@@ -17,6 +17,7 @@ import {
   issueWorkspaceHref,
 } from "@/lib/dashboard/issue-links";
 import type { IssueDependency } from "@/lib/dashboard/issue-workspace";
+import IssueVerificationPanel from "@/components/issue-verification-panel";
 
 const card = "rounded-2xl border border-hairline bg-surface-card p-4 shadow-sm";
 const button =
@@ -86,6 +87,8 @@ export default function IssueWorkspacePage({
   const graphModule = useAutomationGraph();
   const { issue, loading, error } = workspace;
   const load = workspace.load;
+  const loadSession = workspace.loadSession;
+  const stopPolling = workspace.stopPolling;
   const loadGraph = graphModule.load;
   const graph =
     graphModule.graph?.repo === repo ? graphModule.graph : null;
@@ -102,6 +105,11 @@ export default function IssueWorkspacePage({
   useEffect(() => {
     if (repo) void loadGraph(repo);
   }, [repo, loadGraph]);
+
+  useEffect(() => {
+    if (repo && number > 0) void loadSession(repo, number);
+    return () => stopPolling();
+  }, [repo, number, loadSession, stopPolling]);
 
   return (
     <div className="space-y-5">
@@ -243,6 +251,8 @@ export default function IssueWorkspacePage({
               <DependencyList title="Blocking" items={issue.blocking} />
             </section>
           )}
+
+          <IssueVerificationPanel repo={repo} number={number} />
 
           <section className={card} aria-label="Issue description">
             <h2 className="mb-3 font-semibold">Description</h2>

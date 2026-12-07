@@ -43,6 +43,31 @@ const issueFor=(number,repoName)=>({
   blocking:number===12?[{repo:'org/other',number:7,title:'External dependency',url:'https://github.com/org/other/issues/7',state:'open'}]:[],
   dependencies_known:true,dependency_error:null,fetched_at:'2026-12-07T01:02:03Z',
 });
+let verificationSession=null;
+let verificationPolls=0;
+const verificationSessionFor=(status='queued',withFindings=false)=>({
+  id:'a'.repeat(32),repo:'org/repo',number:12,state:status,
+  issue_version:{title:'Add a verification workspace',body:'## Verification\n\nThis Issue needs an **internal** page with a [link](https://example.test).',labels:['ready-for-agent','dashboard'],fingerprint:'fingerprint-org/repo-12',updated_at:'2026-12-06T12:00:00Z'},
+  baseline:{ref:'refs/heads/main',commit:'abcdef1234567890abcdef1234567890abcdef12',verified_at:'2026-12-07T02:03:04Z'},
+  model:{provider:'codex',sign_in_id:'sign-in-codex',model:'gpt-6.2-sol',options:{reasoningEffort:'low'}},
+  findings:withFindings?{
+    recommendation:'valid',
+    summary:'The workspace route and Issue page still match the current Automations code.',
+    evidence:[
+      {file:'dashboard/apps/web/app/automations/issues/[number]/page.tsx',lines:'1-16',code:'return <IssueWorkspacePage repo={repo} number={number} />;',note:'The internal Issue route already exists.'},
+      {file:'dashboard/apps/web/components/issue-workspace-page.tsx',lines:'80-120',note:'The page loads only the selected Issue and its retained graph.'},
+    ],
+    proposed_title:null,proposed_body:null,close_comment:null,questions:[],
+  }:null,
+  questions:[],
+  image_digest:'sha256:'+'a'.repeat(64),
+  error:null,failure_stage:null,
+  created_at:'2026-12-07T01:00:00Z',updated_at:'2026-12-07T01:00:00Z',
+  claimed_at:status==='queued'?null:'2026-12-07T01:00:01Z',
+  verified_at:withFindings?'2026-12-07T03:04:05Z':null,
+  finished_at:withFindings?'2026-12-07T03:04:05Z':null,
+  deadline_at:'2026-12-07T02:30:00Z',
+});
 const graph={
   repo:'org/repo',
   nodes:[
@@ -93,6 +118,20 @@ try {
     else if(url.pathname==='/api/automation-issue-graph/refresh') {status=500;result={detail:'The synthetic graph must not refresh from the issue page.'};}
     else if(url.pathname==='/api/automation-issue-graph') {status=500;result={detail:'The synthetic graph must not refresh from the issue page.'};}
     else if(url.pathname==='/api/automation-repository-settings') result={repo:url.searchParams.get('repo')??'org/repo',task:null};
+    else if(url.pathname==='/api/issue-workspace/sessions'&&method==='GET') result=(verificationSession&&url.searchParams.get('repo')==='org/repo'&&Number(url.searchParams.get('number'))===12)?verificationSession:null;
+    else if(url.pathname==='/api/issue-workspace/sessions'&&method==='POST') {
+      const body=JSON.parse(event.request.postData??'{}');
+      verificationSession=verificationSessionFor('queued');
+      verificationSession.model=body.model;
+      verificationPolls=0;
+      result=verificationSession;
+    }
+    else if(url.pathname.startsWith('/api/issue-workspace/sessions/')&&url.pathname.endsWith('/progress')) {
+      verificationPolls+=1;
+      verificationSession=verificationSessionFor(verificationPolls<3?'verifying':'ready',verificationPolls>=3);
+      result={session:verificationSession,run:null,publication:null};
+    }
+    else if(url.pathname.startsWith('/api/issue-workspace/sessions/')) result=verificationSession;
     else if(url.pathname==='/api/issue-workspace/issue') {
       const number=Number(url.searchParams.get('number')),repoName=url.searchParams.get('repo');
       if(number===404){status=404;result={detail:`Issue #404 was not found in ${repoName}.`};}
@@ -101,7 +140,7 @@ try {
     }
     else if(url.pathname==='/api/automations') result={tasks:[],runs:[],next_runs:{},models:[]};
     else if(url.pathname==='/api/automations/credentials') result={credentials:[]};
-    else if(url.pathname==='/api/host-sign-ins') result={sign_ins:[]};
+    else if(url.pathname==='/api/host-sign-ins') result={sign_ins:[{id:'sign-in-codex',name:'Codex Fixture',provider:'codex',ready:true,account:'fixture@example.test',busy:false,detail:null}]};
     else if(url.pathname==='/api/antigravity-admin') result={accounts:[]};
     else if(url.pathname==='/api/host-config') result={settings:[],credentials:[]};
     else if(url.pathname==='/api/host-config/tools') result={tools:[],available:false};
@@ -132,6 +171,7 @@ try {
     return file;
   };
   const text=async value=>b.evaluate(`document.body.innerText.includes(${JSON.stringify(value)})`);
+  const pathIs=async path=>{try{return await b.evaluate(`location.pathname===${JSON.stringify(path)}`);}catch{return false;}};
 
   await navigate('/automations?repo=org%2Frepo');
   await until(()=>b.evaluate(`Boolean(document.querySelector('svg a[href*="/automations/issues/12"]'))`),'internal SVG anchor',40000);
@@ -154,17 +194,17 @@ try {
   assert.equal(nodeList,true,'accessible node list covers external context');
   await b.call('Input.dispatchKeyEvent',{type:'keyDown',key:'Enter',code:'Enter',windowsVirtualKeyCode:13,nativeVirtualKeyCode:13});
   await b.call('Input.dispatchKeyEvent',{type:'keyUp',key:'Enter',code:'Enter',windowsVirtualKeyCode:13,nativeVirtualKeyCode:13});
-  await until(()=>b.evaluate(`location.pathname==='/automations/issues/12'`),'SVG node navigates with the keyboard',40000);
+  await until(()=>pathIs('/automations/issues/12'),'SVG node navigates with the keyboard',40000);
   await until(()=>b.evaluate(`document.body.innerText.includes('Add a verification workspace')`),'issue page rendered after keyboard activation',40000);
   await b.evaluate(`(()=>{const a=[...document.querySelectorAll('a')].find(a=>a.textContent.includes('Back to graph'));a.click();})()`);
-  await until(()=>b.evaluate(`location.pathname==='/automations'`),'Back to graph after keyboard activation');
+  await until(()=>pathIs('/automations'),'Back to graph after keyboard activation');
   await until(()=>b.evaluate(`Boolean(document.querySelector('svg a[href*="/automations/issues/12"]'))`),'graph restored for mouse activation',40000);
   await b.call('Emulation.setDeviceMetricsOverride',{width:1440,height:1000,deviceScaleFactor:1,mobile:false});
   await b.evaluate(`(()=>{const a=document.querySelector('svg a[href*="/automations/issues/12"]');a.scrollIntoView({block:'center'});return new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve)));})()`);
   const rect=await b.evaluate(`(()=>{const r=document.querySelector('svg a[href*="/automations/issues/12"]').getBoundingClientRect();return {x:r.x+r.width/2,y:r.y+r.height/2};})()`);
   await b.call('Input.dispatchMouseEvent',{type:'mousePressed',x:rect.x,y:rect.y,button:'left',clickCount:1});
   await b.call('Input.dispatchMouseEvent',{type:'mouseReleased',x:rect.x,y:rect.y,button:'left',clickCount:1});
-  await until(()=>b.evaluate(`location.pathname==='/automations/issues/12'`),'SVG node navigates internally',40000);
+  await until(()=>pathIs('/automations/issues/12'),'SVG node navigates internally',40000);
   await until(()=>text('Add a verification workspace'),'issue page rendered after SVG click',40000);
   assert.equal(await b.evaluate(`new URLSearchParams(location.search).get('repo')`),'org/repo');
   assert.equal(await text('Issue read:'),true);
@@ -174,6 +214,29 @@ try {
   assert.equal(await text('Open on GitHub'),true);
   await capture('issue-desktop',{selector:'main'});
   await capture('issue-mobile',{mobile:true,selector:'main'});
+  await until(()=>b.evaluate(`[...document.querySelectorAll('select')].some(s=>s.value==='sign-in-codex')`),'verification Sign-in is selectable',40000);
+  assert.equal(await text('Verify Issue'),true);
+  await b.evaluate(`[...document.querySelectorAll('button')].find(b=>b.textContent.includes('Verify Issue')).click()`);
+  await until(()=>text('Verifying'),'verification session reports verifying',40000);
+  await capture('verification-starting-desktop',{selector:'main'});
+  await until(()=>text('Findings ready'),'verification findings arrive',40000);
+  assert.equal(await text('The workspace route and Issue page still match'),true);
+  assert.equal(await text('abcdef123456'),true);
+  assert.equal(await text('dashboard/apps/web/app/automations/issues/[number]/page.tsx:1-16'),true);
+  assert.equal(await text('Recommended answer'),false);
+  assert.equal(await text('Custom Answer'),false);
+  await capture('verification-findings-desktop',{selector:'main'});
+  await capture('verification-findings-mobile',{mobile:true,selector:'main'});
+  const verificationPosts=()=>calls.filter(c=>c.method==='POST'&&c.path==='/api/issue-workspace/sessions').length;
+  assert.equal(verificationPosts(),1,'starting verification posts exactly one session');
+  const sessionReads=()=>calls.filter(c=>c.method==='GET'&&c.path==='/api/issue-workspace/sessions').length;
+  const beforeReload=sessionReads();
+  await b.call('Page.reload');
+  await until(()=>sessionReads()>beforeReload,'reloaded page reads the saved session',40000);
+  await until(()=>text('The workspace route and Issue page still match'),'findings survive reload',40000);
+  assert.equal(await text('Findings ready'),true);
+  assert.equal(await text('abcdef123456'),true);
+  await capture('verification-reloaded-desktop',{selector:'main'});
   const beforeRefresh={issues:issueCalls(),graph:graphReads(),refresh:graphRefreshes(),inbox:inboxFetches()};
   await b.evaluate(`[...document.querySelectorAll('button')].find(b=>b.textContent.includes('Refresh issue')).click()`);
   await until(()=>issueCalls()===beforeRefresh.issues+1,'manual refresh re-reads the Issue');
@@ -182,7 +245,7 @@ try {
   assert.equal(graphRefreshes(),beforeRefresh.refresh,'Refresh issue never refreshes the graph');
   assert.equal(inboxFetches(),beforeRefresh.inbox,'Refresh issue never fetches the Inbox');
   await b.evaluate(`(()=>{const a=[...document.querySelectorAll('a')].find(a=>a.textContent.includes('Back to graph'));a.click();})()`);
-  await until(()=>b.evaluate(`location.pathname==='/automations'`),'Back to graph');
+  await until(()=>pathIs('/automations'),'Back to graph');
   await until(()=>b.evaluate(`[...document.querySelectorAll('select')].some(s=>s.value==='org/repo')`),'Back to graph restores repository');
   await until(()=>b.evaluate(`Boolean(document.querySelector('section[aria-label="Issue dependency graph"]'))`),'retained graph panel');
   assert.equal(inboxFetches(),0,'Back to graph does not fetch Inbox issues');
@@ -200,7 +263,7 @@ try {
   await navigate('/automations/issues/404?repo=org%2Frepo');
   await until(()=>b.evaluate(`Boolean(document.querySelector('[role="alert"]'))`),'not-found alert');
   assert.equal(await text('Issue #404 was not found in org/repo.'),true);
-  assert.equal(await b.evaluate(`location.pathname==='/automations/issues/404'`),true,'missing Issue never redirects');
+  assert.equal(await pathIs('/automations/issues/404'),true,'missing Issue never redirects');
   assert.equal(await b.evaluate(`Boolean(document.querySelector('a[href="https://github.com/org/repo/issues/404"]'))`),true,'explicit GitHub link');
   await capture('error-desktop',{selector:'main'});
   await capture('error-mobile',{mobile:true,selector:'main'});
@@ -208,7 +271,7 @@ try {
   await navigate('/automations/issues/403?repo=org%2Frepo');
   await until(()=>b.evaluate(`Boolean(document.querySelector('[role="alert"]'))`),'access-denied alert');
   assert.equal(await text('GitHub did not allow reading Issue #403 in org/repo.'),true);
-  assert.equal(await b.evaluate(`location.pathname==='/automations/issues/403'`),true,'access error never redirects');
+  assert.equal(await pathIs('/automations/issues/403'),true,'access error never redirects');
   await capture('access-denied-desktop',{selector:'main'});
 
   console.log(JSON.stringify({result:'passed',checks:[
@@ -220,6 +283,7 @@ try {
     'manual Refresh issue re-reads only the Issue',
     'closed and cross-repository Issue pages render',
     'not-found and access-denied states stay in the dashboard with explicit GitHub links',
+    'verification start, findings, and reload states render with recorded Issue version, main commit, evidence, and no answer controls',
     'desktop and mobile screenshots captured',
   ],screenshots:captured,apiCalls:calls.length,issueReads:issueCalls(),graphReads:graphReads(),graphRefreshes:graphRefreshes(),inboxFetches:inboxFetches()}));
 } finally {

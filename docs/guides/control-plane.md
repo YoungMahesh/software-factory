@@ -206,6 +206,10 @@ The API retains its existing `/api/apps` routes and `app_id` fields for Builder 
 | `GET` | `/api/automation-issue-graph` | Basic | Read the retained per-repository Issue dependency graph and refresh timestamp from Factory state without contacting GitHub |
 | `POST` | `/api/automation-issue-graph/refresh` | Basic | Fetch every open Issue and its direct blockers, then atomically replace the saved graph; an incomplete fetch keeps the previous snapshot |
 | `GET` | `/api/issue-workspace/issue` | Basic | Read one open or closed Issue by catalog `repo` and `number`, independent of `ready-for-agent` and the retained graph; returns labels, full Markdown body, blocked-by/blocking context, fingerprint, and fetch time, with a useful `404` or `403` detail |
+| `POST` | `/api/issue-workspace/sessions` | Basic | Body `{repo, number, model}`. Create or return the active Issue Verification Session: validate the catalog repository and the selected Provider/model/Sign-in, record the Issue version, and queue latest-main analysis; analysis never edits GitHub or opens a PR |
+| `GET` | `/api/issue-workspace/sessions` | Basic | Return the active verification session for `repo` and `number`, or `null`, from Factory state without contacting GitHub or T3 |
+| `GET` | `/api/issue-workspace/sessions/{session_id}` | Basic | Read one durable session: state, recorded Issue version, main commit and verification time, model, findings/evidence, questions, errors, and timestamps; never secrets |
+| `GET` | `/api/issue-workspace/sessions/{session_id}/progress` | Basic | Read the session plus linked run/publication placeholders from Factory state without contacting GitHub or T3 |
 | `GET` | `/api/automation-repository-settings` | Basic | Read the saved execution task for `repo` from Factory state without fetching GitHub Issues |
 | `PUT` | `/api/automation-repository-settings` | Basic | Save the repository's versioned execution task without enabling a schedule or starting a run |
 | `GET` | `/api/automations` | Basic | List Automation Tasks and recent runs |

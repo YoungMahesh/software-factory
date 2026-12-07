@@ -168,6 +168,8 @@ class TestT3PairWrapper(unittest.TestCase):
             fake_root.mkdir()
             fake_bin = Path(tmpdir) / "bin"
             fake_bin.mkdir()
+            (fake_bin / "repo-bootstrap").write_text("#!/bin/sh\nexit 0\n")
+            (fake_bin / "repo-bootstrap").chmod(0o755)
 
             test_script = f"""
             export HOME="{fake_root}"

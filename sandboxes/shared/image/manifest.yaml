@@ -229,6 +229,10 @@ base:
       source: shared/desktop-service
       install: /usr/local/bin/desktop-service
       chmod: group
+    - name: repo-bootstrap
+      source: shared/repo_bootstrap.py
+      install: /usr/local/bin/repo-bootstrap
+      chmod: group
 
   startup_stages:
     source: shared/startup.d

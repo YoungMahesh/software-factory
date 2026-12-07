@@ -101,6 +101,7 @@ def _paths(name: str) -> tuple[Path, str]:
 (LOCAL_WRITING_MODEL, REMOTE_WRITING_MODEL) = _paths("writing-model")
 (LOCAL_POST_CHECKOUT_HOOK, REMOTE_POST_CHECKOUT_HOOK) = _paths("post-checkout")
 (LOCAL_DESKTOP_SERVICE, REMOTE_DESKTOP_SERVICE) = _paths("desktop-service")
+(LOCAL_REPO_BOOTSTRAP, REMOTE_REPO_BOOTSTRAP) = _paths("repo-bootstrap")
 
 
 def validate_tools(tools: tuple[Tool, ...] = TOOLS) -> None:

@@ -1,0 +1,407 @@
+"use client";
+
+import { useState } from "react";
+import { CircleAlert, LoaderCircle, SearchCheck } from "lucide-react";
+import { useAutomations, useIssueWorkspace } from "@/hooks/use-dashboard";
+import {
+  AUTOMATION_PROVIDERS,
+  OPTION_LABELS,
+  PROVIDER_LABELS,
+  setAutomationReasoningOption,
+  switchAutomationModel,
+  switchAutomationProvider,
+  type AutomationModelChoice,
+  type AutomationSelection,
+  type AutomationSignIn,
+} from "@/lib/dashboard/automations";
+import type {
+  VerificationEvidence,
+  VerificationQuestion,
+  VerificationSession,
+} from "@/lib/dashboard/issue-workspace";
+
+const card = "rounded-2xl border border-hairline bg-surface-card p-4 shadow-sm";
+const button =
+  "inline-flex items-center justify-center gap-2 rounded-lg border border-hairline bg-canvas px-3 py-2 text-sm font-medium hover:bg-surface-soft disabled:cursor-not-allowed disabled:opacity-45";
+const select =
+  "w-full rounded-lg border border-hairline bg-canvas px-2.5 py-2 text-sm";
+
+function timestamp(value: string | null | undefined) {
+  if (!value || Number.isNaN(new Date(value).getTime())) return "Unknown";
+  return `${new Intl.DateTimeFormat("en-US", {
+    timeZone: "UTC",
+    dateStyle: "medium",
+    timeStyle: "short",
+  }).format(new Date(value))} UTC`;
+}
+
+function stateClass(state: string) {
+  if (state === "ready") return "border-success/30 bg-success/10 text-success";
+  if (state === "failed" || state === "quota_blocked" || state === "needs_decision") {
+    return "border-error/40 bg-error/5 text-error";
+  }
+  if (state === "cancelled") return "border-hairline bg-surface-soft text-muted";
+  return "border-warning/30 bg-warning/10 text-warning";
+}
+
+const STATE_LABELS: Record<string, string> = {
+  queued: "Queued",
+  preparing: "Preparing",
+  verifying: "Verifying",
+  awaiting_answers: "Answers required",
+  ready: "Findings ready",
+  needs_decision: "Decision needed",
+  quota_blocked: "Quota blocked",
+  failed: "Failed",
+  cancelled: "Cancelled",
+};
+
+function defaultSelection(
+  models: AutomationModelChoice[],
+  signIns: AutomationSignIn[],
+): AutomationSelection | null {
+  const provider =
+    AUTOMATION_PROVIDERS.find(
+      (item) =>
+        signIns.some((signIn) => signIn.provider === item && signIn.ready) &&
+        models.some((model) => model.provider === item),
+    ) ??
+    AUTOMATION_PROVIDERS.find(
+      (item) =>
+        signIns.some((signIn) => signIn.provider === item) &&
+        models.some((model) => model.provider === item),
+    );
+  if (!provider) return null;
+  const patch = switchAutomationProvider(provider, models, signIns);
+  if (!patch.model || !patch.sign_in_id) return null;
+  return {
+    provider,
+    model: patch.model,
+    sign_in_id: patch.sign_in_id,
+    options: patch.options ?? {},
+  };
+}
+
+function EvidenceList({ evidence }: { evidence: VerificationEvidence[] }) {
+  return (
+    <ul aria-label="Verification evidence" className="space-y-2">
+      {evidence.map((item, index) => (
+        <li
+          key={`${item.file}-${index}`}
+          className="rounded-xl border border-hairline bg-canvas p-3 text-sm"
+        >
+          <p className="font-mono text-xs text-primary-active">
+            {item.file}
+            {item.lines ? `:${item.lines}` : ""}
+          </p>
+          {item.note && <p className="mt-1 text-muted">{item.note}</p>}
+          {item.code && (
+            <pre className="mt-2 overflow-auto whitespace-pre-wrap rounded-lg bg-surface-soft p-2 text-xs">
+              {item.code}
+            </pre>
+          )}
+        </li>
+      ))}
+    </ul>
+  );
+}
+
+function QuestionList({ questions }: { questions: VerificationQuestion[] }) {
+  if (!questions.length) return null;
+  return (
+    <div>
+      <h4 className="text-sm font-semibold">Questions for the next round</h4>
+      <ul aria-label="Verification questions" className="mt-2 space-y-2 text-sm">
+        {questions.map((question) => (
+          <li
+            key={question.id}
+            className="rounded-xl border border-hairline bg-canvas p-3"
+          >
+            <p>{question.text}</p>
+            <p className="mt-1 text-xs text-muted">
+              Recommended answer: {question.recommended_answer}
+            </p>
+          </li>
+        ))}
+      </ul>
+    </div>
+  );
+}
+
+function errorHeading(session: VerificationSession) {
+  if (session.failure_stage === "preparation") return "Preparation failed";
+  if (session.state === "failed") return "Verification failed";
+  if (session.state === "needs_decision") return "Decision needed";
+  if (session.state === "quota_blocked") return "Quota blocked";
+  if (session.state === "cancelled") return "Verification cancelled";
+  return "Verification error";
+}
+
+export default function IssueVerificationPanel({
+  repo,
+  number,
+}: {
+  repo: string;
+  number: number;
+}) {
+  const workspace = useIssueWorkspace();
+  const automations = useAutomations();
+  const { session, sessionLoading, sessionStarting, sessionError } = workspace;
+  const [selected, setSelected] = useState<AutomationSelection | null>(null);
+  const models = automations.models;
+  const signIns = automations.signIns;
+  const canStart = !session || session.state === "failed" || session.state === "cancelled";
+  const selection = selected ?? defaultSelection(models, signIns);
+  const choice = selection
+    ? models.find(
+        (model) =>
+          model.provider === selection.provider &&
+          model.model === selection.model,
+      )
+    : undefined;
+  const signInOptions = selection
+    ? signIns.filter((signIn) => signIn.provider === selection.provider)
+    : [];
+  const reasoningValue = choice
+    ? String(selection?.options[choice.option_key] ?? choice.default_option)
+    : "";
+
+  const start = () => {
+    if (!selection) return;
+    void workspace.startVerification(repo, number, selection);
+  };
+
+  return (
+    <section className={`${card} space-y-4`} aria-label="Issue verification">
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <div>
+          <h2 className="flex items-center gap-2 font-semibold">
+            <SearchCheck className="h-4 w-4" />
+            Verify Issue
+          </h2>
+          <p className="mt-1 text-xs text-muted">
+            Analysis only: no GitHub edit, pull request, or implementation starts.
+          </p>
+        </div>
+        {session && (
+          <span
+            className={`rounded-full border px-2.5 py-1 text-xs font-semibold ${stateClass(session.state)}`}
+          >
+            {STATE_LABELS[session.state] ?? session.state}
+          </span>
+        )}
+      </div>
+
+      {sessionLoading && (
+        <p role="status" className="flex items-center gap-2 text-sm text-muted">
+          <LoaderCircle className="h-4 w-4 animate-spin" />
+          Loading saved verification…
+        </p>
+      )}
+
+      {sessionError && (
+        <p role="alert" className="text-sm text-error">
+          {sessionError}
+        </p>
+      )}
+
+      {canStart && (
+        <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+          <label className="space-y-1 text-xs text-muted">
+            Provider
+            <select
+              aria-label="Verification Provider"
+              className={select}
+              value={selection?.provider ?? ""}
+              onChange={(event) => {
+                const provider = event.target
+                  .value as AutomationSelection["provider"];
+                const patch = switchAutomationProvider(provider, models, signIns);
+                setSelected({
+                  provider,
+                  model: patch.model ?? "",
+                  sign_in_id: patch.sign_in_id ?? "",
+                  options: patch.options ?? {},
+                });
+              }}
+            >
+              {AUTOMATION_PROVIDERS.map((provider) => (
+                <option key={provider} value={provider}>
+                  {PROVIDER_LABELS[provider]}
+                </option>
+              ))}
+            </select>
+          </label>
+          <label className="space-y-1 text-xs text-muted">
+            Sign-in
+            <select
+              aria-label="Verification Sign-in"
+              className={select}
+              value={selection?.sign_in_id ?? ""}
+              onChange={(event) =>
+                selection &&
+                setSelected({ ...selection, sign_in_id: event.target.value })
+              }
+            >
+              {!signInOptions.length && <option value="">No saved Sign-in</option>}
+              {signInOptions.map((signIn) => (
+                <option key={signIn.id} value={signIn.id}>
+                  {signIn.name}
+                  {signIn.ready ? "" : " (unavailable)"}
+                </option>
+              ))}
+            </select>
+          </label>
+          <label className="space-y-1 text-xs text-muted">
+            Model
+            <select
+              aria-label="Verification model"
+              className={select}
+              value={selection?.model ?? ""}
+              onChange={(event) =>
+                selection &&
+                setSelected({
+                  ...selection,
+                  ...switchAutomationModel(
+                    selection.provider,
+                    event.target.value,
+                    models,
+                  ),
+                })
+              }
+            >
+              {models
+                .filter((model) => model.provider === selection?.provider)
+                .map((model) => (
+                  <option key={model.model} value={model.model}>
+                    {model.label}
+                  </option>
+                ))}
+            </select>
+          </label>
+          <label className="space-y-1 text-xs text-muted">
+            {choice ? OPTION_LABELS[choice.option_key] ?? "Reasoning" : "Reasoning"}
+            <select
+              aria-label="Verification reasoning"
+              className={select}
+              value={reasoningValue}
+              disabled={!choice}
+              onChange={(event) =>
+                selection &&
+                choice &&
+                setSelected({
+                  ...selection,
+                  options: setAutomationReasoningOption(
+                    selection,
+                    choice,
+                    event.target.value,
+                  ),
+                })
+              }
+            >
+              {(choice?.options ?? []).map((option) => (
+                <option key={option} value={option}>
+                  {option}
+                </option>
+              ))}
+            </select>
+          </label>
+        </div>
+      )}
+
+      {canStart && (
+        <div className="flex flex-wrap items-center gap-3">
+          <button
+            type="button"
+            className={button}
+            disabled={!selection || sessionStarting || number < 1 || !repo}
+            onClick={start}
+          >
+            {sessionStarting ? (
+              <LoaderCircle className="h-4 w-4 animate-spin" />
+            ) : (
+              <SearchCheck className="h-4 w-4" />
+            )}
+            {sessionStarting
+              ? "Starting…"
+              : session
+                ? "Verify again"
+                : "Verify Issue"}
+          </button>
+          {!selection && (
+            <span className="text-xs text-muted">
+              A ready Provider Sign-in is required.
+            </span>
+          )}
+        </div>
+      )}
+
+      {session && (
+        <>
+          <div className="grid gap-2 text-xs text-muted sm:grid-cols-2">
+            <span>
+              Issue version{" "}
+              <code className="font-mono">
+                {session.issue_version.fingerprint.slice(0, 12)}
+              </code>{" "}
+              · GitHub updated {timestamp(session.issue_version.updated_at)}
+            </span>
+            <span>
+              {session.baseline ? (
+                <>
+                  Main commit{" "}
+                  <code className="break-all font-mono">
+                    {session.baseline.commit}
+                  </code>{" "}
+                  · verified {timestamp(session.baseline.verified_at)}
+                </>
+              ) : (
+                "Main commit not resolved yet"
+              )}
+            </span>
+            <span>
+              Model: {PROVIDER_LABELS[session.model.provider]} ·{" "}
+              {session.model.model}
+            </span>
+            {session.verified_at && (
+              <span>Verification completed {timestamp(session.verified_at)}</span>
+            )}
+          </div>
+
+          {session.error && (
+            <div
+              role="alert"
+              className="space-y-1 rounded-xl border border-error/40 bg-error/5 p-3 text-sm text-error"
+            >
+              <p className="flex items-center gap-2 font-semibold">
+                <CircleAlert className="h-4 w-4" />
+                {errorHeading(session)}
+              </p>
+              <p>{session.error}</p>
+            </div>
+          )}
+
+          {session.findings && (
+            <div className="space-y-3">
+              <div className="flex flex-wrap items-center gap-2">
+                <span className="text-sm font-semibold">Recommendation</span>
+                <span
+                  className={`rounded-full border px-2.5 py-1 text-xs font-semibold ${
+                    session.findings.recommendation === "valid"
+                      ? "border-success/30 bg-success/10 text-success"
+                      : "border-warning/30 bg-warning/10 text-warning"
+                  }`}
+                >
+                  {session.findings.recommendation}
+                </span>
+              </div>
+              <p className="text-sm leading-6">{session.findings.summary}</p>
+              <EvidenceList evidence={session.findings.evidence} />
+              <QuestionList questions={session.questions} />
+            </div>
+          )}
+        </>
+      )}
+    </section>
+  );
+}

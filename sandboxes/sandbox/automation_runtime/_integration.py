@@ -52,3 +52,9 @@ def make_runtime_executor(factory_store, store):
     """Import Docker/T3 implementation only in the worker process."""
     from sandbox.automation_runtime._execute import RuntimeExecutor
     return RuntimeExecutor(factory_store, store)
+
+
+def make_verification_executor(factory_store, store):
+    """Compose Issue Verification execution without importing Docker in API tests."""
+    from sandbox.issue_workspace._executor import VerificationExecutor
+    return VerificationExecutor(factory_store, store)

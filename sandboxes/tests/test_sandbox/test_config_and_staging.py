@@ -164,6 +164,8 @@ class TestSandboxImageStaging(unittest.TestCase):
             REMOTE_POST_CHECKOUT_HOOK,
             LOCAL_DESKTOP_SERVICE,
             REMOTE_DESKTOP_SERVICE,
+            LOCAL_REPO_BOOTSTRAP,
+            REMOTE_REPO_BOOTSTRAP,
         )
 
         expected = [
@@ -186,6 +188,7 @@ class TestSandboxImageStaging(unittest.TestCase):
             (LOCAL_WRITING_MODEL, REMOTE_WRITING_MODEL),
             (LOCAL_POST_CHECKOUT_HOOK, REMOTE_POST_CHECKOUT_HOOK),
             (LOCAL_DESKTOP_SERVICE, REMOTE_DESKTOP_SERVICE),
+            (LOCAL_REPO_BOOTSTRAP, REMOTE_REPO_BOOTSTRAP),
         ]
         self.assertEqual(BASE_IMAGE_FILES, expected)
         self.assertEqual(REMOTE_SETUP_SCRIPT, "/root/.scripts/setup.sh")
