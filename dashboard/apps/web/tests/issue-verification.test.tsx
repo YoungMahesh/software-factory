@@ -1,116 +1,17 @@
 import { describe, expect, it, vi } from "vitest";
 import IssueWorkspacePage from "@/components/issue-workspace-page";
 import { createDashboard } from "@/lib/dashboard";
-import {
-  createIssueWorkspace,
-  type IssueDetail,
-  type VerificationSession,
-} from "@/lib/dashboard/issue-workspace";
-import type {
-  AutomationModelChoice,
-  AutomationSelection,
-  AutomationSignIn,
-} from "@/lib/dashboard/automations";
+import { createIssueWorkspace } from "@/lib/dashboard/issue-workspace";
 import { deferred, renderWithDashboard } from "./support/render";
-
-const issue: IssueDetail = {
-  repo: "org/repo",
-  number: 4,
-  title: "Verify this Issue",
-  body: "## Details\n\nFull Markdown body",
-  state: "open",
-  labels: ["bug"],
-  url: "https://github.com/org/repo/issues/4",
-  updated_at: "2026-12-06T12:00:00Z",
-  fingerprint: "fingerprint-1234567890",
-  blocked_by: [],
-  blocking: [],
-  dependencies_known: true,
-  dependency_error: null,
-  fetched_at: "2026-12-07T01:02:03Z",
-};
-
-const model: AutomationModelChoice = {
-  provider: "codex",
-  model: "gpt-verification",
-  label: "Codex · Verification",
-  option_key: "reasoningEffort",
-  options: ["low", "high"],
-  default_option: "high",
-};
-const signIn: AutomationSignIn = {
-  id: "sign-in-1",
-  provider: "codex",
-  name: "Codex Account",
-  ready: true,
-};
-const selection: AutomationSelection = {
-  provider: "codex",
-  sign_in_id: "sign-in-1",
-  model: "gpt-verification",
-  options: { reasoningEffort: "high" },
-};
-
-const session = (patch: Partial<VerificationSession> = {}): VerificationSession => ({
-  id: "session-1",
-  repo: "org/repo",
-  number: 4,
-  state: "verifying",
-  issue_version: {
-    title: "Verify this Issue",
-    body: "Full Markdown body",
-    labels: ["bug"],
-    fingerprint: "fingerprint-1234567890",
-    updated_at: "2026-12-06T12:00:00Z",
-  },
-  baseline: {
-    ref: "refs/heads/main",
-    commit: "abcdef1234567890abcdef1234567890abcdef12",
-    verified_at: "2026-12-07T02:03:04Z",
-  },
-  model: selection,
-  findings: null,
-  questions: [],
-  image_digest: null,
-  error: null,
-  failure_stage: null,
-  created_at: "2026-12-07T01:00:00Z",
-  updated_at: "2026-12-07T01:00:00Z",
-  claimed_at: "2026-12-07T01:00:01Z",
-  verified_at: null,
-  finished_at: null,
-  deadline_at: "2026-12-07T02:30:00Z",
-  ...patch,
-});
-
-const findings = {
-  recommendation: "valid" as const,
-  summary: "The endpoint still exists and the Issue remains valid.",
-  evidence: [
-    {
-      file: "src/app.py",
-      lines: "10-20",
-      code: "def app(): ...",
-      note: "The endpoint is still registered.",
-    },
-  ],
-  proposed_title: null,
-  proposed_body: null,
-  close_comment: null,
-  questions: [],
-};
-
-const response = (data: unknown, status = 200) => Response.json(data, { status });
-
-function timerHarness() {
-  const polls: Array<() => void> = [];
-  const interval = vi.fn((fn: () => void) => {
-    polls.push(fn);
-    return polls.length as unknown as ReturnType<typeof setInterval>;
-  });
-  const clearInterval = vi.fn();
-  return { polls, interval, clearInterval };
-}
+import {
+  automations,
+  findings,
+  issue,
+  response,
+  selection,
+  session,
+  timerHarness,
+} from "./support/issue-verification";
 
 describe("Issue verification domain module", () => {
   it("loads a durable session and polls only while verification is active", async () => {
@@ -236,14 +137,29 @@ describe("Issue verification domain module", () => {
 
     expect(subject.snapshot().session).toBeNull();
   });
+
+  it("starts a new session from ready findings but reuses a blocking session", async () => {
+    const readyRequest = vi.fn(async () => response(session({ id: "session-2" })));
+    const ready = createIssueWorkspace(
+      { request: readyRequest as typeof fetch },
+      { session: session({ state: "ready" }) },
+    );
+    const waitingRequest = vi.fn(async () => response(session()));
+    const waiting = createIssueWorkspace(
+      { request: waitingRequest as typeof fetch },
+      { session: session({ state: "awaiting_answers" }) },
+    );
+
+    await ready.startVerification("org/repo", 4, selection);
+    await waiting.startVerification("org/repo", 4, selection);
+
+    expect(readyRequest).toHaveBeenCalledTimes(1);
+    expect(ready.snapshot().session?.id).toBe("session-2");
+    expect(waitingRequest).not.toHaveBeenCalled();
+  });
 });
 
 describe("Issue verification panel", () => {
-  const automations = {
-    models: [model],
-    signIns: [signIn],
-  };
-
   it("renders the recorded Issue version, exact main commit, recommendation, and evidence", () => {
     const html = renderWithDashboard(
       <IssueWorkspacePage repo="org/repo" number={4} />,
@@ -327,6 +243,7 @@ describe("Issue verification panel", () => {
 
     expect(html).toContain("Decision needed");
     expect(html).toContain("choose another Sign-in");
+    expect(html).toContain("Verify again");
   });
 
   it("offers the selected model and an enabled Verify Issue button", () => {
@@ -347,38 +264,5 @@ describe("Issue verification panel", () => {
     expect(html).toContain('value="sign-in-1"');
     expect(html).toContain('value="gpt-verification"');
     expect(html).not.toContain('disabled=""');
-  });
-
-  it("renders the recorded questions with their recommended answers", () => {
-    const question = {
-      id: "q1-1",
-      round: 1,
-      text: "Should the old endpoint be removed?",
-      recommended_answer: "Yes, remove it in the update",
-      state: "pending" as const,
-    };
-    const html = renderWithDashboard(
-      <IssueWorkspacePage repo="org/repo" number={4} />,
-      createDashboard({
-        initial: {
-          issueWorkspace: {
-            repo: "org/repo",
-            number: 4,
-            issue,
-            session: session({
-              state: "awaiting_answers",
-              findings: { ...findings, questions: [question] },
-              questions: [question],
-            }),
-          },
-          automations,
-        },
-      }),
-    );
-
-    expect(html).toContain("Answers required");
-    expect(html).toContain("Should the old endpoint be removed?");
-    expect(html).toContain("Recommended answer: Yes, remove it in the update");
-    expect(html).not.toContain("Custom Answer");
   });
 });

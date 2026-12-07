@@ -143,6 +143,7 @@ class FakeVerificationExecutor:
     def __init__(self, state="ready"):
         self.state = state
         self.calls = []
+        self.sessions = []
 
     def execute(self, session, *, fence):
         from sandbox.issue_workspace import (
@@ -151,6 +152,7 @@ class FakeVerificationExecutor:
         )
 
         self.calls.append((session.id, fence))
+        self.sessions.append(session)
         findings = VerificationResult(
             recommendation="valid",
             summary="The Issue still applies",
@@ -233,3 +235,44 @@ def test_worker_recovery_requeues_an_interrupted_verification(tmp_path):
     worker.recover_active()
 
     assert verification_store.get(session.id).state == "queued"
+
+
+def test_worker_claims_a_queued_continuation_with_its_runtime_identity(tmp_path):
+    from sandbox.issue_workspace import VerificationRound, VerificationQuestion
+
+    now, _factory, store, verification_store, executor, worker = _verification_worker(tmp_path)
+    session, _created = verification_store.create_or_active(_verification_session())
+    verification_store.update_session(
+        session.id,
+        state="awaiting_answers",
+        thread_id="t" * 32,
+        container_id="factory-automation-" + session.id,
+        workspace_path="/workspace/" + session.id,
+        remaining_seconds=120,
+        deadline_at=None,
+        rounds=[
+            VerificationRound(
+                index=1,
+                state="awaiting",
+                questions=[
+                    VerificationQuestion(
+                        id="r1-1",
+                        round=1,
+                        text="Proceed?",
+                        recommended_answer="Yes",
+                    )
+                ],
+            )
+        ],
+    )
+    verification_store.submit_answers(
+        session.id, 1, [{"question_id": "r1-1", "mode": "yes"}]
+    )
+
+    assert worker._process_verification(now)
+
+    claimed = verification_store.get(session.id)
+    assert executor.sessions[0].continue_pending is True
+    assert executor.sessions[0].thread_id == "t" * 32
+    assert claimed.state == "ready"
+    assert store.claim_host_lease("different", "other", now.timestamp()) is not None

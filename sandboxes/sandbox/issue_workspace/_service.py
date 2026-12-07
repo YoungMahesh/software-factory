@@ -13,11 +13,12 @@ from ._models import (
     IssueDetail,
     IssueUnavailable,
     IssueVersion,
+    SessionConflict,
     SessionNotFound,
     SessionProgress,
     VerificationSession,
 )
-from ._store import IssueWorkspaceStore
+from ._store import BLOCKING_STATES, IssueWorkspaceStore
 
 
 class IssueWorkspaceService:
@@ -73,9 +74,11 @@ class IssueWorkspaceService:
         repo = self.repository(raw_repo)
         if self.store is None:
             raise IssueUnavailable("Issue verification storage is not configured.")
-        existing = self.store.active(repo, number)
-        if existing is not None:
+        existing = self.store.latest(repo, number)
+        if existing is not None and existing.state in BLOCKING_STATES:
             return existing
+        # A ready, failed, paused, or cancelled session is history: re-verification
+        # creates a new session so its reviewed baseline and answers are preserved.
         if self.github is None:
             raise IssueUnavailable("GitHub issue access is not configured.")
         detail = read_issue_detail(self.github, repo, number)
@@ -97,12 +100,27 @@ class IssueWorkspaceService:
         return saved
 
     def active_session(self, raw_repo: str, number: int) -> VerificationSession | None:
+        """Return the latest saved session for the Issue, including ready history."""
         if number < 1:
             raise ValueError("Issue number must be positive")
         repo = self.repository(raw_repo)
         if self.store is None:
             raise IssueUnavailable("Issue verification storage is not configured.")
-        return self.store.active(repo, number)
+        return self.store.latest(repo, number)
+
+    def answer_round(
+        self, session_id: str, round_index: int, answers: list[dict]
+    ) -> VerificationSession:
+        if self.store is None:
+            raise IssueUnavailable("Issue verification storage is not configured.")
+        if round_index < 1:
+            raise SessionConflict("The verification round is stale")
+        return self.store.submit_answers(session_id, round_index, answers)
+
+    def ask_question(self, session_id: str, text: str) -> VerificationSession:
+        if self.store is None:
+            raise IssueUnavailable("Issue verification storage is not configured.")
+        return self.store.ask_question(session_id, text)
 
     def session(self, session_id: str) -> VerificationSession:
         if self.store is None:
@@ -171,7 +189,9 @@ class IssueWorkspaceService:
 
             return list(load_default()["t3"]["models"])
         except Exception:
-            raise IssueUnavailable("The Provider model catalog is unavailable.") from None
+            raise IssueUnavailable(
+                "The Provider model catalog is unavailable."
+            ) from None
 
 
 __all__ = ["IssueWorkspaceService"]

@@ -45,29 +45,84 @@ const issueFor=(number,repoName)=>({
 });
 let verificationSession=null;
 let verificationPolls=0;
-const verificationSessionFor=(status='queued',withFindings=false)=>({
+let verificationPending=null;
+const findingsFor=(summary,questions=[])=>({
+  recommendation:'valid',summary,
+  evidence:[
+    {file:'dashboard/apps/web/app/automations/issues/[number]/page.tsx',lines:'1-16',code:'return <IssueWorkspacePage repo={repo} number={number} />;',note:'The internal Issue route already exists.'},
+    {file:'dashboard/apps/web/components/issue-workspace-page.tsx',lines:'80-120',note:'The page loads only the selected Issue and its retained graph.'},
+  ],
+  proposed_title:null,proposed_body:null,close_comment:null,questions,
+});
+const questionFor=(round,index,text,recommended)=>({
+  id:`r${round}-${index}`,round,text,recommended_answer:recommended,state:'pending',answer:null,
+});
+const roundQuestions={
+  1:[
+    questionFor(1,1,'Should the old internal route be removed?','Yes, remove it in the update'),
+    questionFor(1,2,'Keep the legacy redirect for one release?','Yes, keep it for one release'),
+  ],
+  2:[questionFor(2,1,'Keep the regression test for round history?','Yes, keep the test')],
+};
+const roundFor=(index,state='awaiting',questions=roundQuestions[index])=>({
+  index,state,questions,
+  findings:findingsFor(`Findings that opened round ${index}.`),
+  created_at:'2026-12-07T02:00:00Z',
+  submitted_at:state==='submitted'?'2026-12-07T02:10:00Z':null,
+});
+const verificationSessionFor=(status='queued',patch={})=>({
   id:'a'.repeat(32),repo:'org/repo',number:12,state:status,
   issue_version:{title:'Add a verification workspace',body:'## Verification\n\nThis Issue needs an **internal** page with a [link](https://example.test).',labels:['ready-for-agent','dashboard'],fingerprint:'fingerprint-org/repo-12',updated_at:'2026-12-06T12:00:00Z'},
   baseline:{ref:'refs/heads/main',commit:'abcdef1234567890abcdef1234567890abcdef12',verified_at:'2026-12-07T02:03:04Z'},
   model:{provider:'codex',sign_in_id:'sign-in-codex',model:'gpt-6.2-sol',options:{reasoningEffort:'low'}},
-  findings:withFindings?{
-    recommendation:'valid',
-    summary:'The workspace route and Issue page still match the current Automations code.',
-    evidence:[
-      {file:'dashboard/apps/web/app/automations/issues/[number]/page.tsx',lines:'1-16',code:'return <IssueWorkspacePage repo={repo} number={number} />;',note:'The internal Issue route already exists.'},
-      {file:'dashboard/apps/web/components/issue-workspace-page.tsx',lines:'80-120',note:'The page loads only the selected Issue and its retained graph.'},
-    ],
-    proposed_title:null,proposed_body:null,close_comment:null,questions:[],
-  }:null,
-  questions:[],
+  findings:null,questions:[],rounds:[],operator_questions:[],
   image_digest:'sha256:'+'a'.repeat(64),
   error:null,failure_stage:null,
+  continue_pending:false,pending_round:null,pending_question_id:null,
   created_at:'2026-12-07T01:00:00Z',updated_at:'2026-12-07T01:00:00Z',
   claimed_at:status==='queued'?null:'2026-12-07T01:00:01Z',
-  verified_at:withFindings?'2026-12-07T03:04:05Z':null,
-  finished_at:withFindings?'2026-12-07T03:04:05Z':null,
-  deadline_at:'2026-12-07T02:30:00Z',
+  verified_at:null,finished_at:null,deadline_at:'2026-12-07T02:30:00Z',
+  ...patch,
 });
+const awaitingRoundOne=()=>verificationSessionFor('awaiting_answers',{
+  findings:findingsFor('A decision is needed before the assessment can finish.',roundQuestions[1]),
+  questions:roundQuestions[1],rounds:[roundFor(1)],
+});
+const submitRound=(session,body)=>{
+  const answered=(body.answers??[]).map(answer=>{
+    const question=roundQuestions[body.round].find(row=>row.id===answer.question_id);
+    return {...question,state:'answered',answer:{mode:answer.mode,text:answer.mode==='yes'?question.recommended_answer:answer.custom_answer}};
+  });
+  return session.rounds.map(row=>row.index===body.round
+    ?{...row,state:'submitted',submitted_at:'2026-12-07T02:10:00Z',questions:answered}
+    :row);
+};
+const settleContinuation=()=>{
+  const pending=verificationPending;
+  verificationPending=null;
+  if(!pending)return;
+  if(pending.kind==='question'){
+    verificationSession={...verificationSession,state:'ready',continue_pending:false,pending_question_id:null,
+      findings:findingsFor('The operator question is answered.',[]),finished_at:'2026-12-07T03:00:00Z',
+      operator_questions:verificationSession.operator_questions.map(row=>row.state==='queued'
+        ?{...row,state:'answered',reply:'Yes, the regression test covers this round.',answered_at:'2026-12-07T03:00:00Z'}
+        :row)};
+    return;
+  }
+  if(pending.round===1){
+    const first=verificationSession.rounds.find(row=>row.index===1);
+    verificationSession=verificationSessionFor('awaiting_answers',{
+      rounds:[first,roundFor(2)],questions:roundQuestions[2],
+      findings:findingsFor('One more decision is needed before the assessment can finish.',roundQuestions[2]),
+    });
+    return;
+  }
+  verificationSession=verificationSessionFor('ready',{
+    rounds:verificationSession.rounds,
+    findings:findingsFor('The answers confirm the current implementation.',[]),
+    verified_at:'2026-12-07T03:00:00Z',finished_at:'2026-12-07T03:00:00Z',remaining_seconds:4200,
+  });
+};
 const graph={
   repo:'org/repo',
   nodes:[
@@ -121,14 +176,35 @@ try {
     else if(url.pathname==='/api/issue-workspace/sessions'&&method==='GET') result=(verificationSession&&url.searchParams.get('repo')==='org/repo'&&Number(url.searchParams.get('number'))===12)?verificationSession:null;
     else if(url.pathname==='/api/issue-workspace/sessions'&&method==='POST') {
       const body=JSON.parse(event.request.postData??'{}');
-      verificationSession=verificationSessionFor('queued');
-      verificationSession.model=body.model;
-      verificationPolls=0;
+      verificationSession=verificationSessionFor('queued',{id:verificationSession?'b'.repeat(32):'a'.repeat(32),model:body.model});
+      verificationPolls=0;verificationPending=null;
+      result=verificationSession;
+    }
+    else if(url.pathname.startsWith('/api/issue-workspace/sessions/')&&url.pathname.endsWith('/answers')) {
+      const body=JSON.parse(event.request.postData??'{}');
+      verificationSession={...verificationSession,state:'queued',rounds:submitRound(verificationSession,body),
+        continue_pending:true,pending_round:body.round,questions:[],finished_at:null};
+      verificationPending={kind:'answers',round:body.round};
+      result=verificationSession;
+    }
+    else if(url.pathname.startsWith('/api/issue-workspace/sessions/')&&url.pathname.endsWith('/questions')) {
+      const body=JSON.parse(event.request.postData??'{}');
+      const question={id:'op-1',text:body.text,state:'queued',reply:null,asked_at:'2026-12-07T02:30:00Z',answered_at:null};
+      verificationSession={...verificationSession,state:'queued',continue_pending:true,pending_question_id:question.id,
+        operator_questions:[...verificationSession.operator_questions,question],finished_at:null};
+      verificationPending={kind:'question'};
       result=verificationSession;
     }
     else if(url.pathname.startsWith('/api/issue-workspace/sessions/')&&url.pathname.endsWith('/progress')) {
-      verificationPolls+=1;
-      verificationSession=verificationSessionFor(verificationPolls<3?'verifying':'ready',verificationPolls>=3);
+      if(verificationPending){
+        if(verificationSession.state==='queued')verificationSession={...verificationSession,state:'verifying'};
+        else{settleContinuation();verificationPolls=0;}
+      }
+      else if(verificationSession.state==='queued')verificationSession={...verificationSession,state:'verifying'};
+      else if(verificationSession.state==='verifying'){
+        verificationPolls+=1;
+        if(verificationPolls>=3)verificationSession=awaitingRoundOne();
+      }
       result={session:verificationSession,run:null,publication:null};
     }
     else if(url.pathname.startsWith('/api/issue-workspace/sessions/')) result=verificationSession;
@@ -219,24 +295,63 @@ try {
   await b.evaluate(`[...document.querySelectorAll('button')].find(b=>b.textContent.includes('Verify Issue')).click()`);
   await until(()=>text('Verifying'),'verification session reports verifying',40000);
   await capture('verification-starting-desktop',{selector:'main'});
-  await until(()=>text('Findings ready'),'verification findings arrive',40000);
-  assert.equal(await text('The workspace route and Issue page still match'),true);
-  assert.equal(await text('abcdef123456'),true);
-  assert.equal(await text('dashboard/apps/web/app/automations/issues/[number]/page.tsx:1-16'),true);
-  assert.equal(await text('Recommended answer'),false);
-  assert.equal(await text('Custom Answer'),false);
-  await capture('verification-findings-desktop',{selector:'main'});
-  await capture('verification-findings-mobile',{mobile:true,selector:'main'});
+  await until(()=>text('Round 1 questions'),'verification round one asks for answers',40000);
+  assert.equal(await text('Should the old internal route be removed?'),true);
+  assert.equal(await text('Recommended answer: Yes, remove it in the update'),true);
+  assert.equal(await text('Custom Answer'),true);
+  const clickRadio=async(questionId,index)=>b.evaluate(`document.querySelectorAll('input[name="answer-${questionId}"]')[${index}].click()`);
+  const clickButton=async label=>b.evaluate(`[...document.querySelectorAll('button')].find(b=>b.textContent.includes(${JSON.stringify(label)})).click()`);
+  const setField=async(selector,value)=>b.evaluate(`(()=>{const el=document.querySelector(${JSON.stringify(selector)});const setter=Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype,'value').set;setter.call(el,${JSON.stringify(value)});el.dispatchEvent(new Event('input',{bubbles:true}));})()`);
+  const submitDisabled=async()=>b.evaluate(`[...document.querySelectorAll('button')].find(b=>b.textContent.includes('Submit answers')).disabled`);
+  assert.equal(await submitDisabled(),true,'Submit is disabled before any answer');
+  await capture('verification-round1-desktop',{selector:'section[aria-label="Verification round 1 answers"]'});
+  await capture('verification-round1-mobile',{mobile:true,selector:'section[aria-label="Verification round 1 answers"]'});
+  await clickRadio('r1-1',0);
+  assert.equal(await submitDisabled(),true,'Submit stays disabled until every question is answered');
+  await clickRadio('r1-2',1);
+  await setField('textarea[aria-label="Custom answer for r1-2"]','No, keep the legacy redirect permanently.');
+  assert.equal(await submitDisabled(),false,'Submit enables after every question has an answer');
+  await clickButton('Submit answers');
+  await until(()=>text('Round 2 questions'),'submission opens the next round in the same session',40000);
+  assert.equal(await text('Round history'),true);
+  assert.equal(await text('Yes, remove it in the update'),true);
+  assert.equal(await text('No, keep the legacy redirect permanently.'),true);
   const verificationPosts=()=>calls.filter(c=>c.method==='POST'&&c.path==='/api/issue-workspace/sessions').length;
+  const answerPosts=()=>calls.filter(c=>c.method==='POST'&&c.path.endsWith('/answers')).length;
+  const questionPosts=()=>calls.filter(c=>c.method==='POST'&&c.path.endsWith('/questions')).length;
   assert.equal(verificationPosts(),1,'starting verification posts exactly one session');
+  assert.equal(answerPosts(),1,'one round submission posts once');
   const sessionReads=()=>calls.filter(c=>c.method==='GET'&&c.path==='/api/issue-workspace/sessions').length;
   const beforeReload=sessionReads();
   await b.call('Page.reload');
   await until(()=>sessionReads()>beforeReload,'reloaded page reads the saved session',40000);
-  await until(()=>text('The workspace route and Issue page still match'),'findings survive reload',40000);
-  assert.equal(await text('Findings ready'),true);
+  await until(()=>text('Round 2 questions'),'current round and history survive reload',40000);
+  assert.equal(await text('Round history'),true);
+  assert.equal(await text('No, keep the legacy redirect permanently.'),true);
   assert.equal(await text('abcdef123456'),true);
-  await capture('verification-reloaded-desktop',{selector:'main'});
+  await capture('verification-round2-reloaded-desktop',{selector:'section[aria-label="Verification round 2 answers"]'});
+  await clickRadio('r2-1',0);
+  await clickButton('Submit answers');
+  await until(()=>text('Findings ready'),'the final answer round yields ready findings',40000);
+  assert.equal(await text('The answers confirm the current implementation.'),true);
+  assert.equal(await text('Verify again'),true);
+  assert.equal(await text('Ask the agent a question or challenge a finding'),true);
+  await setField('#operator-question','Does the regression test cover this round?');
+  await clickButton('Ask question');
+  await until(()=>text('Agent reply: Yes, the regression test covers this round.'),'operator question receives an agent reply',40000);
+  assert.equal(questionPosts(),1,'operator question posts once');
+  await capture('verification-operator-desktop',{selector:'section[aria-label="Operator question"]'});
+  await capture('verification-operator-mobile',{mobile:true,selector:'section[aria-label="Operator question"]'});
+  const beforeReplyReload=sessionReads();
+  await b.call('Page.reload');
+  await until(()=>sessionReads()>beforeReplyReload,'reloaded page restores operator replies',40000);
+  await until(()=>text('Agent reply: Yes, the regression test covers this round.'),'operator reply survives reload',40000);
+  assert.equal(await text('Round history'),true);
+  assert.equal(await text('Does the regression test cover this round?'),true);
+  await capture('verification-history-reloaded-desktop',{selector:'section[aria-label="Verification round history"]'});
+  await clickButton('Verify again');
+  await until(()=>verificationPosts()===2,'Verify again starts a new session',40000);
+  await until(()=>text('Verifying'),'new verification session starts',40000);
   const beforeRefresh={issues:issueCalls(),graph:graphReads(),refresh:graphRefreshes(),inbox:inboxFetches()};
   await b.evaluate(`[...document.querySelectorAll('button')].find(b=>b.textContent.includes('Refresh issue')).click()`);
   await until(()=>issueCalls()===beforeRefresh.issues+1,'manual refresh re-reads the Issue');
@@ -283,7 +398,12 @@ try {
     'manual Refresh issue re-reads only the Issue',
     'closed and cross-repository Issue pages render',
     'not-found and access-denied states stay in the dashboard with explicit GitHub links',
-    'verification start, findings, and reload states render with recorded Issue version, main commit, evidence, and no answer controls',
+    'verification start renders the recorded Issue version and main commit',
+    'Yes accepts the recommendation and Custom Answer accepts nonempty operator text',
+    'Submit stays disabled until every question in the round is answered',
+    'submission opens the next round and the same-session history survives reload',
+    'ready findings offer Verify again and an operator question that receives a reply',
+    'operator reply and round history survive reload; Verify again starts a new session',
     'desktop and mobile screenshots captured',
   ],screenshots:captured,apiCalls:calls.length,issueReads:issueCalls(),graphReads:graphReads(),graphRefreshes:graphRefreshes(),inboxFetches:inboxFetches()}));
 } finally {

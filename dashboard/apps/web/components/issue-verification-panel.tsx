@@ -14,11 +14,17 @@ import {
   type AutomationSelection,
   type AutomationSignIn,
 } from "@/lib/dashboard/automations";
-import type {
-  VerificationEvidence,
-  VerificationQuestion,
-  VerificationSession,
+import {
+  currentRound,
+  isVerificationActive,
+  type VerificationEvidence,
+  type VerificationSession,
 } from "@/lib/dashboard/issue-workspace";
+import {
+  OperatorQuestionForm,
+  VerificationRoundAnswers,
+  VerificationRoundHistory,
+} from "@/components/issue-verification-rounds";
 
 const card = "rounded-2xl border border-hairline bg-surface-card p-4 shadow-sm";
 const button =
@@ -106,28 +112,6 @@ function EvidenceList({ evidence }: { evidence: VerificationEvidence[] }) {
   );
 }
 
-function QuestionList({ questions }: { questions: VerificationQuestion[] }) {
-  if (!questions.length) return null;
-  return (
-    <div>
-      <h4 className="text-sm font-semibold">Questions for the next round</h4>
-      <ul aria-label="Verification questions" className="mt-2 space-y-2 text-sm">
-        {questions.map((question) => (
-          <li
-            key={question.id}
-            className="rounded-xl border border-hairline bg-canvas p-3"
-          >
-            <p>{question.text}</p>
-            <p className="mt-1 text-xs text-muted">
-              Recommended answer: {question.recommended_answer}
-            </p>
-          </li>
-        ))}
-      </ul>
-    </div>
-  );
-}
-
 function errorHeading(session: VerificationSession) {
   if (session.failure_stage === "preparation") return "Preparation failed";
   if (session.state === "failed") return "Verification failed";
@@ -146,11 +130,19 @@ export default function IssueVerificationPanel({
 }) {
   const workspace = useIssueWorkspace();
   const automations = useAutomations();
-  const { session, sessionLoading, sessionStarting, sessionError } = workspace;
+  const {
+    session,
+    sessionLoading,
+    sessionStarting,
+    sessionAnswering,
+    sessionAsking,
+    sessionError,
+  } = workspace;
   const [selected, setSelected] = useState<AutomationSelection | null>(null);
   const models = automations.models;
   const signIns = automations.signIns;
-  const canStart = !session || session.state === "failed" || session.state === "cancelled";
+  const canStart = !isVerificationActive(session);
+  const activeRound = currentRound(session);
   const selection = selected ?? defaultSelection(models, signIns);
   const choice = selection
     ? models.find(
@@ -397,8 +389,52 @@ export default function IssueVerificationPanel({
               </div>
               <p className="text-sm leading-6">{session.findings.summary}</p>
               <EvidenceList evidence={session.findings.evidence} />
-              <QuestionList questions={session.questions} />
             </div>
+          )}
+
+          {activeRound && (
+            <VerificationRoundAnswers
+              key={activeRound.index}
+              session={session}
+              submitting={sessionAnswering}
+              onSubmit={(round, answers) => {
+                void workspace.answerRound(session.id, round, answers);
+              }}
+            />
+          )}
+
+          <VerificationRoundHistory rounds={session.rounds} />
+
+          {session.operator_questions.length > 0 && (
+            <section aria-label="Operator questions" className="space-y-2">
+              <h3 className="text-sm font-semibold">Operator questions</h3>
+              <ul className="space-y-2 text-sm">
+                {session.operator_questions.map((question) => (
+                  <li
+                    key={question.id}
+                    className="rounded-xl border border-hairline bg-canvas p-3"
+                  >
+                    <p className="font-medium">{question.text}</p>
+                    {question.reply ? (
+                      <p className="mt-1 text-muted">
+                        Agent reply: {question.reply}
+                      </p>
+                    ) : (
+                      <p className="mt-1 text-xs text-warning">
+                        Waiting for the agent…
+                      </p>
+                    )}
+                  </li>
+                ))}
+              </ul>
+            </section>
+          )}
+
+          {session.state === "ready" && (
+            <OperatorQuestionForm
+              asking={sessionAsking}
+              onAsk={(text) => workspace.askQuestion(session.id, text)}
+            />
           )}
         </>
       )}

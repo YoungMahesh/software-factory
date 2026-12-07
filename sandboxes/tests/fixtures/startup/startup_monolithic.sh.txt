@@ -907,7 +907,9 @@ fi
 # 3. Install dependencies if package manifest exists
 if [ "${RESUME_SNAPSHOT:-0}" != "1" ]; then
     echo "📦 Installing repository dependencies from the shared declaration..."
-    repo-bootstrap --directory "$TARGET_DIR"
+    if ! repo-bootstrap --directory "$TARGET_DIR"; then
+        echo "WARNING: Repository dependency installation failed; continuing sandbox startup." >&2
+    fi
 else
     echo "♻️  Resuming from filesystem snapshot: skipping git clone and package installation."
 fi

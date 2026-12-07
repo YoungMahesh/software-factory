@@ -5,6 +5,7 @@ from __future__ import annotations
 import sqlite3
 import threading
 import time
+import uuid
 from contextlib import contextmanager
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
@@ -12,21 +13,19 @@ from pathlib import Path
 from sandbox.automations._store import AutomationStore
 
 from ._models import (
+    OperatorQuestion,
     SessionConflict,
     SessionNotFound,
+    VerificationAnswer,
     VerificationSession,
     now_iso,
 )
 
-ACTIVE_STATES = (
-    "queued",
-    "preparing",
-    "verifying",
-    "awaiting_answers",
-    "ready",
-    "needs_decision",
-    "quota_blocked",
-)
+# States that own (or are about to own) a verification run. Starting another
+# session while one of these is current would duplicate work, so POST /sessions
+# returns the current session. Ready and paused states are history from which a
+# new session may be started (concern: a changed main or unavailable model).
+BLOCKING_STATES = ("queued", "preparing", "verifying", "awaiting_answers")
 POLLING_STATES = ("queued", "preparing", "verifying")
 
 
@@ -85,19 +84,34 @@ class IssueWorkspaceStore:
     def _session(row) -> VerificationSession | None:
         return VerificationSession.model_validate_json(row[0]) if row else None
 
+    def latest(self, repo: str, number: int) -> VerificationSession | None:
+        """Return the most recently created session for the Issue, in any state."""
+        with self._lock, sqlite3.connect(self.db_path, timeout=10) as c:
+            row = c.execute(
+                "SELECT data FROM issue_verification_sessions WHERE repo=? AND number=? "
+                "ORDER BY rowid DESC LIMIT 1",
+                (repo.casefold(), number),
+            ).fetchone()
+        return VerificationSession.model_validate_json(row[0]) if row else None
+
+    def active(self, repo: str, number: int) -> VerificationSession | None:
+        """Return the current blocking session, if one still owns verification work."""
+        latest = self.latest(repo, number)
+        return latest if latest and latest.state in BLOCKING_STATES else None
+
     def create_or_active(
         self, session: VerificationSession
     ) -> tuple[VerificationSession, bool]:
-        """Return the one active session for the Issue, or insert this queued session."""
+        """Return the one blocking session for the Issue, or insert this queued session."""
         with self._tx() as c:
-            placeholders = ",".join("?" for _ in ACTIVE_STATES)
             row = c.execute(
-                f"SELECT data FROM issue_verification_sessions WHERE repo=? AND number=? "
-                f"AND state IN ({placeholders}) ORDER BY rowid DESC LIMIT 1",
-                (session.repo.casefold(), session.number, *ACTIVE_STATES),
+                "SELECT data FROM issue_verification_sessions WHERE repo=? AND number=? "
+                "ORDER BY rowid DESC LIMIT 1",
+                (session.repo.casefold(), session.number),
             ).fetchone()
-            if row:
-                return VerificationSession.model_validate_json(row[0]), False
+            existing = VerificationSession.model_validate_json(row[0]) if row else None
+            if existing is not None and existing.state in BLOCKING_STATES:
+                return existing, False
             c.execute(
                 "INSERT INTO issue_verification_sessions VALUES(?,?,?,?,?,?,?)",
                 (
@@ -111,16 +125,6 @@ class IssueWorkspaceStore:
                 ),
             )
             return session, True
-
-    def active(self, repo: str, number: int) -> VerificationSession | None:
-        placeholders = ",".join("?" for _ in ACTIVE_STATES)
-        with self._lock, sqlite3.connect(self.db_path, timeout=10) as c:
-            row = c.execute(
-                f"SELECT data FROM issue_verification_sessions WHERE repo=? AND number=? "
-                f"AND state IN ({placeholders}) ORDER BY rowid DESC LIMIT 1",
-                (repo.casefold(), number, *ACTIVE_STATES),
-            ).fetchone()
-        return VerificationSession.model_validate_json(row[0]) if row else None
 
     def get(self, session_id: str) -> VerificationSession | None:
         with self._lock, sqlite3.connect(self.db_path, timeout=10) as c:
@@ -159,6 +163,13 @@ class IssueWorkspaceStore:
                 ):
                     return None
                 fence = (lease[2] if lease else 0) + 1
+                seconds = (
+                    session.remaining_seconds
+                    if session.continue_pending
+                    and session.remaining_seconds is not None
+                    else self.deadline_minutes * 60
+                )
+                deadline = now + timedelta(seconds=max(1, int(seconds)))
                 c.execute(
                     "UPDATE automation_lease SET run_id=?,owner=?,fence=?,until_at=? WHERE id=1",
                     (session.id, owner, fence, str(now_epoch + ttl_seconds)),
@@ -167,9 +178,7 @@ class IssueWorkspaceStore:
                     update={
                         "state": "preparing",
                         "claimed_at": now.isoformat(),
-                        "deadline_at": (
-                            now + timedelta(minutes=self.deadline_minutes)
-                        ).isoformat(),
+                        "deadline_at": deadline.isoformat(),
                         "error": None,
                         "failure_stage": None,
                         "updated_at": now_iso(),
@@ -221,6 +230,181 @@ class IssueWorkspaceStore:
             )
             return updated
 
+    def submit_answers(
+        self,
+        session_id: str,
+        round_index: int,
+        answers: list[dict],
+    ) -> VerificationSession:
+        """Atomically answer every question in the awaiting round and queue one continuation."""
+        with self._tx() as c:
+            row = c.execute(
+                "SELECT data FROM issue_verification_sessions WHERE id=?", (session_id,)
+            ).fetchone()
+            if not row:
+                raise SessionNotFound("Issue Verification Session was not found")
+            session = VerificationSession.model_validate_json(row[0])
+            submitted_round = next(
+                (
+                    item
+                    for item in session.rounds
+                    if item.index == round_index and item.state == "submitted"
+                ),
+                None,
+            )
+            if submitted_round is not None:
+                raise SessionConflict("The verification round was already submitted")
+            if session.state != "awaiting_answers":
+                raise SessionConflict(
+                    "The verification session is not awaiting answers"
+                )
+            if not session.rounds:
+                raise SessionConflict("The verification session has no open round")
+            active = session.rounds[-1]
+            if active.index != round_index or active.state != "awaiting":
+                raise SessionConflict("The verification round is stale")
+
+            by_id = {question.id: question for question in active.questions}
+            seen: set[str] = set()
+            accepted: dict[str, VerificationAnswer] = {}
+            for item in answers:
+                question_id = str(item.get("question_id") or "")
+                if question_id in seen:
+                    raise SessionConflict(
+                        "Each verification question may be answered only once"
+                    )
+                seen.add(question_id)
+                question = by_id.get(question_id)
+                if question is None:
+                    raise SessionConflict(
+                        f"The verification round does not contain question {question_id}"
+                    )
+                mode = item.get("mode")
+                if mode == "yes":
+                    text = question.recommended_answer
+                elif mode == "custom":
+                    text = str(item.get("custom_answer") or "").strip()
+                    if not text:
+                        raise SessionConflict(
+                            "A Custom Answer must contain nonempty operator text"
+                        )
+                else:
+                    raise SessionConflict(
+                        "Each answer must choose Yes or Custom Answer"
+                    )
+                accepted[question_id] = VerificationAnswer(mode=mode, text=text)
+            missing = [
+                question.id
+                for question in active.questions
+                if question.id not in accepted
+            ]
+            if missing:
+                raise SessionConflict(
+                    "Every question in the verification round must be answered"
+                )
+
+            answered = [
+                question.model_copy(
+                    update={
+                        "state": "answered",
+                        "answer": accepted[question.id],
+                    }
+                )
+                for question in active.questions
+            ]
+            closed_round = active.model_copy(
+                update={
+                    "state": "submitted",
+                    "questions": answered,
+                    "submitted_at": now_iso(),
+                }
+            )
+            updated = self._write(
+                c,
+                session,
+                {
+                    "state": "queued",
+                    "rounds": [*session.rounds[:-1], closed_round],
+                    "continue_pending": True,
+                    "pending_round": round_index,
+                    "pending_question_id": None,
+                    "remaining_seconds": self._remaining_seconds(session),
+                    "deadline_at": None,
+                    "finished_at": None,
+                    "error": None,
+                    "failure_stage": None,
+                },
+            )
+            return updated
+
+    def ask_question(self, session_id: str, text: str) -> VerificationSession:
+        """Queue one operator-originated question for a ready verification session."""
+        question_text = text.strip()
+        with self._tx() as c:
+            row = c.execute(
+                "SELECT data FROM issue_verification_sessions WHERE id=?", (session_id,)
+            ).fetchone()
+            if not row:
+                raise SessionNotFound("Issue Verification Session was not found")
+            session = VerificationSession.model_validate_json(row[0])
+            if any(item.state == "awaiting" for item in session.rounds):
+                raise SessionConflict(
+                    "Answer the current verification round before asking another question"
+                )
+            if session.state != "ready":
+                raise SessionConflict(
+                    "An operator question requires ready verification findings"
+                )
+            if not question_text:
+                raise SessionConflict("Operator question text must not be empty")
+            question = OperatorQuestion(
+                id=uuid.uuid4().hex,
+                text=question_text[:4000],
+            )
+            return self._write(
+                c,
+                session,
+                {
+                    "state": "queued",
+                    "operator_questions": [*session.operator_questions, question],
+                    "continue_pending": True,
+                    "pending_question_id": question.id,
+                    "pending_round": None,
+                    "remaining_seconds": self._remaining_seconds(session),
+                    "deadline_at": None,
+                    "finished_at": None,
+                    "error": None,
+                    "failure_stage": None,
+                },
+            )
+
+    def _write(
+        self, c, session: VerificationSession, updates: dict
+    ) -> VerificationSession:
+        updates.setdefault("updated_at", now_iso())
+        updated = VerificationSession.model_validate(
+            {**session.model_dump(), **updates}
+        )
+        c.execute(
+            "UPDATE issue_verification_sessions SET state=?,updated_at=?,data=? WHERE id=?",
+            (
+                updated.state,
+                updated.updated_at,
+                updated.model_dump_json(),
+                session.id,
+            ),
+        )
+        return updated
+
+    def _remaining_seconds(self, session: VerificationSession) -> int | None:
+        if session.deadline_at:
+            try:
+                deadline = datetime.fromisoformat(session.deadline_at).timestamp()
+                return max(1, int(deadline - self.clock()))
+            except (TypeError, ValueError):
+                pass
+        return session.remaining_seconds
+
     def assert_fence(self, session_id: str, fence: int) -> None:
         with self._lock, sqlite3.connect(self.db_path, timeout=10) as c:
             self._assert_fence(c, session_id, fence)
@@ -242,7 +426,12 @@ class IssueWorkspaceStore:
         return self.automations.release_host_lease(session_id, fence)
 
     def recover_incomplete(self) -> int:
-        """Requeue sessions left preparing/verifying by a stopped host worker."""
+        """Requeue sessions left preparing/verifying by a stopped host worker.
+
+        Runtime identity (thread, container, workspace) and any queued continuation
+        stay on the session, so the next claim reconnects to the same thread instead
+        of preparing a fresh workspace over a populated checkout.
+        """
         with self._tx() as c:
             rows = c.execute(
                 "SELECT data FROM issue_verification_sessions "
@@ -255,6 +444,7 @@ class IssueWorkspaceStore:
                         "state": "queued",
                         "claimed_at": None,
                         "deadline_at": None,
+                        "remaining_seconds": self._remaining_seconds(session),
                         "error": None,
                         "failure_stage": None,
                         "updated_at": now_iso(),
