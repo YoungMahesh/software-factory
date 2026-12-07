@@ -2,7 +2,7 @@
 
 The Issue Workspace is the Factory Dashboard page for one GitHub Issue. It keeps the dashboard context that a direct GitHub link loses: the Issue's dependency picture, a durable verification session against current `main`, saved clarification, and reviewed Close, Update, and Implement actions.
 
-This guide describes the operator workflow. The architectural decisions are recorded in [ADR 0167](../adr/0167-issue-verification-sessions-precede-reviewed-actions.md), with extensions to [ADR 0147](../adr/0147-automation-tasks-outlive-their-authoring-sandboxes.md), [ADR 0155](../adr/0155-the-orchestration-spec-declares-how-agents-and-subagents-work.md), [ADR 0160](../adr/0160-manually-selected-github-issues-drive-automation-runs.md), and [ADR 0164](../adr/0164-manually-refreshed-issue-dependency-graph.md).
+This guide describes the operator workflow. The architectural decisions are recorded in [ADR 0170](../adr/0170-issue-verification-sessions-precede-reviewed-actions.md), with extensions to [ADR 0147](../adr/0147-automation-tasks-outlive-their-authoring-sandboxes.md), [ADR 0155](../adr/0155-the-orchestration-spec-declares-how-agents-and-subagents-work.md), [ADR 0160](../adr/0160-manually-selected-github-issues-drive-automation-runs.md), and [ADR 0164](../adr/0164-manually-refreshed-issue-dependency-graph.md).
 
 ## Open an Issue page
 

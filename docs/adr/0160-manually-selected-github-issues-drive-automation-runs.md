@@ -1,6 +1,6 @@
 # Manually Selected GitHub Issues Drive Automation Runs
 
-**Status**: Accepted; implementation delivered; live Provider authentication and hosted PR publication verification pending. Extends [ADR 0147](0147-automation-tasks-outlive-their-authoring-sandboxes.md), [ADR 0119](0119-dashboard-domain-modules.md), and [ADR 0123](0123-scratchpad-issue-selection-and-work-on-issues-template.md). Uses the configured Default Repository of [ADR 0115](0115-unified-writing-model-and-default-repository.md). Extended by [ADR 0167](0167-issue-verification-sessions-precede-reviewed-actions.md) for explicit issue-page Implement authorization without `ready-for-agent` and pre-implementation clarification; the Inbox rules below are unchanged.
+**Status**: Accepted; implementation delivered; live Provider authentication and hosted PR publication verification pending. Extends [ADR 0147](0147-automation-tasks-outlive-their-authoring-sandboxes.md), [ADR 0119](0119-dashboard-domain-modules.md), and [ADR 0123](0123-scratchpad-issue-selection-and-work-on-issues-template.md). Uses the configured Default Repository of [ADR 0115](0115-unified-writing-model-and-default-repository.md). Extended by [ADR 0170](0170-issue-verification-sessions-precede-reviewed-actions.md) for explicit issue-page Implement authorization without `ready-for-agent` and pre-implementation clarification; the Inbox rules below are unchanged.
 
 The operator already uses repository skills and multi-round conversations in a Development Sandbox to prepare work. Rebuilding that authoring experience in Automations would duplicate it. The first delivery instead uses the existing `to-spec` skill to publish the agreed work as a GitHub Issue, and the Factory Dashboard to choose and execute it. GitHub owns the work brief; Factory state owns execution settings, run snapshots, questions, answers, and outcomes.
 
@@ -17,13 +17,13 @@ The operator already uses repository skills and multi-round conversations in a D
 
 ## Issue-page authorization extension
 
-[ADR 0167](0167-issue-verification-sessions-precede-reviewed-actions.md) adds a second, explicit route to implementation that does not widen this Inbox contract.
+[ADR 0170](0170-issue-verification-sessions-precede-reviewed-actions.md) adds a second, explicit route to implementation that does not widen this Inbox contract.
 
 - The internal issue page can verify an Issue and collect durable clarification **before** implementation. Its Issue Verification Session reads the Issue independently of the Inbox and does not require `ready-for-agent`. Clarification answers, findings, and the recorded Issue version and main commit are reviewed before the operator chooses Implement.
 - **Implement** on the issue page is explicit authorization for one implementation run. It replaces only the `ready-for-agent` label requirement. The Issue must still be open; native blocking dependencies must be verified and resolved; the repository automation runtime must be ready; the per-Issue claim, active-run guard, and open-automation-PR guard still apply. A stale Issue version or changed main commit blocks dispatch and requires re-verification.
 - The authorization distinction is carried in the run snapshot as `issue_authorized` together with `source_session_id`, and execution and publication rechecks preserve it. This prevents the Inbox label rule from being silently reintroduced for an issue-page run while leaving the Inbox path and its saved settings, readiness checks, claims, and PR behavior unchanged.
 - The issue page presents the reviewed brief and answers to the selected orchestrator, then shows durable progress, questions, checks, and publication receipts. It does not change Inbox eligibility, fetch the Inbox, or refresh the retained graph.
-- Publication for an issue-page run keeps the Issue open with `Refs #<n>` and adds the completion comment described in [ADR 0167](0167-issue-verification-sessions-precede-reviewed-actions.md). Closing the Issue remains a separate reviewed action, and PR merge remains manual.
+- Publication for an issue-page run keeps the Issue open with `Refs #<n>` and adds the completion comment described in [ADR 0170](0170-issue-verification-sessions-precede-reviewed-actions.md). Closing the Issue remains a separate reviewed action, and PR merge remains manual.
 
 ## Flow
 

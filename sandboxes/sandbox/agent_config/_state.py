@@ -3,7 +3,7 @@ from __future__ import annotations
 
 from typing import Any
 
-from ._core import custom_record, load_default, resolve, validate_document
+from ._core import custom_record, load_default, normalize_legacy_writing_model, resolve, validate_document
 from ._models import AgentConfigRecord
 
 _KEY = "agent_config"
@@ -23,13 +23,18 @@ class AgentConfigStateMixin:
 
         factory = self._db_get_singleton(conn, "factory_settings", FactorySettings) or FactorySettings()
         legacy_policy = self._db_get_singleton(conn, "model_fallback", Policy) or Policy()
-        if factory.writing_model not in {entry["id"] for entry in defaults["models"]["writing"]}:
-            factory = factory.model_copy(update={"writing_model": defaults["writing_model"]["selected"]})
+        writing_candidate = normalize_legacy_writing_model(
+            {"selected": factory.writing_model}, defaults["models"]["writing"]
+        )
+        if writing_candidate["selected"] not in {entry["id"] for entry in defaults["models"]["writing"]}:
+            writing_candidate = defaults["writing_model"]
+        elif writing_candidate["selected"] == defaults["writing_model"]["selected"] and "effort" not in writing_candidate:
+            writing_candidate = defaults["writing_model"]
         prompts = defaults["prompts"].copy()
         prompts["work_on_issues_template"] = factory.work_on_issues_template or prompts["work_on_issues_template"]
         prompts["issue_improvement_prompt"] = factory.issue_improvement_prompt or prompts["issue_improvement_prompt"]
         candidates = {
-            "writing_model": {"selected": factory.writing_model},
+            "writing_model": writing_candidate,
             "prompts": prompts,
             "fallback": legacy_policy.model_dump(mode="json"),
         }
@@ -50,6 +55,9 @@ class AgentConfigStateMixin:
             with self._tx() as conn:
                 state = self._ensure_agent_config(conn)
         effective, statuses = resolve(defaults, state.model_dump(mode="json")["sections"])
+        normalized = normalize_legacy_writing_model(effective["writing_model"], effective["models"]["writing"])
+        if normalized != effective["writing_model"]:
+            effective["writing_model"] = normalized
         return effective, statuses
 
     def save_agent_config(self, sections: dict[str, Any], *, replace: bool = False):
@@ -62,6 +70,15 @@ class AgentConfigStateMixin:
             effective, _ = resolve(defaults, state.model_dump(mode="json")["sections"])
             candidate = dict(defaults if replace else effective)
             candidate.update(sections)
+            if not replace and "writing_model" not in sections:
+                candidate["writing_model"] = normalize_legacy_writing_model(
+                    candidate["writing_model"], candidate["models"]["writing"]
+                )
+                if "models" not in sections and candidate["writing_model"].get("selected") not in {
+                    entry["id"] for entry in candidate["models"]["writing"]
+                }:
+                    # A retired selection (such as MiMo) stays in writing_model until replaced without blocking unrelated section saves.
+                    candidate["writing_model"] = defaults["writing_model"]
             parsed = validate_document(candidate)
             stored = state.model_dump(mode="json")["sections"]
             records = {} if replace else dict(stored)

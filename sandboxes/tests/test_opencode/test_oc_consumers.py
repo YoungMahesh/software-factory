@@ -142,35 +142,31 @@ def test_builder_gate_for_the_other_providers_is_unchanged(host):
     assert models(host.store, env)[-2:] == ["codex", "claudeAgent"]
 
 
-def option_ids(store, env, selected="antigravity-hydrogen-low"):
+def option_ids(store, env, selected="antigravity-hydrogen"):
     return {o.id: o for o in writing_model_options(env, store, selected)}
 
 
 def test_writing_model_gate_uses_the_environment_off_the_host(service):
-    assert "opencode-mimo-free" not in option_ids(service.store, {})
     assert "opencode-go-deepseek" not in option_ids(service.store, {})
     offered = option_ids(service.store, {"OPENCODE_GO_API_KEY": KEY})
-    assert offered["opencode-mimo-free"].issues_ready is True
+    assert "opencode-mimo-free" not in offered
     assert offered["opencode-go-deepseek"].issues_ready is True
     assert "OpenCode Go sign-in" in offered["opencode-go-deepseek"].issues_detail
     service.set_key(KEY)
-    assert "opencode-mimo-free" not in option_ids(service.store, {})
     assert "opencode-go-deepseek" not in option_ids(service.store, {})
 
 
 def test_writing_model_gate_uses_the_saved_sign_in_on_the_host(host):
-    assert "opencode-mimo-free" not in option_ids(host.store, {"OPENCODE_GO_API_KEY": KEY})
     assert "opencode-go-deepseek" not in option_ids(host.store, {"OPENCODE_GO_API_KEY": KEY})
     host.set_key(KEY)
-    offered = option_ids(host.store, {})["opencode-mimo-free"]
-    go_offered = option_ids(host.store, {})["opencode-go-deepseek"]
-    assert offered.issues_ready is True and offered.provider == "opencode"
-    assert go_offered.issues_ready is True and "OpenCode Go sign-in" in go_offered.issues_detail
+    offered = option_ids(host.store, {})
+    assert "opencode-mimo-free" not in offered
+    go_offered = offered["opencode-go-deepseek"]
+    assert go_offered.issues_ready is True and go_offered.provider == "opencode"
+    assert "OpenCode Go sign-in" in go_offered.issues_detail
     host.remove()
     # A saved selection stays visible but unready once the sign-in is gone.
-    stale = option_ids(host.store, {"OPENCODE_GO_API_KEY": KEY}, selected="opencode-mimo-free")["opencode-mimo-free"]
     stale_go = option_ids(host.store, {"OPENCODE_GO_API_KEY": KEY}, selected="opencode-go-deepseek")["opencode-go-deepseek"]
-    assert stale.issues_ready is False and "Not configured" in stale.issues_detail
     assert stale_go.issues_ready is False and "Not configured" in stale_go.issues_detail
 
 

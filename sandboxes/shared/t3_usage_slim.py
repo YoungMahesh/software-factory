@@ -115,6 +115,10 @@ def slim_antigravity_db(src: Path, dst: Path) -> bool:
         logger.warning("Skipping unreadable Antigravity DB %s: %s", src, exc)
         return False
 
+    if not tables:
+        dst.unlink(missing_ok=True)
+        return False
+
     dst.parent.mkdir(parents=True, exist_ok=True)
     fd, tmp_name = tempfile.mkstemp(dir=dst.parent, prefix=f".{dst.name}.", suffix=".tmp")
     os.close(fd)

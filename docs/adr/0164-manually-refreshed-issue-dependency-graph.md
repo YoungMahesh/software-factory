@@ -1,6 +1,6 @@
 # Manually Refreshed Issue Dependency Graph
 
-**Status**: Accepted; implementation delivered; live GitHub dependency verification pending. Extended by [ADR 0167](0167-issue-verification-sessions-precede-reviewed-actions.md) for internal issue-page navigation; the retained, manually refreshed snapshot contract is unchanged.
+**Status**: Accepted; implementation delivered; live GitHub dependency verification pending. Extended by [ADR 0170](0170-issue-verification-sessions-precede-reviewed-actions.md) for internal issue-page navigation; the retained, manually refreshed snapshot contract is unchanged.
 
 Extends [ADR 0160](0160-manually-selected-github-issues-drive-automation-runs.md). The Automation Inbox exposes only open Issues labeled `ready-for-agent`, so it cannot by itself show the repository's complete open-issue dependency picture. Automations will also show an Issue Dependency Graph as a rendered Mermaid diagram.
 
@@ -21,7 +21,7 @@ Extends [ADR 0160](0160-manually-selected-github-issues-drive-automation-runs.md
 
 ## Internal issue-page navigation extension
 
-[ADR 0167](0167-issue-verification-sessions-precede-reviewed-actions.md) adds the internal Issue Workspace. It changes where a graph node goes, not what the graph means.
+[ADR 0170](0170-issue-verification-sessions-precede-reviewed-actions.md) adds the internal Issue Workspace. It changes where a graph node goes, not what the graph means.
 
 - Every node has an internal destination: the Issue Workspace at `/automations/issues/<number>?repo=<owner/name>`. This includes open Issues, closed blocks shown as context, and cross-repository context nodes. The node list and the rendered diagram use the same internal links.
 - **Open on GitHub** remains available on the issue page as a secondary, deliberate action. A graph node or issue-page failure never redirects to GitHub automatically; missing or inaccessible details produce an in-dashboard error with an optional GitHub link.

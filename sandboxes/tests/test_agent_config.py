@@ -21,7 +21,7 @@ def test_registry_and_builtin_default_validate():
     assert set(default) == {"subagents", "t3", "models", "writing_model", "fallback", "prompts", "opencode"}
     assert default["subagents"]["force_subagent_model"] == "claude-haiku-5-5"
     assert default["t3"]["default_thread_env_mode"] == "worktree"
-    assert default["writing_model"]["selected"] == "antigravity-hydrogen-low"
+    assert default["writing_model"] == {"selected": "antigravity-hydrogen", "effort": "low"}
     assert all(isinstance(section_hash(value), str) for value in default.values())
 
 
@@ -41,11 +41,16 @@ def test_builtin_default_characterizes_every_migrated_source():
     ]
     assert len(default["t3"]["models"]) == 12
     assert all(entry["model"] != "gemini-3.8-flash" for entry in default["t3"]["models"])
-    assert default["writing_model"]["selected"] == "antigravity-hydrogen-low"
+    assert default["writing_model"] == {"selected": "antigravity-hydrogen", "effort": "low"}
     assert [entry["id"] for entry in default["models"]["writing"]] == [
-        "antigravity-hydrogen-low", "codex-luna", "claude-haiku", "opencode-mimo-free",
-        "opencode-go-deepseek",
+        "antigravity-hydrogen", "codex-luna", "claude-haiku", "opencode-go-deepseek",
     ]
+    efforts_by_id = {entry["id"]: entry for entry in default["models"]["writing"]}
+    assert efforts_by_id["antigravity-hydrogen"]["efforts"] == ["low", "medium", "high", "xhigh"]
+    assert efforts_by_id["codex-luna"]["efforts"] == ["low", "medium", "high", "xhigh", "max"]
+    assert efforts_by_id["claude-haiku"]["efforts"] == ["low", "medium", "high", "xhigh", "max", "ultrathink"]
+    assert efforts_by_id["opencode-go-deepseek"]["efforts"] == ["low", "high", "max"]
+    assert efforts_by_id["opencode-go-deepseek"]["default_effort"] == "high"
     assert len(default["models"]["builder"]) == 5
     assert all(entry["model"] != "gemini-3.8-flash" for entry in default["models"]["builder"])
     assert [(entry["provider"], entry["model"]) for entry in default["models"]["builder"][2:]] == [
@@ -110,12 +115,69 @@ def test_store_imports_legacy_values_once_and_tracks_custom_sections(tmp_path):
 
 def test_legacy_values_equal_to_builtin_remain_following(tmp_path):
     store = FactoryStateStore(db_path=tmp_path / "factory.db")
-    store.save_factory_settings("antigravity-hydrogen-low", None, None, None)
+    store.save_factory_settings("antigravity-hydrogen", None, None, None)
     store.save_fallback_policy(Policy())
     _, states = store.get_agent_config()
     assert states["writing_model"]["state"] == "following"
     assert states["prompts"]["state"] == "following"
     assert states["fallback"]["state"] == "following"
+
+
+def test_legacy_hydrogen_low_normalizes_and_retired_mimo_does_not_block_other_sections(tmp_path):
+    from sandbox.agent_config._models import AgentConfigRecord, CustomizedSection
+
+    store = FactoryStateStore(db_path=tmp_path / "factory.db")
+    with store._tx() as conn:
+        store._db_put_singleton(
+            conn,
+            "agent_config",
+            AgentConfigRecord(
+                migrated=True,
+                sections={
+                    "writing_model": CustomizedSection(
+                        content={"selected": "antigravity-hydrogen-low"},
+                        default_hash="old",
+                        saved_at="2026-01-01T00:00:00Z",
+                    )
+                },
+            ),
+        )
+    effective, _ = store.get_agent_config()
+    assert effective["writing_model"] == {"selected": "antigravity-hydrogen", "effort": "low"}
+
+    with store._tx() as conn:
+        store._db_put_singleton(
+            conn,
+            "agent_config",
+            AgentConfigRecord(
+                migrated=True,
+                sections={
+                    "writing_model": CustomizedSection(
+                        content={"selected": "opencode-mimo-free"},
+                        default_hash="old",
+                        saved_at="2026-01-01T00:00:00Z",
+                    )
+                },
+            ),
+        )
+    with pytest.raises(ValueError, match="writing_model.selected"):
+        store.save_agent_config({"writing_model": {"selected": "opencode-mimo-free"}})
+    with pytest.raises(ValueError, match="writing_model.effort"):
+        store.save_agent_config({"writing_model": {"selected": "opencode-go-deepseek", "effort": "medium"}})
+    # Updating subagents stays unblocked while the retired Writing Model awaits replacement.
+    updated_subagents = {
+        **effective["subagents"],
+        "roles": {
+            **effective["subagents"]["roles"],
+            "default": {
+                **effective["subagents"]["roles"]["default"],
+                "delegate": {"provider": "opencode", "model": "opencode-go/deepseek-v4.1-flash", "effort": "high"},
+            },
+        },
+    }
+    after, _ = store.save_agent_config({"subagents": updated_subagents})
+    assert after["writing_model"]["selected"] == "opencode-mimo-free"
+    assert after["subagents"]["roles"]["default"]["delegate"]["provider"] == "opencode"
 
 
 def test_legacy_writing_model_prompts_and_fallback_saves_update_the_spec(tmp_path):

@@ -13,6 +13,9 @@ import {
   t3ConnectSandboxPath,
   type T3ConnectView,
 } from "@/lib/t3-connect";
+import { T3ConnectDevicesResponseSchema, T3ConnectDeviceRemovalResponseSchema } from "@dashboard/types";
+
+const inventory = { devices: [{ environment_id: "env-1", name: "host", linked_at: null, source: "external_host", sandbox_id: null, profile: null, link_status: null }], capacity: { registered_count: 1, occupied_slots: null, max_slots: 3, plan: "free", usage_known: false, limit_known: true }, fetched_at: "2026-12-01T00:00:00Z" };
 
 const signedIn: T3ConnectView = {
   ...EMPTY_T3_CONNECT,
@@ -21,6 +24,29 @@ const signedIn: T3ConnectView = {
 };
 
 describe("T3 Connect UI contract helpers", () => {
+  it("validates device inventory and rejects fractional capacity counts", () => {
+    expect(T3ConnectDevicesResponseSchema.safeParse(inventory).success).toBe(true);
+    expect(T3ConnectDevicesResponseSchema.safeParse({ ...inventory, capacity: { ...inventory.capacity, registered_count: 1.5 } }).success).toBe(false);
+  });
+
+  it("validates the device removal response contract", () => {
+    expect(T3ConnectDeviceRemovalResponseSchema.safeParse({ removed_environment_id: "env-1", source: "external_host", sandbox_id: null, account: signedIn, inventory, inventory_error: null }).success).toBe(true);
+  });
+
+  it("requests inventory and removes an encoded device id with safe error redaction", async () => {
+    const originalFetch = globalThis.fetch;
+    const calls: string[] = [];
+    globalThis.fetch = async (input) => { calls.push(String(input)); return Response.json(inventory); };
+    try {
+      const { requestT3ConnectDevices, removeT3ConnectDevice } = await import("@/lib/t3-connect");
+      await requestT3ConnectDevices();
+      globalThis.fetch = async (input) => { calls.push(String(input)); return Response.json({ removed_environment_id: "env / 1", source: "external_host", sandbox_id: null, account: signedIn, inventory, inventory_error: null }); };
+      await removeT3ConnectDevice("env / 1");
+      expect(calls).toEqual(["/api/t3-connect/devices", "/api/t3-connect/devices/env%20%2F%201"]);
+      globalThis.fetch = async () => Response.json({ detail: "refresh token: t3c_secret_abcdefghijklmnop" }, { status: 403 });
+      await expect(removeT3ConnectDevice("env")).rejects.toThrow("credential");
+    } finally { globalThis.fetch = originalFetch; }
+  });
   it("defaults fresh T3 launches to linked only for a signed-in account", () => {
     expect(t3ConnectDefaultEnabled(signedIn)).toBe(true);
     expect(t3ConnectDefaultEnabled(EMPTY_T3_CONNECT)).toBe(false);

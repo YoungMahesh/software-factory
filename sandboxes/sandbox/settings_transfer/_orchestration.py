@@ -1,6 +1,6 @@
 """Portable, secret-free transfer of customized and default-following spec sections."""
 
-from sandbox.agent_config._core import canonical, load_default, validate_document
+from sandbox.agent_config._core import canonical, load_default, normalize_legacy_writing_model, validate_document
 from sandbox.agent_config._models import REGISTRY, SECTION_MODELS
 
 from ._plan import FieldChange, InvalidFile, SectionPlan, Skipped
@@ -45,6 +45,8 @@ def plan(store, incoming: dict) -> SectionPlan:
             continue
         try:
             parsed = SECTION_MODELS[name].model_validate(custom[name]).model_dump(mode="json")
+            if name == "writing_model":
+                parsed = normalize_legacy_writing_model(parsed, defaults["models"]["writing"])
             if name == "prompts":
                 for field, value in parsed.items():
                     if not value.strip():

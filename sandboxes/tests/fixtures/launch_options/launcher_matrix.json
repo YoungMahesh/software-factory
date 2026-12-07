@@ -22,7 +22,6 @@
       "SWAP_GB": "4",
       "T3_PORT": "3775",
       "T3_SSH_HOST": "box-00000000",
-      "T3_USAGE_VOLUME": "t3code-usage-v2",
       "XFCE_PORT": "6080"
     },
     "image_args": {
@@ -56,8 +55,7 @@
     ],
     "volumes": {
       "/root/.gradle/caches": "volume:gradle-caches",
-      "/root/.gradle/wrapper": "volume:gradle-wrapper",
-      "/root/.t3-storage": "volume:t3code-usage-v2"
+      "/root/.gradle/wrapper": "volume:gradle-wrapper"
     }
   },
   "modal": {
@@ -73,8 +71,7 @@
       "FLAGS_enforce_kernel_ipv6_support": "false",
       "NO_REPO": "1",
       "T3_PORT": "3775",
-      "T3_SSH_HOST": "box-00000000",
-      "T3_USAGE_VOLUME": "t3code-usage-v2"
+      "T3_SSH_HOST": "box-00000000"
     },
     "image_args": {
       "modal_tooling": true,
@@ -105,9 +102,7 @@
     "unencrypted_ports": [
       22
     ],
-    "volumes": {
-      "/root/.t3-storage": "volume:t3code-usage-v2"
-    }
+    "volumes": {}
   },
   "modal_sops": {
     "encrypted_ports": [
@@ -123,8 +118,7 @@
       "FLAGS_enforce_kernel_ipv6_support": "false",
       "NO_REPO": "1",
       "T3_PORT": "3775",
-      "T3_SSH_HOST": "box-00000000",
-      "T3_USAGE_VOLUME": "t3code-usage-v2"
+      "T3_SSH_HOST": "box-00000000"
     },
     "image_args": {
       "modal_tooling": true,
@@ -155,9 +149,7 @@
     "unencrypted_ports": [
       22
     ],
-    "volumes": {
-      "/root/.t3-storage": "volume:t3code-usage-v2"
-    }
+    "volumes": {}
   },
   "no_cloudflare": {
     "encrypted_ports": [
@@ -172,8 +164,7 @@
       "FLAGS_enforce_kernel_ipv6_support": "false",
       "NO_REPO": "1",
       "T3_PORT": "3775",
-      "T3_SSH_HOST": "box-00000000",
-      "T3_USAGE_VOLUME": "t3code-usage-v2"
+      "T3_SSH_HOST": "box-00000000"
     },
     "image_args": {
       "modal_tooling": false,
@@ -204,9 +195,7 @@
     "unencrypted_ports": [
       22
     ],
-    "volumes": {
-      "/root/.t3-storage": "volume:t3code-usage-v2"
-    }
+    "volumes": {}
   },
   "none": {
     "encrypted_ports": [
@@ -220,8 +209,7 @@
       "FLAGS_enforce_kernel_ipv6_support": "false",
       "NO_REPO": "1",
       "T3_PORT": "3775",
-      "T3_SSH_HOST": "box-00000000",
-      "T3_USAGE_VOLUME": "t3code-usage-v2"
+      "T3_SSH_HOST": "box-00000000"
     },
     "image_args": {
       "modal_tooling": false,
@@ -252,9 +240,7 @@
     "unencrypted_ports": [
       22
     ],
-    "volumes": {
-      "/root/.t3-storage": "volume:t3code-usage-v2"
-    }
+    "volumes": {}
   },
   "profile": {
     "encrypted_ports": [
@@ -269,8 +255,7 @@
       "MODAL_PROFILE": "work",
       "NO_REPO": "1",
       "T3_PORT": "3775",
-      "T3_SSH_HOST": "box-00000000",
-      "T3_USAGE_VOLUME": "t3code-usage-v2"
+      "T3_SSH_HOST": "box-00000000"
     },
     "image_args": {
       "modal_tooling": false,
@@ -301,9 +286,7 @@
     "unencrypted_ports": [
       22
     ],
-    "volumes": {
-      "/root/.t3-storage": "volume:t3code-usage-v2"
-    }
+    "volumes": {}
   },
   "react_native": {
     "encrypted_ports": [
@@ -320,8 +303,7 @@
       "METRO_PORT": "8081",
       "NO_REPO": "1",
       "T3_PORT": "3775",
-      "T3_SSH_HOST": "box-00000000",
-      "T3_USAGE_VOLUME": "t3code-usage-v2"
+      "T3_SSH_HOST": "box-00000000"
     },
     "image_args": {
       "modal_tooling": false,
@@ -354,8 +336,7 @@
     ],
     "volumes": {
       "/root/.gradle/caches": "volume:gradle-caches",
-      "/root/.gradle/wrapper": "volume:gradle-wrapper",
-      "/root/.t3-storage": "volume:t3code-usage-v2"
+      "/root/.gradle/wrapper": "volume:gradle-wrapper"
     }
   },
   "react_native_port": {
@@ -373,8 +354,7 @@
       "METRO_PORT": "9000",
       "NO_REPO": "1",
       "T3_PORT": "3775",
-      "T3_SSH_HOST": "box-00000000",
-      "T3_USAGE_VOLUME": "t3code-usage-v2"
+      "T3_SSH_HOST": "box-00000000"
     },
     "image_args": {
       "modal_tooling": false,
@@ -407,8 +387,7 @@
     ],
     "volumes": {
       "/root/.gradle/caches": "volume:gradle-caches",
-      "/root/.gradle/wrapper": "volume:gradle-wrapper",
-      "/root/.t3-storage": "volume:t3code-usage-v2"
+      "/root/.gradle/wrapper": "volume:gradle-wrapper"
     }
   },
   "repo_full_clone": {
@@ -425,8 +404,7 @@
       "GH_ORG": "owner",
       "GH_REPO": "owner/repo",
       "T3_PORT": "3775",
-      "T3_SSH_HOST": "repo-00000000",
-      "T3_USAGE_VOLUME": "t3code-usage-v2"
+      "T3_SSH_HOST": "repo-00000000"
     },
     "image_args": {
       "modal_tooling": false,
@@ -457,9 +435,7 @@
     "unencrypted_ports": [
       22
     ],
-    "volumes": {
-      "/root/.t3-storage": "volume:t3code-usage-v2"
-    }
+    "volumes": {}
   },
   "snapshot": {
     "encrypted_ports": [
@@ -474,8 +450,7 @@
       "NO_REPO": "1",
       "RESUME_SNAPSHOT": "1",
       "T3_PORT": "3775",
-      "T3_SSH_HOST": "box-00000000",
-      "T3_USAGE_VOLUME": "t3code-usage-v2"
+      "T3_SSH_HOST": "box-00000000"
     },
     "image_args": null,
     "response": {
@@ -502,9 +477,7 @@
     "unencrypted_ports": [
       22
     ],
-    "volumes": {
-      "/root/.t3-storage": "volume:t3code-usage-v2"
-    }
+    "volumes": {}
   },
   "sops": {
     "encrypted_ports": [
@@ -519,8 +492,7 @@
       "FLAGS_enforce_kernel_ipv6_support": "false",
       "NO_REPO": "1",
       "T3_PORT": "3775",
-      "T3_SSH_HOST": "box-00000000",
-      "T3_USAGE_VOLUME": "t3code-usage-v2"
+      "T3_SSH_HOST": "box-00000000"
     },
     "image_args": {
       "modal_tooling": false,
@@ -551,9 +523,7 @@
     "unencrypted_ports": [
       22
     ],
-    "volumes": {
-      "/root/.t3-storage": "volume:t3code-usage-v2"
-    }
+    "volumes": {}
   },
   "testing": {
     "env": {
@@ -613,8 +583,7 @@
       "NO_REPO": "1",
       "SWAP_GB": "2",
       "T3_PORT": "3775",
-      "T3_SSH_HOST": "box-00000000",
-      "T3_USAGE_VOLUME": "t3code-usage-v2"
+      "T3_SSH_HOST": "box-00000000"
     },
     "image_args": {
       "modal_tooling": false,
@@ -645,9 +614,7 @@
     "unencrypted_ports": [
       22
     ],
-    "volumes": {
-      "/root/.t3-storage": "volume:t3code-usage-v2"
-    }
+    "volumes": {}
   },
   "vm_memory": {
     "encrypted_ports": [
@@ -663,8 +630,7 @@
       "NO_REPO": "1",
       "SWAP_GB": "8",
       "T3_PORT": "3775",
-      "T3_SSH_HOST": "box-00000000",
-      "T3_USAGE_VOLUME": "t3code-usage-v2"
+      "T3_SSH_HOST": "box-00000000"
     },
     "image_args": {
       "modal_tooling": false,
@@ -695,9 +661,7 @@
     "unencrypted_ports": [
       22
     ],
-    "volumes": {
-      "/root/.t3-storage": "volume:t3code-usage-v2"
-    }
+    "volumes": {}
   },
   "xfce": {
     "encrypted_ports": [
@@ -715,7 +679,6 @@
       "SWAP_GB": "2",
       "T3_PORT": "3775",
       "T3_SSH_HOST": "box-00000000",
-      "T3_USAGE_VOLUME": "t3code-usage-v2",
       "XFCE_PORT": "3000"
     },
     "image_args": {
@@ -747,9 +710,7 @@
     "unencrypted_ports": [
       22
     ],
-    "volumes": {
-      "/root/.t3-storage": "volume:t3code-usage-v2"
-    }
+    "volumes": {}
   },
   "xfce_custom": {
     "encrypted_ports": [
@@ -768,7 +729,6 @@
       "SWAP_GB": "2",
       "T3_PORT": "3775",
       "T3_SSH_HOST": "box-00000000",
-      "T3_USAGE_VOLUME": "t3code-usage-v2",
       "XFCE_PASSWORD": "pw",
       "XFCE_PORT": "6080"
     },
@@ -801,9 +761,7 @@
     "unencrypted_ports": [
       22
     ],
-    "volumes": {
-      "/root/.t3-storage": "volume:t3code-usage-v2"
-    }
+    "volumes": {}
   },
   "xfce_web_port_password": {
     "encrypted_ports": [
@@ -821,7 +779,6 @@
       "SWAP_GB": "2",
       "T3_PORT": "3775",
       "T3_SSH_HOST": "box-00000000",
-      "T3_USAGE_VOLUME": "t3code-usage-v2",
       "XFCE_PASSWORD": "pw",
       "XFCE_PORT": "3000"
     },
@@ -854,8 +811,6 @@
     "unencrypted_ports": [
       22
     ],
-    "volumes": {
-      "/root/.t3-storage": "volume:t3code-usage-v2"
-    }
+    "volumes": {}
   }
 }

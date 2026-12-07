@@ -12,6 +12,7 @@ _HOST_ONLY_EXCLUDED_KEYS: frozenset[str] = frozenset(
         "SSH_AUTHORIZED_KEY",
         "CODEX_STATUS_SECRET",
         "CLAUDE_STATUS_SECRET",
+        "T3_USAGE_SECRET",
         "FACTORY_BACKEND_LOCAL",
         "FACTORY_STATE_DB_PATH",
         "FACTORY_STATE_DIR",

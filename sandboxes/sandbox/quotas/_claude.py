@@ -162,9 +162,13 @@ class ClaudeQuotaProfile:
 
     def generate(self, prompt: str, model: str, effort: str = "low") -> str:
         """One tool-less completion on profile B for the Writing Model."""
-        result = self._invoke(["claude", "-p", "--model", model, "--effort", effort,
-                               "--no-session-persistence", "--tools", ""],
-                              timeout=120, text=prompt, failure="Claude request")
+        args = ["claude", "-p", "--model", model]
+        if effort == "ultrathink":
+            prompt = f"Ultrathink:\n{prompt}"
+        elif effort:
+            args.extend(["--effort", effort])
+        args.extend(["--no-session-persistence", "--tools", ""])
+        result = self._invoke(args, timeout=120, text=prompt, failure="Claude request")
         if result.returncode or not (result.stdout or "").strip():
             raise QuotaError("Claude request failed; check profile B's saved login")
         return result.stdout

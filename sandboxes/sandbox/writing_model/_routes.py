@@ -8,6 +8,8 @@ from fastapi import APIRouter, HTTPException
 from pydantic import BaseModel, Field
 
 
+from sandbox.agent_config._core import resolve_subagent_selection, resolve_writing_entry
+
 from ._settings import (
     DEFAULT_ISSUE_IMPROVEMENT_PROMPT, DEFAULT_WORK_ON_ISSUES_TEMPLATE, ISSUE_IMPROVEMENT_PROMPT_MAX_LENGTH,
     WORK_ON_ISSUES_MAX_LENGTH, effective_default_repository,
@@ -18,6 +20,7 @@ settings_router = APIRouter(prefix="/api/settings", tags=["factory-settings"])
 
 class SettingsUpdate(BaseModel):
     writing_model: str
+    writing_effort: str | None = None
     default_repository: str | None = Field(default=None, max_length=150)
     # Omitted keeps the saved template, so older clients cannot erase it.
     work_on_issues_template: str | None = Field(default=None, max_length=WORK_ON_ISSUES_MAX_LENGTH)
@@ -41,8 +44,19 @@ def _view(store) -> dict:
     saved = store.get_factory_settings()
     document, _ = store.get_agent_config()
     org = _org(store)
+    selected_writing = document["writing_model"]["selected"]
+    writing_entry = resolve_writing_entry(document)
+    subagent = resolve_subagent_selection(document)
     return {
-        "writing_model": document["writing_model"]["selected"],
+        "writing_model": selected_writing,
+        "writing_effort": (writing_entry or {}).get("effort") or document["writing_model"].get("effort"),
+        "subagent_model": subagent["id"],
+        "subagent_effort": subagent["effort"],
+        "subagent_custom": None if subagent["id"] else {
+            "provider": subagent["provider"],
+            "model": subagent["model"],
+            "effort": subagent["effort"],
+        },
         "default_repository": effective_default_repository(saved, org),
         "org": org or None,
         "work_on_issues_template": document["prompts"]["work_on_issues_template"],
@@ -50,7 +64,8 @@ def _view(store) -> dict:
         "issue_improvement_prompt": document["prompts"]["issue_improvement_prompt"],
         "issue_improvement_default": DEFAULT_ISSUE_IMPROVEMENT_PROMPT,
         "updated_at": saved.updated_at,
-        "options": [o.model_dump() for o in writing_model_options(os.environ, store, document["writing_model"]["selected"])],
+        "options": [o.model_dump() for o in writing_model_options(os.environ, store, selected_writing)],
+        "subagent_options": [o.model_dump() for o in writing_model_options(os.environ, store, subagent["id"])],
     }
 
 
@@ -77,14 +92,20 @@ def get_settings():
 @settings_router.put("")
 def put_settings(payload: SettingsUpdate):
     store = _store()
-    if payload.writing_model not in {entry["id"] for entry in store.get_agent_config()[0]["models"]["writing"]}:
+    catalog = {entry["id"]: entry for entry in store.get_agent_config()[0]["models"]["writing"]}
+    if payload.writing_model not in catalog:
         raise HTTPException(400, f"Unknown Writing Model '{payload.writing_model}'")
+    efforts = catalog[payload.writing_model].get("efforts") or []
+    if payload.writing_effort is not None and efforts and payload.writing_effort not in efforts:
+        raise HTTPException(400, f"Unknown Thinking Effort '{payload.writing_effort}' for '{payload.writing_model}'")
     repository = _validated_repository(store, payload.default_repository, _org(store))
     current = store.get_agent_config()[0]["prompts"]
     template = current["work_on_issues_template"] if payload.work_on_issues_template is None else payload.work_on_issues_template
     prompt = current["issue_improvement_prompt"] if payload.issue_improvement_prompt is None else payload.issue_improvement_prompt
     try:
-        store.save_factory_settings(payload.writing_model, repository, template, prompt)
+        store.save_factory_settings(
+            payload.writing_model, repository, template, prompt, writing_effort=payload.writing_effort
+        )
     except ValueError as exc:
         raise HTTPException(400, str(exc)) from None
     return _view(store)

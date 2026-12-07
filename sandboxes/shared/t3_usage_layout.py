@@ -29,8 +29,11 @@ def active(storage: Path) -> bool:
 
 
 def sandbox_name(env: Mapping[str, str] | None = None) -> str:
-    """Return a T3 OpenCode-safe sandbox filename token derived from SANDBOX_NAME or APP_NAME."""
+    """Return a T3 OpenCode-safe sandbox filename token derived from T3_USAGE_WRITER_ID, SANDBOX_NAME, or APP_NAME."""
     values = env if env is not None else os.environ
+    explicit = (values.get("T3_USAGE_WRITER_ID") or "").strip()
+    if explicit and re.sub(r"[^A-Za-z0-9_-]", "", explicit) == explicit:
+        return explicit
     original = values.get("SANDBOX_NAME") or values.get("APP_NAME") or ""
     reduced = re.sub(r"[^A-Za-z0-9_-]", "", original)
     if not original or reduced != original:
@@ -383,12 +386,25 @@ def sync_cache(syncer: Any, counts: dict[str, int], name: str | None = None) -> 
 
 
 def sync_opencode(syncer: Any, counts: dict[str, int], name: str | None = None) -> None:
-    """Back up the sandbox's local OpenCode SQLite database to a per-sandbox volume file."""
+    """Back up the sandbox's local OpenCode SQLite database to a per-sandbox storage file."""
     sandbox = name or sandbox_name()
     source = syncer.home_dir / ".local/share/opencode/opencode.db"
     if not source.is_file():
         return
+    sig: list[list[Any]] = []
+    for candidate in (
+        source,
+        source.with_name(f"{source.name}-wal"),
+        source.with_name(f"{source.name}-shm"),
+    ):
+        if candidate.is_file():
+            st = candidate.stat()
+            sig.append([candidate.name, st.st_size, st.st_mtime_ns])
+    state_path = syncer.userdata_dir / ".opencode-sync-state.json"
+    state = _load(state_path)
     dest = syncer.storage_opencode / f"opencode-{sandbox}.db"
+    if state.get(sandbox) == sig and dest.is_file():
+        return
     dest.parent.mkdir(parents=True, exist_ok=True)
     fd, temp_name = tempfile.mkstemp(dir=dest.parent, suffix=".db")
     os.close(fd)
@@ -401,6 +417,9 @@ def sync_opencode(syncer: Any, counts: dict[str, int], name: str | None = None) 
             dst_con.execute("PRAGMA journal_mode=DELETE")
             dst_con.commit()
         os.replace(temp_name, dest)
+        syncer.userdata_dir.mkdir(parents=True, exist_ok=True)
+        state[sandbox] = sig
+        _atomic_json(state_path, state)
         counts["transcripts"] += 1
     finally:
         for suffix in ("", "-wal", "-shm"):

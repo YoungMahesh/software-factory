@@ -59,12 +59,14 @@ def _error_messages(stdout: str) -> list[str]:
 
 
 def run_opencode(model: str, prompt: str, *, timeout_secs: int = DEFAULT_TIMEOUT_SECS,
-                 opencode_bin: str | None = None, api_key: str | None = None) -> str:
+                 opencode_bin: str | None = None, api_key: str | None = None,
+                 effort: str | None = None) -> str:
     """Run one tool-less completion in an isolated HOME with a stripped environment.
 
     ``api_key`` is passed only for OpenCode Go models; free models keep no credentials.
     """
     binary = resolve_opencode_binary(opencode_bin)
+    target_model = f"{model}#{effort}" if effort and "#" not in model else model
     with tempfile.TemporaryDirectory(prefix="sf-writing-model-") as tmp_home:
         home = Path(tmp_home)
         env = {k: v for k, v in os.environ.items() if k in _PASSTHROUGH_ENV}
@@ -82,7 +84,7 @@ def run_opencode(model: str, prompt: str, *, timeout_secs: int = DEFAULT_TIMEOUT
             "NO_COLOR": "1",
         })
         try:
-            res = subprocess.run([binary, "run", "--format", "json", "-m", model, prompt], cwd=str(home),
+            res = subprocess.run([binary, "run", "--format", "json", "-m", target_model, prompt], cwd=str(home),
                                  env=env, text=True, capture_output=True, timeout=timeout_secs, check=False)
         except subprocess.TimeoutExpired:
             raise WritingModelUnavailable("The OpenCode Writing Model timed out. Your draft is saved; retry later.") from None

@@ -6,7 +6,7 @@ from pathlib import Path
 import tempfile
 from unittest.mock import MagicMock, patch
 
-from shared.image import DEFAULT_T3_USAGE_VOLUME, T3_STORAGE_MOUNT_PATH
+from shared.image import T3_STORAGE_MOUNT_PATH
 
 
 def test_print_access_info_shows_pairing_url_and_persistent_storage():
@@ -20,12 +20,13 @@ def test_print_access_info_shows_pairing_url_and_persistent_storage():
             t3_persist=True, cloudflare_enabled=False,
         )
     assert "https://t3.example/pair#token=abc" in output.getvalue()
-    assert f"Persistent volume ({DEFAULT_T3_USAGE_VOLUME})" in output.getvalue()
+    assert "Factory Host persistent store" in output.getvalue()
     assert "█▀▀█" in output.getvalue()
 
 
-def _launch(testing: bool = False):
+def _launch(testing: bool = False, extra_dotenv: str = ""):
     from sandbox.main import create_parser, run_sandbox_launch
+    from sandbox.t3_usage._tokens import mint_launch_usage_env
 
     sandbox = MagicMock()
     sandbox.object_id = "sb-unconditional-t3"
@@ -35,38 +36,50 @@ def _launch(testing: bool = False):
     sandbox.tunnels.return_value = {3775: tunnel}
     with tempfile.TemporaryDirectory() as temporary:
         root = Path(temporary)
-        (root / ".env").write_text("GH_TOKEN=dummy\nGH_ORG_NAME=example\n")
+        (root / ".env").write_text(f"GH_TOKEN=dummy\nGH_ORG_NAME=example\n{extra_dotenv}")
         parser = create_parser()
         args = parser.parse_args(["-r", "repo", *( ["--testing"] if testing else [] )])
+        extra_env = {}
+        for line in extra_dotenv.splitlines():
+            if "=" in line:
+                k, v = line.split("=", 1)
+                extra_env[k.strip()] = v.strip()
         with (
             patch("modal.Sandbox.create", return_value=sandbox) as create,
             patch("modal.App.lookup"),
             patch("sandbox.main.build_sandbox_image") as build_image,
             patch("sandbox.main.load_ssh_pub_key", return_value="ssh-ed25519 dummy"),
-            patch("sandbox.launcher._setup_t3", return_value=("https://t3.example/pair#token=x", "QR")),
+            patch("sandbox.launcher._configure_t3"),
             patch("sandbox.writing_model.apply_on_launch"),
-            patch("sandbox.launcher.resolve_factory_credentials", return_value=MagicMock(gh_token="dummy", extra_env={})),
+            patch("sandbox.launcher.resolve_factory_credentials", return_value=MagicMock(gh_token="dummy", extra_env=extra_env)),
+            patch("sandbox.launcher.mint_launch_usage_env", side_effect=mint_launch_usage_env),
         ):
             run_sandbox_launch(args, repo_root=root)
         return create.call_args.kwargs, build_image
 
 
-def test_normal_launch_gets_fixed_t3_environment_image_tunnel_and_volume():
-    options, build_image = _launch()
+def test_normal_launch_gets_fixed_t3_environment_image_tunnel_and_host_usage_creds():
+    options, build_image = _launch(extra_dotenv="APPS_BASE_DOMAIN=factory.example\nT3_USAGE_SECRET=sec-123\n")
     env = options["env"]
     assert env["ENABLE_T3"] == env["ENABLE_BROWSER"] == "1"
     assert env["T3_PORT"] == "3775"
     assert env["T3_SSH_HOST"] == env["SANDBOX_NAME"]
     assert env["FLAGS_enforce_kernel_ipv6_support"] == "false"
     assert env["ENABLE_T3_PERSISTENCE"] == "1"
-    assert env["T3_USAGE_VOLUME"] == DEFAULT_T3_USAGE_VOLUME
+    assert "T3_USAGE_VOLUME" not in env
+    assert T3_STORAGE_MOUNT_PATH not in options["volumes"]
     assert options["encrypted_ports"] == [3775]
-    assert options["volumes"][T3_STORAGE_MOUNT_PATH]
+    assert env["T3_USAGE_URL"] == "https://factory.example/api/t3-usage"
+    assert env["T3_USAGE_TOKEN"]
+    assert env["T3_USAGE_WRITER_ID"].startswith(env["SANDBOX_NAME"])
     build_image.assert_called_once_with(modal_tooling=False, react_native=False, xfce=False)
 
 
 def test_testing_launch_skips_t3_history_mount_and_sync():
-    options, _ = _launch(testing=True)
+    options, _ = _launch(testing=True, extra_dotenv="APPS_BASE_DOMAIN=factory.example\nT3_USAGE_SECRET=sec-123\n")
     assert options["env"]["ENABLE_T3"] == "1"
     assert options["env"]["ENABLE_T3_PERSISTENCE"] == "0"
     assert T3_STORAGE_MOUNT_PATH not in options["volumes"]
+    assert "T3_USAGE_URL" not in options["env"]
+    assert "T3_USAGE_TOKEN" not in options["env"]
+    assert "T3_USAGE_WRITER_ID" not in options["env"]

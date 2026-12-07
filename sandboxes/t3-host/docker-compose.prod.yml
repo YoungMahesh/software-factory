@@ -1,0 +1,25 @@
+services:
+  t3-host:
+    image: ${T3_HOST_IMAGE:?set T3_HOST_IMAGE to a pinned software-factory-t3-host image}
+    container_name: ${T3_HOST_CONTAINER_NAME:-t3-host}
+    restart: unless-stopped
+    environment:
+      HOME: /host/root
+      T3CODE_HOME: /state
+      T3_HOST_PUBLIC_URL: https://t3.${APPS_BASE_DOMAIN:?set APPS_BASE_DOMAIN}
+      T3_PUBLIC_URL: https://t3.${APPS_BASE_DOMAIN:?set APPS_BASE_DOMAIN}
+      T3CODE_SERVER_BROWSER_SANDBOX: "0"
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
+    volumes:
+      - ./state:/state
+      - ${T3_HOST_ADMIN_ROOT:-/root}:/host/root
+      - /opt:/host/opt
+      - /var/run/docker.sock:/var/run/docker.sock
+    networks:
+      - dbhost-network
+
+networks:
+  dbhost-network:
+    name: dbhost-network
+    external: true

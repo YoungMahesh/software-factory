@@ -129,6 +129,22 @@ class TestT3UsageSlimAndPrune(unittest.TestCase):
             lock_con.close()
         self.assertFalse((self.storage / "conversations/corrupt.db").exists())
 
+    def test_slim_skips_empty_databases_without_used_tables(self):
+        empty_src = self.home / ".gemini/antigravity-acp/conversations/empty.db"
+        empty_src.parent.mkdir(parents=True, exist_ok=True)
+        empty_src.write_bytes(b"")
+        dst = self.storage / "conversations/empty.db"
+        dst.parent.mkdir(parents=True, exist_ok=True)
+        dst.write_bytes(b"stale")
+        self.assertFalse(t3_usage_slim.slim_antigravity_db(empty_src, dst))
+        self.assertFalse(dst.exists())
+
+        unrelated_src = self.home / ".gemini/antigravity-acp/conversations/unrelated.db"
+        with contextlib.closing(sqlite3.connect(unrelated_src)) as con:
+            con.execute("CREATE TABLE unrelated (x TEXT)")
+        self.assertFalse(t3_usage_slim.slim_antigravity_db(unrelated_src, dst))
+        self.assertFalse(dst.exists())
+
     def test_age_prune_respects_retention_boundaries_never_prune_and_daemon_schedule(self):
         now = 1_800_000_000.0
         for rel in ("cache", "cache/deltas", "conversations", "opencode"):

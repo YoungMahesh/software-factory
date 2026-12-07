@@ -14,6 +14,9 @@ import { renderWithDashboard } from "./support/render";
 
 const settings: FactorySettingsView = {
   writing_model: "codex-luna",
+  writing_effort: "low",
+  subagent_model: "codex-luna",
+  subagent_effort: "xhigh",
   default_repository: "sFactory0/software-factory",
   org: "sFactory0",
   updated_at: "2026-11-30T10:00:00Z",
@@ -22,8 +25,39 @@ const settings: FactorySettingsView = {
   issue_improvement_prompt: "Be terse and specific.",
   issue_improvement_default: "Default improvement prompt.",
   options: [
-    { id: "antigravity-hydrogen-low", provider: "antigravity", model: "gemini-4-hydrogen-low", label: "Antigravity · Gemini 4 Hydrogen Low", is_default: true, thought_levels: [], issues_ready: true, issues_detail: "2 Antigravity account(s) configured" },
-    { id: "codex-luna", provider: "codex", model: "gpt-6-luna", label: "Codex · GPT-6 Luna (low)", is_default: false, thought_levels: [], issues_ready: false, issues_detail: "Codex profile B: signed out" },
+    {
+      id: "antigravity-hydrogen",
+      provider: "antigravity",
+      model: "gemini-4-hydrogen",
+      label: "Antigravity · Gemini 4 Hydrogen",
+      is_default: true,
+      thought_levels: [
+        { id: "low", label: "Low" },
+        { id: "medium", label: "Medium" },
+        { id: "high", label: "High" },
+        { id: "xhigh", label: "Extra High" },
+      ],
+      default_thought_level: "xhigh",
+      issues_ready: true,
+      issues_detail: "2 Antigravity account(s) configured",
+    },
+    {
+      id: "codex-luna",
+      provider: "codex",
+      model: "gpt-6-luna",
+      label: "Codex · GPT-6 Luna",
+      is_default: false,
+      thought_levels: [
+        { id: "low", label: "Low" },
+        { id: "medium", label: "Medium" },
+        { id: "high", label: "High" },
+        { id: "xhigh", label: "Extra High" },
+        { id: "max", label: "Max" },
+      ],
+      default_thought_level: "medium",
+      issues_ready: false,
+      issues_detail: "Codex profile B: signed out",
+    },
   ],
 };
 
@@ -66,6 +100,12 @@ describe("Factory Settings General section", () => {
       { full_name: "sFactory0/app" },
     ]);
     expect(html).toContain("Writing Model");
+    expect(html).toContain("Default Subagent Model");
+    expect(html).toContain('id="settings-writing-model-select"');
+    expect(html).toContain('id="settings-writing-effort-select"');
+    expect(html).toContain('id="settings-subagent-model-select"');
+    expect(html).toContain('id="settings-subagent-effort-select"');
+    expect(html).toContain("Thinking Effort");
     expect(html).toContain("One model, no fallback");
     expect(html).toContain("Needs attention");
     expect(html).toContain("Codex profile B: signed out");
@@ -77,6 +117,24 @@ describe("Factory Settings General section", () => {
     expect(html).not.toMatch(/saved by|operator:/i);
     expect(html).not.toContain('id="settings-prompts"');
     expect(html).not.toContain('id="settings-quota-refresher"');
+  });
+
+  it("asks for a replacement when a retired model such as MiMo is saved instead of silently selecting another", () => {
+    const html = render({ ...settings, writing_model: "opencode-mimo-free" });
+    expect(html).toContain("opencode-mimo-free");
+    expect(html).toContain("choose a replacement");
+    expect(html).toContain("Choose a replacement model above and save");
+  });
+
+  it("shows custom Orchestration Spec note when subagent delegate is outside the shared catalog", () => {
+    const html = render({
+      ...settings,
+      subagent_model: null,
+      subagent_effort: "high",
+      subagent_custom: { provider: "codex", model: "gpt-6.2-sol", effort: "high" },
+    });
+    expect(html).toContain("Custom (codex · gpt-6.2-sol)");
+    expect(html).toContain("codex/gpt-6.2-sol (high)");
   });
 
   it("explains defaults before anything is saved and keeps Save disabled until something changes", () => {

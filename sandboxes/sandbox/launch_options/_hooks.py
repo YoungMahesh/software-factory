@@ -8,7 +8,7 @@ from __future__ import annotations
 from collections.abc import Callable, Mapping
 from typing import TYPE_CHECKING, Any
 
-from shared.image import DEFAULT_T3_USAGE_VOLUME, T3_STORAGE_MOUNT_PATH, get_gradle_volumes, get_t3_usage_volumes
+from shared.image import T3_STORAGE_MOUNT_PATH, get_gradle_volumes
 
 if TYPE_CHECKING:
     from ._effects import LaunchEffects
@@ -28,9 +28,7 @@ def t3_persistence(values: Mapping[str, Any], effects: LaunchEffects) -> None:
         return
     effects.t3_persist = True
     effects.env["ENABLE_T3_PERSISTENCE"] = "1"
-    effects.env["T3_USAGE_VOLUME"] = DEFAULT_T3_USAGE_VOLUME
     effects.env["ANTIGRAVITY_DATA_DIR"] = f"{T3_STORAGE_MOUNT_PATH}/conversations"
-    effects.volumes.update(get_t3_usage_volumes(name=DEFAULT_T3_USAGE_VOLUME))
 
 
 def gradle_volumes(values: Mapping[str, Any], effects: LaunchEffects) -> None:

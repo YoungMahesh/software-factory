@@ -10,7 +10,7 @@ from sandbox.apps._store import FactoryStateStore, set_default_store
 from sandbox.web import app
 from sandbox.writing_model._settings import DEFAULT_WORK_ON_ISSUES_TEMPLATE, WORK_ON_ISSUES_MAX_LENGTH
 
-MODEL = "antigravity-hydrogen-low"
+MODEL = "antigravity-hydrogen"
 
 
 @pytest.fixture

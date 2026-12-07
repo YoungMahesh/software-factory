@@ -41,12 +41,30 @@ def test_default_model_is_antigravity_and_runs_through_one_account(store, monkey
         payload, label = run_writing_json("prompt", store=store)
     assert payload == PAYLOAD and "Hydrogen" in label
     cls.assert_called_once_with("t1")  # Primary (first configured account) is used; the others are never tried
-    profile.generate.assert_called_once_with("prompt")
+    profile.generate.assert_called_once_with("prompt", "gemini-4-hydrogen", "low")
+
+
+def test_antigravity_and_claude_ultrathink_forward_effort(store):
+    store.save_agent_config({"writing_model": {"selected": "antigravity-hydrogen", "effort": "high"}})
+    profile = MagicMock()
+    profile.generate.return_value = json.dumps(PAYLOAD)
+    with patch("sandbox.quotas._antigravity.configured_profiles", return_value=[("Primary", "t1")]), \
+         patch("sandbox.quotas._antigravity.AntigravityProfile", return_value=profile):
+        run_writing_json("prompt", store=store)
+    profile.generate.assert_called_once_with("prompt", "gemini-4-hydrogen", "high")
+
+    from sandbox.quotas._claude import ClaudeQuotaProfile
+
+    claude_profile = ClaudeQuotaProfile(b'{"claudeAiOauth":{"accessToken":"tok"}}')
+    with patch.object(claude_profile, "_invoke", return_value=SimpleNamespace(returncode=0, stdout=json.dumps(PAYLOAD))) as invoke:
+        claude_profile.generate("prompt", "claude-haiku-5-5", "ultrathink")
+    assert invoke.call_args.args[0] == ["claude", "-p", "--model", "claude-haiku-5-5", "--no-session-persistence", "--tools", ""]
+    assert invoke.call_args.kwargs["text"] == "Ultrathink:\nprompt"
 
 
 @pytest.mark.parametrize("entry, module, model, effort", [
-    ("codex-luna", "_codex", "gpt-6-luna", "low"),
-    ("claude-haiku", "_claude", "claude-haiku-5-5", "low"),
+    ("codex-luna", "_codex", "gpt-6-luna", "medium"),
+    ("claude-haiku", "_claude", "claude-haiku-5-5", "medium"),
 ])
 def test_codex_and_claude_use_profile_b_with_the_configured_model(store, entry, module, model, effort):
     choose(store, entry)
@@ -85,18 +103,16 @@ def test_oversized_prompt_is_rejected_before_any_provider_work(store):
     agy.assert_not_called()
 
 
-def test_opencode_runs_with_no_credentials_or_tool_access(store, monkeypatch):
-    choose(store, "opencode-mimo-free")
+def test_opencode_runs_with_no_credentials_or_tool_access(monkeypatch):
     monkeypatch.setenv("GH_TOKEN", "private-github-token")
     monkeypatch.setenv("OPENCODE_API_KEY", "paid-key")
     output = json.dumps({"type": "text", "part": {"type": "text", "text": json.dumps(PAYLOAD)}})
-    with patch("sandbox.opencode.SignInService.export", return_value="sk-go-secret"), \
-         patch("sandbox.writing_model._opencode.resolve_opencode_binary", return_value="opencode"), \
+    with patch("sandbox.writing_model._opencode.resolve_opencode_binary", return_value="opencode"), \
          patch("sandbox.writing_model._opencode.subprocess.run",
                return_value=SimpleNamespace(returncode=0, stdout=output, stderr="")) as run:
-        payload, label = run_writing_json("prompt", store=store)
-    assert payload == PAYLOAD and "OpenCode" in label
-    assert run.call_args.args[0][-3:-1] == ["-m", "opencode/mimo-v2.6-flash-free"]
+        text = _opencode.run_opencode("opencode/free-model", "prompt")
+    assert json.loads(text) == PAYLOAD
+    assert run.call_args.args[0][-3:-1] == ["-m", "opencode/free-model"]
     env = run.call_args.kwargs["env"]
     assert "GH_TOKEN" not in env and "OPENCODE_API_KEY" not in env
     assert "OPENCODE_GO_API_KEY" not in env
@@ -107,8 +123,8 @@ def test_opencode_runs_with_no_credentials_or_tool_access(store, monkeypatch):
     assert run.call_args.kwargs["cwd"] == env["HOME"]
 
 
-def test_opencode_go_uses_the_saved_sign_in_and_no_other_credentials(store, monkeypatch):
-    choose(store, "opencode-go-deepseek")
+def test_opencode_go_uses_the_saved_sign_in_and_passes_effort_variant(store, monkeypatch):
+    store.save_agent_config({"writing_model": {"selected": "opencode-go-deepseek", "effort": "max"}})
     monkeypatch.setenv("FACTORY_BACKEND_LOCAL", "1")
     monkeypatch.setenv("GH_TOKEN", "private-github-token")
     output = json.dumps({"type": "text", "part": {"type": "text", "text": json.dumps(PAYLOAD)}})
@@ -118,7 +134,7 @@ def test_opencode_go_uses_the_saved_sign_in_and_no_other_credentials(store, monk
                return_value=SimpleNamespace(returncode=0, stdout=output, stderr="")) as run:
         payload, label = run_writing_json("prompt", store=store)
     assert payload == PAYLOAD and "DeepSeek" in label
-    assert run.call_args.args[0][-3:-1] == ["-m", "opencode-go/deepseek-v4.1-flash"]
+    assert run.call_args.args[0][-3:-1] == ["-m", "opencode-go/deepseek-v4.1-flash#max"]
     env = run.call_args.kwargs["env"]
     assert env["OPENCODE_GO_API_KEY"] == "sk-go-secret"
     assert "GH_TOKEN" not in env

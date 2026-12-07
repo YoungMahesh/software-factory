@@ -21,9 +21,13 @@ def _migrate_v1(document: dict[str, Any]) -> dict[str, Any]:
     moved: dict[str, dict] = {}
     defaults = load_default()
     if isinstance(old_factory, dict):
+        from sandbox.agent_config._core import normalize_legacy_writing_model
+
         sections["factory_settings"] = {}
         if isinstance(old_factory.get("writing_model"), str):
-            moved["writing_model"] = {"selected": old_factory["writing_model"]}
+            moved["writing_model"] = normalize_legacy_writing_model(
+                {"selected": old_factory["writing_model"]}, defaults["models"]["writing"]
+            )
         prompt_values = {
             name: defaults["prompts"][name] if old_factory[name] is None else old_factory[name]
             for name in ("work_on_issues_template", "issue_improvement_prompt")

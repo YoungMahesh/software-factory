@@ -143,15 +143,10 @@ class TestManageSandboxes(TestCase):
         # Configure tunnels
         mock_ssh_tunnel = MagicMock()
         mock_ssh_tunnel.tcp_socket = ("r479.modal.host", 36511)
+        # T3 exposes its public URL; no pairing credential is minted at launch.
         mock_t3_tunnel = MagicMock()
         mock_t3_tunnel.url = "https://ta-01m6wzp5m0w6nvdxkf82b19hpv-3775-i9leqkuiv35e5ifa64rpynvkw.w.modal.host"
         sb_running.tunnels.return_value = {22: mock_ssh_tunnel, 3775: mock_t3_tunnel}
-
-        # Mock pairing file exec
-        exec_proc = MagicMock()
-        exec_proc.wait.return_value = 0
-        exec_proc.stdout.read.return_value = json.dumps({"credential": "LDF3EM8HZ4G8"})
-        sb_running.exec.return_value = exec_proc
 
         sb_stopped = MagicMock()
         sb_stopped.object_id = "sb-stopped"
@@ -181,7 +176,7 @@ class TestManageSandboxes(TestCase):
         )
         self.assertEqual(
             results[0]["t3_pair_url"],
-            "https://ta-01m6wzp5m0w6nvdxkf82b19hpv-3775-i9leqkuiv35e5ifa64rpynvkw.w.modal.host/pair#token=LDF3EM8HZ4G8",
+            "https://ta-01m6wzp5m0w6nvdxkf82b19hpv-3775-i9leqkuiv35e5ifa64rpynvkw.w.modal.host",
         )
         self.assertEqual(results[0]["created_at"], "2026-11-12T12:00:00Z")
         self.assertEqual(results[0]["timeout_secs"], 79200)
@@ -220,14 +215,9 @@ class TestManageSandboxes(TestCase):
         mock_t3_tunnel.url = "https://t3-cached.modal.host"
         sb.tunnels.return_value = {22: mock_ssh_tunnel, 3775: mock_t3_tunnel}
 
-        exec_proc = MagicMock()
-        exec_proc.wait.return_value = 0
-        exec_proc.stdout.read.return_value = json.dumps({"credential": "TOKEN_CACHED"})
-        sb.exec.return_value = exec_proc
-
         cmd1, url1 = resolve_sandbox_connection_info(sb)
         self.assertEqual(cmd1, "ssh -i ~/.ssh/modal-sandbox -o StrictHostKeyChecking=no -p 2222 root@r100.modal.host")
-        self.assertEqual(url1, "https://t3-cached.modal.host/pair#token=TOKEN_CACHED")
+        self.assertEqual(url1, "https://t3-cached.modal.host")
         self.assertEqual(sb.tunnels.call_count, 1)
 
         # Second call hits cache; sb.tunnels is NOT called again
@@ -251,7 +241,7 @@ class TestManageSandboxes(TestCase):
         self.assertEqual(cmd, "modal shell sb-no-tunnels")
         self.assertIsNone(url)
 
-    def test_resolve_sandbox_connection_info_caches_pending_t3_token_within_cooldown(self):
+    def test_resolve_sandbox_connection_info_caches_public_url_within_cooldown(self):
         sb = MagicMock()
         sb.object_id = "sb-pending-token"
         mock_ssh_tunnel = MagicMock()
@@ -260,21 +250,15 @@ class TestManageSandboxes(TestCase):
         mock_t3_tunnel.url = "https://t3-pending.modal.host"
         sb.tunnels.return_value = {22: mock_ssh_tunnel, 3775: mock_t3_tunnel}
 
-        exec_proc = MagicMock()
-        exec_proc.wait.return_value = 1
-        sb.exec.return_value = exec_proc
-
         cmd1, url1 = resolve_sandbox_connection_info(sb)
         self.assertEqual(url1, "https://t3-pending.modal.host")
         self.assertEqual(sb.tunnels.call_count, 1)
-        self.assertEqual(sb.exec.call_count, 1)
 
-        # Second call within cooldown does not re-probe tunnels or exec
+        # Second call within cooldown does not re-probe tunnels
         cmd2, url2 = resolve_sandbox_connection_info(sb)
         self.assertEqual(cmd2, cmd1)
         self.assertEqual(url2, url1)
         self.assertEqual(sb.tunnels.call_count, 1)
-        self.assertEqual(sb.exec.call_count, 1)
 
 
 if __name__ == "__main__":

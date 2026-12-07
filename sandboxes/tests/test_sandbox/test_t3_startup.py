@@ -10,8 +10,8 @@ from startup_support import inlined_startup
 
 
 WRITING_ENTRY = {
-    "id": "antigravity-hydrogen-low", "provider": "antigravity", "model": "gemini-4-hydrogen-low",
-    "label": "Antigravity · Gemini 4 Hydrogen Low", "options": None,
+    "id": "antigravity-hydrogen", "provider": "antigravity", "model": "gemini-4-hydrogen",
+    "label": "Antigravity · Gemini 4 Hydrogen", "options": [{"id": "thought_level", "value": "low"}],
 }
 FAVORITES = [{"provider": "opencode", "model": "opencode-go/deepseek-v4.1-flash"}]
 
@@ -149,11 +149,11 @@ class TestT3CodeStartup(unittest.TestCase):
             settings_data = json.loads(settings_path.read_text())
             self.assertEqual(
                 settings_data["sourceControlWriterModelSelection"],
-                {"instanceId": "antigravity", "model": "gemini-4-hydrogen-low"},
+                {"instanceId": "antigravity", "model": "gemini-4-hydrogen", "options": [{"id": "thought_level", "value": "low"}]},
             )
             self.assertEqual(
                 settings_data["textGenerationModelSelection"],
-                {"instanceId": "antigravity", "model": "gemini-4-hydrogen-low"},
+                {"instanceId": "antigravity", "model": "gemini-4-hydrogen", "options": [{"id": "thought_level", "value": "low"}]},
             )
             self.assertEqual(settings_data["defaultThreadEnvMode"], "worktree")
             self.assertEqual(settings_data["favorites"], FAVORITES)
@@ -222,7 +222,7 @@ class TestT3CodeStartup(unittest.TestCase):
             settings_path = home_dir / ".t3" / "userdata" / "settings.json"
             self.assertTrue(settings_path.exists())
             settings_data = json.loads(settings_path.read_text())
-            expected = {"instanceId": "antigravity", "model": "gemini-4-hydrogen-low"}
+            expected = {"instanceId": "antigravity", "model": "gemini-4-hydrogen", "options": [{"id": "thought_level", "value": "low"}]}
             self.assertEqual(settings_data["sourceControlWriterModelSelection"], expected)
             self.assertEqual(settings_data["textGenerationModelSelection"], expected)
             self.assertEqual(settings_data["defaultThreadEnvMode"], "worktree")
@@ -239,9 +239,10 @@ class TestT3CodeStartup(unittest.TestCase):
             self.assertIn("opencode", content)
             self.assertIn("/root/.opencode/bin/opencode", content)
 
-    def test_startup_script_mints_pairing_token(self):
+    def test_startup_script_does_not_mint_pairing_token(self):
         content = self.startup_sh.read_text()
-        self.assertIn("t3 auth pairing create --ttl 24h --json > /tmp/t3-pairing.json", content)
+        self.assertNotIn("t3 auth pairing create", content)
+        self.assertNotIn("/tmp/t3-pairing.json", content)
 
     def test_startup_script_installs_t3_wrapper_script(self):
         content = self.startup_sh.read_text()

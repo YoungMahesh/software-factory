@@ -12,7 +12,7 @@ from sandbox.writing_model._settings import (
     DEFAULT_ISSUE_IMPROVEMENT_PROMPT, ISSUE_IMPROVEMENT_PROMPT_MAX_LENGTH,
 )
 
-MODEL = "antigravity-hydrogen-low"
+MODEL = "antigravity-hydrogen"
 
 
 @pytest.fixture

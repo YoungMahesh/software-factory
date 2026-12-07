@@ -168,6 +168,9 @@ _READ_ONLY_EXACT_PATHS = frozenset({
     "/api/dashboard/deploy",
     "/api/docs/deploy",
     "/api/internal/maintenance/status",
+    "/api/t3-usage/manifest",
+    "/api/t3-usage/bundle",
+    "/api/t3-usage/status",
 })
 
 _READ_ONLY_SINGLE_SEGMENT_PREFIXES = (
@@ -194,6 +197,8 @@ def is_read_only_http_request(method: str, path: str) -> bool:
     if path.startswith("/api/projects/") and path.endswith("/detail"):
         middle = path[len("/api/projects/") : -len("/detail")]
         return bool(middle) and "/" not in middle
+    if path.startswith("/api/t3-usage/files/") and len(path) > len("/api/t3-usage/files/"):
+        return True
     if path.startswith("/api/sandboxes/") and path.endswith("/t3-links"):
         middle = path[len("/api/sandboxes/") : -len("/t3-links")]
         return bool(middle) and "/" not in middle

@@ -159,18 +159,21 @@ export function LaunchResultModal({
             )}
           </div>
 
-          {result.t3_pair_url && (
+          {result.t3_url && (
             <div className="space-y-1">
               <div className="text-xs text-muted font-medium">T3 Code Server</div>
-              <div className="bg-surface-soft p-3 rounded-lg border border-hairline text-xs">
+              <div className="bg-surface-soft p-3 rounded-lg border border-hairline text-xs space-y-1">
                 <a
-                  href={result.t3_pair_url}
+                  href={result.t3_url}
                   target="_blank"
                   rel="noopener noreferrer"
                   className="text-primary hover:underline break-all block font-mono"
                 >
-                  {result.t3_pair_url}
+                  {result.t3_url}
                 </a>
+                <p className="text-muted">
+                  Generate a pairing link from the Sandboxes tab when you need access.
+                </p>
               </div>
             </div>
           )}
@@ -179,7 +182,7 @@ export function LaunchResultModal({
             <div role="status" className={`rounded-lg border px-3 py-2 text-xs ${connectResult.status === "linked" ? "border-success/40 bg-success/10 text-ink" : connectResult.status === "capacity" || connectResult.status === "error" ? "border-warning/40 bg-warning/10 text-ink" : "border-hairline bg-surface-soft text-ink"}`}>
               <span className="font-semibold">T3 Connect: {connectResult.status || "link requested"}</span>
               {connectResult.error && <span className="block mt-1">{safeT3ConnectMessage(connectResult.error)}</span>}
-              {(connectResult.status === "capacity" || connectResult.status === "error") && <span className="block mt-1 text-muted">The sandbox is running. Its Pairing URL above remains available.</span>}
+              {(connectResult.status === "capacity" || connectResult.status === "error") && <span className="block mt-1 text-muted">The sandbox is running. Generate a pairing link from the Sandboxes tab when needed.</span>}
             </div>
           )}
 

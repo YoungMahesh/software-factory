@@ -1,11 +1,13 @@
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
+import { HostT3LinksModal } from "@/components/modals/host-t3-links-modal";
 import { T3LinksModal } from "@/components/modals/t3-links-modal";
 import { EMPTY_T3_CONNECT } from "@/lib/t3-connect";
 import { proxyToControlPlane } from "@/lib/control-plane";
 import {
   appendGeneratedT3Link,
+  buildHostT3LinksPath,
   buildSandboxT3LinksPath,
   seedInitialT3Links,
 } from "@/lib/t3-links";
@@ -79,6 +81,52 @@ describe("T3 pairing links modal helpers, rendering, and BFF proxy", () => {
     expect(html).not.toContain("<a ");
     expect(html).toContain("Copy");
     expect(html).toContain("Generate");
+  });
+
+  it("builds the Factory Host t3-links path and renders its modal", () => {
+    expect(buildHostT3LinksPath()).toBe("/api/host/t3-links");
+
+    const html = renderToStaticMarkup(
+      createElement(HostT3LinksModal, {
+        open: true,
+        onClose: () => {},
+        onToast: () => {},
+      }),
+    );
+
+    expect(html).toContain("Factory Host T3Code Links");
+    expect(html).not.toContain("<a ");
+    expect(html).toContain("Generate");
+  });
+
+  it("proxies GET and POST /api/host/t3-links through BFF", async () => {
+    const calls: Array<{ url: string; method: string }> = [];
+    const fakeFetch: typeof fetch = async (input, init) => {
+      calls.push({ url: String(input), method: init?.method ?? "GET" });
+      return Response.json({ ok: true });
+    };
+    const env = {
+      NODE_ENV: "test",
+      SANDBOX_CONTROL_PLANE_URL: "https://control.modal.run",
+      WEB_UI_USERNAME: "admin",
+      WEB_UI_PASSWORD: "secret",
+    } as const;
+
+    await proxyToControlPlane(
+      new Request("https://dash.example.com/api/host/t3-links"),
+      ["host", "t3-links"],
+      { fetchImpl: fakeFetch, env },
+    );
+    await proxyToControlPlane(
+      new Request("https://dash.example.com/api/host/t3-links", { method: "POST" }),
+      ["host", "t3-links"],
+      { fetchImpl: fakeFetch, env },
+    );
+
+    expect(calls).toEqual([
+      { url: "https://control.modal.run/api/host/t3-links", method: "GET" },
+      { url: "https://control.modal.run/api/host/t3-links", method: "POST" },
+    ]);
   });
 
   it("proxies GET and POST /api/sandboxes/:id/t3-links through BFF", async () => {

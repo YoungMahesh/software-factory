@@ -1,6 +1,6 @@
 # Factory Dashboard T3 Connect Account and Sandbox Links
 
-**Status**: Accepted and implemented.
+**Status**: Accepted and implemented. **Amended by**: [ADR 0167](0167-t3-connect-account-devices-and-explicit-removal.md) — **T3 Connect devices** shows account-wide hosts and supports explicit operator-confirmed removal of any host, while automatic cleanup stays Factory-only.
 
 Factory Dashboard will manage one shared **T3 Connect Account** per **Factory Host**, across Modal Profiles and testing/production sandboxes. Dashboard access retains HTTP Basic Auth. T3 Connect sign-in uses the OAuth device-code flow, with account status and sign-in/sign-out controls on `/sandboxes` and in the T3Code modal when signed out, keeping the existing six top-level navigation tabs.
 
