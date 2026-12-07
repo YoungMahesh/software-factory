@@ -106,13 +106,13 @@ New T3 sandboxes launched from Sandboxes request linking by default when the acc
 
 ### Capacity and failed linking
 
-The [upstream remote-access guide](https://github.com/pingdotgg/t3code/blob/main/docs/user/remote-access.md) documents three host machines for a free account, with higher limits after linking a paid T3 Chat account. Phones and browsers do not consume host slots. The account-wide limit includes hosts outside Factory; filtered Factory sandbox counts are not account usage.
+The [upstream remote-access guide](https://github.com/pingdotgg/t3code/blob/main/docs/user/remote-access.md) documents three host machines for a free account, with higher limits after linking a paid T3 Chat account. Phones and browsers do not consume host slots. The account-wide limit includes hosts outside Factory; filtered Factory sandbox counts are not account usage. Beneath the account controls on **Sandboxes**, **T3 Connect devices** lists every host registered to the signed-in account across all Modal Profiles and external hosts (showing name, environment ID, linked date, and **Factory sandbox** or **External host**), distinguishes registration counts from unknown active tunnel allocations (`occupied_slots: null`), reports the T3 Chat plan or override limit when available, and offers confirmed **Remove from T3 Connect** on any row (revoking Connect access while keeping compute and files intact, and turning a Factory sandbox's toggle off).
 
-At capacity, the sandbox remains running and its normal Pairing URL remains available. Explicitly unlink an unused Factory sandbox, or deregister another host through T3 Connect, then choose **Retry**. Factory does not evict another host or automatically queue capacity failures. Temporary network failures receive bounded retries and then an explicit Retry action. Neither failure rolls back successful sandbox creation.
+At capacity, the sandbox remains running and its normal Pairing URL remains available. Explicitly unlink an unused Factory sandbox or remove any registered host from **T3 Connect devices**, then choose **Retry**. Factory does not evict another host automatically or queue capacity failures. Temporary network failures receive bounded retries and then an explicit Retry action. Neither failure rolls back successful sandbox creation.
 
 ### Cleanup and account recovery
 
-Factory deregisters its own managed links when sandboxes terminate or are confirmed stopped. Network errors are not treated as proof of termination. Failed cleanup remains in `factory.db` and reconciliation resumes after backend restart. Factory does not remove unrelated T3 Connect hosts.
+Factory automatically deregisters only its own managed links when sandboxes terminate or are confirmed stopped. Network errors are not treated as proof of termination. Failed cleanup remains in `factory.db` and reconciliation resumes after backend restart. Explicit operator-confirmed removal via `DELETE /api/t3-connect/devices/{environment_id}` can revoke any listed host (see [ADR 0167](../adr/0167-t3-connect-account-devices-and-explicit-removal.md)), while automatic cleanup never touches external hosts.
 
 **Disconnect account** disables new linking and revokes all Factory-managed registrations across Modal Profiles and testing sandboxes before removing the saved sign-in. If cleanup fails, **Disconnect pending** retains the credentials needed to finish it and blocks account switching. If authentication expires, **Re-login** to the same account allows cleanup to continue. Re-login to the same account otherwise preserves existing links.
 
@@ -123,6 +123,8 @@ These Basic-Auth management endpoints use the existing dashboard proxy:
 | Method | Path | Purpose |
 | --- | --- | --- |
 | GET | `/api/t3-connect` | Read account, login-attempt, and managed-link status without exposing credentials |
+| GET | `/api/t3-connect/devices` | List account-wide T3 Connect hosts, registration counts, and plan limit (`occupied_slots` is `null` / unknown) |
+| DELETE | `/api/t3-connect/devices/{environment_id}` | Revoke a selected Factory sandbox or external host from T3 Connect and refresh inventory |
 | POST | `/api/t3-connect/login` | Begin or resume device-code sign-in |
 | DELETE | `/api/t3-connect/login` | Cancel the pending sign-in |
 | POST | `/api/t3-connect/disconnect` | Disconnect all Factory-managed links and then remove the account |
@@ -252,6 +254,8 @@ The API retains its existing `/api/apps` routes and `app_id` fields for Builder 
 | `GET` | `/api/host/t3-links` | Basic | List the Factory Host T3 Code Server's **Pairing URLs** and statuses |
 | `POST` | `/api/host/t3-links` | Basic | Generate a new single-use 24h **Pairing URL** for the Factory Host T3 Code Server |
 | `GET` | `/api/t3-connect` | Basic | Read shared T3 Connect account, login attempt, and managed link status |
+| `GET` | `/api/t3-connect/devices` | Basic | List all T3 Connect hosts registered to the account with plan limit and unknown occupied tunnel slots |
+| `DELETE` | `/api/t3-connect/devices/{environment_id}` | Basic | Revoke a selected Factory or external host registration from T3 Connect, turning off any matching sandbox toggle |
 | `POST` | `/api/t3-connect/login` | Basic | Start or resume T3 Connect device-code sign-in |
 | `DELETE` | `/api/t3-connect/login` | Basic | Cancel pending T3 Connect sign-in |
 | `POST` | `/api/t3-connect/disconnect` | Basic | Revoke Factory-managed links and remove the saved account |

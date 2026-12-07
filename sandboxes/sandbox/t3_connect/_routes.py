@@ -13,12 +13,13 @@ class LinkRequest(BaseModel):
     profile: str | None = None
 
 
-def create_router(store_getter: Callable | None = None, *, management_permission: Callable | None = None) -> APIRouter:
+def create_router(store_getter: Callable | None = None, *, management_permission: Callable | None = None, protocol_factory: Callable | None = None, adapter_factory: Callable | None = None) -> APIRouter:
     """Build routes; enclosing web router supplies Basic Auth, this rejects Codex bearer auth."""
     from sandbox.apps import get_default_store
 
     router = APIRouter(tags=["t3-connect"])
     get_store = store_getter or get_default_store
+    def protocol(): return protocol_factory() if protocol_factory else None
 
     def authorize(request: Request) -> None:
         if request.headers.get("authorization", "").lower().startswith("bearer "):
@@ -43,6 +44,20 @@ def create_router(store_getter: Callable | None = None, *, management_permission
     @router.get("/api/t3-connect")
     def get_status(request: Request):
         return execute(request, _service.status)
+
+    @router.get("/api/t3-connect/devices")
+    def devices(request: Request):
+        authorize(request)
+        from . import _devices
+        try: return _devices.list_devices(get_store(), protocol=protocol())
+        except _devices.DeviceAccessError as exc: raise HTTPException(status_code=exc.status, detail=str(exc)) from exc
+
+    @router.delete("/api/t3-connect/devices/{environment_id}")
+    def remove_device(environment_id: str, request: Request):
+        authorize(request)
+        from . import _devices
+        try: return _devices.remove_device(get_store(), environment_id, protocol=protocol(), adapter=adapter_factory() if adapter_factory else None)
+        except _devices.DeviceAccessError as exc: raise HTTPException(status_code=exc.status, detail=str(exc)) from exc
 
     @router.post("/api/t3-connect/login")
     def login(request: Request):

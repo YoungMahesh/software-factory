@@ -30,6 +30,35 @@ const sandboxes = [
 ] as never;
 
 describe("Sandboxes page", () => {
+  const devices = {
+    devices: [
+      { environment_id: "factory-env", name: "Factory Host", linked_at: "2026-12-01T00:00:00Z", source: "factory_sandbox" as const, sandbox_id: "sb-1", profile: "alpha", link_status: "linked" as const },
+      { environment_id: "external-env", name: "External Host", linked_at: null, source: "external_host" as const, sandbox_id: null, profile: null, link_status: null },
+    ],
+    capacity: { registered_count: 2, occupied_slots: null, max_slots: 3, plan: "free" as const, usage_known: false, limit_known: true },
+    fetched_at: "2026-12-01T00:00:00Z",
+  };
+
+  it("renders signed-out and reauthentication device notices", () => {
+    const signedOut = renderWithDashboard(createElement(SandboxesPage), createDashboard({path:"/sandboxes"}));
+    expect(signedOut).toContain("Sign in to T3 Connect to view registered devices.");
+    const reauth = renderWithDashboard(createElement(SandboxesPage), createDashboard({path:"/sandboxes",initial:{t3Connect:{view:{...signedIn,status:"reauth_required"},devices}}}));
+    expect(reauth).toContain("Re-login is required to load or remove devices.");
+  });
+
+  it("renders account-wide factory and external devices with unknown usage and plan limit", () => {
+    const html=renderWithDashboard(createElement(SandboxesPage),createDashboard({path:"/sandboxes",initial:{inventory:{sandboxes},t3Connect:{view:signedIn,devices}}}));
+    expect(html).toContain("Factory sandbox"); expect(html).toContain("External host");
+    expect(html).toContain("Occupied slots");
+    expect(html).toContain("Unknown");
+    expect(html).toContain("3 hosts (Free plan)"); expect(html).toContain("Last updated");
+    expect(html.match(/Remove from T3 Connect/g)?.length).toBe(2);
+  });
+
+  it("renders a failed removal with an accessible alert and retry action", () => {
+    const html=renderWithDashboard(createElement(SandboxesPage),createDashboard({path:"/sandboxes",initial:{inventory:{sandboxes},t3Connect:{view:signedIn,devices,deviceRemovalErrors:{"factory-env":"Removal failed"}}}}));
+    expect(html).toContain('role="alert"'); expect(html).toContain("Removal failed"); expect(html).toContain("Retry");
+  });
   it("lists only running sandboxes from Inventory", () => {
     const html = renderWithDashboard(
       createElement(SandboxesPage),

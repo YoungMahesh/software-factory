@@ -251,6 +251,19 @@ class T3ConnectProtocol:
         except (TypeError, KeyError):
             raise ProtocolError(ErrorCategory.FATAL, "list links response") from None
 
+    def get_t3chat_link(self, access_token: str) -> dict[str, Any]:
+        body = self._relay("GET", "/v1/client/t3chat-link", access_token,
+                           operation="get t3chat link")
+        if not isinstance(body, dict) or not isinstance(body.get("available"), bool):
+            raise ProtocolError(ErrorCategory.FATAL, "get t3chat link response")
+        link = body.get("link")
+        if link is not None and (not isinstance(link, dict) or link.get("plan") not in {"free", "pro", "premier"}):
+            raise ProtocolError(ErrorCategory.FATAL, "get t3chat link response")
+        override = body.get("maxTunnelsOverride")
+        if override is not None and (isinstance(override, bool) or not isinstance(override, int) or override < 0):
+            raise ProtocolError(ErrorCategory.FATAL, "get t3chat link response")
+        return body
+
     def create_link(self, access_token: str, proof: str, *,
                     notifications_enabled: bool = False,
                     live_activities_enabled: bool = False,
