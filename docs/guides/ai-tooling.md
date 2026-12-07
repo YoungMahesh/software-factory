@@ -50,7 +50,7 @@ Upstream T3 Code 0.1.12 reworked the OpenCode scan so the workspace read waits f
 
 ### Persistence and connection settings
 
-T3 uses port `3775`, the sandbox instance name as its SSH alias, and Factory Host `t3-usage/` persistence for usage records only. These are fixed launch settings. `--testing` launches omit usage persistence; Codex Sign-ins are configured independently. See [ADR 0156](../adr/0156-the-t3-code-persistent-storage-volume-keeps-usage-records-not-conversations.md) and [ADR 0167](../adr/0167-t3-usage-records-stored-on-factory-host.md).
+T3 uses port `3775`, the sandbox instance name as its SSH alias, and Factory Host `t3-usage/` persistence for usage records only. These are fixed launch settings. `--testing` launches omit usage persistence; Codex Sign-ins are configured independently. See [ADR 0156](../adr/0156-the-t3-code-persistent-storage-volume-keeps-usage-records-not-conversations.md) and [ADR 0169](../adr/0169-t3-usage-records-stored-on-factory-host.md).
 
 ### Changing the pinned T3 version
 

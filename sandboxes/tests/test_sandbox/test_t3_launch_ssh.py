@@ -49,7 +49,7 @@ def _launch(testing: bool = False, extra_dotenv: str = ""):
             patch("modal.App.lookup"),
             patch("sandbox.main.build_sandbox_image") as build_image,
             patch("sandbox.main.load_ssh_pub_key", return_value="ssh-ed25519 dummy"),
-            patch("sandbox.launcher._setup_t3", return_value=("https://t3.example/pair#token=x", "QR")),
+            patch("sandbox.launcher._configure_t3"),
             patch("sandbox.writing_model.apply_on_launch"),
             patch("sandbox.launcher.resolve_factory_credentials", return_value=MagicMock(gh_token="dummy", extra_env=extra_env)),
             patch("sandbox.launcher.mint_launch_usage_env", side_effect=mint_launch_usage_env),

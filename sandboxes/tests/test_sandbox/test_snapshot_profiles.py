@@ -147,24 +147,15 @@ def test_snapshot_startup_preserves_t3_only_when_the_saved_image_has_it(tmp_path
 
 
 @pytest.mark.parametrize("from_snapshot", [None, "im-t3-snapshot"])
-def test_launch_pairing_integration_configures_t3_and_applies_writing_model(
+def test_launch_configures_t3_without_minting_a_pairing_link(
     launch_profiles, monkeypatch, from_snapshot,
 ):
     setup = launch_profiles
     tunnel = SimpleNamespace(url="https://t3.example")
     setup.sandbox.tunnels.return_value = {3775: tunnel}
-    pair_url = "https://t3.example/pair#token=pairing-token"
     setup_calls = []
     setup.launcher._emit_log = lambda _: None
 
-    def exec_t3(*args, **kwargs):
-        process = MagicMock()
-        process.wait.return_value = 0
-        if args and args[0] == "t3":
-            process.stdout.read.return_value = '{"credential":"pairing-token"}'
-        return process
-
-    setup.sandbox.exec.side_effect = exec_t3
     probe = MagicMock(side_effect=RuntimeError("probe timeout"))
     if from_snapshot:
         probe.side_effect = None
@@ -175,11 +166,10 @@ def test_launch_pairing_integration_configures_t3_and_applies_writing_model(
 
     def record_setup(*args):
         setup_calls.append(args)
-        from sandbox.t3 import setup_t3
-        return setup_t3(*args)
+        from sandbox.t3 import configure_t3
+        return configure_t3(*args)
 
-    monkeypatch.setattr("sandbox.launcher._setup_t3", record_setup)
-    monkeypatch.setattr("sandbox.t3.generate_ascii_qr", lambda _: "PAIRING-QR")
+    monkeypatch.setattr("sandbox.launcher._configure_t3", record_setup)
     apply_on_launch = MagicMock()
     monkeypatch.setattr("sandbox.writing_model.apply_on_launch", apply_on_launch)
     record_connection = MagicMock()
@@ -190,14 +180,15 @@ def test_launch_pairing_integration_configures_t3_and_applies_writing_model(
     ))
 
     assert running.response.t3_url == tunnel.url
-    assert running.response.t3_pair_url == pair_url
-    assert running.response.t3_qr_code == "PAIRING-QR"
+    assert running.response.t3_pair_url is None
+    assert running.response.t3_qr_code is None
     assert running.response.t3_port == 3775
     assert setup_calls == [(setup.sandbox, tunnel.url, running.sandbox_name)]
     apply_on_launch.assert_called_once()
     assert apply_on_launch.call_args.args[0] is setup.sandbox
     assert callable(apply_on_launch.call_args.args[2])
     assert record_connection.call_args.kwargs["has_t3"] is True
+    assert record_connection.call_args.kwargs["t3_pair_url"] is None
     if from_snapshot:
         probe.assert_called_once_with(setup.sandbox)
     else:

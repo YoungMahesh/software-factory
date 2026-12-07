@@ -263,13 +263,13 @@ The Development Sandbox from which a Filesystem Snapshot was captured. Its ident
 **Snapshot Registry**:
 The catalog of Filesystem Snapshots and their associated sandbox metadata. Removing a catalog entry does not delete the retained image.
 
-**T3 Code Persistent Storage Volume** (retired; superseded by the Factory Host `t3-usage/` store in ADR 0167):
-Historical Modal Volume (`t3code-usage-v1`/`v2`) for T3 Code usage records. Replaced by Factory Host-backed HTTPS storage (`<state_root>/t3-usage/`) keeping the `records-1` usage-only layout so sandboxes across Modal profiles share combined history (ADR 0156, ADR 0167).
+**T3 Code Persistent Storage Volume** (retired; superseded by the Factory Host `t3-usage/` store in ADR 0169):
+Historical Modal Volume (`t3code-usage-v1`/`v2`) for T3 Code usage records. Replaced by Factory Host-backed HTTPS storage (`<state_root>/t3-usage/`) keeping the `records-1` usage-only layout so sandboxes across Modal profiles share combined history (ADR 0156, ADR 0169).
 
 ### Agents, access, and sign-ins
 
 **T3 Code Server**:
-The service for coding-agent conversations, source workspaces, and browser or desktop access to those conversations. Every Development Sandbox and every Automation Run's execution environment runs one, always at the same T3 Code version (ADR 0152).
+The service for coding-agent conversations, source workspaces, and browser or desktop access to those conversations. Every Development Sandbox and every Automation Run's execution environment runs one, always at the same T3 Code version (ADR 0152). The Factory Host's own T3 Code Server is a separate persistent service (ADR 0168).
 
 **T3 Connect Account**:
 The shared T3 sign-in associated with a Factory Host for making Development Sandboxes available to clients signed into the same account.
@@ -291,7 +291,10 @@ The Google Gemini coding-agent integration available through T3 Code in a Develo
 The OpenCode coding-agent integration available through T3 Code in a Development Sandbox.
 
 **Pairing URL**:
-An access link authorizing a browser or desktop app to connect to a sandbox's T3 Code Server.
+An access link authorizing a browser or desktop app to connect to a Development Sandbox's or the Factory Host's T3 Code Server. A Pairing URL is created only when the operator asks for one, and each is single-use with a 24-hour lifetime (ADR 0168).
+
+**Factory Host T3 Code Server**:
+The persistent T3 Code Server on the Factory Host, used for host administration and reached at `t3.<APPS_BASE_DOMAIN>`. It is separate from Development Sandboxes and Automation Runs and shares its state directory with the Factory Backend (ADR 0168).
 
 **Modal Profile**:
 A named credential configuration used to select Modal access for factory operations. It is managed as a Connection.

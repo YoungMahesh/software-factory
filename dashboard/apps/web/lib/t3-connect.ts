@@ -1,5 +1,29 @@
-import { T3ConnectLinkSchema, T3ConnectViewSchema, type T3ConnectView } from "@dashboard/types";
-export type { T3ConnectStatus, T3ConnectLinkStatus, T3ConnectLink, T3ConnectView } from "@dashboard/types";
+import { T3ConnectLinkSchema, T3ConnectViewSchema, T3ConnectDevicesResponseSchema, T3ConnectDeviceRemovalResponseSchema, type T3ConnectLink, type T3ConnectView, type T3ConnectDeviceRemovalResponse, type T3ConnectDevicesResponse } from "@dashboard/types";
+export type { T3ConnectStatus, T3ConnectLinkStatus, T3ConnectLink, T3ConnectView, T3ConnectDevice, T3ConnectDeviceSource, T3ConnectCapacity, T3ConnectDevicesResponse, T3ConnectDeviceRemovalResponse } from "@dashboard/types";
+
+async function readResponse<T>(
+  response: Response,
+  schema: { safeParse(value: unknown): { success: true; data: T } | { success: false } },
+  label: string,
+): Promise<T> {
+  let body: unknown;
+  try { body = await response.json(); } catch { body = null; }
+  if (!response.ok) {
+    const b = body as { detail?: unknown; error?: unknown } | null;
+    const message = b && (b.detail ?? b.error);
+    throw new Error(safeT3ConnectMessage(typeof message === "string" ? message : `Request failed (${response.status})`));
+  }
+  const parsed = schema.safeParse(body);
+  if (!parsed.success) throw new Error(`T3 Connect returned an invalid ${label} response.`);
+  return parsed.data as T;
+}
+
+export async function requestT3ConnectDevices(init?: RequestInit): Promise<T3ConnectDevicesResponse> {
+  return readResponse(await fetch("/api/t3-connect/devices", { cache: "no-store", ...init }), T3ConnectDevicesResponseSchema, "devices");
+}
+export async function removeT3ConnectDevice(environmentId: string, init?: RequestInit): Promise<T3ConnectDeviceRemovalResponse> {
+  return readResponse(await fetch(`/api/t3-connect/devices/${encodeURIComponent(environmentId)}`, { cache: "no-store", method: "DELETE", ...init }), T3ConnectDeviceRemovalResponseSchema, "removal");
+}
 
 export const EMPTY_T3_CONNECT: T3ConnectView = {
   status: "signed_out", account: null, attempt: null, links: [],
@@ -27,20 +51,8 @@ export function safeT3ConnectMessage(message: string): string {
 
 export async function requestT3Connect<T>(path: string, init?: RequestInit): Promise<T> {
   const response = await fetch(path, { cache: "no-store", ...init });
-  if (!response.ok) {
-    let message = `Request failed (${response.status})`;
-    try {
-      const body = await response.json() as { detail?: unknown; error?: unknown };
-      const detail = body.detail ?? body.error;
-      if (typeof detail === "string") message = detail;
-    } catch { /* Keep a safe, readable status message. */ }
-    throw new Error(safeT3ConnectMessage(message));
-  }
-  const body: unknown = await response.json();
   const schema = path.startsWith("/api/sandboxes/") ? T3ConnectLinkSchema : T3ConnectViewSchema;
-  const parsed = schema.safeParse(body);
-  if (!parsed.success) throw new Error("T3 Connect returned an invalid status response.");
-  return parsed.data as T;
+  return (await readResponse<T3ConnectLink | T3ConnectView>(response, schema, "status")) as T;
 }
 
 export function t3ConnectSandboxPath(id: string): string {

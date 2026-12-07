@@ -48,7 +48,7 @@ These flags choose the target, the run mode and snapshots. The launch options th
 | `--xfce-password` | string | `None` | Optional password for VNC session authentication (defaults to passwordless). |
 <!-- /generated:launch-options -->
 
-`--testing` also accepts `--test`. Every new launch includes T3 Code and headless browser tooling. T3 uses port `3775`, the sandbox instance name as its SSH alias, and Factory Host `t3-usage/` persistence for usage records; synchronization is on except that `--testing` launches receive no usage credentials. These settings are fixed rather than launch options. A snapshot without T3 restores as saved, without migration, and the launch log reports T3 as absent. See [ADR 0152](../adr/0152-t3-code-is-part-of-every-development-sandbox.md), [ADR 0167](../adr/0167-t3-usage-records-stored-on-factory-host.md), [setup](../getting-started/prerequisites.md) for SSH keys, and [ingress](../architecture/ingress.md) for tunnel prerequisites.
+`--testing` also accepts `--test`. Every new launch includes T3 Code and headless browser tooling. T3 uses port `3775`, the sandbox instance name as its SSH alias, and Factory Host `t3-usage/` persistence for usage records; synchronization is on except that `--testing` launches receive no usage credentials. These settings are fixed rather than launch options. A snapshot without T3 restores as saved, without migration, and the launch log reports T3 as absent. See [ADR 0152](../adr/0152-t3-code-is-part-of-every-development-sandbox.md), [ADR 0169](../adr/0169-t3-usage-records-stored-on-factory-host.md), [setup](../getting-started/prerequisites.md) for SSH keys, and [ingress](../architecture/ingress.md) for tunnel prerequisites.
 
 
 ---
@@ -89,7 +89,7 @@ modal-sandbox --snapshot sb-abcdef123456 --terminate
 modal-sandbox --from-snapshot im-9876543210 --name resumed-dev
 ```
 
-A resumed sandbox keeps the files, tools, and retained runtime/tooling launch configuration recorded when its snapshot was captured ([ADR 0166](../adr/0166-dashboard-launch-dialogs-share-launch-options.md)). Omitting runtime/tooling flags inherits that retained configuration; `--name` and `--profile` remain configurable, while conflicting runtime/tooling overrides or frozen legacy snapshots without a complete launch record are rejected. Before any service starts, the launcher mints a fresh `T3_USAGE_WRITER_ID` and token and reinstalls the agent defaults ([ADR 0155](../adr/0155-the-orchestration-spec-declares-how-agents-and-subagents-work.md)) and the T3 usage sync tools ([ADR 0156](../adr/0156-the-t3-code-persistent-storage-volume-keeps-usage-records-not-conversations.md), [ADR 0167](../adr/0167-t3-usage-records-stored-on-factory-host.md)), so a snapshot pulls newer cross-profile usage cleanly without overwriting other sandboxes.
+A resumed sandbox keeps the files, tools, and retained runtime/tooling launch configuration recorded when its snapshot was captured ([ADR 0166](../adr/0166-dashboard-launch-dialogs-share-launch-options.md)). Omitting runtime/tooling flags inherits that retained configuration; `--name` and `--profile` remain configurable, while conflicting runtime/tooling overrides or frozen legacy snapshots without a complete launch record are rejected. Before any service starts, the launcher mints a fresh `T3_USAGE_WRITER_ID` and token and reinstalls the agent defaults ([ADR 0155](../adr/0155-the-orchestration-spec-declares-how-agents-and-subagents-work.md)) and the T3 usage sync tools ([ADR 0156](../adr/0156-the-t3-code-persistent-storage-volume-keeps-usage-records-not-conversations.md), [ADR 0169](../adr/0169-t3-usage-records-stored-on-factory-host.md)), so a snapshot pulls newer cross-profile usage cleanly without overwriting other sandboxes.
 
 ---
 
@@ -579,7 +579,7 @@ Keep the old Age key in Host Configuration throughout the rollback window. The m
 
 ## Resource Plane & VPS Infrastructure Deployment
 
-Running bare `modal-sandbox infra` prints help for its explicit subcommands (`deploy`, `dashboard`, `deployer`, `deployment-backend`, and `caddy`). All `infra` subcommands read `RESOURCE_PLANE_SSH_HOST`, `RESOURCE_PLANE_SSH_USER`, `RESOURCE_PLANE_SSH_PORT`, and `RESOURCE_PLANE_SSH_KEY` from the root `.env` or environment and target canonical `/opt/*` VPS directories. By default, image-based deploys pull prebuilt `:sha-<commit>` GHCR images (building on demand via `.github/workflows/images.yml` when absent); pass `--local-build` to upload local sources and build Docker images directly on the VPS instead.
+Running bare `modal-sandbox infra` prints help for its explicit subcommands (`deploy`, `dashboard`, `deployer`, `deployment-backend`, `t3-host`, and `caddy`). All `infra` subcommands read `RESOURCE_PLANE_SSH_HOST`, `RESOURCE_PLANE_SSH_USER`, `RESOURCE_PLANE_SSH_PORT`, and `RESOURCE_PLANE_SSH_KEY` from the root `.env` or environment and target canonical `/opt/*` VPS directories. By default, image-based deploys pull prebuilt `:sha-<commit>` GHCR images (building on demand via `.github/workflows/images.yml` when absent); pass `--local-build` to upload local sources and build Docker images directly on the VPS instead.
 
 ### `modal-sandbox infra deploy`
 Automates turnkey deployment of the persistent **Resource Plane** (PostgreSQL 16, SeaweedFS S3 object storage, and the **Resources Dashboard**) to `/opt/resource-plane` on a remote Linux VPS over SSH.
@@ -655,6 +655,18 @@ modal-sandbox infra deployment-backend upgrade --commit <40-character-commit>
 ```
 
 Options: `--host`, `--user`, `--port`, and `--key` override SSH settings; `--commit` selects the image/source revision. Actions are `bootstrap`, `deploy`, and `upgrade`. Upgrade refuses active deployment execution or maintenance.
+
+### `modal-sandbox infra t3-host`
+
+Deploys or upgrades the Factory Host's persistent T3 Code Server at `/opt/t3-host` and publishes it at `https://t3.<APPS_BASE_DOMAIN>` through the Host Ingress Proxy. The server runs the same pinned T3 Code release as the sandbox and backend images, keeps its state under `/opt/t3-host/state`, and mounts the operator's home, `/opt`, and the Docker socket for host administration (ADR 0168). The Factory Backend mounts the same state directory and lists or mints pairing links; the dashboard's **Factory Host** card exposes **T3Code**, **Generate**, and **Copy**.
+
+```bash
+modal-sandbox infra t3-host
+modal-sandbox infra t3-host --commit <40-character-commit>
+modal-sandbox infra t3-host --image ghcr.io/<owner>/software-factory-t3-host:sha-<commit>
+```
+
+Options: `--host`, `--user`, `--port`, `--key`, `--base-domain`, `--commit`, and `--image` override the corresponding `.env` values. Requires a bootstrapped Host Ingress Proxy wildcard and the `software-factory-t3-host` image from `.github/workflows/images.yml`.
 
 ### `modal-sandbox deployment`
 

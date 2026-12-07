@@ -59,7 +59,7 @@ from sandbox.opencode import router as opencode_router
 from sandbox.host_config import modal_profiles_router, router as host_config_router
 from sandbox.settings_transfer import router as settings_transfer_router
 from sandbox.credentials_transfer import router as credentials_transfer_router
-from sandbox.t3_pairing import t3_pairing_router
+from sandbox.t3_pairing import host_t3_router, t3_pairing_router
 from sandbox.t3_connect import create_router as create_t3_connect_router, auto_link_launch
 from sandbox.device_signins import create_router as create_device_signins_router
 from sandbox.snapshots import (
@@ -429,6 +429,7 @@ router.include_router(credentials_transfer_router)
 router.include_router(scratchpad_router)
 router.include_router(issue_router)
 router.include_router(t3_pairing_router)
+router.include_router(host_t3_router)
 router.include_router(create_t3_connect_router())
 router.include_router(create_device_signins_router())
 router.include_router(dashboard_deploy_router)

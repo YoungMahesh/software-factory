@@ -225,7 +225,7 @@ def run_sandbox_launch(
 def _build_infra_help_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(
         prog="modal-sandbox infra",
-        description="Manage Resource Plane, Factory Dashboard, Deployment Dashboard, and Host Ingress Proxy on the VPS.",
+        description="Manage Resource Plane, Factory Dashboard, Deployment Dashboard, Factory Host T3, and Host Ingress Proxy on the VPS.",
     )
     subparsers = parser.add_subparsers(dest="subcommand", metavar="<subcommand>")
     subparsers.add_parser("deploy", help="Deploy Resource Plane (PostgreSQL & S3) and Resources Dashboard to the VPS via SSH.")
@@ -233,6 +233,7 @@ def _build_infra_help_parser() -> argparse.ArgumentParser:
     subparsers.add_parser("deployer", help="Deploy the standalone Next.js Deployment Dashboard to deploy.<APPS_BASE_DOMAIN>.")
     subparsers.add_parser("caddy", help="Configure Host Ingress Proxy (/opt/caddy) and backup/restore config.")
     subparsers.add_parser("deployment-backend", help="Bootstrap or upgrade the independent host Deployment Backend.")
+    subparsers.add_parser("t3-host", help="Deploy the Factory Host's persistent T3 Code Server at t3.<APPS_BASE_DOMAIN>.")
     return parser
 
 
@@ -250,6 +251,9 @@ def run_infra_cli(argv: list[str]) -> int:
     if argv and argv[0] == "caddy":
         from sandbox.caddy_deploy import main as caddy_main
         return caddy_main(argv[1:])
+    if argv and argv[0] == "t3-host":
+        from sandbox.t3_host_deploy import main as t3_host_main
+        return t3_host_main(argv[1:])
     if argv and argv[0] == "deployment-backend":
         from sandbox.deployment_cli._infra import main as deployment_main
         return deployment_main(argv[1:])
@@ -261,7 +265,7 @@ def run_infra_cli(argv: list[str]) -> int:
     if argv[0] in ("-h", "--help"):
         parser.print_help()
         return 0
-    parser.error(f"Unknown infra subcommand '{argv[0]}'. Choose from: deploy, dashboard, deployer, caddy, deployment-backend.")
+    parser.error(f"Unknown infra subcommand '{argv[0]}'. Choose from: deploy, dashboard, deployer, caddy, deployment-backend, t3-host.")
     return 2
 
 

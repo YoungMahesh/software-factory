@@ -7,6 +7,7 @@ import { FreshSandboxModal } from "@/components/modals/fresh-sandbox-modal";
 import { LaunchResultModal } from "@/components/modals/launch-result-modal";
 import { SnapshotCreateModal, type SnapshotTarget } from "@/components/modals/snapshot-create-modal";
 import { SnapshotLaunchModal, type SnapshotLaunchTarget } from "@/components/modals/snapshot-launch-modal";
+import { HostT3LinksModal } from "@/components/modals/host-t3-links-modal";
 import { T3LinksModal } from "@/components/modals/t3-links-modal";
 import {
   useDashboardModules,
@@ -33,6 +34,7 @@ export function DialogHost({ children }: { children: ReactNode }) {
   const [snapshotTarget, setSnapshotTarget] = useState<SnapshotTarget | null>(null);
   const [launchSnapshotTarget, setLaunchSnapshotTarget] = useState<SnapshotLaunchTarget | null>(null);
   const [t3LinksTarget, setT3LinksTarget] = useState<SandboxSummary | null>(null);
+  const [hostT3LinksOpen, setHostT3LinksOpen] = useState(false);
   const [result, setResult] = useState<{ result: LaunchResponse | null; logs: string[] }>({
     result: null,
     logs: [],
@@ -53,6 +55,7 @@ export function DialogHost({ children }: { children: ReactNode }) {
         });
       },
       openT3Links: (sandbox) => setT3LinksTarget(sandbox),
+      openHostT3Links: () => setHostT3LinksOpen(true),
     }),
     [inventory],
   );
@@ -106,6 +109,12 @@ export function DialogHost({ children }: { children: ReactNode }) {
           router.push("/sandboxes");
           void inventory.reload();
         }}
+        onToast={notify}
+      />
+
+      <HostT3LinksModal
+        open={hostT3LinksOpen}
+        onClose={() => setHostT3LinksOpen(false)}
         onToast={notify}
       />
 

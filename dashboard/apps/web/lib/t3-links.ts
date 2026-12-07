@@ -8,6 +8,10 @@ export function buildSandboxT3LinksPath(
   return `/api/sandboxes/${encodeURIComponent(sandboxId)}/t3-links${query}`;
 }
 
+export function buildHostT3LinksPath(): string {
+  return "/api/host/t3-links";
+}
+
 export function seedInitialT3Links(
   t3PairUrl: string | null | undefined,
 ): T3PairingLinkEntry[] {

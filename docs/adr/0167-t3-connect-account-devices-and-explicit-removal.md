@@ -1,0 +1,18 @@
+# T3 Connect Account Device Inventory and Explicit Removal
+
+**Status**: Accepted and implemented (amends [ADR 0114](0114-factory-dashboard-t3-connect.md)); live T3 Connect relay verification pending.
+
+[ADR 0114](0114-factory-dashboard-t3-connect.md) limited T3 Connect visibility and revocation in the Factory Dashboard to Factory-managed sandboxes. Because T3 Connect enforces an account-wide limit across all registered machines (three on the free plan, higher on paid T3 Chat plans), an operator reaching the limit could not tell which Factory or external hosts held registrations or revoke an unused host from the dashboard.
+
+## Confirmed decisions
+
+1. **Account-wide host inventory on `/sandboxes`**: Add a **T3 Connect devices** panel beneath the T3 Connect account controls on **Sandboxes** showing every host returned by the T3 relay for the signed-in account across all Modal Profiles and external machines. Each entry shows its T3 host name, environment ID, linked date, and a **Factory sandbox** or **External host** label (with Modal Profile and sandbox ID for Factory-managed sandboxes).
+2. **Distinguish registration count from occupied tunnel slots**: Upstream discovery (`GET /v1/environments`) lists active host registrations, while upstream quota enforcement counts managed tunnel allocations (`ManagedTunnelLimits`), which can differ after tunnel release or teardown. Because the relay API does not expose active tunnel counts directly, the dashboard reports `registered_count` separately from `occupied_slots` (`null` / **Unknown**) and fetches the account limit from `GET /v1/client/t3chat-link` (three hosts on Free, ten on T3 Chat Pro, one hundred on Premier, or `maxTunnelsOverride`; **Unknown** when unavailable).
+3. **Explicit, confirmed removal for any host**: Every listed host offers **Remove from T3 Connect** with confirmation naming the host and environment ID and explaining that Connect access and registration will be revoked while compute and files remain intact. For a **Factory sandbox**, removal also turns its Connect toggle off (`desired = false`), revokes the registration on the relay, clears sandbox Connect configuration (retaining background cleanup intent if sandbox clearing is temporarily unreachable), and finishes account disconnect if no other managed links remain.
+4. **Automatic cleanup remains Factory-only**: Expanding [ADR 0114](0114-factory-dashboard-t3-connect.md) to permit explicit operator-requested removal of external hosts does not authorize automatic eviction or background cleanup of external hosts. Failed removals keep the host visible with its redacted error and a **Retry** action.
+
+## Implementation record
+
+- **Factory Backend**: Added `get_t3chat_link` in `sandboxes/sandbox/t3_connect/_protocol.py`, serialized account token renewal, host inventory/capacity aggregation, and generation-fenced removal in `sandboxes/sandbox/t3_connect/_devices.py`, and Basic-authenticated `GET /api/t3-connect/devices` and `DELETE /api/t3-connect/devices/{environment_id}` routes in `sandboxes/sandbox/t3_connect/_routes.py`.
+- **Factory Dashboard**: Added Zod schemas and TypeScript contracts in `dashboard/packages/types/src/t3-connect.ts`, redacted API helpers in `dashboard/apps/web/lib/t3-connect.ts`, device state and confirmed removal actions in `dashboard/apps/web/lib/dashboard/t3-connect.ts`, and `<T3ConnectDevicesPanel />` on `dashboard/apps/web/app/sandboxes/page.tsx`.
+- **Verification scope**: Verified with unit, route, protocol, schema, state-module, and SSR page tests using fake relay/sandbox doubles, plus TypeScript and Next.js production builds. Live relay slot accounting against `relay.t3.codes` remains pending until verified with an active T3 Connect account.
