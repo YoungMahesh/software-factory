@@ -99,6 +99,8 @@ def test_run_scoped_roles_override_staged_delegation_defaults_and_lease_both_sig
     claude = _ready(store, "claude", "B", {".credentials.json": b'{"accessToken":"a","refreshToken":"r"}',
                                            ".claude.json": b"{}"})
     spec = load_default()
+    # A later shared-settings change is only a default; the saved run keeps its choice.
+    spec["subagents"]["roles"]["default"]["delegate"]["model"] = "changed-after-run"
     factory = SimpleNamespace(db_path=store.path, get_agent_config=lambda: (spec, []))
     orchestrator = ModelSelection(provider="codex", sign_in_id=codex, model="gpt-orchestrator",
                                   options={"reasoningEffort": "high"})
@@ -117,12 +119,14 @@ def test_run_scoped_roles_override_staged_delegation_defaults_and_lease_both_sig
         claude_defaults = (state / "agent-defaults/etc/claude-code/CLAUDE.md").read_text()
         assert "claude-subagent" in codex_defaults
         assert "gpt-6-luna" not in codex_defaults
+        assert "changed-after-run" not in codex_defaults
         assert "gpt-6-luna" not in claude_defaults
+        assert "changed-after-run" not in claude_defaults
         assert "claude-haiku-5-5" not in claude_defaults
         assert "claude-subagent" in claude_defaults
 
     # The shared spec object stays the default authority; the run only compiled a copy.
-    assert spec["subagents"]["roles"]["default"]["delegate"]["model"] == "gpt-6-luna"
+    assert spec["subagents"]["roles"]["default"]["delegate"]["model"] == "changed-after-run"
 
 
 def test_runtime_mounts_compiled_files_read_only_at_compiler_paths(tmp_path):
