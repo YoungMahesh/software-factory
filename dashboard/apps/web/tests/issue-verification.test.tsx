@@ -118,7 +118,8 @@ describe("Issue verification domain module", () => {
     await subject.pollSession();
 
     expect(subject.snapshot().session?.state).toBe("verifying");
-    expect(subject.snapshot().sessionError).toBe("Backend unavailable");
+    expect(subject.snapshot().progressError).toBe("Backend unavailable");
+    expect(subject.snapshot().sessionError).toBe("");
     expect(polls).toHaveLength(1);
     expect(clearInterval).not.toHaveBeenCalled();
   });

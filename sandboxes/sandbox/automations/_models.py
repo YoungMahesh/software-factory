@@ -226,6 +226,11 @@ class Run(BaseModel):
     source: Literal["scheduled", "manual", "resume"]
     status: RunStatus = "queued"
     issue: IssueSnapshot | None = None
+    # An Issue Verification Session may authorize one implementation run explicitly.
+    # The marker keeps that authorization distinct from Inbox ready-for-agent eligibility.
+    source_session_id: str | None = None
+    issue_authorized: bool = False
+    verification_context: dict[str, Any] | None = None
     orchestrator: ModelSelection | None = None
     subagent: ModelSelection | None = None
     pending_inputs: list[dict[str, Any]] = Field(default_factory=list)

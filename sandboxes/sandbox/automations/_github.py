@@ -183,14 +183,18 @@ class AutomationGitHub:
                 return result
         raise RuntimeError("Issue dependency list exceeds safe limit")
 
-    def issue_snapshot(self, task, number: int, *, listing: bool = False) -> IssueSnapshot:
+    def issue_snapshot(
+        self, task, number: int, *, listing: bool = False, authorized: bool = False
+    ) -> IssueSnapshot:
         repo, _ = self._repo(task)
         row = self._api("GET", f"/repos/{self._clean_repo(repo)}/issues/{number}")
         if not isinstance(row, dict) or "pull_request" in row or row.get("number") != number:
             raise ValueError("Selected item is not a GitHub issue")
-        return self._snapshot_from_row(repo, row)
+        return self._snapshot_from_row(repo, row, authorized=authorized)
 
-    def _snapshot_from_row(self, repo: str, row: dict) -> IssueSnapshot:
+    def _snapshot_from_row(
+        self, repo: str, row: dict, *, authorized: bool = False
+    ) -> IssueSnapshot:
         number = row["number"]
         labels = [str(item.get("name", "")) for item in row.get("labels", []) if isinstance(item, dict)]
         ready = "ready-for-agent" in labels
@@ -201,7 +205,7 @@ class AutomationGitHub:
             blockers = []
             blockers_known = False
         open_blockers = [blocker for blocker in blockers if blocker.state.casefold() != "closed"]
-        status = "ready" if row.get("state") == "open" and ready and not open_blockers and blockers_known else "blocked"
+        status = "ready" if row.get("state") == "open" and (ready or authorized) and not open_blockers and blockers_known else "blocked"
         reason = None
         if not blockers_known:
             reason = "Could not verify this issue's blocking dependencies. Fetch again before running."
@@ -386,7 +390,11 @@ class AutomationGitHub:
                 # A missing match never proves a previous POST was rejected remotely.
                 return {"state": "needs_verification", "error": _SAFE_ERROR}
             if run.issue is not None:
-                current_issue = self.issue_snapshot(task, run.issue.number)
+                current_issue = self.issue_snapshot(
+                    task,
+                    run.issue.number,
+                    authorized=bool(getattr(run, "issue_authorized", False)),
+                )
                 if current_issue.status != "ready":
                     return {"state": "needs_decision", "error": "Selected issue is no longer ready for an automation run"}
                 if current_issue.fingerprint != run.issue.fingerprint:

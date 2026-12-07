@@ -25,6 +25,7 @@ import {
   VerificationRoundAnswers,
   VerificationRoundHistory,
 } from "@/components/issue-verification-rounds";
+import IssueImplementationPanel from "@/components/issue-implementation-panel";
 
 const card = "rounded-2xl border border-hairline bg-surface-card p-4 shadow-sm";
 const button =
@@ -43,10 +44,23 @@ function timestamp(value: string | null | undefined) {
 
 function stateClass(state: string) {
   if (state === "ready") return "border-success/30 bg-success/10 text-success";
-  if (state === "failed" || state === "quota_blocked" || state === "needs_decision") {
+  if (
+    state === "failed" ||
+    state === "quota_blocked" ||
+    state === "needs_decision" ||
+    state === "partial"
+  ) {
     return "border-error/40 bg-error/5 text-error";
   }
-  if (state === "cancelled") return "border-hairline bg-surface-soft text-muted";
+  if (state === "completed") return "border-success/30 bg-success/10 text-success";
+  if (
+    state === "cancelled" ||
+    state === "implementing" ||
+    state === "checking" ||
+    state === "publishing"
+  ) {
+    return "border-hairline bg-surface-soft text-muted";
+  }
   return "border-warning/30 bg-warning/10 text-warning";
 }
 
@@ -60,6 +74,11 @@ const STATE_LABELS: Record<string, string> = {
   quota_blocked: "Quota blocked",
   failed: "Failed",
   cancelled: "Cancelled",
+  implementing: "Implementing",
+  checking: "Checking",
+  publishing: "Publishing",
+  completed: "Completed",
+  partial: "Partially published",
 };
 
 function defaultSelection(
@@ -391,6 +410,8 @@ export default function IssueVerificationPanel({
               <EvidenceList evidence={session.findings.evidence} />
             </div>
           )}
+
+          <IssueImplementationPanel session={session} />
 
           {activeRound && (
             <VerificationRoundAnswers
