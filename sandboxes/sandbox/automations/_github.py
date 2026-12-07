@@ -16,6 +16,7 @@ from urllib.parse import quote
 import httpx
 
 from ._graph import build_issue_graph, repository_from_url
+from ._issue_actions import IssueActionMixin
 from ._models import Blocker, IssueDependencyGraph, IssueSnapshot, now_iso, resolve_catalog_repository
 
 _API = "https://api.github.com"
@@ -31,7 +32,7 @@ class GitHubRequestError(RuntimeError):
         self.status_code = status_code
 
 
-class AutomationGitHub:
+class AutomationGitHub(IssueActionMixin):
     """Performs bounded repository operations using the saved Factory Host GitHub connection.
 
     ``git_runner`` follows ``subprocess.run``'s keyword signature. ``http_transport`` is

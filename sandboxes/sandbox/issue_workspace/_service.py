@@ -8,6 +8,8 @@ from sandbox.automations._models import ModelSelection, resolve_catalog_reposito
 
 from ._github import read_issue_detail
 from ._models import (
+    ActionName,
+    ActionOutcome,
     InvalidModel,
     IssueAccessDenied,
     IssueDetail,
@@ -38,6 +40,7 @@ class IssueWorkspaceService:
         store: IssueWorkspaceStore | None = None,
         model_catalog=None,
         sign_in_ready=None,
+        baseline=None,
     ):
         self.catalog = catalog
         self.allowed_org = allowed_org
@@ -45,6 +48,7 @@ class IssueWorkspaceService:
         self.store = store
         self.model_catalog = model_catalog
         self.sign_in_ready = sign_in_ready
+        self.baseline = baseline
 
     def repository(self, raw: str) -> str:
         try:
@@ -126,11 +130,37 @@ class IssueWorkspaceService:
         if self.store is None:
             raise IssueUnavailable("Issue verification storage is not configured.")
         try:
-            return self.store.require(session_id)
+            session = self.store.require(session_id)
         except SessionNotFound:
             raise
         except Exception as error:
             raise IssueUnavailable(str(error)) from None
+        return session.model_copy(
+            update={"action_receipts": self.store.receipts(session_id)}
+        )
+
+    def apply_action(
+        self,
+        session_id: str,
+        action: ActionName,
+        expected_version: str,
+        *,
+        comment: str | None = None,
+        title: str | None = None,
+        body: str | None = None,
+    ) -> ActionOutcome:
+        """Apply one reviewed Close/Update after an explicit authenticated request."""
+        from ._actions import apply_reviewed_action
+
+        return apply_reviewed_action(
+            self,
+            session_id,
+            action,
+            expected_version,
+            comment=comment,
+            title=title,
+            body=body,
+        )
 
     def progress(self, session_id: str) -> SessionProgress:
         return SessionProgress(session=self.session(session_id))

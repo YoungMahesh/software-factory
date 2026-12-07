@@ -79,6 +79,27 @@ class GitBaseline:
             verified_at=_now_iso(),
         )
 
+    def resolve(self, repo: str) -> str:
+        """Fetch the cache and return the current remote main commit without a checkout."""
+        repo = _safe_repo(repo)
+        remote = self.remote_resolver(repo)
+        cache = self._cache(repo)
+        token = self._token()
+        with tempfile.TemporaryDirectory(prefix="factory-baseline-") as home:
+            env = self._env(Path(home), token)
+            try:
+                self._update_cache(cache, remote, env)
+                commit = self._main_commit(cache, env)
+            except PreparationError:
+                raise
+            except (OSError, subprocess.SubprocessError):
+                raise PreparationError(
+                    "The latest remote main commit could not be resolved"
+                ) from None
+        if not _SHA.fullmatch(commit):
+            raise PreparationError("The remote main branch did not resolve to a commit")
+        return commit
+
     def _cache(self, repo: str) -> Path:
         owner, name = repo.split("/", 1)
         root = self.root_dir / "issue-workspace" / "repositories"

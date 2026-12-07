@@ -17,6 +17,7 @@ import {
   issueWorkspaceHref,
 } from "@/lib/dashboard/issue-links";
 import type { IssueDependency } from "@/lib/dashboard/issue-workspace";
+import IssueReviewedActions from "@/components/issue-reviewed-actions";
 import IssueVerificationPanel from "@/components/issue-verification-panel";
 
 const card = "rounded-2xl border border-hairline bg-surface-card p-4 shadow-sm";
@@ -253,6 +254,8 @@ export default function IssueWorkspacePage({
           )}
 
           <IssueVerificationPanel repo={repo} number={number} />
+
+          <IssueReviewedActions />
 
           <section className={card} aria-label="Issue description">
             <h2 className="mb-3 font-semibold">Description</h2>
