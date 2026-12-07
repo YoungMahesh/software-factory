@@ -155,4 +155,36 @@ describe("Automation dependency graph panel", () => {
     expect(html).toContain("Dependency cycle preserved: #1 → #2");
     expect(html).toContain("2 open issues");
   });
+
+  it("provides an internal link list for open, closed and cross-repository context nodes", () => {
+    const contextGraph: DependencyGraph = {
+      ...graph,
+      open_issues: 3,
+      nodes: [
+        graph.nodes[0],
+        {
+          key: "org/repo#5", repo: "org/repo", number: 5, title: "Closed context",
+          url: "https://github.com/org/repo/issues/5", state: "closed",
+          ready: false, blocked: false, context: true, in_cycle: false,
+        },
+        {
+          key: "org/other#7", repo: "org/other", number: 7, title: "External context",
+          url: "https://github.com/org/other/issues/7", state: "open",
+          ready: false, blocked: false, context: true, in_cycle: false,
+        },
+      ],
+    };
+    const html = renderWithDashboard(createElement(AutomationInboxPage), createDashboard({
+      path: "/automations",
+      initial: {
+        automationInbox: { repo: "org/repo", fetched: false },
+        automationGraph: { repo: "org/repo", graph: contextGraph },
+      },
+    }));
+
+    expect(html).toContain('aria-label="Issue graph navigation"');
+    expect(html).toContain('href="/automations/issues/1?repo=org%2Frepo"');
+    expect(html).toContain('href="/automations/issues/5?repo=org%2Frepo"');
+    expect(html).toContain('href="/automations/issues/7?repo=org%2Fother"');
+  });
 });

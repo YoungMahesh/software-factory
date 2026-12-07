@@ -62,6 +62,9 @@ export const useAutomationInbox = () => useModule(useDashboardModules().automati
 /** The retained per-repository issue dependency graph and its manual refresh. */
 export const useAutomationGraph = () => useModule(useDashboardModules().automationGraph);
 
+/** Direct, manually refreshed GitHub Issue detail and dependency context. */
+export const useIssueWorkspace = () => useModule(useDashboardModules().issueWorkspace);
+
 /** Factory Host Codex and Claude sign-ins used by Automation Tasks. */
 export const useHostSignIns = () => useModule(useDashboardModules().hostSignIns);
 
