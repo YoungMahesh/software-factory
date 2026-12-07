@@ -38,7 +38,6 @@ export const DEFAULT_AUTOMATION_MODELS: AutomationModelChoice[] = [
   { provider: "claude", model: "claude-fable-5-2", label: "Claude · Fable 5.2", option_key: "effort", options: ["low", "medium", "high", "xhigh", "max", "ultrathink"], default_option: "medium" },
   { provider: "claude", model: "claude-haiku-5-5", label: "Claude · Haiku 5.5", option_key: "effort", options: ["low", "medium", "high", "xhigh", "max", "ultrathink"], default_option: "medium" },
   { provider: "antigravity", model: "gemini-4-hydrogen", label: "Antigravity · Gemini 4 Hydrogen", option_key: "thought_level", options: ["low", "medium", "high", "xhigh"], default_option: "xhigh" },
-  { provider: "antigravity", model: "gemini-3.8-flash", label: "Antigravity · Gemini 3.8 Flash", option_key: "thought_level", options: ["low", "medium", "high"], default_option: "high" },
   { provider: "antigravity", model: "claude-sonnet-4-6", label: "Antigravity · Claude Sonnet 4.6", option_key: "thought_level", options: ["low", "medium", "high", "xhigh"], default_option: "high" },
 ];
 
@@ -102,6 +101,7 @@ export interface AutomationRun {
   error?: string | null;
   pr_url?: string | null;
   resume_of?: string | null;
+  issue?: { repo: string; number: number; title?: string } | null;
 }
 
 export interface AutomationSignIn {
@@ -301,7 +301,7 @@ export function parseTaskDraftPayload(
 }
 
 export function createAutomations(deps: AutomationDeps = {}, initial: Partial<AutomationState> = {}): Automations {
-  const request = deps.request ?? fetch;
+  const request: typeof fetch = deps.request ?? ((input, init) => fetch(input, init));
   const timer = deps.interval ?? setInterval;
   const clear = deps.clearInterval ?? clearInterval;
   const route = deps.route;

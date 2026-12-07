@@ -13,7 +13,7 @@ import threading
 import time
 import uuid
 
-from ._models import Run, Task, now_iso
+from ._models import IssueDependencyGraph, IssueSnapshot, Run, Task, now_iso
 
 class AutomationConflict(ValueError): pass
 
@@ -37,6 +37,8 @@ class AutomationStore:
             CREATE TABLE IF NOT EXISTS automation_credentials(id TEXT PRIMARY KEY, digest TEXT NOT NULL, repos TEXT NOT NULL, revoked INTEGER NOT NULL DEFAULT 0);
             CREATE TABLE IF NOT EXISTS automation_receipts(run_id TEXT PRIMARY KEY, state TEXT NOT NULL, branch TEXT, commit_sha TEXT, pr_url TEXT, detail TEXT);
             CREATE TABLE IF NOT EXISTS automation_proposals(repo TEXT NOT NULL, fingerprint TEXT NOT NULL, state TEXT NOT NULL, pr_url TEXT, updated_at TEXT NOT NULL, PRIMARY KEY(repo,fingerprint));
+            CREATE TABLE IF NOT EXISTS automation_repository_settings(repo TEXT PRIMARY KEY, task_id TEXT NOT NULL);
+            CREATE TABLE IF NOT EXISTS automation_issue_graphs(repo TEXT PRIMARY KEY, refreshed_at TEXT NOT NULL, data TEXT NOT NULL);
             """)
 
     @contextmanager
@@ -66,6 +68,66 @@ class AutomationStore:
             c.execute("INSERT INTO automation_tasks VALUES(?,?,?)", (task.id, task.revision, raw))
             c.execute("INSERT INTO automation_snapshots VALUES(?,?,?)", (task.id, task.revision, raw))
         return task
+
+    def save_repository_task(self, task: Task) -> Task:
+        """Save the explicit repo-to-task choice while preserving immutable revisions."""
+        with self._tx() as c:
+            row = c.execute("SELECT task_id FROM automation_repository_settings WHERE repo=?", (task.repo.casefold(),)).fetchone()
+            if row:
+                current = c.execute("SELECT revision,data FROM automation_tasks WHERE id=?", (row[0],)).fetchone()
+                if not current:
+                    raise AutomationConflict("Repository automation mapping is invalid")
+                old = Task.model_validate_json(current[1])
+                saved = Task.model_validate({**old.model_dump(), **task.model_dump(), "id": old.id,
+                    "revision": old.revision + 1, "enabled": False,
+                    "readiness": {"ready": False, "detail": "Revision requires a new check", "checks": []},
+                    "image_digest": None, "updated_at": now_iso()})
+                raw = saved.model_dump_json()
+                c.execute("UPDATE automation_tasks SET revision=?,data=? WHERE id=?", (saved.revision, raw, saved.id))
+                c.execute("INSERT INTO automation_snapshots VALUES(?,?,?)", (saved.id, saved.revision, raw))
+            else:
+                saved = task
+                raw = saved.model_dump_json()
+                c.execute("INSERT INTO automation_tasks VALUES(?,?,?)", (saved.id, saved.revision, raw))
+                c.execute("INSERT INTO automation_snapshots VALUES(?,?,?)", (saved.id, saved.revision, raw))
+                c.execute("INSERT INTO automation_repository_settings VALUES(?,?)", (saved.repo.casefold(), saved.id))
+            return saved
+
+    def repository_task(self, repo: str) -> Task | None:
+        with self._lock, sqlite3.connect(self.db_path, timeout=10) as c:
+            row = c.execute("SELECT t.data FROM automation_repository_settings s JOIN automation_tasks t ON t.id=s.task_id WHERE s.repo=?", (repo.casefold(),)).fetchone()
+        return Task.model_validate_json(row[0]) if row else None
+
+    def issue_run_state(self, repo: str, number: int) -> tuple[Run | None, dict | None]:
+        active = ("queued", "preparing", "running", "checking", "publishing", "awaiting_input", "cancel_requested")
+        with self._lock, sqlite3.connect(self.db_path, timeout=10) as c:
+            rows = c.execute("SELECT data FROM automation_runs WHERE status IN (" + ",".join("?" for _ in active) + ") ORDER BY rowid DESC", active).fetchall()
+            proposal = c.execute("SELECT state,pr_url,updated_at FROM automation_proposals WHERE repo=? AND fingerprint=?", (repo.casefold(), f"issue:{number}")).fetchone()
+        for row in rows:
+            run = Run.model_validate_json(row[0])
+            if run.issue and run.issue.repo.casefold() == repo.casefold() and run.issue.number == number:
+                return run, None
+        if proposal and proposal[0] == "open":
+            return None, {"state": proposal[0], "pr_url": proposal[1], "updated_at": proposal[2]}
+        return None, None
+
+    def claim_issue_run(self, task: Task, issue: IssueSnapshot, *, source: str = "manual",
+                        resume_of: str | None = None) -> tuple[Run | None, Run | None, dict | None]:
+        """Atomically prevent duplicate issue runs and issue PRs across processes."""
+        with self._tx() as c:
+            active = ("queued", "preparing", "running", "checking", "publishing", "awaiting_input", "cancel_requested")
+            rows = c.execute("SELECT data FROM automation_runs WHERE status IN (" + ",".join("?" for _ in active) + ")", active).fetchall()
+            for row in rows:
+                existing = Run.model_validate_json(row[0])
+                if existing.issue and existing.issue.repo.casefold() == issue.repo.casefold() and existing.issue.number == issue.number:
+                    return None, existing, None
+            proposal = c.execute("SELECT state,pr_url,updated_at FROM automation_proposals WHERE repo=? AND fingerprint=?", (issue.repo.casefold(), f"issue:{issue.number}")).fetchone()
+            if proposal and proposal[0] == "open":
+                return None, None, {"state": proposal[0], "pr_url": proposal[1], "updated_at": proposal[2]}
+            run = Run(id=uuid.uuid4().hex, task_id=task.id, task_revision=task.revision,
+                      source=source, resume_of=resume_of, issue=issue)
+            c.execute("INSERT INTO automation_runs VALUES(?,?,?,?,?,?)", (run.id, run.task_id, run.status, run.scheduled_at, run.model_dump_json(), task.model_dump_json()))
+            return run, None, None
 
     def get_task(self, task_id: str) -> Task | None:
         with self._lock, sqlite3.connect(self.db_path, timeout=10) as c:
@@ -203,10 +265,32 @@ class AutomationStore:
             if lease[0] and float(lease[2] or 0) > lease_now: return None
             fence = lease[1] + 1
             c.execute("UPDATE automation_lease SET run_id=?,owner=?,fence=?,until_at=? WHERE id=1", (run_id, owner, fence, str(lease_now + ttl_seconds)))
-            deadline = now + timedelta(minutes=snapshot.deadline_minutes)
-            preparing = run.model_copy(update={"status": "preparing", "started_at": now.isoformat(), "deadline_at": deadline.isoformat()})
+            seconds = run.remaining_seconds if run.continue_pending and run.remaining_seconds is not None else snapshot.deadline_minutes * 60
+            deadline = now + timedelta(seconds=max(0, seconds))
+            if seconds <= 0:
+                expired = run.model_copy(update={"status": "timed_out", "finished_at": now.isoformat(), "error": "Automation run deadline expired"})
+                c.execute("UPDATE automation_runs SET status='timed_out',data=? WHERE id=?", (expired.model_dump_json(), run_id))
+                return None
+            preparing = run.model_copy(update={"status": "preparing", "started_at": now.isoformat(), "deadline_at": deadline.isoformat(), "remaining_seconds": None})
             c.execute("UPDATE automation_runs SET status='preparing',data=? WHERE id=?", (preparing.model_dump_json(), run_id))
             return preparing, fence
+
+    def answer_waiting_run(self, run_id: str, request_id: str, answers: dict) -> Run:
+        """Atomically queue one answer for the currently pending T3 request."""
+        with self._tx() as c:
+            row = c.execute("SELECT data FROM automation_runs WHERE id=?", (run_id,)).fetchone()
+            if not row: raise KeyError(run_id)
+            run = Run.model_validate_json(row[0])
+            if run.status != "awaiting_input": raise AutomationConflict("Automation Run is not awaiting input")
+            if not any(item.get("id") == request_id and item.get("state") == "pending" for item in run.pending_inputs):
+                raise AutomationConflict("Input request is stale or does not belong to this run")
+            answer = {"request_id": request_id, "answers": answers, "answered_at": now_iso()}
+            pending = [{**item, "state": "answered"} if item.get("id") == request_id else item for item in run.pending_inputs]
+            updated = run.model_copy(update={"status": "queued", "continue_pending": True,
+                "input_answers": [*run.input_answers, answer], "pending_inputs": pending,
+                "awaiting_input_since": None, "finished_at": None})
+            c.execute("UPDATE automation_runs SET status='queued',data=? WHERE id=? AND status='awaiting_input'", (updated.model_dump_json(), run_id))
+            return updated
 
     def release_host_lease(self, run_id: str, fence: int) -> bool:
         with self._tx() as c:
@@ -288,3 +372,13 @@ class AutomationStore:
             row = c.execute("SELECT fingerprint,pr_url,updated_at FROM automation_proposals WHERE repo=? AND state='open' ORDER BY updated_at DESC LIMIT 1", (repo.casefold(),)).fetchone()
         return dict(zip(("fingerprint", "pr_url", "updated_at"), row)) if row else None
 
+    def save_issue_graph(self, graph: IssueDependencyGraph) -> None:
+        """Replace one repository's saved graph only after a complete refresh."""
+        with self._tx() as c:
+            c.execute("INSERT INTO automation_issue_graphs VALUES(?,?,?) ON CONFLICT(repo) DO UPDATE SET refreshed_at=excluded.refreshed_at,data=excluded.data",
+                      (graph.repo.casefold(), graph.refreshed_at, graph.model_dump_json()))
+
+    def get_issue_graph(self, repo: str) -> IssueDependencyGraph | None:
+        with self._lock, sqlite3.connect(self.db_path, timeout=10) as c:
+            row = c.execute("SELECT data FROM automation_issue_graphs WHERE repo=?", (repo.casefold(),)).fetchone()
+        return IssueDependencyGraph.model_validate_json(row[0]) if row else None

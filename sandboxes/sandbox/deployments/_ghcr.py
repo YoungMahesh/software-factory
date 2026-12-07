@@ -7,12 +7,10 @@ from datetime import datetime, timedelta, timezone
 import os
 import sys
 import time
-from typing import Callable, Literal, Mapping
+from typing import Callable, Mapping
 from urllib.parse import urlsplit
 
 import httpx
-
-StackKind = Literal["dashboard", "deployer", "resource-plane", "deployment-backend", "all"]
 
 DEFAULT_GHCR_OWNER = "YoungMahesh"
 DEFAULT_GHCR_REPO = "software-factory"

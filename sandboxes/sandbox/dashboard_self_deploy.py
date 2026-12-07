@@ -14,9 +14,6 @@ DashboardDeployStatus = Literal[
     "queued", "cloning", "building", "draining", "backend", "restoring", "deploying", "ready", "failed", "partial"
 ]
 
-class DashboardDeployConflictError(RuntimeError):
-    """Raised when a dashboard deployment is already queued or running."""
-
 
 class DashboardDeployPayload(BaseModel):
     """HTTP payload submitted from Deployment Dashboard to deploy main to App Base Domain."""

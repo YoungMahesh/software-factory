@@ -2,8 +2,6 @@
 
 from __future__ import annotations
 
-from typing import Any
-
 from ._adapter import ProviderAdapter
 from ._backend import ModalBackend, PoolBackend
 from ._claims import ClaimVerbs

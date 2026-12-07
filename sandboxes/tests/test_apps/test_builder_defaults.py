@@ -21,7 +21,7 @@ def test_custom_builder_default_flows_into_coordinator_and_fallback(tmp_path):
         "enabled": True,
         "rules": [{
             "provider": "antigravity",
-            "model": "gemini-3.8-flash",
+            "model": "claude-sonnet-4-6",
             "sequence": [{
                 "provider": "codex",
                 "instance_id": "codex",
@@ -38,7 +38,7 @@ def test_custom_builder_default_flows_into_coordinator_and_fallback(tmp_path):
     payload = CreateAppPayload.model_validate({"prompt": "Build a tracker"})
     app, _ = LaunchCoordinator(store=store, env={}).create_and_dispatch(payload)
 
-    assert (app.provider, app.model, app.thought_level) == ("antigravity", "gemini-3.8-flash", "high")
+    assert (app.provider, app.model, app.thought_level) == ("antigravity", "claude-sonnet-4-6", "high")
     assert [choice.model for choice in app.fallback_sequence] == ["gpt-6-luna"]
 
 
@@ -82,7 +82,7 @@ def test_explicit_model_fields_override_default_and_partial_omission_is_filled()
         repo_full=None,
         builder_catalog=catalog,
     )
-    assert (partial_app.provider, partial_app.model) == ("codex", "gemini-3.8-flash")
+    assert (partial_app.provider, partial_app.model) == ("codex", "claude-sonnet-4-6")
 
 
 def test_standalone_model_defaults_remain_backwards_compatible():

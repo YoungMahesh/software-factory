@@ -15,6 +15,8 @@ export const ProviderManifestEntrySchema = z.object({
   pool: ProviderPoolManifestSchema.nullable(),
   quota: z.boolean(),
   automation: z.boolean(),
+  /** Optional while older Factory Backends and checked-in fixtures are still supported. */
+  device_signin: z.boolean().optional(),
 });
 
 export const ProviderManifestSchema = z.array(ProviderManifestEntrySchema);

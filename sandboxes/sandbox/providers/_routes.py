@@ -21,6 +21,7 @@ class ProviderManifest(BaseModel):
     pool: PoolManifest | None
     quota: bool
     automation: bool
+    device_signin: bool
 
 
 router = APIRouter(tags=["providers"])
@@ -32,7 +33,8 @@ def _manifest(row: Provider) -> ProviderManifest:
         pool = PoolManifest(labels=list(row.pool.labels), sandbox_labels=list(row.pool.sandbox_labels),
                             refresher_label=row.pool.refresher_label, prefix_setting_key=pool_setting_key(row.id))
     return ProviderManifest(id=row.id, title=row.title, pool=pool,
-                            quota=row.quota is not None, automation=row.automation is not None)
+                            quota=row.quota is not None, automation=row.automation is not None,
+                            device_signin=row.device_signin)
 
 
 @router.get("/api/providers", response_model=list[ProviderManifest])

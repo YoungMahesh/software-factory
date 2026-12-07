@@ -37,7 +37,7 @@ from sandbox.core import (
     LaunchResponse,
     SnapshotResponse,
 )
-from sandbox.launch_options import launch_values
+from sandbox.launch_options import factory_tooling_defaults, launch_values
 from sandbox.profile_pool import SandboxProfilesPreview, Scope
 from sandbox.lifecycle import get_sandboxes, terminate_sandbox
 from sandbox.profiles import get_available_profiles, get_client_for_profile
@@ -58,9 +58,9 @@ from sandbox.settings_transfer import router as settings_transfer_router
 from sandbox.credentials_transfer import router as credentials_transfer_router
 from sandbox.t3_pairing import t3_pairing_router
 from sandbox.t3_connect import create_router as create_t3_connect_router, auto_link_launch
+from sandbox.device_signins import create_router as create_device_signins_router
 from sandbox.snapshots import (
     delete_snapshot,
-    get_snapshot,
     list_snapshots,
     record_snapshot,
 )
@@ -148,8 +148,8 @@ class FreshSandboxLaunchPayload(BaseModel):
     memory: int | None = 1
     no_cloudflare: bool = False
     t3_connect: bool = True
-    modal: bool = True
-    sops: bool = True
+    modal: bool = False
+    sops: bool = False
     react_native: bool = False
 
 
@@ -233,8 +233,13 @@ def _build_fresh_launch_request(payload: FreshSandboxLaunchPayload) -> LaunchReq
         if (not payload.vm and "memory" not in payload.model_fields_set)
         else payload.memory
     )
+    values = launch_values(payload)
+    repository = payload.repo if payload.mode == "repo" else None
+    for name, default in factory_tooling_defaults(repository).items():
+        if name not in payload.model_fields_set:
+            values[name] = default
     return LaunchRequest(
-        **{**launch_values(payload), "memory": resolved_memory},
+        **{**values, "memory": resolved_memory},
         profile_preview=payload.profile_preview,
         repo=payload.repo.strip() if payload.repo else None,
         testing=payload.testing,
@@ -406,6 +411,7 @@ router.include_router(scratchpad_router)
 router.include_router(issue_router)
 router.include_router(t3_pairing_router)
 router.include_router(create_t3_connect_router())
+router.include_router(create_device_signins_router())
 router.include_router(dashboard_deploy_router)
 router.include_router(docs_deploy_router)
 

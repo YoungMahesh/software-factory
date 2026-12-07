@@ -136,6 +136,7 @@ describe("Automations module", () => {
     const agyChoice = DEFAULT_AUTOMATION_MODELS.find((m) => m.provider === "antigravity");
     expect(setAutomationReasoningOption(added[0], agyChoice, "high")).toEqual({ thought_level: "high" });
     expect(setAutomationReasoningOption(added[0], agyChoice, "")).toEqual({});
+    expect(DEFAULT_AUTOMATION_MODELS.some((m) => m.model === "gemini-3.8-flash")).toBe(false);
   });
 
   it("reports unavailable automation API without inventing successful readiness", async () => {

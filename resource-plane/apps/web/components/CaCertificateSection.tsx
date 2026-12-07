@@ -1,4 +1,3 @@
-import React from "react";
 import { ShieldCheck, Download, Copy, Check } from "lucide-react";
 import { HydratedButton } from "./HydratedButton";
 

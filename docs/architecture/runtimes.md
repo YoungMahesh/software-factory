@@ -16,6 +16,29 @@ Development Sandboxes support two runtimes: Standard Sandbox and VM Sandbox. Eve
 | **Swapfile Support** | Disabled | Automatically allocated | Automatically allocated |
 | **Best For** | Python apps, web APIs, scripts, AI agents | Docker compose, integration tests, custom daemons | Visual E2E testing, browser UI debugging, web desktop |
 
+## Preinstalled tooling
+
+The Shared Base Image and its optional layers are declared in [`sandboxes/shared/image/manifest.yaml`](https://github.com/YoungMahesh/software-factory/blob/main/sandboxes/shared/image/manifest.yaml). Edit the manifest and run `python -m sandbox.docgen`; the test suite fails when this table is stale.
+
+<!-- generated:image-tools - edit the registry, then run python -m sandbox.docgen -->
+| Tool | Version | Provided by |
+| :--- | :--- | :--- |
+| Node.js | `24` | NodeSource |
+| pnpm | `12.25.1` | corepack |
+| ruff | `0.17.6` | uv tool |
+| uv | `latest` | Astral installer |
+| SOPS | `v3.13.3` | GitHub release |
+| cloudflared | `latest` | GitHub release |
+| T3 Code | `0.1.11` | GitHub release |
+| Codex CLI | `0.171.0` | npm |
+| Claude Code | `2.1.332` | npm |
+| Antigravity | `1.5.15` | Google release |
+
+The base image also installs these apt packages: `curl`, `git`, `gh`, `htop`, `jq`, `openssh-server`, `wget`, `docker.io`, `docker-buildx`, `docker-compose-v2`, `unzip`, `ripgrep`, `age`, `tree`, `lsof`, `psmisc`, `fd-find`, `python3`, `python3-pip`, `python3-venv`, `python-is-python3`, `file`, `bsdextrautils`, `bc`, `gettext-base`, `xxd`, `dos2unix`, `zip`, `zstd`, `dnsutils`, `iputils-ping`, `rsync`, `socat`, `strace`, `postgresql-client`, `sqlite3`, `shfmt`, `tmux`, `nano`, `libnss3`, `libatk1.0-0t64`, `libatk-bridge2.0-0t64`, `libatspi2.0-0t64`, `libdbus-1-3`, `libx11-6`, `libxcb1`, `libxcomposite1`, `libxdamage1`, `libxext6`, `libxfixes3`, `libxrandr2`, `libxkbcommon0`, `libgbm1`, `libasound2t64`, `libexpat1`, `fontconfig`, `fonts-liberation`.
+
+Optional layers declared in the same manifest: `react_native`, `t3_opencode`, `browser`, `modal_tooling`, `t3_runtime`, `xfce`.
+<!-- /generated:image-tools -->
+
 ---
 
 ## 1. Standard Sandbox

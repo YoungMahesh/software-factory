@@ -30,14 +30,3 @@ export async function handleAuthenticatedMcpRequest(
 	const server = createNeonMcpServer();
 	return handleMcpRequest(request, server);
 }
-
-export const Route = {
-	options: {
-		server: {
-			handlers: {
-				POST: async ({ request }: { request: Request }) =>
-					handleAuthenticatedMcpRequest(request),
-			},
-		},
-	},
-};

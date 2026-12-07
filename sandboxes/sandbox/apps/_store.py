@@ -20,7 +20,7 @@ from ._scratchpad_cache import (
     apply_scratchpad_delete,
     merge_refreshed_scratchpad_catalog,
 )
-from ._sqlite import LOCAL_STATE_FALLBACK_DIR, SqlStateMixin
+from ._sqlite import SqlStateMixin
 from sandbox.profile_pool import ProfilePoolStateMixin
 from sandbox.issues import IssueStateMixin
 from sandbox.quotas import QuotaStateMixin
@@ -118,14 +118,6 @@ class FactoryStateStore(
             conn.execute("DELETE FROM launches WHERE app_id = ?", (app_id,))
             cur = conn.execute("DELETE FROM apps WHERE app_id = ?", (app_id,))
             return cur.rowcount > 0
-
-    def save_launch(self, launch: LaunchRequestRecord) -> LaunchRequestRecord:
-        """Persists a LaunchRequestRecord atomically."""
-        self._validate_id(launch.request_id)
-        with self._tx() as conn:
-            updated = launch.model_copy(update={"updated_at": utc_now_iso()})
-            self._db_put_launch(conn, updated)
-            return updated
 
     def get_launch(self, request_id: str, *, reload: bool = True) -> LaunchRequestRecord | None:
         """Loads a LaunchRequestRecord, or None when it does not exist."""

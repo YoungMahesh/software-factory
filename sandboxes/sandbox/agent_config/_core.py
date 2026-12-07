@@ -10,28 +10,11 @@ from typing import Any
 
 import yaml
 from pydantic import ValidationError
+from shared.yaml_loader import load_yaml_file, load_yaml_text
 
 from ._models import REGISTRY, SECTION_MODELS
 
 DEFAULT_PATH = Path(__file__).resolve().parents[2] / "shared" / "agent-config.yaml"
-
-
-class _UniqueKeyLoader(yaml.SafeLoader):
-    """Safe YAML loader that refuses silent duplicate mapping keys."""
-
-
-def _construct_mapping(loader, node, deep=False):
-    mapping = {}
-    for key_node, value_node in node.value:
-        key = loader.construct_object(key_node, deep=deep)
-        if key in mapping:
-            raise yaml.constructor.ConstructorError("while constructing a mapping", node.start_mark,
-                f"duplicate key {key!r}", key_node.start_mark)
-        mapping[key] = loader.construct_object(value_node, deep=deep)
-    return mapping
-
-
-_UniqueKeyLoader.add_constructor(yaml.resolver.BaseResolver.DEFAULT_MAPPING_TAG, _construct_mapping)
 
 
 def canonical(value: Any) -> str:
@@ -43,12 +26,11 @@ def section_hash(value: Any) -> str:
 
 
 def load_default() -> dict[str, dict[str, Any]]:
-    data = yaml.load(DEFAULT_PATH.read_text(encoding="utf-8"), Loader=_UniqueKeyLoader)
-    return validate_document(data)
+    return validate_document(load_yaml_file(DEFAULT_PATH))
 
 
 def parse_yaml(text: str):
-    return yaml.load(text, Loader=_UniqueKeyLoader)
+    return load_yaml_text(text)
 
 
 def _validate_providers(data: dict[str, Any]) -> None:

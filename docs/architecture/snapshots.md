@@ -58,4 +58,4 @@ T3 usage-record synchronization is enabled by default and uses `t3code-usage-v2`
 
 Snapshots can retain `.env`, `.git/env-vault/`, shell exports, provider authentication files, and other credentials written to the root filesystem. Capture performs no credential sanitization. Treat snapshot access as sensitive and review [the credential lifecycle](secrets.md) before sharing images. Persistent volumes also retain their data after a sandbox terminates.
 
-Related decisions: [ADR 0024](../adr/0024-filesystem-snapshots-in-unified-sandbox-runner.md), [ADR 0048](../adr/0048-antigravity-acp-credential-preservation-in-filesystem-snapshots.md), [ADR 0160](../adr/0160-snapshot-workspace-target-persistence-and-venv-preservation.md), and [ADR 0071](../adr/0071-consolidate-filesystem-snapshot-lifecycle.md).
+Related decisions: [ADR 0024](../adr/0024-filesystem-snapshots-in-unified-sandbox-runner.md), [ADR 0048](../adr/0048-antigravity-acp-credential-preservation-in-filesystem-snapshots.md), [ADR 0165](../adr/0165-snapshot-workspace-target-persistence-and-venv-preservation.md), and [ADR 0071](../adr/0071-consolidate-filesystem-snapshot-lifecycle.md).

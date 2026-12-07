@@ -4,7 +4,6 @@ import { createProject } from '../services/projects'
 import { createDatabase, deleteDatabase } from '../services/databases'
 import {
   executeSqlQuery,
-  executeSqlQueryFn,
 } from '../services/scratchpad'
 import { db } from '../db/index'
 import { projects, databases } from '../db/schema'
@@ -151,10 +150,5 @@ test('SQL Scratchpad Service Seam', async (t) => {
 
     // Cleanup
     await db.delete(databases).where(eq(databases.id, badDb.id)).catch(() => {})
-  })
-
-  await t.test('executeSqlQueryFn server function is properly defined', async () => {
-    assert.strictEqual(typeof executeSqlQueryFn, 'function')
-    assert.ok(executeSqlQueryFn.url || typeof executeSqlQueryFn === 'function')
   })
 })

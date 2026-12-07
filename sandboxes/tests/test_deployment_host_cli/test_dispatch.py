@@ -9,9 +9,10 @@ import pytest
 from dotenv import dotenv_values
 from sandbox.app_deploy._config import serialize_dotenv
 from sandbox.deployments._ghcr import build_stack_images
-from sandbox.deployment_cli._cli import _parser, _run
+from sandbox.deployment_cli._cli import _parser, _run, main
 from sandbox.deployment_cli._infra import _render_host_env, _require_github_org
 from sandbox.config import parse_env_file
+from sandbox.host_key import HostKeyNotPinned
 
 
 def test_deployment_backend_stack_uses_pinned_api_and_worker_images() -> None:
@@ -82,3 +83,50 @@ def test_install_stops_before_touching_the_host_without_a_valid_organization(env
 
 def test_valid_organization_is_passed_through_trimmed() -> None:
     assert _require_github_org({"GH_ORG_NAME": " sFactory0 "}) == {"GH_ORG_NAME": "sFactory0"}
+
+
+def _prepare_ssh_key(tmp_path, monkeypatch):
+    key = tmp_path / "vps_key"
+    key.write_text("not-a-real-key\n")
+    key.chmod(0o600)
+    monkeypatch.setenv("FACTORY_DEPLOYMENT_HOST", "0")
+    monkeypatch.setenv("FACTORY_DEPLOYMENT_REMOTE_LOCK", "")
+    return key
+
+
+def test_remote_deployment_cli_uses_pinned_strict_ssh(monkeypatch, tmp_path, pinned_factory_host):
+    key = _prepare_ssh_key(tmp_path, monkeypatch)
+    seen = []
+    monkeypatch.setattr(subprocess, "run", lambda cmd, **kw: seen.append(cmd) or subprocess.CompletedProcess(cmd, 0))
+    assert main(["--host", "factory.example", "--port", "2222", "--key", str(key), "status"]) == 0
+    assert len(seen) == 1
+    cmd = seen[0]
+    assert cmd[:5] == ["ssh", "-p", "2222", "-i", str(key)]
+    assert "StrictHostKeyChecking=yes" in cmd
+    assert f"UserKnownHostsFile={pinned_factory_host}" in cmd
+    assert "GlobalKnownHostsFile=/dev/null" in cmd
+
+
+def test_remote_deployment_cli_stops_before_ssh_when_host_key_is_unpinned(monkeypatch, tmp_path, capsys):
+    key = _prepare_ssh_key(tmp_path, monkeypatch)
+    monkeypatch.setattr("sandbox.host_key.ensure_known_hosts", lambda cfg: (_ for _ in ()).throw(HostKeyNotPinned(cfg.host, cfg.port, [])))
+    called = []
+    monkeypatch.setattr(subprocess, "run", lambda cmd, **kw: called.append(cmd) or subprocess.CompletedProcess(cmd, 0))
+    assert main(["--host", "factory.example", "--key", str(key), "status"]) == 1
+    assert called == []
+    assert "modal-sandbox host pin" in capsys.readouterr().err
+
+
+def test_remote_backup_reports_host_key_mismatch_clearly(monkeypatch, tmp_path, capsys):
+    key = _prepare_ssh_key(tmp_path, monkeypatch)
+    archive = tmp_path / "backup.tar.age"
+    monkeypatch.setattr(
+        subprocess,
+        "run",
+        lambda cmd, **kw: subprocess.CompletedProcess(
+            cmd, 255, stdout=b"", stderr=b"WARNING: REMOTE HOST IDENTIFICATION HAS CHANGED!\nHost key verification failed.\n"
+        ),
+    )
+    assert main(["--host", "factory.example", "--key", str(key), "backup", str(archive), "--recipient", "age1example"]) == 1
+    assert not archive.exists()
+    assert "host key" in capsys.readouterr().err.lower()

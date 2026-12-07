@@ -9,17 +9,16 @@ import shutil
 import subprocess
 import sys
 import tempfile
-import threading
-from typing import Any, Callable, Literal
+from typing import Callable, Literal
 
-from fastapi import APIRouter, HTTPException, status
+from fastapi import APIRouter, status
 from pydantic import BaseModel, Field
 
 from sandbox._deploy_state import clone_latest_main, read_full_head_commit
 from sandbox._deploy_state import utc_now_iso
 from sandbox.caddy_wildcard import resolve_apps_base_domain
 from sandbox.env_store import resolve_gh_org, resolve_gh_token
-from sandbox._deployment_forwarding import forward_deployment, uses_host_deployment_backend
+from sandbox._deployment_forwarding import forward_deployment
 
 DocsDeployStatus = Literal["queued", "cloning", "building", "deploying", "ready", "failed"]
 
@@ -27,24 +26,6 @@ DEFAULT_CLOUDFLARE_PAGES_PROJECT = "modal-sandboxes-docs"
 DEFAULT_CLOUDFLARE_PAGES_BRANCH = "main"
 
 docs_deploy_router = APIRouter(tags=["docs-deploy"])
-_DOCS_DEPLOY_DISPATCHER: Callable[[str], None] | None = None
-_DOCS_DEPLOY_STORE: Any | None = None
-
-
-def set_docs_deploy_dispatcher(dispatcher: Callable[[str], None] | None) -> None:
-    """Registers the async dispatcher invoked after recording a documentation deploy job."""
-    global _DOCS_DEPLOY_DISPATCHER
-    _DOCS_DEPLOY_DISPATCHER = dispatcher
-
-
-def set_docs_deploy_store(store: Any | None) -> None:
-    """Overrides the documentation deploy store (used by isolated unit tests)."""
-    global _DOCS_DEPLOY_STORE
-    _DOCS_DEPLOY_STORE = store
-
-
-class DocsDeployConflictError(RuntimeError):
-    """Raised when a documentation deployment is already queued or running."""
 
 
 class DocsDeployRecord(BaseModel):
@@ -322,24 +303,6 @@ def execute_docs_deploy(
         shutil.rmtree(tmp_dir, ignore_errors=True)
 
 
-def _docs_store():
-    if _DOCS_DEPLOY_STORE is not None:
-        return _DOCS_DEPLOY_STORE
-    from sandbox.deployments._state import DeploymentState
-    return DeploymentState()
-
-
-def _dispatch_docs_deploy(deploy_id: str) -> None:
-    if _DOCS_DEPLOY_DISPATCHER is not None:
-        _DOCS_DEPLOY_DISPATCHER(deploy_id)
-        return
-    threading.Thread(
-        target=execute_docs_deploy,
-        args=(deploy_id,),
-        daemon=True,
-    ).start()
-
-
 @docs_deploy_router.post(
     "/api/docs/deploy",
     response_model=DocsDeployRecord,
@@ -347,15 +310,7 @@ def _dispatch_docs_deploy(deploy_id: str) -> None:
 )
 def api_trigger_docs_deploy() -> DocsDeployRecord:
     """Queues an async Zensical build and Cloudflare Pages deployment from GitHub main."""
-    if uses_host_deployment_backend():
-        return DocsDeployRecord.model_validate(forward_deployment("/api/docs/deploy", method="POST"))
-    store = _docs_store()
-    try:
-        record = store.jobs("docs").create()
-    except DocsDeployConflictError as exc:
-        raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail=str(exc)) from exc
-    _dispatch_docs_deploy(record.deploy_id)
-    return record
+    return DocsDeployRecord.model_validate(forward_deployment("/api/docs/deploy", method="POST"))
 
 
 @docs_deploy_router.get(
@@ -364,9 +319,7 @@ def api_trigger_docs_deploy() -> DocsDeployRecord:
 )
 def api_get_latest_docs_deploy() -> DocsDeployStatusResponse:
     """Returns the latest documentation deployment record, if one exists."""
-    if uses_host_deployment_backend():
-        return DocsDeployStatusResponse.model_validate(forward_deployment("/api/docs/deploy"))
-    return DocsDeployStatusResponse(deploy=_docs_store().jobs("docs").latest())
+    return DocsDeployStatusResponse.model_validate(forward_deployment("/api/docs/deploy"))
 
 
 @docs_deploy_router.get(
@@ -375,12 +328,4 @@ def api_get_latest_docs_deploy() -> DocsDeployStatusResponse:
 )
 def api_get_docs_deploy(deploy_id: str) -> DocsDeployRecord:
     """Returns current durable status and logs for one documentation deployment."""
-    if uses_host_deployment_backend():
-        return DocsDeployRecord.model_validate(forward_deployment(f"/api/docs/deploy/{deploy_id}"))
-    record = _docs_store().jobs("docs").get(deploy_id)
-    if record is None:
-        raise HTTPException(
-            status_code=status.HTTP_404_NOT_FOUND,
-            detail=f"Documentation deploy '{deploy_id}' not found",
-        )
-    return record
+    return DocsDeployRecord.model_validate(forward_deployment(f"/api/docs/deploy/{deploy_id}"))

@@ -39,6 +39,4 @@ _SCRIPTS_SEARCH_DIRS = (
     Path("/root/scripts"),
 )
 
-LOCAL_APP_TEMPLATE_DIR = _resolve_dir(REPO_ROOT.parent / "app-template", Path("/opt/app-template"))
-REMOTE_APP_TEMPLATE_DIR = "/opt/app-template"
 REMOTE_SANDBOX_RUNTIME_DIR = "/opt/sandboxes/sandbox"

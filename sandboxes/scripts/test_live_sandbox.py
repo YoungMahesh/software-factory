@@ -7,19 +7,16 @@ Ephemeral execution with guaranteed teardown.
 
 import argparse
 import os
-from pathlib import Path
+import shlex
 import sys
 import time
+from pathlib import Path
+
 import modal
 
 root_dir = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(root_dir))
 
-from shared.image import (
-    REMOTE_STARTUP_SCRIPT,
-    build_sandbox_image,
-    load_ssh_pub_key,
-)
 from sandbox.config import (
     DEFAULT_METRO_PORT,
     DEFAULT_T3_PORT,
@@ -27,6 +24,11 @@ from sandbox.config import (
     TEST_BASELINE_REPO,
     parse_env_file,
     resolve_factory_root,
+)
+from shared.image import (
+    REMOTE_STARTUP_SCRIPT,
+    build_sandbox_image,
+    load_ssh_pub_key,
 )
 
 
@@ -68,6 +70,42 @@ STAGE_CHECKS: dict[str, tuple[str, str]] = {
     "sops": ("SOPS credentials", "test -x /usr/local/bin/check-sops && grep -q SOPS_AGE_KEY_FILE /root/.bashrc"),
     "cloudflare_tunnel": ("Cloudflare Tunnel", "test -x /usr/local/bin/check-cloudflare && command -v cloudflared"),
 }
+
+
+def stage_check_command(target_path: str, check: str) -> str:
+    """The shell that runs one stage's post-start assertion."""
+    return f"TARGET_DIR={shlex.quote(target_path)}; {check} && echo STAGE_READY || echo STAGE_MISSING"
+
+
+def stage_ready(sandbox, target_path: str, check: str) -> bool:
+    """Whether one stage's assertion currently holds."""
+    proc = sandbox.exec("bash", "-c", stage_check_command(target_path, check))
+    return "STAGE_READY" in proc.stdout.read()
+
+
+def wait_for_stages(
+    sandbox,
+    target_path: str,
+    checks: dict[str, tuple[str, str]],
+    timeout: float,
+    poll_interval: float = 3.0,
+) -> list[str]:
+    """Polls selected stage assertions until they all hold or the shared deadline passes.
+
+    A stage is created by a startup phase that can still be running when the
+    repository clone appears, so one check immediately after the clone is a race
+    (the T3 inspector is one example). Returns the labels that never became ready."""
+    pending = dict(checks)
+    deadline = time.monotonic() + timeout
+    while pending:
+        for name, (label, check) in list(pending.items()):
+            if stage_ready(sandbox, target_path, check):
+                print(f"✅ Startup stage verified: {label}")
+                pending.pop(name)
+        if not pending or time.monotonic() >= deadline:
+            break
+        time.sleep(poll_interval)
+    return [label for label, _check in pending.values()]
 
 
 def factory_value(name: str) -> str:
@@ -136,6 +174,12 @@ def create_parser() -> argparse.ArgumentParser:
         type=int,
         default=300,
         help="Sandbox execution timeout in seconds (default: 300)",
+    )
+    parser.add_argument(
+        "--stage-timeout",
+        type=int,
+        default=180,
+        help="Seconds to wait for selected startup stages to report ready (default: 180)",
     )
     return parser
 
@@ -267,17 +311,19 @@ def main() -> None:
                 raise RuntimeError("Docker daemon is not running in VM Sandbox!")
             print("✅ Docker daemon verified running.")
 
-        # 5. Verify every selected optional startup stage left its tool or inspector in place
-        for dest, label, _help in STAGE_OPTIONS:
-            if not getattr(args, dest):
-                continue
-            stage_label, check = STAGE_CHECKS[dest]
-            check_proc = sandbox.exec(
-                "bash", "-c", f'TARGET_DIR={target_path}; {check} && echo STAGE_READY || echo STAGE_MISSING'
+        # 5. Verify every selected optional startup stage left its tool or inspector in place.
+        # The stage scripts can still be running when the clone appears, so poll them together.
+        checks = {
+            dest: STAGE_CHECKS[dest]
+            for dest, _label, _help in STAGE_OPTIONS
+            if getattr(args, dest)
+        }
+        missing = wait_for_stages(sandbox, target_path, checks, timeout=args.stage_timeout)
+        if missing:
+            raise RuntimeError(
+                "Selected startup stages did not complete before the stage deadline: "
+                + ", ".join(missing)
             )
-            if "STAGE_READY" not in check_proc.stdout.read():
-                raise RuntimeError(f"Selected startup stage {stage_label} did not complete")
-            print(f"✅ Startup stage verified: {label}")
 
         # 6. If snapshots mode, exercise snapshot capture and restore
         if args.snapshots:

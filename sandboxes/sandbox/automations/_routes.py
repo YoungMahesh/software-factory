@@ -2,9 +2,9 @@
 
 from __future__ import annotations
 
-from typing import Callable
+from typing import Any, Callable
 from fastapi import APIRouter, Header, HTTPException, Request
-from pydantic import BaseModel
+from pydantic import BaseModel, Field
 
 from ._models import TaskCreate, TaskUpdate
 from ._service import AutomationService
@@ -17,6 +17,21 @@ class EnableBody(BaseModel):
 
 class CredentialBody(BaseModel):
     repositories: list[str]
+
+
+class AnswerBody(BaseModel):
+    request_id: str
+    answers: dict[str, Any] | str
+
+
+class IssueRunBody(BaseModel):
+    repo: str
+    number: int = Field(ge=1)
+    fingerprint: str
+
+
+class IssueGraphBody(BaseModel):
+    repo: str
 
 
 def create_router(
@@ -60,6 +75,8 @@ def create_router(
             raise HTTPException(409, str(exc)) from None
         except ValueError as exc:
             raise HTTPException(400, str(exc)) from None
+        except RuntimeError as exc:
+            raise HTTPException(502, str(exc)) from None
 
     @router.post("/api/automations")
     def create_task(
@@ -79,6 +96,36 @@ def create_router(
         if scope is not None and repo.casefold() not in scope:
             raise HTTPException(403, "Repository-scoped task credential is invalid")
         return invoke(lambda: s.create(payload))
+
+    @router.get("/api/automation-issues")
+    def list_automation_issues(request: Request, repo: str, cursor: str | None = None):
+        dashboard(request)
+        return invoke(lambda: service().list_automation_issues(repo, cursor))
+
+    @router.get("/api/automation-issue-graph")
+    def get_issue_graph(request: Request, repo: str):
+        dashboard(request)
+        return invoke(lambda: service().issue_dependency_graph(repo))
+
+    @router.post("/api/automation-issue-graph/refresh")
+    def refresh_issue_graph(request: Request, payload: IssueGraphBody):
+        dashboard(request)
+        return invoke(lambda: service().refresh_issue_dependency_graph(payload.repo))
+
+    @router.get("/api/automation-repository-settings")
+    def get_repository_settings(request: Request, repo: str):
+        dashboard(request)
+        return invoke(lambda: service().repository_settings(repo))
+
+    @router.put("/api/automation-repository-settings")
+    def put_repository_settings(request: Request, payload: TaskCreate):
+        dashboard(request)
+        return invoke(lambda: service().save_repository_settings(payload))
+
+    @router.post("/api/automation-issues/run")
+    def run_automation_issue(request: Request, payload: IssueRunBody):
+        dashboard(request)
+        return invoke(lambda: service().run_automation_issue(payload.repo, payload.number, payload.fingerprint))
 
     @router.get("/api/automations")
     def list_tasks(request: Request):
@@ -143,6 +190,11 @@ def create_router(
     def cancel_run(request: Request, run_id: str):
         dashboard(request)
         return invoke(lambda: service().cancel(run_id))
+
+    @router.post("/api/automation-runs/{run_id}/answer")
+    def answer_run(request: Request, run_id: str, payload: AnswerBody):
+        dashboard(request)
+        return invoke(lambda: service().answer_run(run_id, payload.request_id, payload.answers))
 
     @router.post("/api/automation-runs/{run_id}/resume")
     def resume_run(request: Request, run_id: str):

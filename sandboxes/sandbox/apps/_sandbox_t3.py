@@ -177,8 +177,6 @@ def resolve_provider_model(
         if slugs and chosen_model not in slugs:
             if "gemini-4-hydrogen" in slugs:
                 chosen_model = "gemini-4-hydrogen"
-            elif "gemini-3.8-flash" in slugs:
-                chosen_model = "gemini-3.8-flash"
             else:
                 default_item = next((m for m in cache_models if isinstance(m, dict) and m.get("isDefault")), None)
                 chosen_model = (default_item or {}).get("slug") or slugs[0]
@@ -302,27 +300,6 @@ def ensure_worktree_or_app_thread(
     if not thread_id:
         raise RuntimeError("t3 thread start did not return a threadId.")
     return str(thread_id), project_id, app_dir, None
-
-
-def ensure_project_and_start_thread(
-    sb: Any,
-    app: FactoryAppRecord,
-    app_dir: str,
-    *,
-    instance_id: str,
-    model: str,
-    thought_level: str | None,
-) -> tuple[str, str | None]:
-    """Registers app_dir with T3 and opens an idle thread (empty repo prompt) or starts a turn."""
-    thread_id, project_id, _, _ = ensure_worktree_or_app_thread(
-        sb,
-        app,
-        app_dir,
-        instance_id=instance_id,
-        model=model,
-        thought_level=thought_level,
-    )
-    return thread_id, project_id
 
 
 def mint_pairing_token(sb: Any) -> str:

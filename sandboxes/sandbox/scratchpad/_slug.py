@@ -10,7 +10,6 @@ import unicodedata
 from sandbox.apps._scratchpad_cache import ScratchpadSection
 
 RAW_SCRATCHPAD_DIR = "raw"
-SECTION_DIRS: dict[ScratchpadSection, str] = {"raw": RAW_SCRATCHPAD_DIR}
 MAX_SLUG_LENGTH = 80
 FILENAME_RE = re.compile(r"^[a-z0-9]+(?:-[a-z0-9]+)*\.md$")
 _NON_ALNUM_RE = re.compile(r"[^a-z0-9]+")

@@ -73,6 +73,8 @@ pnpm run dev
 - **Platforms**: Linux x64, macOS, and WSL2. Native Windows is not supported.
 - **Limits**: the in-sandbox `codexprofile` and `claudeprofile` status commands need a public HTTPS backend URL, so a Local Factory reports that pool status needs a public endpoint. Deploying a Factory Host from the dashboard is not available locally.
 
+Local Automation execution and runtime checks additionally require Docker, an available automation base image, and the separate worker using the same data directory. `pnpm run dev` starts the API and dashboard; start the worker as described in the [dashboard local-development guide](dashboard/README.md#local-development).
+
 `pnpm run dev -- --doctor` prints the report and exits, and `pnpm run dev -- --no-reload` starts the backend without auto-reload. `pnpm run dev:resources` starts the Resource Plane console, which `pnpm run dev` ran before the Local Factory. `pnpm run test:dev` runs the runner's unit tests.
 
 ## Bootstrap Configuration
@@ -115,7 +117,7 @@ Each launch creates an instance such as `dev-box-a1b2c3d4`. Use the **printed SS
 
 Cloudflare application ingress requires `CLOUDFLARE_TUNNEL_TOKEN` and a tunnel route configured for port 3000. Without a token, startup skips the tunnel (use `ssh -N -L 3000:127.0.0.1:3000 <alias>` for local forwarding). `MODAL_SANDBOX_TUNNEL_DOMAIN` controls only the displayed hostname; it does not provision DNS or a tunnel. T3 Code has a separate Modal HTTPS endpoint.
 
-The Factory Dashboard's **Launch Fresh Sandbox** form previews the Claude and Codex Sign-ins and Provider Account details for the selected Modal Profile. It marks manual sign-in when needed. Preview reads reserve no Sign-ins; if the reviewed selection changes before launch claims it, launch stops and refreshes the Sign-ins for review before retrying.
+The Factory Dashboard's **Launch Fresh Sandbox** form previews the Claude and Codex Sign-ins and Provider Account details for the selected Modal Profile. It marks manual sign-in when needed. Preview reads reserve no Sign-ins; if the reviewed selection changes before launch claims it, launch stops and refreshes the Sign-ins for review before retrying. The form does not show Modal SDK or SOPS switches: a fresh launch of the `software-factory` repository gets both toolings by default, while other repositories and standalone launches do not.
 
 Launch success waits for repository dependency installation and sandbox startup to finish, with a ten-minute startup timeout. Startup failures are shown in the launch dialog. Dependency installation uses a 4 GiB Node.js heap ceiling so fresh launches can use Modal's burst memory; an explicit heap setting in `NODE_OPTIONS` takes precedence.
 
@@ -149,6 +151,8 @@ Private GHCR pulls require a classic `GHCR_TOKEN` with `read:packages`; `GH_TOKE
 **Factory Backend** runs alongside **Factory Dashboard** on the **Factory Host** (`/opt/sandbox-dashboard`) backed by a host-local WAL SQLite database (`/opt/sandbox-dashboard/.data/factory.db`). Prebuilt `:sha-<commit>` images are published on demand by the manual GitHub Actions workflow (`.github/workflows/images.yml`); `modal-sandbox infra <deploy|dashboard|deployer>` pulls those GHCR images by default and skips Docker builds on the VPS (pass `--local-build` to upload sources and build directly on the VPS for dirty local edits).
 
 For the Sign-in Pool upgrade, deploy the Factory Backend first, refresh Caddy ingress with `modal-sandbox infra dashboard`, then upgrade CLI launchers. Both providers use authenticated `/api/<provider>-admin/sandbox/{reserve,bind,release}` endpoints so new launches bind their claims and failed launches can release them. See [ADR 0117](docs/adr/0117-profile-pool-behind-provider-adapters.md).
+
+**Providers → Codex → Device Sign-ins** requires Node.js 22+ on the Factory Backend (the Factory Host image supplies Node.js 24). It manages a separate Codex connection on each selected non-Modal T3 host in the saved T3 Connect account. Login runs on the target and its reusable credentials stay there; Modal Sign-in Pools and Factory Host Sign-ins retain their separate roles. T3 Connect is the sole transport. The device must be online, and its new-client approval setting may require a one-time approval in T3. These are T3-managed ChatGPT connections, separate from standalone Codex CLI login and without Fast/Ultrafast speed options. Removing Factory management preserves the Codex login; signing out of Codex is a separate action. See [device Sign-in setup and removal](docs/guides/ai-tooling.md#device-sign-ins-on-non-modal-t3-hosts).
 
 If upgrading from the retired Modal state volume (`factory-state-v1`), migrate records into SQLite before starting the host stack:
 
@@ -222,9 +226,19 @@ A Builder Workspace is a development workspace with its own coding conversation.
 
 ## Automations
 
+Use **Automations → Issue inbox** to execute a selected GitHub Issue. Prepare the specification in a Development Sandbox with the existing `to-spec` skill, which publishes it with `ready-for-agent`. The inbox initially selects the configured Default Repository. Choose one repository and click **Fetch issues**; opening or reloading the page, changing repositories, and background progress updates do not fetch the GitHub issue list. Explicit refresh and pagination actions fetch more issue data.
+
+Above the inbox, the **Issue Dependency Graph** shows every open Issue in the selected repository and its native GitHub blocking relationships as a Mermaid diagram. The graph reads a snapshot saved by the Factory Backend, so opening or reloading the page does not contact GitHub; **Refresh graph** fetches every open Issue and its direct blockers before replacing the saved graph. Arrows run blocker → dependent, closed or cross-repository blockers appear as dashed context nodes, and dependency cycles are preserved and highlighted. This view never starts runs or changes labels, and dependency status is not execution readiness.
+
+Each repository has saved execution settings, including Provider/model and Sign-in selections, runtime requirements, and an execution deadline. Set these up and check the runtime once, then select an Issue and click **Run**. Run rechecks the selected Issue: closed or unlabeled Issues cannot start, changed specifications require review, and explicitly recorded unfinished blocking dependencies are shown with links. A queued or active run, or an open automation PR, prevents duplicate work on that Issue without blocking unrelated Issues. Runs retain their Issue and settings snapshot.
+
+Progress and questions update from Factory state. When a run becomes **Awaiting Input**, answer in its conversation to queue continuation, or cancel it. Waiting pauses the execution budget and frees the single worker slot for other queued work. Required checks precede a linked PR for review; this flow does not merge or deploy. [ADR 0160](docs/adr/0160-manually-selected-github-issues-drive-automation-runs.md) records the design and its verification boundary.
+
+### Recurring tasks
+
 Automation Tasks are authored from a Development Sandbox and stored durably by the Factory Backend in the Factory Host's SQLite database. Registration and runtime checks use a repository-scoped credential; schedule activation and Provider Sign-in management stay in the authenticated Factory Dashboard. Once a task is saved, its schedule and instructions do not depend on the authoring sandbox remaining alive.
 
-In **Automations**, issue a credential for the allowed repository, save its three environment values in the authoring sandbox, and register a JSON task with `modal-sandbox automations register task.json`. Registration saves a draft and checks it; `modal-sandbox automations check <task-id>` repeats the check. The Factory Host builds a task-specific image from the pinned automation base image, runs tool/version checks in that image, and pins its digest for the checked revision. Select a primary model and ordered fallbacks, then Enable the task in the Dashboard. Schedules are daily in Asia/Kolkata. The optional `issue_labels` filter supplies open `ready-for-agent` issues to the task; issue claims are not automated.
+In Automations' task-management view, issue a credential for the allowed repository, save its three environment values in the authoring sandbox, and register a JSON task with `modal-sandbox automations register task.json`. Registration saves a draft and checks it; `modal-sandbox automations check <task-id>` repeats the check. The Factory Host builds a task-specific image from the pinned automation base image, runs tool/version checks in that image, and pins its digest for the checked revision. Select a primary model and ordered fallbacks, then Enable the task in the Dashboard. Schedules are daily in Asia/Kolkata. The optional `issue_labels` filter supplies a batch of open `ready-for-agent` issues to a recurring task; this legacy batch input does not acquire the selected-Issue claims used by the inbox.
 
 Automation runs use dedicated **Factory Host Sign-ins** for Codex and Claude, managed in **Providers → Factory Host Sign-ins**. Antigravity uses its existing host-managed sign-ins. These are separate from Modal-backed sandbox Sign-ins, but separate logins do not add quota when they belong to the same Provider Account. The worker advances to the next model only when T3 reports a typed `usage_limit` failure; ordinary implementation or check failures do not trigger fallback. All attempts share the run deadline. Run history supports cancellation and explicit resume for eligible interrupted, failed, timed-out, or quota-blocked runs; a lost container leaves its workspace for recovery, but an in-flight attempt cannot be resumed as though it had never run.
 
@@ -280,6 +294,8 @@ pnpm --dir dashboard-deployer build
 
 `pytest` runs the sandbox Python suite with four worker processes and work stealing (`pytest-xdist`, included in the `dev` extra). Use `pytest -n 0` for a serial run or debugging, and override the worker count with `-n 2` on smaller machines. For a focused module, use `pytest -n 0 sandboxes/tests/test_standards.py` to avoid worker startup overhead. Docker and native T3 integration checks still run when their tools are available; parallel execution does not exclude them.
 
+The Device Sign-in browser workflow check starts an isolated local dashboard with synthetic API responses and verifies discovery, approval, login callbacks, replacement, cancellation, sign-out, removal, and mobile layout. It needs an installed Chromium executable: `pnpm --dir dashboard/apps/web exec node scripts/verify-device-sign-ins.mjs --browser /path/to/chromium`. Add `--screenshots /path/to/output` to retain desktop/mobile images. It does not use real Connect or OpenAI credentials.
+
 For a fresh Software Factory repository sandbox with Modal tooling enabled, startup installs `requirements.txt`, including documentation dependencies. `--modal` requires valid `MODAL_TOKENS`. Existing or resumed sandboxes can install the current requirements manually.
 
 The [documentation homepage](docs/index.md) links the guides and architecture references. [Testing policy](testing.md), [Contributing](CONTRIBUTING.md), [security policy](SECURITY.md), [code of conduct](CODE_OF_CONDUCT.md), and [ADRs](docs/adr/index.md) describe project practices and decision history.
@@ -288,7 +304,7 @@ For every PR, follow the [PR evidence policy](https://github.com/YoungMahesh/sof
 
 ### Credentials Transfer and state backup
 
-Factory Settings → Backup and Transfer offers an encrypted **Credentials Transfer** for Connections and host-held Antigravity and OpenCode Sign-ins. Re-enter the dashboard password and choose a passphrase of at least 12 characters. Import verifies items independently and reports failures without storing those items. Remove successfully moved Antigravity Sign-ins from the source Factory. Codex and Claude Sign-ins stay in Modal Volumes; generated callback secrets stay with each Factory Backend.
+Factory Settings → Backup and Transfer offers an encrypted **Credentials Transfer** for Connections and host-held Antigravity and OpenCode Sign-ins. Re-enter the dashboard password and choose a passphrase of at least 12 characters. Import verifies items independently and reports failures without storing those items. Remove successfully moved Antigravity Sign-ins from the source Factory. Modal-backed Codex and Claude Sign-ins stay in their Modal Volumes; Device Sign-in provider credentials stay on their selected T3 hosts. Device management keys/sessions belong to protected Factory state backups, not Credentials Transfer. Generated callback secrets stay with each Factory Backend.
 
 For a move, import credentials first, refresh the Repository Catalog, then import the secret-free Settings Export. Keep the encrypted file private and send its passphrase separately.
 

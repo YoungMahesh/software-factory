@@ -22,7 +22,6 @@ from sandbox._infra_helpers import (
     build_ssh_cmd,
     materialize_ssh_private_key as _materialize_ssh_private_key,
     prepare_resource_plane_deploy_env,
-    resolve_resources_commit as _resolve_resources_commit,
 )
 from sandbox._remote_token import read_remote_admin_token
 from sandbox.host_key import HostKeyError, explain_ssh_failure

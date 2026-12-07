@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-from collections.abc import Callable
 from datetime import datetime, timezone
 
 from pydantic import BaseModel, ConfigDict, Field
@@ -46,11 +45,6 @@ def effective_default_repository(settings: FactorySettings, org: str | None) -> 
     return f"{org}/{SEED_REPOSITORY}" if org else None
 
 
-def effective_work_on_issues_template(settings: FactorySettings) -> str:
-    """The saved Work on Issues Template, or the built-in default."""
-    return settings.work_on_issues_template or DEFAULT_WORK_ON_ISSUES_TEMPLATE
-
-
 def _normalized(text: str, default: str, name: str, limit: int) -> str | None:
     """Validate an edited text; text identical to the built-in default is stored as "use the default"."""
     if not text.strip():
@@ -62,11 +56,6 @@ def _normalized(text: str, default: str, name: str, limit: int) -> str | None:
 
 def normalized_work_on_issues_template(text: str) -> str | None:
     return _normalized(text, DEFAULT_WORK_ON_ISSUES_TEMPLATE, "Work on Issues Template", WORK_ON_ISSUES_MAX_LENGTH)
-
-
-def effective_issue_improvement_prompt(settings: FactorySettings) -> str:
-    """The saved Issue Improvement Prompt, or the built-in default."""
-    return settings.issue_improvement_prompt or DEFAULT_ISSUE_IMPROVEMENT_PROMPT
 
 
 def normalized_issue_improvement_prompt(text: str) -> str | None:
@@ -114,23 +103,6 @@ class FactorySettingsMixin:
             "prompts": {
                 "work_on_issues_template": work_on_issues_template or prompts["work_on_issues_template"],
                 "issue_improvement_prompt": issue_improvement_prompt or prompts["issue_improvement_prompt"],
-            },
-        })
-        return record
-
-    def modify_factory_settings(self, transform: Callable[[FactorySettings], FactorySettings]) -> FactorySettings:
-        """Replace the record with ``transform(current)`` in one transaction; a Settings Import uses it."""
-        with self._tx() as conn:
-            current = self._db_get_singleton(conn, _SINGLETON, FactorySettings) or FactorySettings()
-            record = transform(current).model_copy(update={"updated_at": datetime.now(timezone.utc).isoformat()})
-            self._db_put_singleton(conn, _SINGLETON, record, updated_at=record.updated_at)
-        from sandbox.agent_config._core import load_default
-        prompts = load_default()["prompts"]
-        self.save_agent_config({
-            "writing_model": {"selected": record.writing_model},
-            "prompts": {
-                "work_on_issues_template": record.work_on_issues_template or prompts["work_on_issues_template"],
-                "issue_improvement_prompt": record.issue_improvement_prompt or prompts["issue_improvement_prompt"],
             },
         })
         return record

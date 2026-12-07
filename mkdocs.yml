@@ -246,7 +246,12 @@ nav:
     - '0157: Sandbox Startup Scripts Live in a Hidden Directory': adr/0157-sandbox-startup-scripts-live-in-a-hidden-directory.md
     - '0158: Operator Decisions Live in the Factory Dashboard': adr/0158-operator-decisions-live-in-the-factory-dashboard.md
     - '0159: Deployment Dashboard Exposes Read-Only WebMCP Tools': adr/0159-deployment-dashboard-exposes-read-only-webmcp-tools.md
-    - '0160: Snapshot Workspace Target Persistence and Virtualenv Preservation': adr/0160-snapshot-workspace-target-persistence-and-venv-preservation.md
+    - '0160: Manually Selected GitHub Issues Drive Automation Runs': adr/0160-manually-selected-github-issues-drive-automation-runs.md
+    - '0161: Sandbox Tooling Follows the Target Repository': adr/0161-sandbox-tooling-follows-the-target-repository.md
+    - '0162: The Sandbox Image Is Declared in One Manifest': adr/0162-the-sandbox-image-is-declared-in-one-manifest.md
+    - '0163: Device-local Codex Sign-ins Managed Through Factory Dashboard': adr/0163-device-local-codex-sign-ins.md
+    - '0164: Manually Refreshed Issue Dependency Graph': adr/0164-manually-refreshed-issue-dependency-graph.md
+    - '0165: Snapshot Workspace Target Persistence and Virtualenv Preservation': adr/0165-snapshot-workspace-target-persistence-and-venv-preservation.md
 - Agent Guidelines:
   - Domain Documentation: agents/domain.md
   - Issue Tracker: agents/issue-tracker.md

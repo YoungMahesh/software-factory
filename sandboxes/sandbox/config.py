@@ -116,7 +116,6 @@ class FactoryConfiguration:
 @dataclass
 class FactoryCredentials(FactoryConfiguration):
     """Backward-compatible credentials container."""
-    pass
 
 
 def resolve_timezone(repo_root: Path | None = None, env: dict[str, str] | None = None) -> str:

@@ -39,13 +39,16 @@ def test_builtin_default_characterizes_every_migrated_source():
     assert default["t3"]["favorites"] == [
         {"provider": "opencode", "model": "opencode-go/deepseek-v4.1-flash"}
     ]
-    assert len(default["t3"]["models"]) == 13
+    assert len(default["t3"]["models"]) == 12
+    assert all(entry["model"] != "gemini-3.8-flash" for entry in default["t3"]["models"])
     assert default["writing_model"]["selected"] == "antigravity-hydrogen-low"
     assert [entry["id"] for entry in default["models"]["writing"]] == [
         "antigravity-hydrogen-low", "codex-luna", "claude-haiku", "opencode-mimo-free",
+        "opencode-go-deepseek",
     ]
-    assert len(default["models"]["builder"]) == 6
-    assert [(entry["provider"], entry["model"]) for entry in default["models"]["builder"][3:]] == [
+    assert len(default["models"]["builder"]) == 5
+    assert all(entry["model"] != "gemini-3.8-flash" for entry in default["models"]["builder"])
+    assert [(entry["provider"], entry["model"]) for entry in default["models"]["builder"][2:]] == [
         ("opencode", "default"), ("codex", "gpt-5.4"), ("claudeAgent", "claude-opus-5-5")
     ]
     assert default["prompts"]["work_on_issues_template"] == DEFAULT_WORK_ON_ISSUES_TEMPLATE

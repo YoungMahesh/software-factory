@@ -200,10 +200,19 @@ A tracked provisioning attempt to create or relaunch a Builder Workspace. Reconn
 ### Automations
 
 **Automation Task**:
-A reusable set of instructions for unattended work on a selected Target Repository, authored from a Development Sandbox and managed through the Factory Dashboard. Its lifetime is independent of the sandbox used to create it.
+A reusable set of instructions for coding-agent work on a selected Target Repository, created and managed through the Factory Dashboard or registered from a Development Sandbox. Its lifetime is independent of the environment used to create it.
 
 **Automation Run**:
 One execution of an Automation Task, with its own progress and outcome. A run may use successive Provider and model selections when a selection exhausts its quota.
+
+**Automation Inbox**:
+The repository-scoped list of open GitHub Issues labeled `ready-for-agent`, offered to the operator for explicit selection and execution.
+
+**Issue Dependency Graph**:
+The repository-scoped view of all open GitHub Issues and their blocking relationships, regardless of readiness labels. It informs the operator's work selection without authorizing execution.
+
+**Awaiting Input**:
+The state of an Automation Run paused for an operator's answer, after which that run can continue.
 
 ### Development sandboxes
 
@@ -234,6 +243,10 @@ A VM Sandbox with an XFCE graphical desktop available through noVNC Web Ingress.
 
 **Shared Base Image**:
 The factory-maintained starting filesystem shared by Standard Sandboxes and VM Sandboxes.
+
+**Image Manifest**:
+The YAML file `sandboxes/shared/image/manifest.yaml` that declares the Shared Base Image's pinned versions, apt packages, environment, install steps, staged tools and optional layers. A typed loader validates it and small interpreters compile it into the Modal image calls (ADR 0162).
+_Avoid_: Dockerfile, image config
 
 ### Snapshots and persistence
 
@@ -295,6 +308,9 @@ _Avoid_: Unqualified profile
 
 **Factory Host Sign-in**:
 A Codex or Claude Sign-in dedicated to Automation Runs on the Factory Host, independent of a Modal Profile's Sign-in Pool. It may authenticate the same Provider Account as another Sign-in and share that account's quota.
+
+**Device Sign-in**:
+A Codex Sign-in dedicated to one operator-selected device running a T3 Code Server, for coding work on that device. Each device has a separate Sign-in, which may authenticate the same Provider Account as other Sign-ins and share its quota.
 
 **Codex Sign-in**:
 One reusable ChatGPT sign-in session for the Codex Provider. Multiple Codex Sign-ins can belong to the same Provider Account, and each has a dedicated usage role. Sign-ins belonging to the same Provider Account share its quota.
@@ -424,7 +440,7 @@ The deployment-time configuration (the root `.env` file): the dashboard login, A
 _Avoid_: Factory Environment Configuration, environment configuration
 
 **Factory Registry**:
-A plain typed table in code that states one kind of fact the factory needs exactly once (the Host Configuration keys, the Provider Registry, the Launch Options, the Deploy Kinds). Everything else that needs the fact derives from it or is checked against it (ADR 0148, principle 12 of `VISION.md`).
+A plain typed table in code that states one kind of fact the factory needs exactly once (the Host Configuration keys, the Provider Registry, the Launch Options, the Deploy Kinds). Everything else that needs the fact derives from it or is checked against it (ADR 0148, principle 12 of `VISION.md`). The Orchestration Spec and the Image Manifest are recorded YAML exceptions (ADR 0155, ADR 0162).
 _Avoid_: Config table, constants file, Snapshot Registry (a different thing)
 
 **Generated Block**:

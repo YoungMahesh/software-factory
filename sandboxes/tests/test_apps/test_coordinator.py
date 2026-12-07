@@ -84,7 +84,6 @@ class _FakeSandbox:
                             "auth": {"status": "authenticated"},
                             "models": [
                                 {"slug": "gemini-4-hydrogen", "isDefault": True},
-                                {"slug": "gemini-3.8-flash"},
                             ],
                         }
                     },

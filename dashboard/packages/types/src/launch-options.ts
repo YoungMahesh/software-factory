@@ -28,8 +28,6 @@ export type LaunchOptionManifestEntry = z.infer<typeof LaunchOptionManifestEntry
  */
 export const LAUNCH_OPTIONS = LaunchOptionsManifestSchema.parse(raw);
 
-export const LAUNCH_OPTION_NAMES = LAUNCH_OPTIONS.map((option) => option.name);
-
 /** Sandbox Features the Builder matches on, in the backend's match order (ADR 0121, ADR 0150). */
 export const FEATURE_FLAGS = [...LAUNCH_OPTIONS]
   .filter((option) => option.matched)

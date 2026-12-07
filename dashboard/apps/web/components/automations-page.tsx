@@ -3,7 +3,9 @@
 import Link from "next/link";
 import { useState } from "react";
 import AutomationRegistrationCredentials from "@/components/automation-registration-credentials";
-import { useAutomations, useFactorySettings } from "@/hooks/use-dashboard";
+import AutomationRunDetails from "@/components/automation-run-details";
+import type { AutomationRunDetail } from "@/lib/dashboard/automation-inbox";
+import { useAutomationInbox, useAutomations, useFactorySettings } from "@/hooks/use-dashboard";
 import {
   AUTOMATION_PROVIDERS,
   OPTION_LABELS,
@@ -27,6 +29,7 @@ const toText = (v: unknown) => JSON.stringify(v ?? {}, null, 2);
 
 export default function AutomationsPage() {
   const auto = useAutomations();
+  const inbox = useAutomationInbox();
   const { catalog } = useFactorySettings();
   const [selectedId, setSelectedId] = useState("");
   const [draftState, setDraft] = useState<Partial<AutomationTask>>({});
@@ -105,7 +108,8 @@ export default function AutomationsPage() {
   return <div className="space-y-5">
     <header className="flex flex-wrap items-start justify-between gap-3">
       <div>
-        <h2 className="text-2xl font-bold">Automations</h2>
+        <div className="mb-2 flex gap-2"><Link className={`${button} bg-primary/10 text-primary-active`} href="/automations">Issue inbox</Link><span className={`${button} bg-surface-soft`}>Tasks</span></div>
+        <h2 className="text-2xl font-bold">Automation tasks</h2>
         <p className="mt-1 text-sm text-muted">Daily Factory Host tasks run at the saved time in Asia/Kolkata.</p>
       </div>
       <div className="flex flex-wrap gap-2">
@@ -241,6 +245,15 @@ export default function AutomationsPage() {
               </div>
             </div>
             <p className="text-sm">{auto.selectedRun.summary || auto.selectedRun.error || "No run summary yet."}</p>
+            {auto.selectedRun.status === "awaiting_input" && inbox.error && <p role="alert" className="text-sm text-error">{inbox.error}</p>}
+            {auto.selectedRun.status === "awaiting_input" && <AutomationRunDetails
+              run={auto.selectedRun as AutomationRunDetail} busy={inbox.answerBusy}
+              onAnswer={async (requestId, answers) => {
+                const runId = auto.selectedRun!.id;
+                await inbox.answerRun(runId, requestId, answers);
+                await auto.inspect(runId);
+              }}
+              onCancel={async () => { await auto.cancel(auto.selectedRun!.id); }} />}
             {(auto.selectedRun.attempts?.length ?? 0) > 0 && <div>
               <h5 className="text-sm font-medium">Attempts and fallback decisions</h5>
               <pre className="overflow-auto whitespace-pre-wrap text-xs">{JSON.stringify(auto.selectedRun.attempts, null, 2)}</pre>

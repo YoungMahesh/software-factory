@@ -2,7 +2,6 @@ import type { DatabaseCredentials } from "../lib/database-helpers";
 export type { DatabaseCredentials };
 import crypto from "node:crypto";
 import { eq, sql } from "drizzle-orm";
-import { z } from "zod";
 import pg from "pg";
 import { db } from "../db/index";
 import { databases, projects } from "../db/schema";
@@ -375,28 +374,4 @@ export async function deleteDatabase(
 	await db.delete(databases).where(eq(databases.id, databaseId));
 
 	return { success: true, id: databaseId };
-}
-
-// ==========================================
-// TanStack Start Server Functions
-// ==========================================
-
-export async function createDatabaseFn(opts: { data: { projectId: string; name: string } }): Promise<DatabaseCredentials> {
-	return createDatabase(opts.data);
-}
-export async function listDatabasesFn(opts: { data: { projectId: string } } | string): Promise<DatabaseCredentials[]> {
-	const projectId = typeof opts === "string" ? opts : opts.data.projectId;
-	return listDatabases(projectId);
-}
-export async function getDatabaseCredentialsFn(opts: { data: { databaseId: string } } | string): Promise<DatabaseCredentials> {
-	const databaseId = typeof opts === "string" ? opts : opts.data.databaseId;
-	return getDatabaseCredentials(databaseId);
-}
-export async function resetDatabasePasswordFn(opts: { data: { databaseId: string; newPassword?: string } } | string): Promise<DatabaseCredentials> {
-	const data = typeof opts === "string" ? { databaseId: opts } : opts.data;
-	return resetDatabasePassword(data.databaseId, data.newPassword);
-}
-export async function deleteDatabaseFn(opts: { data: { databaseId: string } } | string): Promise<{ success: boolean; id: string }> {
-	const databaseId = typeof opts === "string" ? opts : opts.data.databaseId;
-	return deleteDatabase(databaseId);
 }

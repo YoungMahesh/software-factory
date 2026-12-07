@@ -64,9 +64,6 @@ class PoolCore:
     def configured(self) -> bool:
         return bool(self.adapter.prefix())
 
-    def _title_label(self, label: str) -> str:
-        return f"{self.adapter.title} {label}"
-
     # -- scope and inspection -------------------------------------------------------------------------------
     def _resolve(self, scope: Scope):
         modal_profile, environment, client = self.backend.resolve_scope(scope.profile)

@@ -9,7 +9,8 @@
       "prefix_setting_key": "codex_pool_prefix"
     },
     "quota": true,
-    "automation": true
+    "automation": true,
+    "device_signin": true
   },
   {
     "id": "claude",
@@ -21,20 +22,23 @@
       "prefix_setting_key": "claude_pool_prefix"
     },
     "quota": true,
-    "automation": true
+    "automation": true,
+    "device_signin": false
   },
   {
     "id": "antigravity",
     "title": "Antigravity",
     "pool": null,
     "quota": true,
-    "automation": true
+    "automation": true,
+    "device_signin": false
   },
   {
     "id": "opencode",
     "title": "OpenCode",
     "pool": null,
     "quota": true,
-    "automation": false
+    "automation": false,
+    "device_signin": false
   }
 ]
