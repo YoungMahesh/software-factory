@@ -201,3 +201,20 @@ def test_the_httpx_adapter_stops_at_the_byte_limit_and_drops_the_token_on_redire
     assert len(seen) == 2
     assert seen[0].headers["Authorization"] == "Bearer secret-token"
     assert "Authorization" not in seen[1].headers
+
+
+def test_graphql_posts_the_query_and_returns_the_data_envelope():
+    import json
+
+    transport = ScriptedTransport(json_response({"data": {"repository": None}}))
+    response = GitHubClient("secret-token", transport=transport).graphql(
+        "query($owner: String!) { repository(owner: $owner) { name } }",
+        {"owner": "acme"},
+    )
+    assert response == {"data": {"repository": None}}
+    request = transport.requests[0]
+    assert (request.method, request.url) == ("POST", "https://api.github.com/graphql")
+    assert json.loads(request.body) == {
+        "query": "query($owner: String!) { repository(owner: $owner) { name } }",
+        "variables": {"owner": "acme"},
+    }
