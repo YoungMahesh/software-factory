@@ -279,6 +279,14 @@ The factory-maintained starting filesystem shared by Standard Sandboxes and VM S
 The YAML file `sandboxes/shared/image/manifest.yaml` that declares the Shared Base Image's pinned versions, apt packages, environment, install steps, staged tools and optional layers. A typed loader validates it and small interpreters compile it into the Modal image calls (ADR 0162).
 _Avoid_: Dockerfile, image config
 
+**Sandbox Virtualenv**:
+The `.venv` at a Development Sandbox's checkout root, installed from `requirements.txt` when Modal tooling is enabled. It is the environment commands fall back to when no Worktree Virtualenv resolves (ADR 0173).
+_Avoid_: Main venv, shared venv
+
+**Worktree Virtualenv**:
+A `.venv` belonging to one linked Git worktree, with an editable install that points at that worktree. The worktree resolver creates it on first use and prefers it over the Sandbox Virtualenv (ADR 0173).
+_Avoid_: Per-conversation venv, branch venv
+
 ### Snapshots and persistence
 
 **Filesystem Snapshot**:

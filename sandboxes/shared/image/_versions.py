@@ -14,6 +14,7 @@ NODE_MAJOR = _VERSIONS.node_major
 PNPM_VERSION = _VERSIONS.pnpm
 PYTHON_VERSION = manifest.base.image.python
 SOPS_VERSION = _VERSIONS.sops
+YQ_VERSION = _VERSIONS.yq
 
 # T3 Code release and the Codex and Claude Code CLIs it drives
 T3_VERSION = _VERSIONS.t3_version
@@ -50,6 +51,7 @@ VERSION_CONTEXT: dict[str, str | int] = {
     "pnpm": PNPM_VERSION,
     "ruff": RUFF_VERSION,
     "sops": SOPS_VERSION,
+    "yq": YQ_VERSION,
     "t3_version": T3_VERSION,
     "t3_sha256": T3_SHA256,
     "codex_version": CODEX_VERSION,

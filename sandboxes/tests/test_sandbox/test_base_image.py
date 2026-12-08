@@ -26,14 +26,13 @@ class TestSharedBaseImage(unittest.TestCase):
             "postgresql-client",
             "sqlite3",
             "shfmt",
+            "shellcheck",
             "tmux",
             "nano",
         }
         expected_excluded = {
             "redis-tools",
-            "shellcheck",
             "actionlint",
-            "yq",
             "git-lfs",
             "parallel",
             "bsdmainutils",

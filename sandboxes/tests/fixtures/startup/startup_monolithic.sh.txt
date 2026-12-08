@@ -515,6 +515,7 @@ fi
 
 if [ "${ENABLE_MODAL:-}" = "1" ]; then
     VENV_DIR="$TARGET_DIR/.venv"
+    RESOLVER_DIR="/opt/sf-worktree-bin"
     if [ ! -d "$VENV_DIR" ]; then
         echo "⚡ Creating virtual environment at $VENV_DIR..."
         uv venv --seed "$VENV_DIR"
@@ -523,11 +524,22 @@ if [ "${ENABLE_MODAL:-}" = "1" ]; then
     grep -qxF "source $VENV_DIR/bin/activate" ~/.bashrc 2>/dev/null || echo "source $VENV_DIR/bin/activate" >> ~/.bashrc
     grep -qxF "VIRTUAL_ENV=\"$VENV_DIR\"" /etc/environment 2>/dev/null || echo "VIRTUAL_ENV=\"$VENV_DIR\"" >> /etc/environment
 
+    # ADR 0173: the worktree resolver stays ahead of the Sandbox Virtualenv. It is
+    # appended after the activation line so a new shell prepends it last and wins.
+    if [ -d "$RESOLVER_DIR" ]; then
+        export PATH="$RESOLVER_DIR:$PATH"
+        grep -qxF 'export PATH="/opt/sf-worktree-bin:$PATH"' ~/.bashrc 2>/dev/null || echo 'export PATH="/opt/sf-worktree-bin:$PATH"' >> ~/.bashrc
+    fi
+
     # Also persist to /etc/profile.d for system-wide login shell activation
     if [[ "$VENV_DIR" != *tmp* ]] && [ -d /etc/profile.d ]; then
         cat << EOF > /etc/profile.d/python-venv.sh
 if [ -f "$VENV_DIR/bin/activate" ]; then
     source "$VENV_DIR/bin/activate"
+fi
+if [ -d "$RESOLVER_DIR" ]; then
+    PATH="$RESOLVER_DIR:\$PATH"
+    export PATH
 fi
 EOF
         chmod +x /etc/profile.d/python-venv.sh 2>/dev/null || true
