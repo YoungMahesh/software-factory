@@ -5,6 +5,13 @@ from __future__ import annotations
 import uuid
 
 from sandbox.automations._models import ModelSelection, resolve_catalog_repository
+from sandbox.automations._selection import (
+    SIGN_IN_NOT_CONFIGURED,
+    SIGN_IN_UNCHECKED,
+    SelectionError,
+    default_catalog,
+    validate_selection,
+)
 
 from ._github import read_issue_detail
 from ._implementation import start_implementation
@@ -191,48 +198,29 @@ class IssueWorkspaceService:
             raise InvalidModel(
                 "Select a supported Provider, model, and Sign-in."
             ) from None
-        if not selection.sign_in_id.strip() or not selection.model.strip():
-            raise InvalidModel("Select a supported Provider, model, and Sign-in.")
-        choices = self._catalog()
-        choice = next(
-            (
-                row
-                for row in choices
-                if str(row.get("provider")) == selection.provider
-                and str(row.get("model")) == selection.model
-            ),
-            None,
-        )
-        if choice is None:
-            raise InvalidModel(
-                f"The selected model is not available for {selection.provider}."
-            )
-        option_key = choice.get("option_key")
-        allowed = {str(value) for value in choice.get("options") or []}
-        if option_key in selection.options and allowed:
-            if str(selection.options[option_key]) not in allowed:
-                raise InvalidModel("The selected reasoning option is not supported.")
-        if any(isinstance(value, (dict, list)) for value in selection.options.values()):
-            raise InvalidModel("Model options must be scalar values.")
-        if self.sign_in_ready is None:
-            raise IssueUnavailable("Provider Sign-in readiness is not configured.")
         try:
-            ready = self.sign_in_ready(selection.provider, selection.sign_in_id)
-        except Exception:
-            raise IssueUnavailable(
-                "The selected Provider Sign-in could not be checked."
-            ) from None
-        if not ready:
-            raise InvalidModel("The selected Provider Sign-in is not ready.")
+            validate_selection(
+                selection,
+                catalog=self._catalog,
+                sign_in_ready=self.sign_in_ready,
+            )
+        except SelectionError as error:
+            if error.problem == SIGN_IN_NOT_CONFIGURED:
+                raise IssueUnavailable(
+                    "Provider Sign-in readiness is not configured."
+                ) from None
+            if error.problem == SIGN_IN_UNCHECKED:
+                raise IssueUnavailable(
+                    "The selected Provider Sign-in could not be checked."
+                ) from None
+            raise InvalidModel(str(error)) from None
         return selection
 
     def _catalog(self) -> list[dict]:
         try:
             if self.model_catalog is not None:
                 return list(self.model_catalog())
-            from sandbox.agent_config._core import load_default
-
-            return list(load_default()["t3"]["models"])
+            return default_catalog()
         except Exception:
             raise IssueUnavailable(
                 "The Provider model catalog is unavailable."

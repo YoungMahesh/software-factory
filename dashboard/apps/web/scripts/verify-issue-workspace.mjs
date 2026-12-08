@@ -73,6 +73,10 @@ const implementationRunFor=(status='queued',patch={})=>({
   subagent:{provider:'claude',sign_in_id:'sign-in-claude',model:'claude-opus-5-5',options:{effort:'high'}},
   issue_authorized:true,source_session_id:'a'.repeat(32),...patch,
 });
+const automationModels=[
+  {provider:'codex',model:'gpt-6.2-sol',label:'Codex · GPT-6.2 Sol',option_key:'reasoningEffort',options:['low','medium','high'],default_option:'low'},
+  {provider:'claude',model:'claude-opus-5-5',label:'Claude · Opus 5.5',option_key:'effort',options:['low','medium','high'],default_option:'medium'},
+];
 const advanceImplementation=()=>{
   if(!implementationRun)return;
   const status=implementationRun.status;
@@ -348,7 +352,7 @@ try {
       else if(number===403){status=403;result={detail:`GitHub did not allow reading Issue #403 in ${repoName}.`};}
       else result=(number===12&&issueOverride)?issueOverride:issueFor(number,repoName);
     }
-    else if(url.pathname==='/api/automations') result={tasks:[],runs:[],next_runs:{},models:[]};
+    else if(url.pathname==='/api/automations') result={tasks:[],runs:[],next_runs:{},models:automationModels};
     else if(url.pathname==='/api/automations/credentials') result={credentials:[]};
     else if(url.pathname==='/api/host-sign-ins') result={sign_ins:[
       {id:'sign-in-codex',name:'Codex Fixture',provider:'codex',ready:true,account:'fixture@example.test',busy:false,detail:null},

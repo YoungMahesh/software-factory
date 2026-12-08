@@ -6,7 +6,6 @@ import { AUTOMATION_TIMEZONE } from "@dashboard/types";
 import AutomationsPage from "@/components/automations-page";
 import { createDashboard } from "@/lib/dashboard";
 import {
-  DEFAULT_AUTOMATION_MODELS,
   addAutomationModel,
   automationDraft,
   createAutomations,
@@ -38,6 +37,11 @@ const task = {
   models: [{ provider: "codex" as const, sign_in_id: "host-1", model: "gpt-6.2-sol", options: { reasoningEffort: "high" } }],
   enabled: false,
 };
+const MODELS = [
+  { provider: "codex" as const, model: "gpt-6.2-sol", label: "Codex · GPT-6.2 Sol", option_key: "reasoningEffort" as const, options: ["low", "medium", "high", "xhigh", "max", "ultra"], default_option: "low" },
+  { provider: "claude" as const, model: "claude-opus-5-5", label: "Claude · Opus 5.5", option_key: "effort" as const, options: ["low", "medium", "high", "xhigh", "max", "ultrathink"], default_option: "medium" },
+  { provider: "antigravity" as const, model: "gemini-4-hydrogen", label: "Antigravity · Gemini 4 Hydrogen", option_key: "thought_level" as const, options: ["low", "medium", "high", "xhigh"], default_option: "xhigh" },
+];
 const response = (data: unknown) => Response.json(data);
 const RUN_STATUSES = [
   "queued", "preparing", "running", "checking", "publishing", "awaiting_input", "cancel_requested",
@@ -131,17 +135,17 @@ describe("Automations module", () => {
     expect(automations.snapshot().issuedCredential).toBeNull();
   });
 
-  it("supports Codex and Claude selection without Antigravity and uses provider-specific reasoning keys", () => {
+  it("selects the first Provider with a ready Sign-in and uses provider-specific reasoning keys", () => {
     const signIns = [
       { id: "host-codex", provider: "codex" as const, name: "Codex A", ready: true },
       { id: "host-claude", provider: "claude" as const, name: "Claude A", ready: true },
     ];
-    const added = addAutomationModel([], DEFAULT_AUTOMATION_MODELS, signIns);
+    const added = addAutomationModel([], MODELS, signIns);
     expect(added).toEqual([
       { provider: "codex", sign_in_id: "host-codex", model: "gpt-6.2-sol", options: { reasoningEffort: "low" } },
     ]);
 
-    const switched = switchAutomationProvider("claude", DEFAULT_AUTOMATION_MODELS, signIns);
+    const switched = switchAutomationProvider("claude", MODELS, signIns);
     expect(switched).toEqual({
       provider: "claude",
       sign_in_id: "host-claude",
@@ -149,10 +153,28 @@ describe("Automations module", () => {
       options: { effort: "medium" },
     });
 
-    const agyChoice = DEFAULT_AUTOMATION_MODELS.find((m) => m.provider === "antigravity");
+    const agyChoice = MODELS.find((m) => m.provider === "antigravity");
     expect(setAutomationReasoningOption(added[0], agyChoice, "high")).toEqual({ thought_level: "high" });
     expect(setAutomationReasoningOption(added[0], agyChoice, "")).toEqual({});
-    expect(DEFAULT_AUTOMATION_MODELS.some((m) => m.model === "gemini-3.8-flash")).toBe(false);
+  });
+
+  it("starts without a shipped catalog and adopts the backend's effective catalog, including an empty one", async () => {
+    let served = [MODELS[0]];
+    const request = vi.fn(async (url: string) => {
+      if (url === "/api/automations") return response({ tasks: [], runs: [], models: served });
+      return response({ sign_ins: [], accounts: [], credentials: [] });
+    });
+    const automations = createAutomations({ request: request as typeof fetch });
+
+    expect(automations.snapshot().models).toEqual([]);
+    expect(automations.snapshot().modelsLoaded).toBe(false);
+    await automations.load();
+    expect(automations.snapshot().models).toEqual([MODELS[0]]);
+    expect(automations.snapshot().modelsLoaded).toBe(true);
+    served = [];
+    await automations.load();
+    expect(automations.snapshot().models).toEqual([]);
+    expect(automations.snapshot().modelsLoaded).toBe(true);
   });
 
   it("reports unavailable automation API without inventing successful readiness", async () => {
@@ -278,7 +300,7 @@ describe("Automations page", () => {
   it("renders task creation, provider options, next run time, and empty history without pretending tasks are ready", () => {
     const html = renderWithDashboard(
       createElement(AutomationsPage),
-      createDashboard({ initial: { automations: { tasks: [{ ...task, enabled: true }], runs: [], nextRuns: { "task-1": "2026-12-04T09:00:00+05:30" } } } }),
+      createDashboard({ initial: { automations: { tasks: [{ ...task, enabled: true }], runs: [], models: MODELS, nextRuns: { "task-1": "2026-12-04T09:00:00+05:30" } } } }),
     );
     expect(html).toContain("Daily Factory Host tasks run at the saved time in Asia/Kolkata.");
     expect(html).toContain("org/repo · 09:00 IST · r2");

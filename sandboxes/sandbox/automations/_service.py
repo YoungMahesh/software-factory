@@ -9,6 +9,7 @@ from typing import Callable
 from ._models import (
     ACTIVE_STATUSES,
     ACTIVE_STATUS_ORDER,
+    ModelSelection,
     Readiness,
     Run,
     Task,
@@ -19,12 +20,27 @@ from ._models import (
 )
 from ._resume import resume_run
 from ._scheduler import AUTOMATION_TIMEZONE, next_run_at
-from ._selection import role_pair, validate_selection
+from ._selection import (
+    MISSING,
+    SIGN_IN_NOT_CONFIGURED,
+    SIGN_IN_NOT_READY,
+    SIGN_IN_UNCHECKED,
+    SelectionError,
+    default_catalog,
+    role_pair,
+    validate_selection,
+)
 from ._store import AutomationConflict, AutomationStore
 
 _SANDBOX_REF_RE = re.compile(
     r"(?:^|[\s(\[\"'`@])((?:file://|~/|/(?:root|home|tmp|var/tmp)/)[^\s)\"'`]+)"
 )
+_TASK_SELECTION_ERRORS = {
+    MISSING: "Configure at least one Provider/model selection with a Sign-in before activation or running",
+    SIGN_IN_NOT_CONFIGURED: "Every configured Provider Sign-in must be verified before activation or running",
+    SIGN_IN_UNCHECKED: "Every configured Provider Sign-in must be verified before activation or running",
+    SIGN_IN_NOT_READY: "Every configured Provider Sign-in must be verified before activation or running",
+}
 
 
 def _validate_sandbox_references(text: str, files: dict[str, str]) -> None:
@@ -245,16 +261,13 @@ class AutomationService:
                 task.id: next_run_at(task, store=self.store) for task in tasks
             },
             "timezone": AUTOMATION_TIMEZONE,
-            "models": self.model_catalog()
-            if self.model_catalog is not None
-            else self._default_model_catalog(),
+            "models": self._catalog(),
         }
 
-    @staticmethod
-    def _default_model_catalog() -> list[dict]:
-        from sandbox.agent_config._core import load_default
-
-        return load_default()["t3"]["models"]
+    def _catalog(self) -> list[dict]:
+        if self.model_catalog is not None:
+            return list(self.model_catalog())
+        return default_catalog()
 
     def list_credentials(self) -> list[dict]:
         return self.store.list_credentials()
@@ -345,16 +358,32 @@ class AutomationService:
             raise ValueError(
                 "Configure at least one Provider/model selection with a Sign-in before activation or running"
             )
-        if self.sign_in_ready is None or any(
-            not self.sign_in_ready(model.provider, model.sign_in_id)
-            for model in task.models
-        ):
-            raise ValueError(
-                "Every configured Provider Sign-in must be verified before activation or running"
-            )
+        for model in task.models:
+            self._validate_selection(model)
         orchestrator, subagent = role_pair(None, None, task=task)
-        validate_selection(orchestrator, "Orchestrator Model", self.sign_in_ready)
-        validate_selection(subagent, "Subagent Model", self.sign_in_ready)
+        for label, selection in (
+            ("Orchestrator Model", orchestrator),
+            ("Subagent Model", subagent),
+        ):
+            if selection is not None:
+                self._validate_selection(selection, label=label)
+
+    def _validate_selection(
+        self, selection: ModelSelection, *, label: str | None = None
+    ) -> None:
+        try:
+            validate_selection(
+                selection,
+                catalog=self._catalog,
+                sign_in_ready=self.sign_in_ready,
+                label=label,
+            )
+        except SelectionError as error:
+            if label is not None:
+                raise ValueError(str(error)) from None
+            raise ValueError(
+                _TASK_SELECTION_ERRORS.get(error.problem, str(error))
+            ) from None
 
     def cancel(self, run_id: str) -> Run:
         run = self._run(run_id)

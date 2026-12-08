@@ -114,9 +114,10 @@ def _validated_roles(
     selected_orchestrator, selected_subagent = pair
     if selected_orchestrator is None or selected_subagent is None:
         raise InvalidModel("Choose both an Orchestrator Model and a Subagent Model")
-    service._valid_model(selected_orchestrator)
-    service._valid_model(selected_subagent)
-    return selected_orchestrator, selected_subagent
+    return (
+        service._valid_model(selected_orchestrator),
+        service._valid_model(selected_subagent),
+    )
 
 
 def _runtime_settings(service, repo: str) -> Task:
