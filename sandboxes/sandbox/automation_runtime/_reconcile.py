@@ -10,6 +10,7 @@ from __future__ import annotations
 from sandbox.automations._models import issue_page_run, now_iso
 
 from ._publication import finalize_completion_comment
+from ._sink import RunSink
 
 
 def _comment_confirmed(store, run_id: str) -> bool:
@@ -20,27 +21,27 @@ def _comment_confirmed(store, run_id: str) -> bool:
     return bool(receipt and receipt.get("state") == "commented")
 
 
-def reconcile_original(executor, run, fence):
+def reconcile_original(sink: RunSink, run, fence):
     """Resolve the saved operation's PR first, then its completion comment."""
     target_id = getattr(run, "publication_id", None) or run.resume_of or run.id
-    original = executor.store.get_run(target_id)
-    receipt = executor.store.get_receipt(target_id)
+    original = sink.store.get_run(target_id)
+    receipt = sink.store.get_receipt(target_id)
     if not receipt:
         return None
     state = receipt.get("state")
     if state == "published":
         if issue_page_run(original):
             operation_id = original.publication_id or original.id
-            if not _comment_confirmed(executor.store, operation_id):
+            if not _comment_confirmed(sink.store, operation_id):
                 return finalize_completion_comment(
-                    executor, run, fence, original, receipt
+                    sink, run, fence, original, receipt
                 )
             try:
-                comment = executor.store.get_comment_receipt(operation_id)
+                comment = sink.store.get_comment_receipt(operation_id)
             except Exception:
                 comment = None
             if original.status != "completed":
-                executor.store.update_run(
+                sink.store.update_run(
                     original.id,
                     status="completed",
                     pr_url=receipt.get("pr_url"),
@@ -50,7 +51,7 @@ def reconcile_original(executor, run, fence):
                     failed_stage=None,
                     finished_at=now_iso(),
                 )
-        return executor._finish(
+        return sink.finish(
             run,
             fence,
             "completed",
@@ -59,9 +60,9 @@ def reconcile_original(executor, run, fence):
         )
     if state not in {"push_intent", "pr_intent", "needs_verification"}:
         return None
-    result = executor.github_factory(executor.factory_store, executor.store)
+    result = sink.publisher()
     if original is None:
-        return executor._finish(
+        return sink.finish(
             run,
             fence,
             "needs_verification",
@@ -71,7 +72,7 @@ def reconcile_original(executor, run, fence):
     if not guard:
         if state == "push_intent":
             return None
-        return executor._finish(
+        return sink.finish(
             run,
             fence,
             "needs_verification",
@@ -79,16 +80,16 @@ def reconcile_original(executor, run, fence):
         )
     # The PR was created before the receipt could be confirmed. Persist the
     # confirmation before doing anything else, then continue to the comment.
-    executor.store.receipt(target_id, "published", pr_url=guard)
+    sink.store.receipt(target_id, "published", pr_url=guard)
     if issue_page_run(original):
         return finalize_completion_comment(
-            executor,
+            sink,
             run,
             fence,
             original,
             {"state": "published", "pr_url": guard},
         )
-    return executor._finish(
+    return sink.finish(
         run,
         fence,
         "completed",

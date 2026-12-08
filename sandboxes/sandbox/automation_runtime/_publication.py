@@ -6,17 +6,17 @@ import json
 
 from sandbox.automations._models import issue_page_run, now_iso
 
-from ._attempt_support import log
 from ._orchestration import _status, subagent_threads
+from ._sink import RunSink
 from ._state import verification_tail
 
 
-def _delegation_blocker(executor, container, run, fence):
+def _delegation_blocker(sink: RunSink, container, run, fence):
     """Refuse publication while a delegated child is active or not integrated."""
     thread_id = getattr(run, "thread_id", None)
     if not thread_id:
         try:
-            thread_id = executor._load_meta(container).get("thread_id")
+            thread_id = sink.load_meta(container).get("thread_id")
         except Exception:
             thread_id = None
     if not thread_id:
@@ -31,13 +31,13 @@ def _delegation_blocker(executor, container, run, fence):
     waits = 0
     while any(_status(row) in {"running", "queued"} for row in children):
         waits += 1
-        if executor._remaining(run) <= 1 or waits > 30:
+        if sink.remaining(run) <= 1 or waits > 30:
             return (
                 "needs_verification",
                 "Delegated subagents are still active; no pull request was created",
             )
-        executor.sleep(min(2, max(0.05, executor._remaining(run))))
-        executor._check(run, fence)
+        sink.sleep(min(2, max(0.05, sink.remaining(run))))
+        sink.ensure_active(run, fence)
         try:
             children = subagent_threads(container, thread_id)
         except Exception:
@@ -54,7 +54,7 @@ def _delegation_blocker(executor, container, run, fence):
 
 
 def finalize_completion_comment(
-    executor,
+    sink: RunSink,
     run,
     fence,
     original,
@@ -74,7 +74,7 @@ def finalize_completion_comment(
         if verification is not None
         else getattr(original, "verification", None)
     ) or []
-    github = github or executor.github_factory(executor.factory_store, executor.store)
+    github = github or sink.publisher()
     try:
         result = github.publish_completion_comment(
             original, summary, verification, pr_url=pr_url
@@ -84,7 +84,7 @@ def finalize_completion_comment(
     if result.get("state") == "commented":
         comment_url = result.get("comment_url")
         if original.id != run.id:
-            executor.store.update_run(
+            sink.store.update_run(
                 original.id,
                 status="completed",
                 pr_url=pr_url,
@@ -96,7 +96,7 @@ def finalize_completion_comment(
                 failed_stage=None,
                 finished_at=now_iso(),
             )
-        return executor._finish(
+        return sink.finish(
             run,
             fence,
             "completed",
@@ -113,7 +113,7 @@ def finalize_completion_comment(
     )
     target = original if original.id != run.id else None
     if target is not None:
-        executor.store.update_run(
+        sink.store.update_run(
             target.id,
             status="partial",
             pr_url=pr_url,
@@ -124,7 +124,7 @@ def finalize_completion_comment(
             failed_stage="commenting",
             finished_at=now_iso(),
         )
-    return executor._finish(
+    return sink.finish(
         run,
         fence,
         "partial",
@@ -145,13 +145,13 @@ def _required_checks(task, run, final):
     return commands, False
 
 
-def verify_and_publish(executor, task, run, fence, container, github, base, final):
+def verify_and_publish(sink: RunSink, task, run, fence, container, github, base, final):
     """Run required checks before the trusted publisher may create a PR."""
     summary = str(final.get("summary", ""))[:1000]
     commands, repository_owned = _required_checks(task, run, final)
-    executor._persist(run, fence, status="checking", verification=[], failed_stage=None)
+    sink.persist(run, fence, status="checking", verification=[], failed_stage=None)
     if repository_owned and not commands:
-        return executor._finish(
+        return sink.finish(
             run,
             fence,
             "failed",
@@ -166,20 +166,19 @@ def verify_and_publish(executor, task, run, fence, container, github, base, fina
         )
     verification = []
     for argv in commands:
-        executor._check(run, fence)
+        sink.ensure_active(run, fence)
         result = container.stage(
             task.image_digest,
             argv,
-            timeout=executor._remaining(run),
-            check_cancel=lambda: executor._check(run, fence),
+            timeout=sink.remaining(run),
+            check_cancel=lambda: sink.ensure_active(run, fence),
         )
         row = {"command": argv, "exit_code": result.returncode}
         if repository_owned:
             row["source"] = "repository"
         verification.append(row)
-        executor._persist(run, fence, verification=verification)
-        log(
-            executor,
+        sink.persist(run, fence, verification=verification)
+        sink.log(
             run,
             fence,
             f"Verification {' '.join(argv)} exited {result.returncode}",
@@ -187,8 +186,8 @@ def verify_and_publish(executor, task, run, fence, container, github, base, fina
         if result.returncode:
             tail = verification_tail(result)
             if tail:
-                log(executor, run, fence, f"Verification output tail: {tail}")
-            return executor._finish(
+                sink.log(run, fence, f"Verification output tail: {tail}")
+            return sink.finish(
                 run,
                 fence,
                 "failed",
@@ -200,9 +199,9 @@ def verify_and_publish(executor, task, run, fence, container, github, base, fina
                 verification=verification,
                 failed_stage="checking",
             )
-    blocker = _delegation_blocker(executor, container, run, fence)
+    blocker = _delegation_blocker(sink, container, run, fence)
     if blocker is not None:
-        return executor._finish(
+        return sink.finish(
             run,
             fence,
             blocker[0],
@@ -211,32 +210,32 @@ def verify_and_publish(executor, task, run, fence, container, github, base, fina
             verification=verification,
             failed_stage="checking",
         )
-    bundle = executor._bundle(container, task.image_digest, run, fence, base)
+    bundle = sink.bundle(container, task.image_digest, run, fence, base)
     if not bundle:
-        return executor._finish(
+        return sink.finish(
             run,
             fence,
             "no_change",
             summary=summary or "Verification passed with no changes",
             verification=verification,
         )
-    executor._persist(run, fence, status="publishing", verification=verification)
-    executor._check(run, fence)
+    sink.persist(run, fence, status="publishing", verification=verification)
+    sink.ensure_active(run, fence)
     receipt = github.prepare_publication(
         run,
         bundle,
         base,
         summary or f"Automation: {task.name}",
         json.dumps(verification, separators=(",", ":")),
-        guard=lambda: executor._check(run, fence),
+        guard=lambda: sink.ensure_active(run, fence),
     )
     state = receipt.get("state")
     if state == "published":
         pr_url = receipt.get("pr_url")
-        executor._persist(run, fence, pr_url=pr_url, summary=summary)
+        sink.persist(run, fence, pr_url=pr_url, summary=summary)
         if issue_page_run(run):
             return finalize_completion_comment(
-                executor,
+                sink,
                 run,
                 fence,
                 run,
@@ -245,7 +244,7 @@ def verify_and_publish(executor, task, run, fence, container, github, base, fina
                 verification=verification,
                 github=github,
             )
-        return executor._finish(
+        return sink.finish(
             run,
             fence,
             "completed",
@@ -255,7 +254,7 @@ def verify_and_publish(executor, task, run, fence, container, github, base, fina
         )
     if state == "open_pr":
         if issue_page_run(run):
-            return executor._finish(
+            return sink.finish(
                 run,
                 fence,
                 "needs_decision",
@@ -268,7 +267,7 @@ def verify_and_publish(executor, task, run, fence, container, github, base, fina
                 verification=verification,
                 failed_stage="publishing",
             )
-        return executor._finish(
+        return sink.finish(
             run,
             fence,
             "skipped",
@@ -277,7 +276,7 @@ def verify_and_publish(executor, task, run, fence, container, github, base, fina
             verification=verification,
         )
     if state == "previously_closed":
-        return executor._finish(
+        return sink.finish(
             run,
             fence,
             "needs_decision",
@@ -286,7 +285,7 @@ def verify_and_publish(executor, task, run, fence, container, github, base, fina
             failed_stage="publishing",
         )
     if state == "needs_decision":
-        return executor._finish(
+        return sink.finish(
             run,
             fence,
             "needs_decision",
@@ -295,7 +294,7 @@ def verify_and_publish(executor, task, run, fence, container, github, base, fina
             failed_stage="publishing",
         )
     if state == "needs_verification":
-        return executor._finish(
+        return sink.finish(
             run,
             fence,
             "needs_verification",
@@ -303,7 +302,7 @@ def verify_and_publish(executor, task, run, fence, container, github, base, fina
             verification=verification,
             failed_stage="publishing",
         )
-    return executor._finish(
+    return sink.finish(
         run,
         fence,
         "failed",

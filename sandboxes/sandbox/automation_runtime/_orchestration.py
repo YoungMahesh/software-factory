@@ -12,6 +12,8 @@ import json
 from datetime import datetime, timezone
 from typing import Any
 
+from ._sink import RunSink
+
 _PHASES = {"discover", "implement", "verify"}
 
 
@@ -336,7 +338,7 @@ def build_snapshot(
 
 
 def capture_and_persist(
-    executor: Any,
+    sink: RunSink,
     container: Any,
     run: Any,
     thread_id: str,
@@ -346,12 +348,12 @@ def capture_and_persist(
     """Best-effort snapshot. A shell read failure must never fail the Automation Run."""
     try:
         shell = container.threads()
-        current = executor.store.get_run(run.id) or run
+        current = sink.current(run)
         snapshot = build_snapshot(shell, current, thread_id, projection)
-        executor._persist(current, fence, orchestration=snapshot)
+        sink.persist(current, fence, orchestration=snapshot)
     except Exception as exc:
         try:
-            executor._log(
+            sink.log(
                 run,
                 fence,
                 f"Orchestration snapshot unavailable: {type(exc).__name__}: {exc}",
@@ -425,7 +427,7 @@ def final_after_grace(container: Any, thread_id: str, t3_run: str, projection: d
     return projection, final
 
 
-def handle_terminal(executor: Any, container: Any, run: Any, thread_id: str, t3_run: str,
+def handle_terminal(sink: RunSink, container: Any, run: Any, thread_id: str, t3_run: str,
                     projection: dict[str, Any], outcome: Any, fence: int, selection: Any,
                     continuations: int) -> tuple[dict[str, Any], str, bool]:
     """Wait for delegated children and give the orchestrator one turn to finish.
@@ -442,20 +444,20 @@ def handle_terminal(executor: Any, container: Any, run: Any, thread_id: str, t3_
         return projection, t3_run, False
     wait_for_subagents(
         container, thread_id,
-        remaining=lambda: executor._remaining(run),
-        sleep=executor.sleep,
-        check=lambda: executor._check(run, fence),
+        remaining=lambda: sink.remaining(run),
+        sleep=sink.sleep,
+        check=lambda: sink.ensure_active(run, fence),
     )
     projection = container.projection(thread_id)
     outcome = inspect_attempt(projection, t3_run)
-    projection, final = final_after_grace(container, thread_id, t3_run, projection, executor.sleep)
+    projection, final = final_after_grace(container, thread_id, t3_run, projection, sink.sleep)
     if outcome.needs_input or final:
         return projection, t3_run, False
     if continuations >= 8 or selection is None:
         return projection, t3_run, False
     projection, t3_run = continue_parent(container, run, thread_id, selection, continuations + 1)
     try:
-        executor._save_meta(container, {"active_run_id": t3_run})
+        sink.save_meta(container, {"active_run_id": t3_run})
     except Exception:
         pass
     return projection, t3_run, True
