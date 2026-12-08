@@ -66,12 +66,23 @@ export default function IssueReviewedActions() {
   const [draft, setDraft] = useState<{ sessionId: string; text: string } | null>(
     null,
   );
+  const [bodyDraft, setBodyDraft] = useState<{
+    sessionId: string;
+    text: string;
+  } | null>(null);
   const reviewedComment = reviewedCloseComment(session);
   const comment =
     draft && draft.sessionId === session?.id ? draft.text : reviewedComment;
   const preview = updatePreview(session, issue);
   const update = reviewedUpdate(session);
-  const updateChanged = hasUpdateChange(session, issue);
+  const body =
+    bodyDraft && bodyDraft.sessionId === session?.id
+      ? bodyDraft.text
+      : (update.body ?? "");
+  const bodyChanged =
+    update.body !== null && body.trim() !== (issue?.body ?? "").trim();
+  const missingBody = update.body !== null && !body.trim();
+  const updateChanged = hasUpdateChange(session, issue) || bodyChanged;
   const ready = canApplyReviewedActions(session);
   const stale = isSessionStale(session);
   const receipts = [...(session?.action_receipts ?? [])];
@@ -93,7 +104,7 @@ export default function IssueReviewedActions() {
             action: "update" as const,
             expectedVersion: session.issue_version.fingerprint,
             ...(update.title !== null ? { title: update.title } : {}),
-            ...(update.body !== null ? { body: update.body } : {}),
+            ...(update.body !== null ? { body } : {}),
           };
     setConfirm(null);
     void workspace.applyAction(session.id, input);
@@ -203,12 +214,44 @@ export default function IssueReviewedActions() {
                       aria-label={`${item.field} update preview`}
                       className="mt-1 space-y-1"
                     >
-                      <p className="whitespace-pre-wrap break-words rounded-lg border border-error/20 bg-error/5 p-2 text-muted">
-                        {item.before || "(empty)"}
-                      </p>
-                      <p className="whitespace-pre-wrap break-words rounded-lg border border-success/20 bg-success/5 p-2">
-                        {item.after || "(empty)"}
-                      </p>
+                      <details className="rounded-lg border border-error/20 bg-error/5 p-2 text-muted">
+                        <summary className="cursor-pointer text-[11px] font-semibold uppercase tracking-wide text-error">
+                          Before
+                        </summary>
+                        <div className="mt-1 whitespace-pre-wrap break-words">
+                          {item.before || "(empty)"}
+                        </div>
+                      </details>
+                      {item.field === "body" ? (
+                        <label className="block space-y-1">
+                          <span className="text-[11px] font-semibold uppercase tracking-wide text-success">
+                            After (editable)
+                          </span>
+                          <textarea
+                            aria-label="Reviewed update body"
+                            className={`${field} min-h-64 font-mono text-xs`}
+                            value={body}
+                            onChange={(event) =>
+                              session &&
+                              setBodyDraft({
+                                sessionId: session.id,
+                                text: event.target.value,
+                              })
+                            }
+                          />
+                          <span className="block text-xs text-muted">
+                            This exact text is applied. Edit it before confirming
+                            if the reviewed wording needs a correction.
+                          </span>
+                        </label>
+                      ) : (
+                        <p className="whitespace-pre-wrap break-words rounded-lg border border-success/20 bg-success/5 p-2">
+                          <span className="mb-1 block text-[11px] font-semibold uppercase tracking-wide text-success">
+                            After
+                          </span>
+                          {item.after || "(empty)"}
+                        </p>
+                      )}
                     </dd>
                   </div>
                 ))}
@@ -226,7 +269,7 @@ export default function IssueReviewedActions() {
               type="button"
               className={primaryButton}
               aria-label="Update issue"
-              disabled={!updateChanged || actionBusy !== null}
+              disabled={!updateChanged || missingBody || actionBusy !== null}
               onClick={() => setConfirm("update")}
             >
               {actionBusy === "update" ? (
