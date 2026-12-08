@@ -60,7 +60,7 @@ def _opencode(entry: dict, prompt: str, store) -> str:
         if not api_key:
             raise WritingModelUnavailable(
                 "OpenCode Go sign-in is required for this Writing Model. Your draft is saved; "
-                "open the OpenCode Sign-in on the Providers page, or choose another Writing Model."
+                "open the OpenCode Sign-in in Settings → Providers, or choose another Writing Model."
             )
     return run_opencode(entry["model"], prompt, api_key=api_key, effort=_effort(entry))
 

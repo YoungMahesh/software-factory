@@ -48,7 +48,7 @@ export function CredentialsTransferCard() {
     <div id="settings-credentials-transfer" className="bg-surface-soft border border-hairline rounded-2xl p-4 sm:p-6 shadow-sm space-y-3 text-sm">
       <h4 className="text-base font-semibold text-ink">Credentials Transfer</h4>
       <p className="text-muted">Move Connections, Antigravity Sign-ins and the OpenCode Sign-in in a passphrase-encrypted file. Codex and Claude Sign-ins stay in Modal Volumes; the same Modal Profile can access them.</p>
-      <p className="text-muted">Antigravity Sign-ins are moved, not copied. After a successful import, remove them from Providers on the source Factory to avoid conflicting refresh tokens.</p>
+      <p className="text-muted">Antigravity Sign-ins are moved, not copied. After a successful import, remove them from Settings → Providers on the source Factory to avoid conflicting refresh tokens.</p>
       <div className="flex gap-3" aria-label="Credentials Transfer action">
         {(["export", "import"] as const).map((action) => (
           <button key={action} type="button" disabled={busy} aria-pressed={mode === action} className="underline text-ink"

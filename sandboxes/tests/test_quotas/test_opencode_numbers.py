@@ -161,7 +161,7 @@ def test_fetch_numbers_reads_the_usage_endpoint_with_the_key():
 
 
 @pytest.mark.parametrize("response,message", [
-    (httpx.Response(401, json={"error": KEY}), "OpenCode rejected the API key. Check the OpenCode Sign-in under Providers."),
+    (httpx.Response(401, json={"error": KEY}), "OpenCode rejected the API key. Check the OpenCode Sign-in in Settings → Providers."),
     (httpx.Response(403, text=KEY), "No active OpenCode Go subscription."),
     (httpx.Response(500, text=KEY), "OpenCode is unavailable."),
     (httpx.Response(429, text=KEY), "OpenCode is unavailable."),

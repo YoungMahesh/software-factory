@@ -12,7 +12,7 @@ export interface ChecklistFeature {
 /** What the rules read. Each slice that adds a module with checklist-relevant state adds it here. */
 export interface ChecklistFacts {
   hostConfig: HostConfigState;
-  modalProfiles: ModalProfilesState;
+  modalProfiles: Pick<ModalProfilesState, "profiles" | "defaultName" | "status">;
   toolsReport: ToolsReportState;
 }
 

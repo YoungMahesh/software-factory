@@ -18,8 +18,8 @@ PING_MODEL = "mimo-v2.6-flash"
 SESSION_ID = "factory-quota-refresher"  # OpenCode asks clients to send a stable session header.
 PING_TIMEOUT = httpx.Timeout(60.0, connect=5.0)
 
-NO_SIGN_IN = "No OpenCode Sign-in is saved. Add one under Providers."
-REJECTED = "OpenCode rejected the API key. Check the OpenCode Sign-in under Providers."
+NO_SIGN_IN = "No OpenCode Sign-in is saved. Add one in Settings → Providers."
+REJECTED = "OpenCode rejected the API key. Check the OpenCode Sign-in in Settings → Providers."
 NO_SUBSCRIPTION = "No active OpenCode Go subscription."
 EXHAUSTED = "OpenCode reports the allowance is exhausted."
 UNAVAILABLE = "OpenCode is unavailable."

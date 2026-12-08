@@ -31,6 +31,7 @@ import {
   HostConfigRemoveResponseSchema,
   HostConfigViewSchema,
   StoredModalProfilesViewSchema,
+  ModalLoginAttemptSchema,
   T3PairingLinkEntrySchema,
 } from "../src/index";
 
@@ -296,6 +297,22 @@ describe("@dashboard/types Zod contracts", () => {
     expect(view.profiles[0]).not.toHaveProperty("token_secret");
     expect(StoredModalProfilesViewSchema.parse({ profiles: [], default: null }).default).toBeNull();
     expect(StoredModalProfilesViewSchema.safeParse({ profiles: [{ name: "work" }], default: null }).success).toBe(false);
+  });
+
+  it("parses a Modal browser sign-in attempt and refuses an unknown status", () => {
+    const attempt = ModalLoginAttemptSchema.parse({
+      id: "attempt-1",
+      name: "work",
+      mode: "replace",
+      status: "waiting",
+      url: "https://modal.com/token-flow/tf-test",
+      error: null,
+      expires_at: "2026-12-08T11:00:00Z",
+      workspace: null,
+    });
+    expect(attempt.status).toBe("waiting");
+    expect(attempt).not.toHaveProperty("token_secret");
+    expect(ModalLoginAttemptSchema.safeParse({ ...attempt, status: "odd" }).success).toBe(false);
   });
 
   it("parses the Local Factory tool report and refuses an unknown status", () => {

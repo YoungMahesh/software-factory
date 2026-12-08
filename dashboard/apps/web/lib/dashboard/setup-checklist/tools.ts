@@ -1,6 +1,7 @@
 import type { ChecklistFeature, ChecklistFacts, ChecklistRule } from "./index";
+import { providerTabHref } from "@/lib/provider-links";
 
-const action = { label: "Open Providers", href: "/providers" };
+const action = { label: "Open Providers", href: providerTabHref("codex") };
 
 /** The provider CLIs the Local Factory runner reports, and what each blocks (ADR 0131, decision 4). */
 const PROVIDER_TOOLS: ReadonlyArray<{ name: string; title: string; blocks: ChecklistFeature }> = [

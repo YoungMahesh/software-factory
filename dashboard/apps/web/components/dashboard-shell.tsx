@@ -6,7 +6,6 @@ import { usePathname } from "next/navigation";
 import {
   ArrowUpRight,
   Gauge,
-  KeyRound,
   BookOpen,
   Check,
   CheckSquare,
@@ -102,7 +101,6 @@ function ShellFrame({ children, externalLinks = [] }: DashboardShellProps) {
   const pendingDecisionCount = decisions.filter((item) => item.state === "pending").length;
 
   const navItems = [
-    { href: "/providers", label: "Providers", count: null, Icon: KeyRound, id: "nav-tab-providers" },
     { href: "/quotas", label: "Quotas", count: null, Icon: Gauge, id: "nav-tab-quotas" },
     { href: "/usage", label: "Usage", count: null, Icon: TrendingUp, id: "nav-tab-usage" },
     { href: "/automations", label: "Automations", count: null, Icon: Workflow, id: "nav-tab-automations" },

@@ -128,6 +128,9 @@ class RuntimeExecutor:
             self._persist(run, fence, status="preparing", container_id=existing.get("Id") if existing else container.name,
                           workspace_path=str(container.workspace), branch=meta["branch"], base_commit=base)
             if issue_page_run(run) and not recovering and not run.resume_of:
+                # The checkout is created by the host process; hand it to the
+                # container's unprivileged user before the bootstrap writes into it.
+                container.make_accessible()
                 bootstrapped = container.stage(
                     task.image_digest,
                     ["repo-bootstrap", "--directory", "/workspace", "--include", "python"],

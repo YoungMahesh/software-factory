@@ -1,6 +1,6 @@
 # Merge Provider Sign-ins into One Providers Section
 
-**Status**: Accepted (Amends [ADR 0108](0108-dashboard-codex-profile-login.md), [ADR 0113](0113-dashboard-claude-profile-login.md), and [ADR 0120](0120-factory-dashboard-antigravity-login.md) for dashboard naming and routes; their decisions about login behavior stand).
+**Status**: Accepted (Amends [ADR 0108](0108-dashboard-codex-profile-login.md), [ADR 0113](0113-dashboard-claude-profile-login.md), and [ADR 0120](0120-factory-dashboard-antigravity-login.md) for dashboard naming and routes; their decisions about login behavior stand). **Amended** by the [Providers location amendment](#amendment-providers-lives-in-factory-settings-2026-12-08) below.
 
 The Factory Dashboard's three provider pages (Codex Profiles, Claude Profiles, Antigravity Profiles) become one **Providers** section: a single page with one tab per Provider, selected by the URL query `/providers?provider=codex|claude|antigravity` (default `codex`). Each saved provider login is now a **Sign-in**, and the word "profile" means only a **Modal Profile**. This is a change of structure and vocabulary; no login, reservation, or credential behavior changes.
 
@@ -34,3 +34,20 @@ The three pages also shared one shape (a list of saved logins, each with a statu
 - `?profile=` keeps meaning the Modal Profile everywhere it is used; `?provider=` selects the tab. The two never overlap.
 - Backend HTTP paths (`/api/codex-admin`, `/api/claude-admin`, `/api/antigravity-admin`, `/api/codex/profiles`, `/api/claude/profiles`), Python modules (`profile_pool`, `claude_login`, and so on), environment variables (`CODEX_PROFILE_VOLUME_PREFIX`, `CLAUDE_PROFILE_VOLUME_PREFIX`), Modal Volume names, the in-sandbox `codexprofile` and `claudeprofile` commands, and JSON wire field names (`profiles`, `profile`, `accounts`) intentionally keep the old words. Renaming them would break running sandboxes and older clients for no operator-visible gain.
 - Existing ADR text stays as history and keeps the old terms. [ADR 0117](0117-profile-pool-behind-provider-adapters.md)'s "Profile Pool" is now the Sign-in Pool, and its module stays `sandbox/profile_pool/`. [ADR 0124](0124-remove-test-credential-volumes.md) uses the new vocabulary.
+
+## Amendment: Providers lives in Factory Settings (2026-12-08)
+
+**Status**: Accepted and implemented. Amends decision 1's location and the first Consequences bullet; the tab structure, the **Sign-in** vocabulary, and every credential and reservation behavior above stand.
+
+Operators manage external accounts in settings, and the Factory Dashboard already has a Settings area with an **Integrations** group. Moving the Provider tabs there puts Sign-ins beside Connections, where an operator expects to find them, and removes a top-level navigation entry that only held credentials.
+
+1. **One Settings section.** **Factory Settings → Integrations → Providers** renders the existing Provider tabs, the same Sign-in pages, and the Codex Device Sign-ins section. The tab registry, tab order, default (`codex`), and the Modal Profile rules do not change.
+2. **Canonical URLs move.** The tab URL becomes `/settings?section=providers&provider=codex|claude|antigravity|opencode|host`, with `codex` as the default. Navigation, in-dashboard links, Setup Checklist actions, and the docs use this URL.
+3. **Old bookmarks keep working.** `/providers` (with an optional `?provider=`) redirects to the matching Settings tab. This does not reopen the old `/codex-profiles`, `/claude-profiles`, or `/antigravity-profiles` routes, which remain removed without redirects.
+4. **Credential scope is unchanged.** Codex B and Claude B remain reserved for the Quota Refresher; A/C serve sandboxes; Antigravity, OpenCode, and Factory Host Sign-ins remain host-wide. The header Modal Profile selector is hidden on the host-wide tabs exactly as before.
+
+### Consequences
+
+- The top-level **Providers** navigation entry is gone; the **Settings** entry owns the section.
+- Search settings indexes each Provider tab and its Sign-ins, so "Codex", "Antigravity", "device sign-in", and "OpenCode" still reach the section.
+- Backend routes, Host Configuration keys, Python modules, credential stores, and wire fields are unchanged.

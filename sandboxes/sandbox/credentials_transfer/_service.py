@@ -13,7 +13,7 @@ KIND = "software-factory-credentials-transfer"
 SCHEMA_VERSION = 1
 ANTIGRAVITY_WARNING = (
     "Antigravity Sign-ins are moved, not copied. Two Factories that share one refresh token may conflict, so remove "
-    "these Sign-ins from the source Factory (Providers, Antigravity) now that they are here."
+    "these Sign-ins from the source Factory (Settings → Providers, Antigravity) now that they are here."
 )
 
 

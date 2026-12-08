@@ -7,8 +7,9 @@ import { ProviderSignInsPage } from "@/components/provider-sign-ins-page";
 import { DeviceSignInsSection } from "@/components/device-sign-ins-section";
 import { useProviderManifest } from "@/hooks/use-provider-manifest";
 import { PROVIDER_UI, type ProviderUi } from "@/components/provider-ui";
+import { isProvidersSection } from "@/lib/provider-links";
 
-export const PROVIDERS_PATH = "/providers";
+export { providerTabHref } from "@/lib/provider-links";
 
 export interface ProviderTab {
   /** Value of the `?provider=` query parameter that selects this tab. */
@@ -44,18 +45,15 @@ export function resolveProviderTab(value: string | null | undefined): ProviderTa
   return PROVIDER_TABS.find((tab) => tab.id === value) ?? PROVIDER_TABS[0];
 }
 
-export function providerTabHref(id: string): string {
-  return `${PROVIDERS_PATH}?provider=${encodeURIComponent(id)}`;
-}
-
 export function useActiveProviderTab(): ProviderTab {
   return resolveProviderTab(useSearchParams().get("provider"));
 }
 
 function HideOnHostWideProviders({ children }: { children: ReactNode }) {
   const pathname = usePathname();
+  const section = useSearchParams().get("section");
   const tab = useActiveProviderTab();
-  return pathname === PROVIDERS_PATH && tab.hostWide ? null : <>{children}</>;
+  return isProvidersSection(pathname, section) && tab.hostWide ? null : <>{children}</>;
 }
 
 /** Renders its children wherever a Modal Profile applies: everywhere except a host-wide provider tab. */
