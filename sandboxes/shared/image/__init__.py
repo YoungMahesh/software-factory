@@ -97,6 +97,8 @@ from ._tools import (
     REMOTE_T3_USAGE_ROOTS,
     REMOTE_T3_USAGE_SLIM,
     REMOTE_WRITING_MODEL,
+    LOCAL_WORKTREE_VENV,
+    REMOTE_WORKTREE_VENV,
     restore_refresh_files,
 )
 from ._versions import (
@@ -119,6 +121,7 @@ from ._versions import (
     T3_SHA256,
     T3_TAR_URL,
     T3_VERSION,
+    YQ_VERSION,
 )
 from ._volumes import (
     DEFAULT_T3_USAGE_VOLUME,
@@ -167,6 +170,8 @@ __all__ = [
     "LOCAL_T3_USAGE_SLIM",
     "LOCAL_T3_WRAPPER",
     "LOCAL_WRITING_MODEL",
+    "LOCAL_WORKTREE_VENV",
+    "REMOTE_WORKTREE_VENV",
     "NODE_MAJOR",
     "OPTIONAL_LAYERS",
     "OPTIONAL_LAYER_IDS",
@@ -226,6 +231,7 @@ __all__ = [
     "T3_VERSION",
     "UV_TOOL_BIN_DIR",
     "UV_TOOL_DIR",
+    "YQ_VERSION",
     "add_local_files_if_present",
     "base_image",
     "build_sandbox_image",
