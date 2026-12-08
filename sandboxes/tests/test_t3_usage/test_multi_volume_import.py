@@ -8,6 +8,8 @@ from pathlib import Path
 import sqlite3
 from types import SimpleNamespace
 
+import pytest
+
 from sandbox.t3_usage import (
     T3UsageStore,
     import_modal_volumes,
@@ -45,10 +47,11 @@ def _make_sqlite_bytes(statements: list[str], tmp_dir: Path, name: str) -> bytes
     return path.read_bytes()
 
 
-def _entry(tokens: int, provider: str = "codex", day: str = "2026-12-06") -> dict:
+def _entry(tokens: int, provider: str = "codex", *, stamp: int = 1796385600) -> dict:
+    """A T3 v17 scan-cache entry, where `r[0]` is the bucket time in epoch-ms and `r[3]` the input tokens."""
     return {
-        "s": 1, "m": 1, "p": provider,
-        "r": [[tokens, 0, 0, tokens, 0, 0, tokens, 0, day, 0.15, 0]],
+        "s": 1, "m": stamp * 1000, "p": provider,
+        "r": [[stamp * 1000, 0, 0, tokens, 0, 0, tokens, 0, f"msg-{stamp}-{tokens}", None, 0, None]],
         "t": [], "mr": 0, "o": 1, "gl": 0, "gh": 0, "cs": None,
     }
 
@@ -169,19 +172,23 @@ def test_import_modal_volumes_merges_multi_profile_collisions_without_mutating_s
         assert db.execute("SELECT idx FROM steps").fetchall() == [(2,)]
 
 
-def test_import_usage_dirs_and_verify_with_t3_binary_and_cli(tmp_path):
+@pytest.mark.skipif(not t3_usage_harness.T3_BINARY.is_file(), reason="T3 binary is not installed")
+def test_import_usage_dirs_and_verify_with_t3_binary_and_cli(tmp_path, capsys):
     src_a = tmp_path / "export-a"
     src_b = tmp_path / "export-b"
     for src, root_prefix, fname, tokens in (
         (src_a, "/root/.codex/sessions/2026/12/06", "rollout-a.jsonl", 120),
         (src_b, "/root/.claude/projects/proj", "chat-b.jsonl", 340),
     ):
+        provider = "codex" if "codex" in root_prefix else "claude"
         (src / "cache").mkdir(parents=True)
         (src / ".usage-layout").write_text("records-1\n")
         (src / "cache/usage-scan-cache-v17.json").write_text(json.dumps({
             "version": 17,
-            "files": {f"{root_prefix}/{fname}": _entry(tokens, "codex" if "codex" in root_prefix else "claude")},
-            "sources": {},
+            "files": {f"{root_prefix}/{fname}": _entry(tokens, provider)},
+            # T3 ignores cached files whose source is unrecorded, which made the old
+            # verification compare two empty result sets and double the T3 scans.
+            "sources": {f"{provider}\0{root_prefix}": {"dir": root_prefix, "volumeId": ""}},
             "models": ["gpt-5"],
             "sessions": [fname],
         }))
@@ -193,6 +200,9 @@ def test_import_usage_dirs_and_verify_with_t3_binary_and_cli(tmp_path):
         "--from-dir", str(src_a),
         "--from-dir", str(src_b),
     ]) == 0
+    imported = json.loads(capsys.readouterr().out)
+    assert imported["verification"]["matched"] is True
+    assert imported["verification"]["modes"]["default"]["expected_keys"] > 0
     assert (host_data / "t3-usage/cache/usage-scan-cache-v17.json").is_file()
     assert cli_main([
         "verify",
@@ -200,6 +210,9 @@ def test_import_usage_dirs_and_verify_with_t3_binary_and_cli(tmp_path):
         "--from-dir", str(src_a),
         "--from-dir", str(src_b),
     ]) == 0
+    verified = json.loads(capsys.readouterr().out)
+    assert verified["matched"] is True
+    assert verified["modes"]["default"]["expected_keys"] > 0
 
     # Verify profile:volume parsing helper and --all-profiles expansion against real profile dict shape.
     specs = resolve_profile_volume_specs(["prof1:vol1", "vol2"], ["prof2"])
