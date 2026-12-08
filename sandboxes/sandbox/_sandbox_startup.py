@@ -73,6 +73,7 @@ INSTALL_DEFAULTS = """
 import json
 import os
 from pathlib import Path
+import shlex
 import shutil
 import sys
 
@@ -84,6 +85,21 @@ for name, value in json.loads(sys.argv[1]).items():
     temporary.write_text(text, encoding='utf-8')
     temporary.chmod(mode)
     temporary.replace(path)
+opencode_env_path = os.environ.get('OPENCODE_ENV_PATH')
+if opencode_env_path:
+    opencode_env = Path(opencode_env_path)
+    opencode_names = ('OPENCODE_GO_API_KEY', 'EXA_API_KEY', 'CONTEXT7_API_KEY')
+    opencode_values = {}
+    for opencode_name in opencode_names:
+        opencode_value = os.environ.get(opencode_name, '').strip()
+        if opencode_value and '\\n' not in opencode_value:
+            opencode_values[opencode_name] = opencode_value
+    if opencode_values:
+        opencode_env.parent.mkdir(parents=True, exist_ok=True)
+        opencode_env.write_text(''.join(f'{name}={shlex.quote(value)}\\n' for name, value in opencode_values.items()), encoding='utf-8')
+        opencode_env.chmod(0o600)
+    else:
+        opencode_env.unlink(missing_ok=True)
 if os.environ.get('RESUME_SNAPSHOT') == '1' and not (Path('/opt/t3/t3').is_file() or shutil.which('t3')):
     for name in (
         'ENABLE_T3', 'ENABLE_BROWSER', 'ENABLE_T3_PERSISTENCE', 'T3_PORT',

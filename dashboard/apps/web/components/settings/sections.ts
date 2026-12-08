@@ -145,6 +145,24 @@ export const SETTINGS_SECTIONS: readonly SettingsSectionMeta[] = [
     description: "Credentials the factory uses for external services. They are never shown again after saving.",
     entries: [
       {
+        id: "settings-opencode",
+        label: "OpenCode, Exa, and Context7",
+        description: "OpenCode Go, Exa web search, and Context7 credentials used by new sandboxes and snapshot restores.",
+        keywords: ["opencode", "exa", "context7", "web", "search", "mcp", "api key"],
+      },
+      {
+        id: "settings-exa",
+        label: "Exa API key",
+        description: "Native Exa web search in OpenCode.",
+        keywords: ["exa", "web", "search", "api key", "mcp"],
+      },
+      {
+        id: "settings-context7",
+        label: "Context7 API key",
+        description: "Context7 MCP documentation lookups in OpenCode.",
+        keywords: ["context7", "documentation", "docs", "mcp", "api key"],
+      },
+      {
         id: "settings-modal-profiles",
         label: "Modal Profiles",
         description: "Modal workspaces and tokens sandboxes run in.",
@@ -271,6 +289,10 @@ const HASH_TO_SECTION: Record<string, SettingsSectionId> = {
   "settings-issue-improvement": "prompts",
   "settings-host-defaults": "host-defaults",
   "settings-connections": "connections",
+  "settings-opencode": "connections",
+  "settings-opencode-go": "connections",
+  "settings-exa": "connections",
+  "settings-context7": "connections",
   "settings-modal-profiles": "connections",
   "settings-github-access": "connections",
   "settings-cloudflare-tunnel": "connections",

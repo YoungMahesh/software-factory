@@ -80,6 +80,27 @@ def test_a_failed_tool_write_prevents_service_start(tmp_path):
     assert not marker.exists()
 
 
+def test_installer_reconciles_opencode_credentials_from_the_launch_environment(tmp_path):
+    target = tmp_path / "opencode.env"
+    target.write_text("OPENCODE_GO_API_KEY=captured\nEXA_API_KEY=captured\n")
+    base = {"PATH": os.environ.get("PATH", "/bin:/usr/bin"), "OPENCODE_ENV_PATH": str(target)}
+    first = subprocess.run(
+        [sys.executable, "-c", INSTALL_DEFAULTS, "{}", sys.executable, "-c", "pass"],
+        capture_output=True, text=True,
+        env={**base, "OPENCODE_GO_API_KEY": "current-go", "CONTEXT7_API_KEY": "current-context7"},
+    )
+    assert first.returncode == 0, first.stderr
+    assert target.read_text() == "OPENCODE_GO_API_KEY=current-go\nCONTEXT7_API_KEY=current-context7\n"
+    assert target.stat().st_mode & 0o777 == 0o600
+
+    second = subprocess.run(
+        [sys.executable, "-c", INSTALL_DEFAULTS, "{}", sys.executable, "-c", "pass"],
+        capture_output=True, text=True, env=base,
+    )
+    assert second.returncode == 0, second.stderr
+    assert not target.exists()
+
+
 def test_the_reinstalled_tool_follows_the_marker_layout(tmp_path):
     """The installed copy, not a test import, runs against a marker volume holding old-layout inputs."""
     assert _install(tmp_path, restore_refresh_files()).returncode == 0

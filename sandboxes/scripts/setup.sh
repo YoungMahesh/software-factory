@@ -93,18 +93,43 @@ if profiles:
 fi
 
 if [ "$SETUP_T3" = true ]; then
-    if [ -n "${OPENCODE_GO_API_KEY:-}" ]; then
-        mkdir -p ~/.config/opencode
-        cat << EOF > ~/.config/opencode/opencode.env
-OPENCODE_GO_API_KEY=$OPENCODE_GO_API_KEY
-EOF
-        chmod 600 ~/.config/opencode/opencode.env
+    # Rewrite the OpenCode credentials from the current launch rather than appending, so a snapshot's captured copy is
+    # replaced, or removed when the current Settings have no value (ADR 0126 amendment).
+    python3 - <<'PY'
+import os
+import shlex
+from pathlib import Path
 
-        if [ -w /etc/environment ]; then
-            grep -qxF "OPENCODE_GO_API_KEY=$OPENCODE_GO_API_KEY" /etc/environment 2>/dev/null || echo "OPENCODE_GO_API_KEY=$OPENCODE_GO_API_KEY" >> /etc/environment
-        fi
-        grep -qxF "export OPENCODE_GO_API_KEY=\"$OPENCODE_GO_API_KEY\"" ~/.bashrc 2>/dev/null || echo "export OPENCODE_GO_API_KEY=\"$OPENCODE_GO_API_KEY\"" >> ~/.bashrc
-    fi
+names = ("OPENCODE_GO_API_KEY", "EXA_API_KEY", "CONTEXT7_API_KEY")
+values = {}
+for name in names:
+    value = os.environ.get(name, "").strip()
+    if value and "\n" not in value:
+        values[name] = value
+
+env_file = Path.home() / ".config" / "opencode" / "opencode.env"
+env_file.parent.mkdir(parents=True, exist_ok=True)
+if values:
+    env_file.write_text("".join(f"{name}={shlex.quote(value)}\n" for name, value in values.items()))
+    env_file.chmod(0o600)
+else:
+    env_file.unlink(missing_ok=True)
+
+bashrc = Path.home() / ".bashrc"
+if bashrc.is_file() or values:
+    prefixes = tuple(f"export {name}=" for name in names)
+    kept = [line for line in (bashrc.read_text().splitlines() if bashrc.is_file() else []) if not line.startswith(prefixes)]
+    kept.extend(f"export {name}={shlex.quote(value)}" for name, value in values.items())
+    bashrc.write_text("\n".join(kept) + "\n")
+
+# /etc/environment feeds login shells, not the T3 service. Leave a test HOME alone.
+environment = Path("/etc/environment")
+if Path.home() == Path("/root") and environment.is_file() and os.access(environment, os.W_OK):
+    prefixes = tuple(f"{name}=" for name in names)
+    kept = [line for line in environment.read_text().splitlines() if not line.startswith(prefixes)]
+    kept.extend(f"{name}={shlex.quote(value)}" for name, value in values.items())
+    environment.write_text("\n".join(kept) + "\n")
+PY
 fi
 
 if [ "$SETUP_T3" = true ]; then

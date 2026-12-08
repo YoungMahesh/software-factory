@@ -104,6 +104,10 @@ describe("Factory Settings section registry, routing, and search", () => {
     expect(resolveSettingsSection(null, "#settings-writing-model")).toBe("general");
     expect(resolveSettingsSection(null, "#settings-subagent-model")).toBe("general");
     expect(resolveSettingsSection(null, "#settings-connections")).toBe("connections");
+    expect(resolveSettingsSection(null, "#settings-opencode")).toBe("connections");
+    expect(resolveSettingsSection(null, "#settings-opencode-go")).toBe("connections");
+    expect(resolveSettingsSection(null, "#settings-exa")).toBe("connections");
+    expect(resolveSettingsSection(null, "#settings-context7")).toBe("connections");
     expect(resolveSettingsSection(null, "#settings-modal-profiles")).toBe("connections");
     expect(resolveSettingsSection(null, "#settings-model-fallback")).toBe("model-fallback");
     expect(resolveSettingsSection(null, "#settings-quota-refresher")).toBe("quota-refresher");
@@ -127,6 +131,14 @@ describe("Factory Settings section registry, routing, and search", () => {
     const tunnel = filterSettingsSections("tunnel");
     expect(tunnel.map((r) => r.section.id)).toEqual(["connections"]);
     expect(tunnel[0].matchingEntries.map((e) => e.id)).toEqual(["settings-cloudflare-tunnel"]);
+
+    const exa = filterSettingsSections("exa");
+    expect(exa.map((r) => r.section.id)).toEqual(["connections"]);
+    expect(exa[0].matchingEntries.map((e) => e.id)).toEqual(["settings-opencode", "settings-exa"]);
+
+    const context7 = filterSettingsSections("context7");
+    expect(context7.map((r) => r.section.id)).toEqual(["connections"]);
+    expect(context7[0].matchingEntries.map((e) => e.id)).toEqual(["settings-opencode", "settings-context7"]);
 
     const fallback = filterSettingsSections("fallback");
     expect(fallback.map((r) => r.section.id)).toEqual(["orchestration", "model-fallback", "backup-transfer"]);
@@ -313,5 +325,17 @@ describe("Host Defaults section", () => {
     expect(connectionsHtml).toContain('href="/providers"');
     const backupHtml = render(freshHost(), { section: "backup-transfer" });
     expect(backupHtml).toMatch(/id="settings-backup-transfer"[\s\S]*Re-enter dashboard password/);
+  });
+
+  it("manages OpenCode, Exa, and Context7 under Connections", () => {
+    const html = render(freshHost(), { section: "connections" });
+    expect(html).toContain('id="settings-opencode"');
+    expect(html).toContain("OpenCode, Exa, and Context7");
+    expect(html).toContain('id="settings-exa-api-key"');
+    expect(html).toContain('id="settings-context7-api-key"');
+    expect(html).toContain("Connect Context7");
+    expect(html).toContain('id="opencode-key"');
+    expect(html).toContain("Open Exa API keys");
+    expect(html).toContain("Open Context7 dashboard");
   });
 });

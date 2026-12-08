@@ -2,6 +2,8 @@
 
 **Status**: Accepted; implemented by the Host Configuration migration (S0–S7). Supersedes the "single `.env` is the sole source of truth" decision of [ADR 0053](0053-consolidate-secrets-to-single-dotenv-and-retire-legacy-staging.md), the `.env.example` documentation rules of [ADR 0054](0054-codebase-de-hardcoding-and-parameterization.md) (`MODAL_SANDBOX_TUNNEL_DOMAIN`) and [ADR 0074](0074-configurable-sandbox-timezone-and-git-localization.md) (`DEFAULT_TIMEZONE`), and the rule in [ADR 0092](0092-host-sandbox-dashboard-on-base-domain.md) that `MODAL_SANDBOX_ENDPOINT_URL` and `SANDBOX_DASHBOARD_UPSTREAM` stay in the root `.env`. Extends the import-once pattern of [ADR 0120](0120-factory-dashboard-antigravity-login.md) and [ADR 0126](0126-factory-dashboard-opencode-sign-in.md) to every runtime value, and amends [ADR 0037](0037-git-history-secret-sanitization-and-oauth-parameterization.md) for the Antigravity OAuth client. The bodies of those ADRs are unchanged.
 
+**Amended by**: the OpenCode Connections amendment below (decision 14 and the Providers placement).
+
 The Factory Dashboard becomes the place where an operator configures the factory. Every value that the running Factory Backend consumes moves out of `.env` into a host-held store managed in Factory Settings. `.env` shrinks to the **Bootstrap Configuration**: only what is needed to deploy a Factory Host and reach its dashboard the first time. Existing hosts import their current values once and then use the dashboard.
 
 ## Decisions
@@ -55,3 +57,13 @@ Stacked pull requests, in this order: S0 in-process quota timer ([ADR 0131](0131
 - Whether the Resource Plane server's own admin token is the same value as `RESOURCE_PLANE_ADMIN_TOKEN`.
 - Whether GitHub's scanner or a downstream scanner also detects the values once the fragments are joined in a built artifact. The fragments are not joined in the repository, so repository scanning is not expected to flag them.
 - Whether the `--remote` CLI path reads the Codex and Claude status secrets, which decides whether generating them on the host is enough. **Resolved in S4a: it does not.** `modal-sandbox --remote` only posts the launch request to the Factory Backend, which mints each sandbox's status token itself, so generating the secrets on the host is enough. Only a local launch without `--remote` (contributor-only, decision 12) still reads them from the environment.
+
+## Amendment: OpenCode credentials under Connections
+
+**Status**: Accepted. Amends decision 14 (the Factory Settings layout) and its "Provider Sign-ins stay on Providers" placement.
+
+The OpenCode Go key, the Exa API key, and the Context7 API key are edited together under **Settings → Connections → OpenCode**. The OpenCode tab on Providers links to that panel; Codex, Claude, and Antigravity Sign-ins stay on Providers. The Go key keeps its existing Sign-in store and verification. Exa and Context7 are secret Connections (`exa_api_key`, `context7_api_key`) in the same Host Configuration registry as the other Connections: they are masked, support save, replace, and remove, seed once from `EXA_API_KEY` and `CONTEXT7_API_KEY`, and travel with Credentials Transfer.
+
+The panel is one place because all three credentials feed the same OpenCode process in a Development Sandbox. This is a deliberate exception to decision 14's placement rule: the split is by consumer (OpenCode), not by service. The Host Configuration key table gains a `connections` section so the environment reference names the right place.
+
+Context7 supports **Connect**: on first use Factory registers one public OAuth client at Context7's `registration_endpoint` (named "Software Factory"), starts the device flow, and exchanges the approved access token for an API key at Context7's dashboard API. The key is stored as `context7_api_key`; the client id is host state, not a secret. Factory uses native Exa web search as its only Exa surface and does not run the Exa MCP server, whose `web_search_exa` and `web_fetch_exa` duplicated `websearch` and `webfetch`. Exa keeps the paste field and a link because its browser sign-in authorizes that MCP server without returning a native-search API key. OpenCode Console sign-in returns an OAuth access token with a single-use refresh token, so it also keeps the paste field. Those two automatic flows remain unresolved rather than shipping a credential that expires or cannot be renewed.

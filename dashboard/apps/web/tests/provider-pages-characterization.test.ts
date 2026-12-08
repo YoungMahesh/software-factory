@@ -31,4 +31,10 @@ describe("Providers route markup before the provider registry refactor", () => {
   it.each(["codex", "claude", "antigravity", "opencode", "host"])("renders the %s tab", (id) => {
     expect(render(`provider=${id}`)).toMatchSnapshot();
   });
+
+  it("sends OpenCode credentials to Settings -> Connections", () => {
+    const html = render("provider=opencode");
+    expect(html).toContain("Manage OpenCode credentials");
+    expect(html).toContain('href="/settings?section=connections#settings-opencode"');
+  });
 });

@@ -105,3 +105,11 @@ def github_token(value: str) -> str:
     if any(char.isspace() for char in value):
         raise Rejected("A GitHub token has no spaces. Paste only the token.")
     return value
+
+
+def api_key(value: str) -> str:
+    """One printable ASCII token, so a key can be sent as an HTTP header value."""
+    value = _single_line(value, "an API key", 512)
+    if not value.isascii() or any(char.isspace() for char in value):
+        raise Rejected("An API key has no spaces. Paste only the key.")
+    return value

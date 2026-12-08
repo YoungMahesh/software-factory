@@ -129,11 +129,7 @@ opencode:
         extensions: [.ts, .tsx, .js, .jsx, .json, .css, .md]
         command: [pnpm, exec, prettier, --write, $FILE]
     mcp:
-      exa:
-        type: remote
-        url: https://mcp.exa.ai/mcp
-        headers: {x-api-key: "{env:EXA_API_KEY}"}
-        enabled: true
+      # Exa is used only by the native websearch above; there is no Exa MCP server competing with it.
       context7:
         type: remote
         url: https://mcp.context7.com/mcp

@@ -1,6 +1,6 @@
 # Factory Dashboard OpenCode Sign-in
 
-**Status**: Accepted and implemented in this branch, including the amendment on quota observation and pings below. Extends [ADR 0020](0020-opencode-go-provider-and-target-project-prerequisite.md), follows the host-held precedent of [ADR 0120](0120-factory-dashboard-antigravity-login.md), adds an OpenCode tab to the Providers section of [ADR 0125](0125-merge-provider-sign-ins-into-providers.md), and gives the OpenCode Ping Setting of [ADR 0127](0127-configurable-quota-refresher-settings.md) an effect. The bodies of those ADRs are unchanged.
+**Status**: Accepted and implemented in this branch, including the amendments on quota observation and pings, and on snapshot credentials, below. Extends [ADR 0020](0020-opencode-go-provider-and-target-project-prerequisite.md), follows the host-held precedent of [ADR 0120](0120-factory-dashboard-antigravity-login.md), adds an OpenCode tab to the Providers section of [ADR 0125](0125-merge-provider-sign-ins-into-providers.md), and gives the OpenCode Ping Setting of [ADR 0127](0127-configurable-quota-refresher-settings.md) an effect. The bodies of those ADRs are unchanged.
 
 The Factory Dashboard will manage one host-wide **OpenCode Sign-in**: a single OpenCode Go API key, stored privately on the Factory Host, that the OpenCode Provider uses. The operator pastes the key into the Providers page. Factory verifies it through OpenCode's usage endpoint without sending a model request, and saves it only after verification succeeds. Fresh Dashboard, Builder, and CLI `--remote` T3 launches read the key from this store. The environment variable `OPENCODE_GO_API_KEY` is imported once as a seed; after that, the host store is authoritative. The Quota Refresher also uses the saved key to observe OpenCode's allowance and, only when the OpenCode Ping Setting is on, to send a Quota Ping (see the amendment below).
 
@@ -67,3 +67,9 @@ We have no live OpenCode Go subscription, so verification is synthetic only. The
 - The status and body of a request made against an exhausted allowance. We treat HTTP 429 as exhausted and report it as a credential-safe error; the real answer may differ.
 
 The OpenCode quota rows and pings have been exercised only with synthetic responses.
+
+## Amendment: current OpenCode credentials on snapshot restores
+
+**Status**: Accepted. Supersedes the "Existing sandboxes and snapshots are unchanged" decision above.
+
+A launch from a Filesystem Snapshot receives the OpenCode Go key currently saved in Settings, not the key captured in the snapshot. When the key is removed in Settings, the launch proceeds without it and logs the existing sign-in warning. The Exa and Context7 keys follow the same rule through Host Configuration. The launcher injects the current values, and the pre-start installer rewrites `/root/.config/opencode/opencode.env` from the launch environment before any service starts, removing the file when none of the three keys is set. This also covers a snapshot whose baked startup script predates the reconciliation. A running sandbox keeps the credentials it started with; a relaunch or restore receives the new ones.

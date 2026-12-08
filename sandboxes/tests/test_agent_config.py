@@ -59,7 +59,7 @@ def test_builtin_default_characterizes_every_migrated_source():
     assert default["prompts"]["work_on_issues_template"] == DEFAULT_WORK_ON_ISSUES_TEMPLATE
     assert default["prompts"]["issue_improvement_prompt"] == DEFAULT_ISSUE_IMPROVEMENT_PROMPT
     assert default["fallback"] == Policy().model_dump(mode="json")
-    assert default["opencode"]["settings"]["mcp"]["exa"]["headers"]["x-api-key"] == "{env:EXA_API_KEY}"
+    assert "exa" not in default["opencode"]["settings"]["mcp"]
     assert default["opencode"]["settings"]["mcp"]["context7"]["headers"]["CONTEXT7_API_KEY"] == "{env:CONTEXT7_API_KEY}"
     assert default["opencode"]["settings"]["provider"]["opencode-go"]["env"] == ["{env:OPENCODE_GO_API_KEY}"]
     assert default["opencode"]["settings"]["websearch"] == {"provider": "exa"}

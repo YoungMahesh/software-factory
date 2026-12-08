@@ -24,7 +24,7 @@ const render = (search: string) => {
   return renderWithDashboard(createElement(ProvidersRoute), dashboard());
 };
 
-const HEADINGS = { codex: "Codex Sign-ins", claude: "Claude Sign-ins", antigravity: "Antigravity Sign-ins", opencode: "OpenCode Sign-in", host: "Factory Host Sign-ins" } as const;
+const HEADINGS = { codex: "Codex Sign-ins", claude: "Claude Sign-ins", antigravity: "Antigravity Sign-ins", opencode: "OpenCode", host: "Factory Host Sign-ins" } as const;
 
 beforeEach(() => nav.replace.mockClear());
 
@@ -79,7 +79,7 @@ describe("Providers page", () => {
     expect(html).toMatch(/id="provider-tab-codex"[^>]*aria-selected="true"/);
     expect(html).not.toContain("Claude Sign-ins</h2>");
     expect(html).not.toContain("Antigravity Sign-ins</h2>");
-    expect(html).not.toContain("OpenCode Sign-in</h2>");
+    expect(html).not.toContain("OpenCode</h2>");
   });
 
   it("keeps today's Codex and Claude behavior: inline Modal Profile selector, destination, A/B/C cards, Refresh", () => {
@@ -100,7 +100,8 @@ describe("Providers page", () => {
   it("keeps the host-wide OpenCode tab free of Modal Profile controls", () => {
     const html = render("provider=opencode");
     expect(html).toMatch(/id="provider-tab-opencode"[^>]*aria-selected="true"/);
-    expect(html).toContain("Save sign-in");
+    expect(html).toContain("Manage OpenCode credentials");
+    expect(html).toContain('href="/settings?section=connections#settings-opencode"');
     expect(html).not.toContain("modal-profile");
     expect(html).not.toContain("<select");
   });

@@ -11,7 +11,7 @@ from sandbox.host_config import _connections, _pools
 from sandbox.host_config._docs import render_host_config_keys
 from sandbox.host_config._registry import validate_registry
 from sandbox.host_config._pool_prefix import DEFAULT_PREFIXES
-from sandbox.host_config import HostConfig
+from sandbox.host_config import HostConfig, Rejected
 from sandbox._launcher_secrets import build_sandbox_secrets
 
 
@@ -66,11 +66,22 @@ def test_the_connection_overlay_is_derived_from_the_declared_connections():
     assert _connections._VARIABLES == {
         "CLOUDFLARE_TUNNEL_TOKEN": "tunnel_token",
         "AGE_PRIVATE_KEY": "age_private_key",
+        "EXA_API_KEY": "exa_api_key",
+        "CONTEXT7_API_KEY": "context7_api_key",
         "RESOURCE_PLANE_ADMIN_TOKEN": "resource_plane_admin_token",
         "STAGING_AGE_PRIVATE_KEY": "staging_age_private_key",
         "RESOURCE_PLANE_DOMAIN": "resource_plane_domain",
     }
     assert {key.name for key in REGISTRY.keys if key.connection} == set(_connections._VARIABLES.values())
+
+
+def test_exa_and_context7_are_host_wide_secret_connections():
+    for name, variable in (("exa_api_key", "EXA_API_KEY"), ("context7_api_key", "CONTEXT7_API_KEY")):
+        key = REGISTRY.get(name)
+        assert key.secret and key.connection and not key.exportable
+        assert key.seed_env == (variable,) and key.launch_env == variable
+        with pytest.raises(Rejected, match="no spaces"):
+            key.validate("two words")
 
 
 def test_staging_key_is_a_scoped_secret_and_does_not_seed_from_the_default_age_key():
