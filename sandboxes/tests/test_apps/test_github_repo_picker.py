@@ -11,6 +11,7 @@ import unittest
 from unittest.mock import MagicMock, patch
 
 from fastapi.testclient import TestClient
+from github_transport_support import ScriptedTransport, json_response
 
 from sandbox.apps import (
     CachedGitHubRepo,
@@ -62,11 +63,17 @@ class _RepoFakeSandbox:
             stdout_val = json.dumps(
                 {
                     "environment_id": "env-repo",
-                    "settings": {"providerInstances": {"antigravity": {"driver": "antigravity", "enabled": True}}},
+                    "settings": {
+                        "providerInstances": {
+                            "antigravity": {"driver": "antigravity", "enabled": True}
+                        }
+                    },
                     "caches": {
                         "antigravity": {
                             "auth": {"status": "authenticated"},
-                            "models": [{"slug": "gemini-4-hydrogen", "isDefault": True}],
+                            "models": [
+                                {"slug": "gemini-4-hydrogen", "isDefault": True}
+                            ],
                         }
                     },
                 }
@@ -85,26 +92,34 @@ class _RepoFakeSandbox:
                 branch = "sf/wt"
                 if stdin_chunks:
                     try:
-                        branch = json.loads("".join(stdin_chunks)).get("branch") or branch
+                        branch = (
+                            json.loads("".join(stdin_chunks)).get("branch") or branch
+                        )
                     except Exception:
                         pass
-                stdout_val = json.dumps({
-                    "threadId": f"idle-thread-{self._thread_seq}",
-                    "projectId": "proj:ws",
-                    "worktreePath": f"/root/.t3/worktrees/acme-api/wt-{self._thread_seq}",
-                    "branch": branch,
-                })
+                stdout_val = json.dumps(
+                    {
+                        "threadId": f"idle-thread-{self._thread_seq}",
+                        "projectId": "proj:ws",
+                        "worktreePath": f"/root/.t3/worktrees/acme-api/wt-{self._thread_seq}",
+                        "branch": branch,
+                    }
+                )
         elif cmd[:3] == ("t3", "thread", "show"):
-            stdout_val = json.dumps({
-                "threadId": cmd[3] if len(cmd) > 3 else "thread:fb",
-                "worktreePath": "/root/.t3/worktrees/cli-tool/wt-fb",
-                "branch": "sf/fb",
-            })
+            stdout_val = json.dumps(
+                {
+                    "threadId": cmd[3] if len(cmd) > 3 else "thread:fb",
+                    "worktreePath": "/root/.t3/worktrees/cli-tool/wt-fb",
+                    "branch": "sf/fb",
+                }
+            )
         elif cmd[:3] == ("t3", "thread", "send"):
             stdout_val = json.dumps({"delivered": True})
         elif cmd[:3] == ("t3", "thread", "start"):
             self._thread_seq += 1
-            stdout_val = json.dumps({"threadId": f"thread:{self._thread_seq}", "projectId": "proj:cli"})
+            stdout_val = json.dumps(
+                {"threadId": f"thread:{self._thread_seq}", "projectId": "proj:cli"}
+            )
         elif cmd[:3] == ("t3", "auth", "pairing"):
             stdout_val = json.dumps({"credential": "tok-repo-pair"})
 
@@ -118,25 +133,13 @@ class _RepoFakeSandbox:
         return proc
 
 
-class _FakeHttpResponse:
-    def __init__(self, body: object, *, status: int = 200, headers: dict[str, str] | None = None):
-        self._raw = json.dumps(body).encode("utf-8")
-        self.status = status
-        self.headers = headers or {}
-
-    def read(self):
-        return self._raw
-
-    def __enter__(self):
-        return self
-
-    def __exit__(self, *args):
-        return False
-
 
 class TestGitHubRepoPickerAndWebAppToggle(unittest.TestCase):
     def test_normalize_repo_spec_and_slug_derivation(self):
-        self.assertEqual(normalize_repo_spec("acme-api", default_org="my-org"), ("my-org/acme-api", "my-org", "acme-api"))
+        self.assertEqual(
+            normalize_repo_spec("acme-api", default_org="my-org"),
+            ("my-org/acme-api", "my-org", "acme-api"),
+        )
         self.assertEqual(
             normalize_repo_spec("https://github.com/other/cool.git"),
             ("other/cool", "other", "cool"),
@@ -146,7 +149,10 @@ class TestGitHubRepoPickerAndWebAppToggle(unittest.TestCase):
         with self.assertRaises(ValueError):
             normalize_repo_spec("a/b/c")
 
-        self.assertEqual(derive_app_slug("", repo="my-org/acme-api", existing_slugs={"acme-api"}), "acme-api-2")
+        self.assertEqual(
+            derive_app_slug("", repo="my-org/acme-api", existing_slugs={"acme-api"}),
+            "acme-api-2",
+        )
         self.assertEqual(derive_app_title("", repo="my-org/acme-api"), "acme-api")
 
     def test_payload_web_app_defaults_and_prompt_builder(self):
@@ -162,28 +168,44 @@ class TestGitHubRepoPickerAndWebAppToggle(unittest.TestCase):
 
         raw = "Refactor auth middleware"
         self.assertEqual(
-            build_initial_thread_prompt(raw, template="nextjs", app_dir="/root/app", dev_port=3001, web_app=False),
+            build_initial_thread_prompt(
+                raw,
+                template="nextjs",
+                app_dir="/root/app",
+                dev_port=3001,
+                web_app=False,
+            ),
             raw,
         )
         repo_web = build_initial_thread_prompt(
-            raw, template="nextjs", app_dir="/root/acme", dev_port=3002, web_app=True, repo="my-org/acme"
+            raw,
+            template="nextjs",
+            app_dir="/root/acme",
+            dev_port=3002,
+            web_app=True,
+            repo="my-org/acme",
         )
         self.assertIn("PORT=3002", repo_web)
         self.assertIn("http://localhost:3002", repo_web)
 
         empty_repo_web = build_initial_thread_prompt(
-            "", template="nextjs", app_dir="/root/acme", dev_port=3003, web_app=True, repo="my-org/acme"
+            "",
+            template="nextjs",
+            app_dir="/root/acme",
+            dev_port=3003,
+            web_app=True,
+            repo="my-org/acme",
         )
         self.assertIn("run-app", empty_repo_web)
         self.assertIn("3003", empty_repo_web)
 
     def test_fetch_github_org_repos_paginates_filters_archived_and_infra_repos(self):
-        def _fake_urlopen(req, timeout=20.0):
-            url = req.full_url
+        def handler(request):
+            url = request.url
             if url.endswith("/users/my-org"):
-                return _FakeHttpResponse({"login": "my-org", "type": "Organization"})
+                return json_response({"login": "my-org", "type": "Organization"})
             if "orgs/my-org/repos" in url and "page=2" not in url:
-                return _FakeHttpResponse(
+                return json_response(
                     [
                         {"name": "config", "full_name": "my-org/config", "owner": {"login": "my-org"}, "archived": False, "updated_at": "2026-11-26T10:00:00Z"},
                         {"name": "env-store", "full_name": "my-org/env-store", "owner": {"login": "my-org"}, "archived": False, "updated_at": "2026-11-26T10:00:00Z"},
@@ -194,18 +216,20 @@ class TestGitHubRepoPickerAndWebAppToggle(unittest.TestCase):
                     headers={"Link": '<https://api.github.com/orgs/my-org/repos?page=2>; rel="next"'},
                 )
             if "page=2" in url:
-                return _FakeHttpResponse(
+                return json_response(
                     [
                         {"name": "beta", "full_name": "my-org/beta", "owner": {"login": "my-org"}, "private": False, "default_branch": "develop", "updated_at": "2026-11-26T12:00:00Z"},
                     ]
                 )
             raise AssertionError(f"Unexpected URL: {url}")
 
-        with patch("sandbox.apps._github_repos.urllib.request.urlopen", side_effect=_fake_urlopen):
-            repos = fetch_github_org_repos("my-org", "ghp_secret")
+        transport = ScriptedTransport(handler=handler)
+        repos = fetch_github_org_repos("my-org", "ghp_secret", transport=transport)
         self.assertEqual([r.full_name for r in repos], ["my-org/beta", "my-org/alpha"])
         self.assertEqual(repos[0].default_branch, "develop")
         self.assertTrue(repos[1].private)
+        self.assertEqual(transport.requests[0].headers["Authorization"], "Bearer ghp_secret")
+        self.assertEqual(transport.requests[0].headers["User-Agent"], "software-factory-control-plane")
 
     def test_store_persists_repo_catalog_cache(self):
         with tempfile.TemporaryDirectory() as tmpdir:
@@ -217,7 +241,9 @@ class TestGitHubRepoPickerAndWebAppToggle(unittest.TestCase):
             catalog = RepositoryCatalogCache(
                 org="my-org",
                 refreshed_at="2026-11-26T12:00:00+00:00",
-                repos=[CachedGitHubRepo(full_name="my-org/api", name="api", owner="my-org")],
+                repos=[
+                    CachedGitHubRepo(full_name="my-org/api", name="api", owner="my-org")
+                ],
             )
             store.save_repo_catalog(catalog)
             loaded = FactoryStateStore(root_dir=Path(tmpdir)).get_repo_catalog()
@@ -225,7 +251,9 @@ class TestGitHubRepoPickerAndWebAppToggle(unittest.TestCase):
             self.assertEqual(len(loaded.repos), 1)
             self.assertEqual(loaded.repos[0].full_name, "my-org/api")
 
-    def test_open_repo_without_prompt_clones_injects_vault_and_creates_idle_thread(self):
+    def test_open_repo_without_prompt_clones_injects_vault_and_creates_idle_thread(
+        self,
+    ):
         with tempfile.TemporaryDirectory() as tmpdir:
             store = FactoryStateStore(root_dir=Path(tmpdir))
             sb = _RepoFakeSandbox("sb-builder-repo")
@@ -255,42 +283,72 @@ class TestGitHubRepoPickerAndWebAppToggle(unittest.TestCase):
                 env={"GH_ORG_NAME": "my-org", "GH_TOKEN": "ghp_tok123"},
             )
 
-            app1, req1 = coord.create_and_dispatch(CreateAppPayload(repo="acme-api", branch="develop"))
+            app1, req1 = coord.create_and_dispatch(
+                CreateAppPayload(repo="acme-api", branch="develop")
+            )
             res1 = coord.execute_launch_request(req1.request_id)
             self.assertEqual(res1.request.status, "ready")
             self.assertEqual(res1.app.repo, "my-org/acme-api")
             self.assertEqual(res1.app.branch, "develop")
             self.assertEqual(res1.app.repo_base_path, "/root/acme-api")
-            self.assertEqual(res1.app.workspace_path, "/root/.t3/worktrees/acme-api/wt-1")
+            self.assertEqual(
+                res1.app.workspace_path, "/root/.t3/worktrees/acme-api/wt-1"
+            )
             self.assertIsNone(res1.app.dev_port)
             self.assertEqual(res1.app.thread_id, "idle-thread-1")
 
             # Verify token never leaked into command args, only stdin
             for cmd, _ in sb.calls:
                 self.assertNotIn("ghp_tok123", " ".join(cmd))
-            self.assertFalse(any(c[:3] == ("t3", "thread", "start") for c, _ in sb.calls))
-            self.assertFalse(any(c[:3] == ("t3", "thread", "send") for c, _ in sb.calls))
+            self.assertFalse(
+                any(c[:3] == ("t3", "thread", "start") for c, _ in sb.calls)
+            )
+            self.assertFalse(
+                any(c[:3] == ("t3", "thread", "send") for c, _ in sb.calls)
+            )
             self.assertTrue(any(c[:2] == ("node", "-e") for c, _ in sb.calls))
             # Dependency installation is skipped when web_app is unchecked
             self.assertFalse(any("pnpm-lock.yaml" in " ".join(c) for c, _ in sb.calls))
-            vault_calls = [stdin for c, stdin in sb.calls if stdin and "SECRET_KEY=xyz" in base64.b64decode(json.loads(stdin).get("dotenv_b64", "") or "e30=").decode("utf-8", "ignore") if c[:2] == ("python3", "-c") and "encoded_bundle" in stdin]
+            vault_calls = [
+                stdin
+                for c, stdin in sb.calls
+                if stdin
+                and "SECRET_KEY=xyz"
+                in base64.b64decode(
+                    json.loads(stdin).get("dotenv_b64", "") or "e30="
+                ).decode("utf-8", "ignore")
+                if c[:2] == ("python3", "-c") and "encoded_bundle" in stdin
+            ]
             self.assertEqual(len(vault_calls), 1)
 
             # Re-opening same repo creates a second worktree on the shared /root/acme-api base checkout,
             # installs dependencies inside the worktree only because web_app=True, and sends prompt via thread send
             app2, req2 = coord.create_and_dispatch(
-                CreateAppPayload(repo="my-org/acme-api", prompt="Run dev server", web_app=True, sandbox_id=res1.app.sandbox_id)
+                CreateAppPayload(
+                    repo="my-org/acme-api",
+                    prompt="Run dev server",
+                    web_app=True,
+                    sandbox_id=res1.app.sandbox_id,
+                )
             )
             res2 = coord.execute_launch_request(req2.request_id)
             self.assertEqual(mock_launch.call_count, 1)
             self.assertEqual(res2.app.repo_base_path, "/root/acme-api")
-            self.assertEqual(res2.app.workspace_path, "/root/.t3/worktrees/acme-api/wt-2")
+            self.assertEqual(
+                res2.app.workspace_path, "/root/.t3/worktrees/acme-api/wt-2"
+            )
             self.assertEqual(res2.app.dev_port, 3001)
-            self.assertFalse(any("chore: bind web dev port" in " ".join(c) for c, _ in sb.calls))
-            dep_cmds = [" ".join(c) for c, _ in sb.calls if "pnpm-lock.yaml" in " ".join(c)]
+            self.assertFalse(
+                any("chore: bind web dev port" in " ".join(c) for c, _ in sb.calls)
+            )
+            dep_cmds = [
+                " ".join(c) for c, _ in sb.calls if "pnpm-lock.yaml" in " ".join(c)
+            ]
             self.assertEqual(len(dep_cmds), 1)
             self.assertIn("/root/.t3/worktrees/acme-api/wt-2", dep_cmds[0])
-            t_send = next((c, s) for c, s in sb.calls if c[:3] == ("t3", "thread", "send"))
+            t_send = next(
+                (c, s) for c, s in sb.calls if c[:3] == ("t3", "thread", "send")
+            )
             self.assertEqual(t_send[0][3], "idle-thread-2")
             self.assertIn("/root/.t3/worktrees/acme-api/wt-2", t_send[1])
             self.assertIn("PORT=3001", t_send[1])
@@ -316,14 +374,20 @@ class TestGitHubRepoPickerAndWebAppToggle(unittest.TestCase):
                 env={"GH_ORG_NAME": "my-org", "GH_TOKEN": "ghp_tok"},
             )
 
-            _, req_repo = coord.create_and_dispatch(CreateAppPayload(repo="my-org/cli-tool"))
+            _, req_repo = coord.create_and_dispatch(
+                CreateAppPayload(repo="my-org/cli-tool")
+            )
             res_repo = coord.execute_launch_request(req_repo.request_id)
             self.assertEqual(res_repo.request.status, "ready")
-            t_fb = next((c, s) for c, s in sb.calls if c[:3] == ("t3", "thread", "start"))
+            t_fb = next(
+                (c, s) for c, s in sb.calls if c[:3] == ("t3", "thread", "start")
+            )
             self.assertEqual(t_fb[1], GENERIC_REPO_OPEN_PROMPT)
 
             _, req_noweb = coord.create_and_dispatch(
-                CreateAppPayload(prompt="Build Python CLI", template="nextjs", web_app=False)
+                CreateAppPayload(
+                    prompt="Build Python CLI", template="nextjs", web_app=False
+                )
             )
             res_noweb = coord.execute_launch_request(req_noweb.request_id)
             self.assertIsNone(res_noweb.app.dev_port)
@@ -335,7 +399,12 @@ class TestGitHubRepoPickerAndWebAppToggle(unittest.TestCase):
             store = FactoryStateStore(root_dir=Path(tmpdir))
             fetch_mock = MagicMock(
                 return_value=[
-                    CachedGitHubRepo(full_name="my-org/web-app", name="web-app", owner="my-org", default_branch="main")
+                    CachedGitHubRepo(
+                        full_name="my-org/web-app",
+                        name="web-app",
+                        owner="my-org",
+                        default_branch="main",
+                    )
                 ]
             )
             coord = LaunchCoordinator(
@@ -346,9 +415,13 @@ class TestGitHubRepoPickerAndWebAppToggle(unittest.TestCase):
             set_coordinator_factory(lambda: coord)
             set_launch_dispatcher(lambda _req_id: None)
             try:
-                with patch.dict(os.environ, {"WEB_UI_USERNAME": "u", "WEB_UI_PASSWORD": "p"}):
+                with patch.dict(
+                    os.environ, {"WEB_UI_USERNAME": "u", "WEB_UI_PASSWORD": "p"}
+                ):
                     auth = base64.b64encode(b"u:p").decode("utf-8")
-                    client = TestClient(web_router_app, headers={"Authorization": f"Basic {auth}"})
+                    client = TestClient(
+                        web_router_app, headers={"Authorization": f"Basic {auth}"}
+                    )
 
                     # GET never calls GitHub
                     cached = client.get("/api/github/repos")
@@ -368,7 +441,14 @@ class TestGitHubRepoPickerAndWebAppToggle(unittest.TestCase):
                     fetch_mock.assert_called_once()
 
                     # Launch empty-prompt repo via HTTP route
-                    created = client.post("/api/apps", json={"repo": "my-org/web-app", "branch": "main", "web_app": False})
+                    created = client.post(
+                        "/api/apps",
+                        json={
+                            "repo": "my-org/web-app",
+                            "branch": "main",
+                            "web_app": False,
+                        },
+                    )
                     self.assertEqual(created.status_code, 202)
                     self.assertEqual(created.json()["app"]["repo"], "my-org/web-app")
                     self.assertFalse(created.json()["app"]["web_app"])
@@ -376,9 +456,18 @@ class TestGitHubRepoPickerAndWebAppToggle(unittest.TestCase):
                     root_res = client.get("/")
                     self.assertEqual(root_res.status_code, 200)
 
-                    web_root = Path(__file__).resolve().parents[3] / "dashboard" / "apps" / "web"
-                    builder_tsx = (web_root / "app" / "page.tsx").read_text(encoding="utf-8")
-                    settings_ts = (web_root / "lib" / "dashboard" / "factory-settings.ts").read_text(encoding="utf-8")
+                    web_root = (
+                        Path(__file__).resolve().parents[3]
+                        / "dashboard"
+                        / "apps"
+                        / "web"
+                    )
+                    builder_tsx = (web_root / "app" / "page.tsx").read_text(
+                        encoding="utf-8"
+                    )
+                    settings_ts = (
+                        web_root / "lib" / "dashboard" / "factory-settings.ts"
+                    ).read_text(encoding="utf-8")
                     self.assertIn("github-repos-panel", builder_tsx)
                     self.assertIn("refresh-github-repos-btn", builder_tsx)
                     self.assertIn("builder-webapp-checkbox", builder_tsx)

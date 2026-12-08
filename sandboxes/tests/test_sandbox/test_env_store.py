@@ -3,7 +3,6 @@
 from pathlib import Path
 import unittest
 from unittest.mock import MagicMock, patch
-import urllib.error
 import warnings
 
 from sandbox.env_store import (
@@ -46,38 +45,36 @@ class TestEnvStore(unittest.TestCase):
         serialized = serialize_env_dict(env_dict)
         self.assertIn("SIMPLE=value", serialized)
         self.assertIn("SPACED='value with space'", serialized)
-        self.assertIn("SSH_KEY='ssh-rsa AAAAB3NzaC1yc2EAAA... test@example'", serialized)
+        self.assertIn(
+            "SSH_KEY='ssh-rsa AAAAB3NzaC1yc2EAAA... test@example'", serialized
+        )
         self.assertIn('QUOTED="with\'quote"', serialized)
 
-    @patch("urllib.request.urlopen")
-    def test_fetch_github_file_success_json_base64(self, mock_urlopen):
+    def test_fetch_github_file_success_json_base64(self):
         import base64
-        import json
 
-        mock_resp = MagicMock()
-        mock_resp.status = 200
+        from github_transport_support import ScriptedTransport, json_response, route_config_store
+
         content_bytes = b"MY_SECRET=encrypted_value"
         payload = {
             "content": base64.b64encode(content_bytes).decode("ascii"),
             "encoding": "base64",
         }
-        mock_resp.read.return_value = json.dumps(payload).encode("utf-8")
-        mock_urlopen.return_value.__enter__.return_value = mock_resp
-
-        result = fetch_github_file("sFactory0", "config", "env/my-repo/default.env", token="ghp_test")
+        with route_config_store(ScriptedTransport(json_response(payload))):
+            result = fetch_github_file(
+                "sFactory0", "config", "env/my-repo/default.env", token="ghp_test"
+            )
         self.assertEqual(result, "MY_SECRET=encrypted_value")
 
-    @patch("urllib.request.urlopen")
-    def test_fetch_github_file_404_returns_none(self, mock_urlopen):
-        err = urllib.error.HTTPError(
-            url="http://example.com",
-            code=404,
-            msg="Not Found",
-            hdrs={},
-            fp=None,
-        )
-        mock_urlopen.side_effect = err
-        result = fetch_github_file("sFactory0", "config", "env/missing-repo/default.env", token="ghp_test")
+    def test_fetch_github_file_404_returns_none(self):
+        from github_transport_support import ScriptedTransport, json_response, route_config_store
+
+        with route_config_store(
+            ScriptedTransport(json_response({"message": "Not Found"}, status=404))
+        ):
+            result = fetch_github_file(
+                "sFactory0", "config", "env/missing-repo/default.env", token="ghp_test"
+            )
         self.assertIsNone(result)
 
     @patch("shutil.which")
@@ -89,7 +86,9 @@ class TestEnvStore(unittest.TestCase):
         mock_res.stdout = "PLAINTEXT_KEY=plain_value\n"
         mock_run.return_value = mock_res
 
-        plaintext = decrypt_sops_payload("ENC[AES256_GCM,data:xyz...]", age_private_key="AGE-SECRET-KEY-1XYZ")
+        plaintext = decrypt_sops_payload(
+            "ENC[AES256_GCM,data:xyz...]", age_private_key="AGE-SECRET-KEY-1XYZ"
+        )
         self.assertEqual(plaintext, "PLAINTEXT_KEY=plain_value\n")
         self.assertTrue(mock_run.called)
         cmd, kwargs = mock_run.call_args
@@ -99,7 +98,9 @@ class TestEnvStore(unittest.TestCase):
     @patch("sandbox.env_store.decrypt_sops_payload")
     def test_fetch_vault_env_raw_success(self, mock_decrypt, mock_fetch):
         mock_fetch.return_value = "CIPHERTEXT"
-        expected_raw = "# Header\nSSH_AUTHORIZED_KEY='ssh-rsa AAAAB3...'\nAPI_KEY=secret\n"
+        expected_raw = (
+            "# Header\nSSH_AUTHORIZED_KEY='ssh-rsa AAAAB3...'\nAPI_KEY=secret\n"
+        )
         mock_decrypt.return_value = expected_raw
 
         raw = fetch_vault_env_raw(
@@ -160,7 +161,13 @@ class TestEnvStore(unittest.TestCase):
             "GIT_AUTHOR_EMAIL": "vault@example.com",
         }
         res = fetch_vault_git_identity("my-repo", org_name="test-org", gh_token="tok")
-        self.assertEqual(res, {"GIT_AUTHOR_NAME": "Vault Author", "GIT_AUTHOR_EMAIL": "vault@example.com"})
+        self.assertEqual(
+            res,
+            {
+                "GIT_AUTHOR_NAME": "Vault Author",
+                "GIT_AUTHOR_EMAIL": "vault@example.com",
+            },
+        )
         mock_fetch.assert_called_once_with(
             repo_name="my-repo",
             org_name="test-org",
@@ -224,9 +231,14 @@ class TestEnvStore(unittest.TestCase):
         mock_fetch.side_effect = fake_fetch
         mock_decrypt.side_effect = fake_decrypt
 
-        bundle = fetch_vault_env_bundle("my-app", org_name="sFactory0", gh_token="ghp_1", age_key="key")
+        bundle = fetch_vault_env_bundle(
+            "my-app", org_name="sFactory0", gh_token="ghp_1", age_key="key"
+        )
         self.assertIsNotNone(bundle)
-        self.assertEqual(bundle["env_map_content"], "web.env = apps/web/.env\napi.env = packages/api/.env\n")
+        self.assertEqual(
+            bundle["env_map_content"],
+            "web.env = apps/web/.env\napi.env = packages/api/.env\n",
+        )
         self.assertEqual(
             bundle["mappings"],
             [("web.env", "apps/web/.env"), ("api.env", "packages/api/.env")],
@@ -236,7 +248,9 @@ class TestEnvStore(unittest.TestCase):
 
     @patch("sandbox.env_store.fetch_github_file")
     @patch("sandbox.env_store.decrypt_sops_payload")
-    def test_fetch_vault_env_bundle_fallback_default_env(self, mock_decrypt, mock_fetch):
+    def test_fetch_vault_env_bundle_fallback_default_env(
+        self, mock_decrypt, mock_fetch
+    ):
         def fake_fetch(owner, repo, path, token):
             if path == "env/my-app/env.map":
                 return None
@@ -247,7 +261,9 @@ class TestEnvStore(unittest.TestCase):
         mock_fetch.side_effect = fake_fetch
         mock_decrypt.return_value = "SECRET=123\n"
 
-        bundle = fetch_vault_env_bundle("my-app", org_name="sFactory0", gh_token="ghp_1", age_key="key")
+        bundle = fetch_vault_env_bundle(
+            "my-app", org_name="sFactory0", gh_token="ghp_1", age_key="key"
+        )
         self.assertIsNotNone(bundle)
         self.assertEqual(bundle["mappings"], [("default.env", ".env")])
         self.assertEqual(bundle["files"]["default.env"], "SECRET=123\n")
@@ -255,7 +271,9 @@ class TestEnvStore(unittest.TestCase):
 
     @patch("sandbox.env_store.fetch_github_file")
     @patch("sandbox.env_store.decrypt_sops_payload")
-    def test_fetch_vault_env_bundle_missing_mapped_file_resilience(self, mock_decrypt, mock_fetch):
+    def test_fetch_vault_env_bundle_missing_mapped_file_resilience(
+        self, mock_decrypt, mock_fetch
+    ):
         def fake_fetch(owner, repo, path, token):
             if path == "env/my-app/env.map":
                 return "found.env = apps/web/.env\nmissing.env = apps/api/.env\n"
@@ -266,7 +284,9 @@ class TestEnvStore(unittest.TestCase):
         mock_fetch.side_effect = fake_fetch
         mock_decrypt.return_value = "FOUND=1\n"
 
-        bundle = fetch_vault_env_bundle("my-app", org_name="sFactory0", gh_token="ghp_1", age_key="key")
+        bundle = fetch_vault_env_bundle(
+            "my-app", org_name="sFactory0", gh_token="ghp_1", age_key="key"
+        )
         self.assertIsNotNone(bundle)
         self.assertIn("found.env", bundle["files"])
         self.assertNotIn("missing.env", bundle["files"])

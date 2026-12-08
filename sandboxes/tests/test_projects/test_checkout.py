@@ -68,3 +68,64 @@ def test_malformed_registry_is_rejected():
     for content in ("{", '{"features": {}}', '{"features": {"web": {}}}'):
         with pytest.raises(FeatureRegistryError):
             parse_registry(content)
+
+
+def test_tarball_download_drops_the_token_when_following_a_redirect():
+    from unittest.mock import patch
+
+    from github_transport_support import ScriptedTransport, body_response, redirect_response
+    from sandbox.github import GitHubClient
+    from sandbox.projects._checkout import download_tarball
+
+    transport = ScriptedTransport(
+        redirect_response("https://codeload.github.com/org/my-app/legacy.tar.gz"),
+        body_response(b"archive"),
+    )
+    with patch(
+        "sandbox.projects._checkout.GitHubClient",
+        side_effect=lambda *args, **kwargs: GitHubClient(
+            *args, transport=transport, **kwargs
+        ),
+    ):
+        assert download_tarball("org", "my-app", SHA, "secret-token") == b"archive"
+    assert transport.requests[0].headers["Authorization"] == "Bearer secret-token"
+    assert "Authorization" not in transport.requests[1].headers
+
+
+def test_tarball_download_reports_http_without_quoting_the_body():
+    from unittest.mock import patch
+
+    from github_transport_support import ScriptedTransport, json_response
+    from sandbox.github import GitHubClient
+
+    transport = ScriptedTransport(json_response({"message": "private detail"}, status=404))
+    with patch(
+        "sandbox.projects._checkout.GitHubClient",
+        side_effect=lambda *args, **kwargs: GitHubClient(
+            *args, transport=transport, **kwargs
+        ),
+    ):
+        with pytest.raises(ProjectGitHubError, match="Cannot download org/my-app@aaaaaaaaaaaa: HTTP 404") as failure:
+            from sandbox.projects._checkout import download_tarball
+
+            download_tarball("org", "my-app", SHA, "secret-token")
+    assert "private detail" not in str(failure.value)
+
+
+def test_tarball_download_transport_failure_names_only_the_cause():
+    from unittest.mock import patch
+
+    from github_transport_support import ScriptedTransport
+    from sandbox.github import GitHubClient
+    from sandbox.projects._checkout import download_tarball
+
+    transport = ScriptedTransport(TimeoutError("while sending secret-token"))
+    with patch(
+        "sandbox.projects._checkout.GitHubClient",
+        side_effect=lambda *args, **kwargs: GitHubClient(
+            *args, transport=transport, **kwargs
+        ),
+    ):
+        with pytest.raises(ProjectGitHubError, match="GitHub download failed: TimeoutError") as failure:
+            download_tarball("org", "my-app", SHA, "secret-token")
+    assert "secret-token" not in str(failure.value)

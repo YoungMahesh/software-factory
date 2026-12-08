@@ -2,17 +2,19 @@
 
 from __future__ import annotations
 
-import json
-import urllib.error
-import urllib.parse
-import urllib.request
 from collections.abc import Callable
 from dataclasses import dataclass
 from typing import Any
+import urllib.parse
+
+from sandbox.github import GitHubClient, GitHubError
 
 
-class ProjectGitHubError(RuntimeError):
+class ProjectGitHubError(GitHubError):
     """GitHub could not confirm a project repository or its default branch."""
+
+    def __init__(self, message: str, *, status: int | None = None):
+        super().__init__(message, status=status)
 
 
 @dataclass(frozen=True)
@@ -21,38 +23,43 @@ class RemoteProjectRevision:
     commit_sha: str | None
 
 
-def github_api_request(method: str, path: str, token: str) -> tuple[int, dict[str, Any]]:
-    url = "https://api.github.com" + path
-    request = urllib.request.Request(
-        url,
-        headers={"Authorization": f"Bearer {token}", "Accept": "application/vnd.github+json",
-                 "User-Agent": "software-factory-project-registry"},
-        method=method,
+def github_api_request(
+    method: str, path: str, token: str
+) -> tuple[int, dict[str, Any]]:
+    client = GitHubClient(
+        token,
+        user_agent="software-factory-project-registry",
+        timeout=20,
     )
     try:
-        with urllib.request.urlopen(request, timeout=20) as response:
-            raw = response.read().decode("utf-8")
-            return response.status, json.loads(raw) if raw else {}
-    except urllib.error.HTTPError as exc:
-        raw = exc.read().decode("utf-8", errors="replace")
-        try:
-            return exc.code, json.loads(raw) if raw else {}
-        except json.JSONDecodeError:
-            return exc.code, {"message": raw[:500]}
-    except (OSError, ValueError) as exc:
-        raise ProjectGitHubError(f"GitHub request failed: {type(exc).__name__}") from exc
+        response = client.send(method, path)
+    except GitHubError as error:
+        raise ProjectGitHubError(f"GitHub request failed: {error.kind}") from None
+    try:
+        body = response.json() if response.body else {}
+    except (ValueError, UnicodeDecodeError):
+        if response.status >= 400:
+            return response.status, {"message": response.text()[:500]}
+        raise ProjectGitHubError("GitHub request failed: JSONDecodeError") from None
+    return response.status, body
 
 
-def get_default_branch_revision(owner: str, repo: str, token: str,
-                                request: Callable[..., tuple[int, dict[str, Any]]] | None = None
-                                ) -> RemoteProjectRevision:
+def get_default_branch_revision(
+    owner: str,
+    repo: str,
+    token: str,
+    request: Callable[..., tuple[int, dict[str, Any]]] | None = None,
+) -> RemoteProjectRevision:
     call = request or github_api_request
     owner_q = urllib.parse.quote(owner, safe="")
     repo_q = urllib.parse.quote(repo, safe="")
     status, data = call("GET", f"/repos/{owner_q}/{repo_q}", token)
     if status != 200:
         message = data.get("message", f"HTTP {status}")
-        raise ProjectGitHubError(f"Cannot inspect GitHub repository {owner}/{repo}: {message}")
+        raise ProjectGitHubError(
+            f"Cannot inspect GitHub repository {owner}/{repo}: {message}",
+            status=status,
+        )
     branch = data.get("default_branch")
     if not isinstance(branch, str) or not branch:
         return RemoteProjectRevision(None, None)
@@ -62,5 +69,8 @@ def get_default_branch_revision(owner: str, repo: str, token: str,
         return RemoteProjectRevision(branch, None)
     if status != 200 or not isinstance(commit.get("sha"), str):
         message = commit.get("message", f"HTTP {status}")
-        raise ProjectGitHubError(f"Cannot read {owner}/{repo}'s default branch revision: {message}")
+        raise ProjectGitHubError(
+            f"Cannot read {owner}/{repo}'s default branch revision: {message}",
+            status=status,
+        )
     return RemoteProjectRevision(branch, commit["sha"])

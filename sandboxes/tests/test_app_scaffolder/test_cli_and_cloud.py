@@ -9,6 +9,8 @@ import tempfile
 import unittest
 from unittest.mock import MagicMock, patch
 
+import pytest
+
 from sandbox.app_scaffolder import CloudWiringOptions, ensure_github_repo_and_push, wire_cloud_resources
 from sandbox.core import LaunchResponse
 from scripts.create_app import create_parser, _resolve_options, main as create_app_main
@@ -360,3 +362,37 @@ class TestCreateAppCliAndCloud(unittest.TestCase):
         )
         self.assertEqual(res.returncode, 0, f"stderr:\n{res.stderr}\nstdout:\n{res.stdout}")
         self.assertTrue((target_app / "apps" / "web" / "package.json").is_file())
+
+
+def test_github_api_request_uses_the_shared_seam_and_keeps_error_bodies(monkeypatch):
+    from github_transport_support import ScriptedTransport, json_response
+    from sandbox.app_scaffolder import _cloud
+    from sandbox.github import GitHubClient
+
+    transport = ScriptedTransport(json_response({"message": "Not Found"}, status=404))
+    monkeypatch.setattr(
+        _cloud,
+        "GitHubClient",
+        lambda *args, **kwargs: GitHubClient(*args, transport=transport, **kwargs),
+    )
+    status, body = _cloud._github_api_request("GET", "/repos/owner/app", "secret-token")
+    assert (status, body) == (404, {"message": "Not Found"})
+    request = transport.requests[0]
+    assert request.headers["Authorization"] == "Bearer secret-token"
+    assert request.headers["User-Agent"] == "software-factory-create-app"
+
+
+def test_github_api_request_transport_failure_names_only_the_cause(monkeypatch):
+    from github_transport_support import ScriptedTransport
+    from sandbox.app_scaffolder import _cloud
+    from sandbox.github import GitHubClient
+
+    transport = ScriptedTransport(TimeoutError("while sending secret-token"))
+    monkeypatch.setattr(
+        _cloud,
+        "GitHubClient",
+        lambda *args, **kwargs: GitHubClient(*args, transport=transport, **kwargs),
+    )
+    with pytest.raises(RuntimeError, match="GitHub request failed: TimeoutError") as failure:
+        _cloud._github_api_request("GET", "/repos/owner/app", "secret-token")
+    assert "secret-token" not in str(failure.value)

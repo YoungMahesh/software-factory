@@ -3,12 +3,9 @@
 from __future__ import annotations
 
 import base64
-import json
 import os
 import subprocess
-import urllib.error
 import urllib.parse
-import urllib.request
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
@@ -17,6 +14,7 @@ from sandbox.app_scaffolder._template import CloudWiringOptions
 from sandbox.config import resolve_factory_credentials, resolve_factory_root
 from sandbox.core import LaunchRequest, LaunchResponse
 from sandbox.env_store import resolve_gh_token
+from sandbox.github import GitHubClient, GitHubError
 from sandbox.launcher import launch_sandbox
 from sandbox.projects import (
     InventoryReceiptStore,
@@ -60,28 +58,20 @@ def _github_api_request(
     payload: dict[str, Any] | None = None,
 ) -> tuple[int, dict[str, Any]]:
     """Performs an authenticated GitHub REST API request returning (status_code, json_body)."""
-    url = f"https://api.github.com{api_path}"
-    headers = {
-        "Authorization": f"Bearer {token}",
-        "Accept": "application/vnd.github+json",
-        "User-Agent": "software-factory-create-app",
-    }
-    data = json.dumps(payload).encode("utf-8") if payload is not None else None
-    if data is not None:
-        headers["Content-Type"] = "application/json"
-
-    req = urllib.request.Request(url, data=data, headers=headers, method=method)
+    client = GitHubClient(
+        token,
+        user_agent="software-factory-create-app",
+        timeout=30,
+    )
     try:
-        with urllib.request.urlopen(req, timeout=30) as resp:
-            raw = resp.read().decode("utf-8")
-            return resp.status, json.loads(raw) if raw else {}
-    except urllib.error.HTTPError as exc:
-        raw = exc.read().decode("utf-8")
-        try:
-            body = json.loads(raw) if raw else {}
-        except json.JSONDecodeError:
-            body = {"message": raw}
-        return exc.code, body
+        response = client.send(method, api_path, json=payload)
+    except GitHubError as error:
+        raise RuntimeError(f"GitHub request failed: {error.kind}") from None
+    try:
+        body = response.json() if response.body else {}
+    except (ValueError, UnicodeDecodeError):
+        return response.status, {"message": response.text()}
+    return response.status, body
 
 
 def _resolve_repo_owner_and_name(
