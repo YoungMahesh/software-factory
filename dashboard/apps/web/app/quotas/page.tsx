@@ -61,7 +61,7 @@ export default function QuotasPage() {
         </>}
         <p className="text-sm text-muted">Antigravity: Gemini 4 Hydrogen Low · Codex: Sign-in B · Claude: Sign-in B · OpenCode: Sign-in (shared with sandboxes)</p>
       </div>
-      <p className="text-sm">Last run: {state?.last_run ? `${formatDate(state.last_run.started_at)} · ${quotaActionLabel(state.last_run.status)}` : "Never"}</p>
+      <p className="text-sm">Last run: {state?.last_run ? `${formatDate(state.last_run.started_at)} · ${quotaActionLabel(state.last_run.status, state?.policy)}` : "Never"}</p>
       <div className="flex flex-wrap items-center gap-2">
         <button type="button" disabled={refreshing || !reload} onClick={() => void reload?.()} className="w-full sm:w-auto inline-flex items-center justify-center gap-1.5 px-3 py-2.5 sm:py-2 border border-hairline bg-canvas hover:bg-surface-card rounded-lg text-sm font-medium transition-colors disabled:opacity-50">
           <RefreshCw className={`w-3.5 h-3.5 ${refreshing ? "animate-spin text-primary" : ""}`} />
@@ -83,7 +83,7 @@ export default function QuotasPage() {
     <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
       {signIns.map((signIn) => <section key={`${signIn.provider}:${signIn.profile}`} className="border border-hairline rounded-xl bg-surface-soft p-4 space-y-4 min-w-0">
         <div><h3 className="font-semibold">{QUOTA_PROVIDER_LABELS[signIn.provider] ?? signIn.provider} · {signIn.display_name || signIn.profile}</h3>
-          <p className="text-xs text-muted mt-1">{signIn.reset_pending ? "Ping sent; reset pending" : quotaActionLabel(signIn.action)}</p></div>
+          <p className="text-xs text-muted mt-1">{signIn.reset_pending ? "Ping sent; reset pending" : quotaActionLabel(signIn.action, state?.policy)}</p></div>
         {signIn.error && <p role="alert" className="text-sm text-error break-words">{signIn.error}</p>}
         {signIn.quota ? <><WindowStatus label="Five-hour window" quota={signIn.quota.five_hour} now={now} pending={signIn.reset_pending} />
           <WindowStatus label="Weekly window" quota={signIn.quota.weekly} now={now} />

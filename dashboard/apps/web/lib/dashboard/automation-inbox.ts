@@ -1,3 +1,4 @@
+import { AUTOMATION_TIMEZONE } from "@dashboard/types";
 import { createStore, type Observable } from "./store";
 import type { AutomationRun, AutomationTask } from "./automations";
 
@@ -29,6 +30,7 @@ export interface AutomationTaskSettings {
   required_checks?: string[][];
   deadline_minutes: number;
   schedule_time?: string;
+  timezone?: string;
   grace_minutes?: number;
   models: Array<{ provider: string; sign_in_id: string; model: string; options: Record<string, unknown> }>;
   readiness?: { ready: boolean; detail: string };
@@ -63,6 +65,7 @@ export interface AutomationInboxState {
   loadingMore: boolean;
   error: string;
   settings: AutomationTaskSettings | null;
+  timezone: string;
   settingsLoading: boolean;
   settingsError: string;
   settingsSaving: boolean;
@@ -102,7 +105,7 @@ export function createAutomationInbox(deps: AutomationInboxDeps = {}, initial: P
   const runsSource = deps.runs;
   const store = createStore<AutomationInboxState>({
     repo: "", issues: [], selectedNumber: null, fetched: false, nextCursor: null, fetchedAt: null,
-    loading: false, loadingMore: false, error: "", settings: null, settingsLoading: false,
+    loading: false, loadingMore: false, error: "", settings: null, timezone: AUTOMATION_TIMEZONE, settingsLoading: false,
     settingsError: "", settingsSaving: false, runs: runsSource?.snapshot().runs ?? [], runDetails: {}, answerBusy: false, ...initial,
   });
   let generation = 0;
@@ -164,8 +167,14 @@ export function createAutomationInbox(deps: AutomationInboxDeps = {}, initial: P
     const sequence = ++settingsSequence;
     store.set({ settingsLoading: true, settingsError: "" });
     try {
-      const data = await json<{ repo: string; task: AutomationTaskSettings | null }>(`/api/automation-repository-settings?repo=${encodeURIComponent(repo)}`);
-      if (ownGeneration === generation && sequence === settingsSequence) store.set({ settings: data.task, settingsError: "" });
+      const data = await json<{ repo: string; task: AutomationTaskSettings | null; timezone?: string }>(`/api/automation-repository-settings?repo=${encodeURIComponent(repo)}`);
+      if (ownGeneration === generation && sequence === settingsSequence) {
+        store.set({
+          settings: data.task,
+          ...(typeof data.timezone === "string" && data.timezone.trim() ? { timezone: data.timezone.trim() } : {}),
+          settingsError: "",
+        });
+      }
     } catch (error) {
       if (ownGeneration === generation && sequence === settingsSequence) store.set({ settingsError: message(error) });
     } finally {
@@ -231,10 +240,22 @@ export function createAutomationInbox(deps: AutomationInboxDeps = {}, initial: P
         delete taskCreate.enabled;
         delete taskCreate.created_at;
         delete taskCreate.updated_at;
-        const saved = await json<{ repo: string; task: AutomationTaskSettings }>(`/api/automation-repository-settings?repo=${encodeURIComponent(repo)}`, {
-          method: "PUT", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ ...taskCreate, repo, name: String(task.name ?? `${repo} issue automation`) }),
+        const saved = await json<{ repo: string; task: AutomationTaskSettings; timezone?: string }>(`/api/automation-repository-settings?repo=${encodeURIComponent(repo)}`, {
+          method: "PUT",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            ...taskCreate,
+            repo,
+            name: String(task.name ?? `${repo} issue automation`),
+            timezone: (typeof task.timezone === "string" && task.timezone.trim()) ? task.timezone.trim() : store.snapshot().timezone,
+          }),
         });
-        if (ownGeneration === generation && sequence === settingsSequence) store.set({ settings: saved.task });
+        if (ownGeneration === generation && sequence === settingsSequence) {
+          store.set({
+            settings: saved.task,
+            ...(typeof saved.timezone === "string" && saved.timezone.trim() ? { timezone: saved.timezone.trim() } : {}),
+          });
+        }
       } catch (error) { if (ownGeneration === generation && sequence === settingsSequence) store.set({ settingsError: message(error) }); }
       finally { if (ownGeneration === generation && sequence === settingsSequence) store.set({ settingsSaving: false }); }
     },

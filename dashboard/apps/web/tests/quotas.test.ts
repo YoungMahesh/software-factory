@@ -226,12 +226,81 @@ describe("quota observations and errors", () => {
     expect(page).not.toContain("Resets in");
     expect(page).toContain("Skipped: automatic refresher paused");
     expect(page).toContain("Skipped: quiet hours (00:00–06:00 IST)");
-    expect(page).toContain("No-ping period</p>");
+    expect(page).toContain("No-ping period (00:00-06:00 Asia/Kolkata)</p>");
     expect(page).toContain("Pings off for this provider");
     expect(page).toContain('<article');
     expect(page).not.toContain('<details');
     expect(page).toContain("Showing 21–40 of 46 runs · Page 2 of 3");
     expect(page).toContain('aria-label="Recent runs pagination"');
+  });
+
+  it("renders a configured no-ping window on no_ping_period rows while leaving legacy quiet-hours labels untouched", () => {
+    context.error = null;
+    const configuredPolicy: QuotaPolicy = {
+      ...policy,
+      no_ping: { enabled: true, start: "22:00", end: "06:00", timezone: "UTC" },
+    };
+    const baseProfile = {
+      provider: "claude" as const,
+      profile: "B",
+      checked_at: "2026-11-30T01:43:58Z",
+      quota: null,
+      last_ping_at: null,
+      reset_pending: false,
+      error: null,
+    };
+    context.state = {
+      policy: configuredPolicy,
+      last_scheduled_at: null,
+      next_scheduled_at: null,
+      active_run: null,
+      last_run: {
+        id: "last",
+        source: "cron",
+        started_at: "2026-11-30T01:00:00Z",
+        finished_at: null,
+        status: "no_ping_period",
+        profiles: [],
+        error: null,
+      },
+      profiles: [{ ...baseProfile, action: "no_ping_period" }],
+      history_page: 1,
+      history_page_size: 20,
+      history_total: 2,
+      settings_history: [],
+      history: [
+        {
+          id: "run-no-ping",
+          source: "cron",
+          started_at: "2026-11-30T01:00:00Z",
+          finished_at: null,
+          status: "no_ping_period",
+          profiles: [{ ...baseProfile, profile: "A", action: "no_ping_period" }],
+          error: null,
+        },
+        {
+          id: "run-legacy",
+          source: "cron",
+          started_at: "2026-11-29T01:00:00Z",
+          finished_at: null,
+          status: "skipped_quiet_hours",
+          profiles: [{ ...baseProfile, profile: "D", action: "quiet_hours" }],
+          error: null,
+        },
+      ],
+    };
+    const page = renderToStaticMarkup(createElement(QuotasPage));
+    expect(page).toContain("No-ping period (22:00-06:00 UTC)</p>");
+    expect(page).toContain("· No-ping period (22:00-06:00 UTC)</p>");
+    expect(page).toContain("Skipped: quiet hours (00:00–06:00 IST)");
+
+    context.state = {
+      ...context.state,
+      policy: { ...configuredPolicy, no_ping: { ...configuredPolicy.no_ping, enabled: false } },
+    };
+    const disabledPage = renderToStaticMarkup(createElement(QuotasPage));
+    expect(disabledPage).toContain("No-ping period</p>");
+    expect(disabledPage).not.toContain("No-ping period (Off)");
   });
 
   it("marks the header indicator when every provider's pings are off", () => {
@@ -256,6 +325,20 @@ describe("quota observations and errors", () => {
 describe("quota action labels", () => {
   it("labels the actions of the configurable refresher", () => {
     expect(quotaActionLabel("no_ping_period")).toBe("No-ping period");
+    expect(quotaActionLabel("no_ping_period", null)).toBe("No-ping period");
+    expect(quotaActionLabel("no_ping_period", {} as QuotaPolicy)).toBe("No-ping period");
+    expect(quotaActionLabel("no_ping_period", policy)).toBe("No-ping period (00:00-06:00 Asia/Kolkata)");
+    const nonDefaultPolicy: QuotaPolicy = {
+      ...policy,
+      no_ping: { enabled: true, start: "22:00", end: "06:00", timezone: "UTC" },
+    };
+    expect(quotaActionLabel("no_ping_period", nonDefaultPolicy)).toBe("No-ping period (22:00-06:00 UTC)");
+    expect(
+      quotaActionLabel("no_ping_period", {
+        ...nonDefaultPolicy,
+        no_ping: { ...nonDefaultPolicy.no_ping, enabled: false },
+      }),
+    ).toBe("No-ping period");
     expect(quotaActionLabel("ping_disabled")).toBe("Pings off for this provider");
     expect(quotaActionLabel("check_only")).toBe("Quota checked; no ping sent");
     expect(quotaActionLabel("pinged")).toBe("Ping sent");
@@ -267,9 +350,15 @@ describe("quota action labels", () => {
   });
 
   it("keeps labels for runs recorded before it", () => {
+    const nonDefaultPolicy: QuotaPolicy = {
+      ...policy,
+      no_ping: { enabled: true, start: "22:00", end: "06:00", timezone: "UTC" },
+    };
     expect(quotaActionLabel("skipped_paused")).toBe("Skipped: automatic refresher paused");
     expect(quotaActionLabel("skipped_quiet_hours")).toBe("Skipped: quiet hours (00:00–06:00 IST)");
+    expect(quotaActionLabel("skipped_quiet_hours", nonDefaultPolicy)).toBe("Skipped: quiet hours (00:00–06:00 IST)");
     expect(quotaActionLabel("quiet_hours")).toBe("Skipped: quiet hours (00:00–06:00 IST)");
+    expect(quotaActionLabel("quiet_hours", nonDefaultPolicy)).toBe("Skipped: quiet hours (00:00–06:00 IST)");
     expect(quotaActionLabel("recent_ping_attempt_or_paused")).toBe("Skipped: recent ping attempt or refresher paused");
   });
 

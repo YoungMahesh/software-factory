@@ -18,7 +18,7 @@ from ._models import (
     resolve_catalog_repository,
 )
 from ._resume import resume_run
-from ._scheduler import next_run_at
+from ._scheduler import AUTOMATION_TIMEZONE, next_run_at
 from ._selection import role_pair, validate_selection
 from ._store import AutomationConflict, AutomationStore
 
@@ -74,7 +74,7 @@ class AutomationService:
     def repository_settings(self, raw: str) -> dict:
         repo, _ = self.catalog_repository(raw)
         task = self.store.repository_task(repo)
-        return {"repo": repo, "task": task}
+        return {"repo": repo, "task": task, "timezone": AUTOMATION_TIMEZONE}
 
     def save_repository_settings(self, payload: TaskCreate) -> dict:
         data = self._fields(payload)
@@ -246,6 +246,7 @@ class AutomationService:
             "next_runs": {
                 task.id: next_run_at(task, store=self.store) for task in tasks
             },
+            "timezone": AUTOMATION_TIMEZONE,
             "models": self.model_catalog()
             if self.model_catalog is not None
             else self._default_model_catalog(),

@@ -1,4 +1,4 @@
-import { QuotaPolicySchema, type QuotaPingProvider, type QuotaPolicy } from "@dashboard/types";
+import { FACTORY_DEFAULT_TIMEZONE, QuotaPolicySchema, type QuotaPingProvider, type QuotaPolicy } from "@dashboard/types";
 import { extractApiError, formatDate } from "@/lib/format";
 import { providerLabelsFor, providersFor } from "@/lib/provider-ui";
 
@@ -11,10 +11,10 @@ const quotaProviderIds = providersFor("quota");
 export const QUOTA_PROVIDERS: readonly QuotaPingProvider[] = quotaProviderIds;
 export const QUOTA_PROVIDER_LABELS: Record<QuotaPingProvider, string> = providerLabelsFor(quotaProviderIds);
 
-/** Used when the browser cannot list timezones. Asia/Kolkata and UTC are always offered. */
+/** Used when the browser cannot list timezones. The factory default timezone and UTC are always offered. */
 const FALLBACK_TIME_ZONES = [
   "UTC",
-  "Asia/Kolkata",
+  FACTORY_DEFAULT_TIMEZONE,
   "Asia/Singapore",
   "Asia/Tokyo",
   "Australia/Sydney",
@@ -35,7 +35,7 @@ export function timeZoneOptions(current?: string): string[] {
     // Older browsers lack the list; the fallback below covers them.
   }
   if (zones.length === 0) zones = FALLBACK_TIME_ZONES;
-  return [...new Set([...zones, "UTC", "Asia/Kolkata", ...(current ? [current] : [])])].sort();
+  return [...new Set([...zones, "UTC", FACTORY_DEFAULT_TIMEZONE, ...(current ? [current] : [])])].sort();
 }
 
 export interface PolicyErrors {

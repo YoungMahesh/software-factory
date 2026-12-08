@@ -37,6 +37,34 @@ function IssueAction({ issue, onRun, onInspect, canRun }: { issue: AutomationIss
   return <button className={primary} disabled={blocked || !canRun} title={blocked ? "Resolve the blockers or restore the issue’s ready-for-agent state." : !canRun ? "Configure and check repository run settings first." : undefined} onClick={onRun}>Run issue</button>;
 }
 
+export function repositorySettingsPayload(params: {
+  settingsDraft: Partial<AutomationTaskSettings>;
+  repo: string;
+  dockerfile: string;
+  requiredTools: AutomationTaskSettings["required_tools"];
+  requiredChecks: NonNullable<AutomationTaskSettings["required_checks"]>;
+  inboxTimezone: string;
+  autoTimezone: string;
+}) {
+  const { settingsDraft, repo, dockerfile, requiredTools, requiredChecks, inboxTimezone, autoTimezone } = params;
+  return {
+    ...settingsDraft,
+    name: settingsDraft.name || `${repo} issue automation`,
+    repo,
+    branch: settingsDraft.branch || null,
+    prompt: settingsDraft.prompt || "Implement the selected ready-for-agent issue. Read its complete specification, make the requested change, run appropriate checks, and open a pull request for review.",
+    files: settingsDraft.files ?? {},
+    dockerfile,
+    required_tools: requiredTools,
+    required_checks: requiredChecks,
+    schedule_time: settingsDraft.schedule_time ?? "09:00",
+    timezone: settingsDraft.timezone || inboxTimezone || autoTimezone,
+    grace_minutes: settingsDraft.grace_minutes ?? 30,
+    deadline_minutes: Number(settingsDraft.deadline_minutes ?? 90),
+    models: settingsDraft.models ?? [],
+  };
+}
+
 export default function AutomationInboxPage({ initialRepo = "" }: { initialRepo?: string }) {
   const inbox = useAutomationInbox();
   const auto = useAutomations();
@@ -114,22 +142,15 @@ export default function AutomationInboxPage({ initialRepo = "" }: { initialRepo?
       return;
     }
     setSettingsFormError("");
-    const taskPayload = {
-      ...settingsDraft,
-      name: settingsDraft.name || `${inbox.repo} issue automation`,
+    const taskPayload = repositorySettingsPayload({
+      settingsDraft,
       repo: inbox.repo,
-      branch: settingsDraft.branch || null,
-      prompt: settingsDraft.prompt || "Implement the selected ready-for-agent issue. Read its complete specification, make the requested change, run appropriate checks, and open a pull request for review.",
-      files: settingsDraft.files ?? {},
       dockerfile,
-      required_tools: requiredTools,
-      required_checks: requiredChecks,
-      schedule_time: settingsDraft.schedule_time ?? "09:00",
-      timezone: "Asia/Kolkata",
-      grace_minutes: settingsDraft.grace_minutes ?? 30,
-      deadline_minutes: Number(settingsDraft.deadline_minutes ?? 90),
-      models: settingsDraft.models ?? [],
-    };
+      requiredTools: requiredTools as AutomationTaskSettings["required_tools"],
+      requiredChecks: requiredChecks as NonNullable<AutomationTaskSettings["required_checks"]>,
+      inboxTimezone: inbox.timezone,
+      autoTimezone: auto.timezone,
+    });
     await inbox.saveSettings(taskPayload);
     setDraft(taskPayload);
   }

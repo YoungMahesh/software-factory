@@ -13,6 +13,7 @@ import {
   addAutomationModel,
   automationDraft,
   formatNextExecution,
+  formatTimeZoneShort,
   isTaskEnableable,
   setAutomationReasoningOption,
   switchAutomationModel,
@@ -41,7 +42,7 @@ export default function AutomationsPage() {
   const [formError, setFormError] = useState("");
 
   const task = isNew ? null : (auto.tasks.find((t) => t.id === selectedId) ?? auto.tasks[0] ?? null);
-  const draft = draftState.id === task?.id ? draftState : (!isNew && task ? automationDraft(task) : draftState);
+  const draft = draftState.id === task?.id ? draftState : (!isNew && task ? automationDraft(task, auto.timezone) : draftState);
   const editorKey = `${draft.id ?? "new"}:${draft.revision ?? 0}`;
   const filesText = fileEdit.key === editorKey ? fileEdit.value : toText(draft.files);
   const toolsText = toolEdit.key === editorKey ? toolEdit.value : JSON.stringify(draft.required_tools ?? [], null, 2);
@@ -55,7 +56,7 @@ export default function AutomationsPage() {
   function editTask(next: AutomationTask | Partial<AutomationTask> | null) {
     setIsNew(!next);
     setSelectedId(next?.id ?? "");
-    setDraft(automationDraft(next as AutomationTask | undefined));
+    setDraft(automationDraft(next as AutomationTask | undefined, auto.timezone));
     const key = `${next?.id ?? "new"}:${next?.revision ?? 0}`;
     setFileEdit({ key, value: toText(next?.files) });
     setToolEdit({ key, value: JSON.stringify(next?.required_tools ?? [], null, 2) });
@@ -65,7 +66,7 @@ export default function AutomationsPage() {
   }
 
   function currentDraft(previous: Partial<AutomationTask>) {
-    return previous.id === task?.id ? previous : (!isNew && task ? automationDraft(task) : previous);
+    return previous.id === task?.id ? previous : (!isNew && task ? automationDraft(task, auto.timezone) : previous);
   }
 
   function field<K extends keyof AutomationTask>(key: K, value: AutomationTask[K]) {
@@ -99,7 +100,7 @@ export default function AutomationsPage() {
     setFormError(result.error);
     if (result.task) {
       setSelectedId(result.task.id);
-      setDraft(automationDraft(result.task));
+      setDraft(automationDraft(result.task, auto.timezone));
       setIsNew(false);
     }
   }
@@ -108,14 +109,14 @@ export default function AutomationsPage() {
   const availableFor = (provider: string) => auto.signIns.filter((s) => s.provider === provider);
   const choicesFor = (provider: string) => auto.models.filter((m) => m.provider === provider);
   const canEnable = isTaskEnableable(task, auto.signIns);
-  const nextRunText = formatNextExecution(task, auto.nextRuns);
+  const nextRunText = formatNextExecution(task, auto.nextRuns, auto.timezone);
 
   return <div className="space-y-5">
     <header className="flex flex-wrap items-start justify-between gap-3">
       <div>
         <div className="mb-2 flex gap-2"><Link className={`${button} bg-primary/10 text-primary-active`} href="/automations">Issue inbox</Link><span className={`${button} bg-surface-soft`}>Tasks</span></div>
         <h2 className="text-2xl font-bold">Automation tasks</h2>
-        <p className="mt-1 text-sm text-muted">Daily Factory Host tasks run at the saved time in Asia/Kolkata.</p>
+        <p className="mt-1 text-sm text-muted">Daily Factory Host tasks run at the saved time in {auto.timezone}.</p>
       </div>
       <div className="flex flex-wrap gap-2">
         <Link className={button} href="/automations/runs/demo">Preview orchestration</Link>
@@ -137,7 +138,7 @@ export default function AutomationsPage() {
           {auto.tasks.map((t) => (
             <button key={t.id} onClick={() => editTask(t)} className={`w-full rounded-lg border p-3 text-left ${t.id === task?.id ? "border-primary bg-primary/10" : "border-hairline bg-canvas"}`}>
               <span className="block font-medium">{t.name || "Untitled task"}</span>
-              <span className="block text-xs text-muted">{t.repo} · {t.schedule_time} IST · r{t.revision}{t.enabled ? " · Enabled" : " · Paused"}</span>
+              <span className="block text-xs text-muted">{t.repo} · {t.schedule_time} {formatTimeZoneShort(t.timezone || auto.timezone)} · r{t.revision}{t.enabled ? " · Enabled" : " · Paused"}</span>
             </button>
           ))}
         </div>
@@ -159,7 +160,7 @@ export default function AutomationsPage() {
             <label className="text-sm">Task name<input className={`${input} mt-1`} value={draft.name ?? ""} onChange={(e) => field("name", e.target.value)} /></label>
             <label className="text-sm">Target repository<select className={`${input} mt-1`} value={draft.repo ?? ""} onChange={(e) => { field("repo", e.target.value); field("branch", ""); }}><option value="">Choose a catalog repository</option>{catalog.repos.map((r) => <option key={r.full_name} value={r.full_name}>{r.full_name}</option>)}</select></label>
             <label className="text-sm">Base branch<input className={`${input} mt-1`} value={draft.branch ?? ""} placeholder={selectedRepo?.default_branch ?? "Repository default"} onChange={(e) => field("branch", e.target.value)} /></label>
-            <label className="text-sm">Daily time (Asia/Kolkata)<input className={`${input} mt-1`} type="time" value={draft.schedule_time ?? "09:00"} onChange={(e) => field("schedule_time", e.target.value)} /></label>
+            <label className="text-sm">Daily time ({draft.timezone || auto.timezone})<input className={`${input} mt-1`} type="time" value={draft.schedule_time ?? "09:00"} onChange={(e) => field("schedule_time", e.target.value)} /></label>
             <label className="text-sm">Grace period (minutes)<input className={`${input} mt-1`} type="number" min="0" value={draft.grace_minutes ?? 30} onChange={(e) => field("grace_minutes", Number(e.target.value))} /></label>
             <label className="text-sm">Run deadline (minutes)<input className={`${input} mt-1`} type="number" min="1" value={draft.deadline_minutes ?? 90} onChange={(e) => field("deadline_minutes", Number(e.target.value))} /></label>
           </div>
