@@ -260,6 +260,7 @@ nav:
     - '0170: Issue Verification Sessions Precede Reviewed GitHub Actions': adr/0170-issue-verification-sessions-precede-reviewed-actions.md
     - '0171: The Factory Dashboard Reports T3 Usage Through T3 Code''s Own Reader': adr/0171-factory-dashboard-reports-t3-usage-through-t3-code.md
     - '0172: Off-Host T3 Usage Backups in Google Drive': adr/0172-off-host-t3-usage-backups-in-google-drive.md
+    - '0173: Factory Dashboard Modal Browser Sign-In': adr/0173-factory-dashboard-modal-browser-sign-in.md
 - Agent Guidelines:
   - Domain Documentation: agents/domain.md
   - Issue Tracker: agents/issue-tracker.md

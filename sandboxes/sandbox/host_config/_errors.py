@@ -15,3 +15,7 @@ class Conflict(Exception):
 
 class UnknownProfile(KeyError):
     """No stored Modal Profile has this name."""
+
+
+class UnknownLoginAttempt(KeyError):
+    """No live Modal sign-in attempt has this ID, or the backend that held it restarted."""
