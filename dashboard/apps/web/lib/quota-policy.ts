@@ -1,17 +1,15 @@
-import { QUOTA_PING_PROVIDERS, QuotaPolicySchema, type QuotaPingProvider, type QuotaPolicy } from "@dashboard/types";
+import { QuotaPolicySchema, type QuotaPingProvider, type QuotaPolicy } from "@dashboard/types";
 import { extractApiError, formatDate } from "@/lib/format";
+import { providerLabelsFor, providersFor } from "@/lib/provider-ui";
 
 export const MIN_INTERVAL_MINUTES = 5;
 export const MAX_INTERVAL_MINUTES = 360;
 /** The in-process Quota Refresher timer ticks every 5 minutes, so only multiples of this step are meaningful. */
 export const INTERVAL_STEP_MINUTES = 5;
 
-export const QUOTA_PROVIDER_LABELS: Record<QuotaPingProvider, string> = {
-  codex: "Codex",
-  claude: "Claude",
-  antigravity: "Antigravity",
-  opencode: "OpenCode",
-};
+const quotaProviderIds = providersFor("quota");
+export const QUOTA_PROVIDERS: readonly QuotaPingProvider[] = quotaProviderIds;
+export const QUOTA_PROVIDER_LABELS: Record<QuotaPingProvider, string> = providerLabelsFor(quotaProviderIds);
 
 /** Used when the browser cannot list timezones. Asia/Kolkata and UTC are always offered. */
 const FALLBACK_TIME_ZONES = [
@@ -85,7 +83,7 @@ export const hasErrors = (errors: PolicyErrors): boolean => Object.keys(errors).
 
 export function policiesEqual(a: QuotaPolicy, b: QuotaPolicy): boolean {
   return (
-    QUOTA_PING_PROVIDERS.every((provider) => a.ping[provider] === b.ping[provider]) &&
+    QUOTA_PROVIDERS.every((provider) => a.ping[provider] === b.ping[provider]) &&
     a.interval_minutes === b.interval_minutes &&
     a.no_ping.enabled === b.no_ping.enabled &&
     a.no_ping.start === b.no_ping.start &&
@@ -98,7 +96,9 @@ export function policiesEqual(a: QuotaPolicy, b: QuotaPolicy): boolean {
 export function policyRequestBody(policy: QuotaPolicy): QuotaPolicy {
   const { ping, interval_minutes, no_ping } = policy;
   return {
-    ping: { antigravity: ping.antigravity, codex: ping.codex, claude: ping.claude, opencode: ping.opencode },
+    ping: Object.fromEntries(
+      QUOTA_PROVIDERS.map((provider) => [provider, ping[provider]]),
+    ) as QuotaPolicy["ping"],
     interval_minutes,
     no_ping: { enabled: no_ping.enabled, start: no_ping.start, end: no_ping.end, timezone: no_ping.timezone },
   };
@@ -118,7 +118,7 @@ export function policyLine(policy: QuotaPolicy): string {
 export function pingProviders(policy: QuotaPolicy): { on: string[]; off: string[] } {
   const on: string[] = [];
   const off: string[] = [];
-  for (const provider of QUOTA_PING_PROVIDERS) {
+  for (const provider of QUOTA_PROVIDERS) {
     (policy.ping[provider] ? on : off).push(QUOTA_PROVIDER_LABELS[provider]);
   }
   return { on, off };

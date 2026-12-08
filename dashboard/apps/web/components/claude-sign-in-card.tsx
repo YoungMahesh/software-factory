@@ -3,6 +3,7 @@
 import { useState } from "react";
 import type { ClaudeSignInView } from "@dashboard/types";
 import { ProviderSignInCardFrame } from "@/components/provider-sign-in-card";
+import { PROVIDER_UI_DATA } from "@/lib/provider-ui";
 
 export function ClaudeSignInCard({
   row,
@@ -24,7 +25,7 @@ export function ClaudeSignInCard({
 
   return (
     <ProviderSignInCardFrame
-      providerLabel="Claude"
+      providerLabel={PROVIDER_UI_DATA.claude.tabLabel}
       savingLabel="Saving Anthropic sign-in…"
       row={row}
       busy={busy}

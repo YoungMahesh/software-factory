@@ -1,4 +1,5 @@
 import type { UsageBucket, UsageTokenTotals } from "@dashboard/types";
+import { providerLabel } from "@/lib/provider-ui";
 
 export type UsageRangeId = "today" | "7d" | "30d" | "all" | "custom";
 
@@ -137,17 +138,9 @@ export function summarizeUsage(buckets: UsageBucket[]): UsageSummary {
   return summary;
 }
 
-
-const PROVIDER_LABELS: Record<string, string> = {
-  codex: "Codex",
-  claude: "Claude",
-  antigravity: "Antigravity",
-  opencode: "OpenCode",
-};
-
 /** A Provider's dashboard label, falling back to the T3 Code provider id. */
 export function usageProviderLabel(provider: string): string {
-  return PROVIDER_LABELS[provider] ?? provider;
+  return providerLabel(provider);
 }
 
 export function usageProviders(buckets: UsageBucket[]): string[] {

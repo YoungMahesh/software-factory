@@ -5,6 +5,7 @@ import type { CodexSignInView } from "@dashboard/types";
 import { Check, Copy } from "lucide-react";
 import { ProviderSignInCardFrame } from "@/components/provider-sign-in-card";
 import { copyToClipboard } from "@/lib/format";
+import { PROVIDER_UI_DATA } from "@/lib/provider-ui";
 
 export function CodexSignInCard({
   row,
@@ -42,7 +43,7 @@ export function CodexSignInCard({
 
   return (
     <ProviderSignInCardFrame
-      providerLabel="Codex"
+      providerLabel={PROVIDER_UI_DATA.codex.tabLabel}
       savingLabel="Saving ChatGPT sign-in…"
       row={row}
       busy={busy}
