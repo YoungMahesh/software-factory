@@ -82,7 +82,7 @@ beforeEach(() => {
 });
 
 describe("Factory Settings section registry, routing, and search", () => {
-  it("defines the eight sections under Workspace, Integrations, and Data", () => {
+  it("defines the nine sections under Workspace, Integrations, and Data", () => {
     expect(SETTINGS_GROUPS.map((g) => g.label)).toEqual(["Workspace", "Integrations", "Data"]);
     expect(SETTINGS_SECTIONS.map((s) => [s.group, s.id, s.label])).toEqual([
       ["workspace", "general", "General"],
@@ -90,6 +90,7 @@ describe("Factory Settings section registry, routing, and search", () => {
       ["workspace", "orchestration", "Orchestration"],
       ["workspace", "host-defaults", "Host Defaults"],
       ["integrations", "connections", "Connections"],
+      ["integrations", "providers", "Providers"],
       ["integrations", "model-fallback", "Model Fallback"],
       ["integrations", "quota-refresher", "Quota Refresher"],
       ["data", "backup-transfer", "Backup & Transfer"],
@@ -100,10 +101,17 @@ describe("Factory Settings section registry, routing, and search", () => {
     expect(resolveSettingsSection(null)).toBe("general");
     expect(resolveSettingsSection("unknown")).toBe("general");
     expect(resolveSettingsSection("prompts")).toBe("prompts");
+    expect(resolveSettingsSection("providers")).toBe("providers");
     expect(resolveSettingsSection("model-fallback")).toBe("model-fallback");
     expect(resolveSettingsSection(null, "#settings-writing-model")).toBe("general");
     expect(resolveSettingsSection(null, "#settings-subagent-model")).toBe("general");
     expect(resolveSettingsSection(null, "#settings-connections")).toBe("connections");
+    expect(resolveSettingsSection(null, "#settings-providers")).toBe("providers");
+    expect(resolveSettingsSection(null, "#settings-providers-codex")).toBe("providers");
+    expect(resolveSettingsSection(null, "#settings-opencode")).toBe("connections");
+    expect(resolveSettingsSection(null, "#settings-opencode-go")).toBe("connections");
+    expect(resolveSettingsSection(null, "#settings-exa")).toBe("connections");
+    expect(resolveSettingsSection(null, "#settings-context7")).toBe("connections");
     expect(resolveSettingsSection(null, "#settings-modal-profiles")).toBe("connections");
     expect(resolveSettingsSection(null, "#settings-model-fallback")).toBe("model-fallback");
     expect(resolveSettingsSection(null, "#settings-quota-refresher")).toBe("quota-refresher");
@@ -119,7 +127,7 @@ describe("Factory Settings section registry, routing, and search", () => {
   });
 
   it("filters sections and sub-entries by keywords", () => {
-    expect(filterSettingsSections("")).toHaveLength(8);
+    expect(filterSettingsSections("")).toHaveLength(9);
     const ssh = filterSettingsSections("ssh key");
     expect(ssh.map((r) => r.section.id)).toEqual(["host-defaults"]);
     expect(ssh[0].matchingEntries.map((e) => e.id)).toEqual(["settings-host-ssh_public_key"]);
@@ -127,6 +135,14 @@ describe("Factory Settings section registry, routing, and search", () => {
     const tunnel = filterSettingsSections("tunnel");
     expect(tunnel.map((r) => r.section.id)).toEqual(["connections"]);
     expect(tunnel[0].matchingEntries.map((e) => e.id)).toEqual(["settings-cloudflare-tunnel"]);
+
+    const exa = filterSettingsSections("exa");
+    expect(exa.map((r) => r.section.id)).toEqual(["connections"]);
+    expect(exa[0].matchingEntries.map((e) => e.id)).toEqual(["settings-opencode", "settings-exa"]);
+
+    const context7 = filterSettingsSections("context7");
+    expect(context7.map((r) => r.section.id)).toEqual(["connections"]);
+    expect(context7[0].matchingEntries.map((e) => e.id)).toEqual(["settings-opencode", "settings-context7"]);
 
     const fallback = filterSettingsSections("fallback");
     expect(fallback.map((r) => r.section.id)).toEqual(["orchestration", "model-fallback", "backup-transfer"]);
@@ -142,8 +158,12 @@ describe("Factory Settings section registry, routing, and search", () => {
     expect(rawYaml[0].matchingEntries.map((entry) => entry.id)).toContain("settings-orchestration-yaml");
 
     const integrations = filterSettingsSections("integrations");
-    expect(integrations.map((r) => r.section.id)).toEqual(["connections", "model-fallback", "quota-refresher"]);
+    expect(integrations.map((r) => r.section.id)).toEqual(["connections", "providers", "model-fallback", "quota-refresher"]);
     expect(integrations.every((r) => r.matchingEntries.length === 0)).toBe(true);
+
+    const signIns = filterSettingsSections("device sign-in");
+    expect(signIns.map((r) => r.section.id)).toEqual(["providers"]);
+    expect(signIns[0].matchingEntries.map((e) => e.id)).toEqual(["provider-tab-codex"]);
 
     const workspace = filterSettingsSections("workspace");
     expect(workspace.map((r) => r.section.id)).toEqual(["general", "prompts", "orchestration", "host-defaults", "connections"]);
@@ -163,6 +183,7 @@ describe("Factory Settings single-section layout", () => {
     prompts: 'id="settings-prompts"',
     "host-defaults": 'id="settings-host-defaults"',
     connections: 'id="settings-connections"',
+    providers: 'id="settings-providers"',
     "model-fallback": 'id="settings-model-fallback"',
     "quota-refresher": 'id="settings-quota-refresher"',
     "backup-transfer": 'id="settings-backup-transfer"',
@@ -200,6 +221,7 @@ describe("Factory Settings single-section layout", () => {
       prompts: true,
       "host-defaults": false,
       connections: false,
+      providers: false,
       "model-fallback": false,
       "quota-refresher": false,
       "backup-transfer": false,
@@ -241,6 +263,7 @@ describe("Factory Settings single-section layout", () => {
         prompts: false,
         "host-defaults": false,
         connections: false,
+        providers: false,
         "model-fallback": false,
         "quota-refresher": false,
         "backup-transfer": false,
@@ -308,10 +331,25 @@ describe("Host Defaults section", () => {
     expect(html).toContain("Try again");
   });
 
-  it("keeps Provider Sign-ins on Providers and encrypted Credentials Transfer on Backup & Transfer", () => {
+  it("keeps Provider Sign-ins in their own Settings section and encrypted Credentials Transfer on Backup & Transfer", () => {
     const connectionsHtml = render(freshHost(), { section: "connections" });
-    expect(connectionsHtml).toContain('href="/providers"');
+    expect(connectionsHtml).toContain('href="/settings?section=providers"');
+    const providersHtml = render(freshHost(), { section: "providers" });
+    expect(providersHtml).toContain('id="settings-providers"');
+    expect(providersHtml).toContain(">Codex Sign-ins</h2>");
     const backupHtml = render(freshHost(), { section: "backup-transfer" });
     expect(backupHtml).toMatch(/id="settings-backup-transfer"[\s\S]*Re-enter dashboard password/);
+  });
+
+  it("manages OpenCode, Exa, and Context7 under Connections", () => {
+    const html = render(freshHost(), { section: "connections" });
+    expect(html).toContain('id="settings-opencode"');
+    expect(html).toContain("OpenCode, Exa, and Context7");
+    expect(html).toContain('id="settings-exa-api-key"');
+    expect(html).toContain('id="settings-context7-api-key"');
+    expect(html).toContain("Connect Context7");
+    expect(html).toContain('id="opencode-key"');
+    expect(html).toContain("Open Exa API keys");
+    expect(html).toContain("Open Context7 dashboard");
   });
 });

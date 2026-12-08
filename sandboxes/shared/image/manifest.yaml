@@ -132,7 +132,7 @@ base:
     - kind: symlink
       target: /usr/bin/fdfind
       link: /usr/local/bin/fd
-    # Per-worktree Python environment resolver (ADR 0173). The symlinks stand in
+    # Per-worktree Python environment resolver (ADR 0174). The symlinks stand in
     # for the tools whose nearest `.venv` should win over the Sandbox Virtualenv.
     - kind: run
       command: >-

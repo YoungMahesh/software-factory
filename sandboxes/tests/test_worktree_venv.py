@@ -1,4 +1,4 @@
-"""The worktree resolver picks and creates Worktree Virtualenvs (ADR 0173)."""
+"""The worktree resolver picks and creates Worktree Virtualenvs (ADR 0174)."""
 
 from __future__ import annotations
 

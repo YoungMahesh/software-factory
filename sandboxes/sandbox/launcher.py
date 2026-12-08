@@ -242,8 +242,12 @@ class SandboxLauncher:
 
         on_host = os.environ.get("FACTORY_BACKEND_LOCAL") == "1"
         secret_options = {"host_config": True, "log_cb": self._emit_log} if on_host else {}
-        if on_host and not req.from_snapshot:
-            secret_options.update(host_antigravity=True, host_opencode=True)
+        if on_host:
+            # The OpenCode Go key (ADR 0126 amendment) follows current Settings on a snapshot restore too; Antigravity
+            # tokens stay captured, since a snapshot is that account's sign-in.
+            secret_options["host_opencode"] = True
+            if not req.from_snapshot:
+                secret_options["host_antigravity"] = True
         target_repo_name = bare_repo or (
             _snapshot_repository(req.from_snapshot) if req.from_snapshot else None
         )
@@ -257,6 +261,7 @@ class SandboxLauncher:
             "HOSTNAME": "0.0.0.0", "APP_NAME": sandbox_name,
             "MODAL_APP_NAME": app_name, "SANDBOX_NAME": sandbox_name,
             "TZ": target_tz, "DEFAULT_TIMEZONE": target_tz,
+            "OPENCODE_ENV_PATH": "/root/.config/opencode/opencode.env",
         }
         subagent_model = compile_claude_subagent_model(effective_spec)
         if subagent_model is not None:

@@ -57,6 +57,7 @@ from sandbox.codex_login import login_router
 from sandbox.claude_login import login_router as claude_login_router
 from sandbox.antigravity import router as antigravity_router
 from sandbox.opencode import router as opencode_router
+from sandbox.context7_login import router as context7_login_router
 from sandbox.host_config import modal_profiles_router, router as host_config_router
 from sandbox.settings_transfer import router as settings_transfer_router
 from sandbox.credentials_transfer import router as credentials_transfer_router
@@ -424,6 +425,7 @@ router.include_router(login_router)
 router.include_router(claude_login_router)
 router.include_router(antigravity_router)
 router.include_router(opencode_router)
+router.include_router(context7_login_router)
 router.include_router(modal_profiles_router)
 router.include_router(host_config_router)
 router.include_router(settings_transfer_router)

@@ -41,10 +41,11 @@ _Avoid_: Sandbox Web Dashboard, Main Dashboard, Modal Sandbox Runner, runner das
 The area of the Factory Dashboard for creating and opening Builder Workspaces, where the operator selects a running Development Sandbox with the required Sandbox Features or launches a new one.
 
 **Providers**:
-The area of the Factory Dashboard for managing the saved Sign-ins of each Provider (Codex, Claude, Antigravity, and OpenCode) and, for Codex and Claude, their Sandbox Claims.
+The **Factory Settings → Integrations** section for managing the saved Sign-ins of each Provider (Codex, Claude, Antigravity, and OpenCode), the Factory Host Sign-ins used by automations, and, for Codex and Claude, their Sandbox Claims.
+_Avoid_: Profiles page, provider accounts page
 
 **Factory Settings**:
-The area of the Factory Dashboard, shared by all operators, for the Orchestration Spec (which holds the Writing Model, Work on Issues Template, Issue Improvement Prompt, and Model Fallback defaults), Default Repository, host defaults (such as git identity, timezone, and the sandbox SSH public key), Connections, Quota Refresher settings (the Ping Settings, Ping Interval, and No-ping Period), the Google Drive usage backup and restore, and the Settings Export and Credentials Transfer.
+The area of the Factory Dashboard, shared by all operators, for the Orchestration Spec (which holds the Writing Model, Work on Issues Template, Issue Improvement Prompt, and Model Fallback defaults), Default Repository, host defaults (such as git identity, timezone, and the sandbox SSH public key), Connections, Providers, Quota Refresher settings (the Ping Settings, Ping Interval, and No-ping Period), the Google Drive usage backup and restore, and the Settings Export and Credentials Transfer.
 _Avoid_: Preferences, Config page
 
 **Modal Sandbox CLI**:
@@ -280,11 +281,11 @@ The YAML file `sandboxes/shared/image/manifest.yaml` that declares the Shared Ba
 _Avoid_: Dockerfile, image config
 
 **Sandbox Virtualenv**:
-The `.venv` at a Development Sandbox's checkout root, installed from `requirements.txt` when Modal tooling is enabled. It is the environment commands fall back to when no Worktree Virtualenv resolves (ADR 0173).
+The `.venv` at a Development Sandbox's checkout root, installed from `requirements.txt` when Modal tooling is enabled. It is the environment commands fall back to when no Worktree Virtualenv resolves (ADR 0174).
 _Avoid_: Main venv, shared venv
 
 **Worktree Virtualenv**:
-A `.venv` belonging to one linked Git worktree, with an editable install that points at that worktree. The worktree resolver creates it on first use and prefers it over the Sandbox Virtualenv (ADR 0173).
+A `.venv` belonging to one linked Git worktree, with an editable install that points at that worktree. The worktree resolver creates it on first use and prefers it over the Sandbox Virtualenv (ADR 0174).
 _Avoid_: Per-conversation venv, branch venv
 
 ### Snapshots and persistence

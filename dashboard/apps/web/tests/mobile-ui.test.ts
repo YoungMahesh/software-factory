@@ -5,8 +5,8 @@ import type { FactoryAppView, ProfileInfo } from "@dashboard/types";
 import type { FactoryExternalLink } from "@/lib/factory-links";
 
 const mocks = vi.hoisted(() => ({
-  pathname: "/providers",
-  search: "provider=codex",
+  pathname: "/settings",
+  search: "section=providers&provider=codex",
   quotas: {
     state: null,
     error: null,
@@ -24,7 +24,7 @@ vi.mock("next/navigation", () => ({
 }));
 vi.mock("@/components/quota-provider", () => ({ useQuotas: () => mocks.quotas }));
 
-import ProvidersRoute from "@/app/providers/page";
+import SettingsPage from "@/app/settings/page";
 import { FactoryAppGrid } from "@/components/builder/factory-app-grid";
 import { DashboardShell } from "@/components/dashboard-shell";
 import { createDashboard } from "@/lib/dashboard";
@@ -82,9 +82,9 @@ const baseApp: FactoryAppView = {
 };
 
 describe("mobile-friendly Factory Dashboard UI", () => {
-  it("renders labeled Modal Profile switcher, Services drawer, and 11 tabs without header Refresh", () => {
-    mocks.pathname = "/providers";
-    mocks.search = "provider=codex";
+  it("renders labeled Modal Profile switcher, Services drawer, and 10 tabs without header Refresh", () => {
+    mocks.pathname = "/settings";
+    mocks.search = "section=providers&provider=codex";
     const Shell = DashboardShell as unknown as ComponentType<{
       externalLinks?: FactoryExternalLink[];
       children?: ReactNode;
@@ -104,11 +104,10 @@ describe("mobile-friendly Factory Dashboard UI", () => {
     expect(html).toContain("Modal Profile:");
     expect(html).toContain("All Profiles");
     expect(html).toContain("Services");
-    expect(html).toContain("Providers");
     expect(html).toContain("Decisions");
     expect(html).toContain("nav-tab-decisions");
     expect(html).toContain("nav-tab-projects");
-    expect(html).toContain("nav-tab-providers");
+    expect(html).not.toContain("nav-tab-providers");
     expect(html).toContain("Quotas");
     expect(html).toContain("Builder");
     expect(html).toContain("Sandboxes");
@@ -119,39 +118,41 @@ describe("mobile-friendly Factory Dashboard UI", () => {
     expect(html).toContain("overflow-x-clip");
     expect(html).not.toContain("overflow-x-hidden");
     expect(html).not.toContain("Refresh All");
-    expect(html.match(/id="nav-tab-/g)).toHaveLength(11);
+    expect(html.match(/id="nav-tab-/g)).toHaveLength(10);
   });
 
-  it("shows one Providers nav item in place of the three per-provider Profiles items", () => {
+  it("has no top-level Providers nav item and keeps the retired per-provider routes out of the shell", () => {
     const html = renderWithDashboard(createElement(DashboardShell, null, "Body"), dashboardWith(true));
-    expect(html).toMatch(/id="nav-tab-providers"[^>]*href="\/providers"/);
+    expect(html).not.toContain('id="nav-tab-providers"');
+    expect(html).not.toContain('href="/providers"');
     for (const retired of ["Codex Profiles", "Claude Profiles", "Antigravity Profiles", "nav-tab-codex-profiles",
       "nav-tab-claude-profiles", "nav-tab-antigravity-profiles", "/codex-profiles", "/claude-profiles", "/antigravity-profiles"]) {
       expect(html).not.toContain(retired);
     }
   });
 
-  it("keeps the Providers nav item highlighted for every provider query", () => {
-    for (const search of ["", "provider=claude", "provider=antigravity", "provider=opencode", "provider=unknown&x=1"]) {
-      mocks.pathname = "/providers";
+  it("keeps the Settings nav item highlighted on every Providers section tab", () => {
+    for (const search of ["section=providers", "section=providers&provider=claude", "section=providers&provider=antigravity", "section=providers&provider=opencode", "section=providers&provider=unknown&x=1"]) {
+      mocks.pathname = "/settings";
       mocks.search = search;
       const html = renderWithDashboard(createElement(DashboardShell, null, "Body"), dashboardWith(true));
-      expect(html).toMatch(/id="nav-tab-providers"[^>]*class="[^"]*bg-primary text-on-primary/);
+      expect(html).toMatch(/id="nav-tab-settings"[^>]*class="[^"]*bg-primary text-on-primary/);
       expect(html).not.toMatch(/id="nav-tab-quotas"[^>]*class="[^"]*bg-primary text-on-primary/);
     }
   });
 
-  it("hides the header Modal Profile selector only while Providers shows a host-wide Antigravity or OpenCode tab", () => {
+  it("hides the header Modal Profile selector only while Settings shows a host-wide Antigravity or OpenCode tab", () => {
     const shell = () => renderWithDashboard(createElement(DashboardShell, null, "Body"), dashboardWith(true));
     const cases: [string, string, boolean][] = [
+      ["/settings", "section=providers&provider=antigravity", false],
+      ["/settings", "section=providers&provider=opencode", false],
+      ["/settings", "section=providers&provider=codex", true],
+      ["/settings", "section=providers&provider=claude", true],
+      ["/settings", "section=providers", true],
+      ["/settings", "section=providers&provider=unknown", true],
+      ["/settings", "section=connections&provider=antigravity", true],
       ["/providers", "provider=antigravity", false],
-      ["/providers", "provider=opencode", false],
-      ["/providers", "provider=codex", true],
-      ["/providers", "provider=claude", true],
-      ["/providers", "", true],
-      ["/providers", "provider=unknown", true],
       ["/sandboxes", "provider=antigravity", true],
-      ["/sandboxes", "provider=opencode", true],
       ["/quotas", "", true],
     ];
     for (const [pathname, search, shown] of cases) {
@@ -173,9 +174,9 @@ describe("mobile-friendly Factory Dashboard UI", () => {
 
   it("renders inline Modal Profile selector and waits cleanly while profiles load on the Codex and Claude tabs", () => {
     const providers = (provider: string, loaded: boolean) => {
-      mocks.pathname = "/providers";
-      mocks.search = `provider=${provider}`;
-      return renderWithDashboard(createElement(ProvidersRoute), dashboardWith(loaded));
+      mocks.pathname = "/settings";
+      mocks.search = `section=providers&provider=${provider}`;
+      return renderWithDashboard(createElement(SettingsPage), dashboardWith(loaded));
     };
     const loadingHtml = providers("codex", false);
     expect(loadingHtml).toContain("Loading Codex Sign-ins");

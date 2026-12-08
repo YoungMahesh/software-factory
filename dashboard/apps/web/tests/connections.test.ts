@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import type { HostConfigItem, StoredModalProfile } from "@dashboard/types";
-import { createConnections, githubAccess } from "@/lib/dashboard/connections";
+import type { HostConfigItem, ModalLoginAttempt, StoredModalProfile } from "@dashboard/types";
+import { createConnections, githubAccess, type ConnectionsDeps } from "@/lib/dashboard/connections";
 
 const profile = (name: string, patch: Partial<StoredModalProfile> = {}): StoredModalProfile => ({
   name,
@@ -14,12 +14,25 @@ const profile = (name: string, patch: Partial<StoredModalProfile> = {}): StoredM
 });
 const view = (profiles: StoredModalProfile[]) => ({ profiles, default: profiles.find((p) => p.default)?.name ?? null });
 
-function setup(initial = {}, answer = true) {
+function setup(initial = {}, answer = true, extra: Pick<ConnectionsDeps, "interval" | "clearInterval"> = {}) {
   const notify = vi.fn();
   const confirm = vi.fn(async () => answer);
   const reloadSelector = vi.fn(async () => undefined);
-  return { notify, confirm, reloadSelector, connections: createConnections({ notify, confirm, reloadSelector }, initial) };
+  const connections = createConnections({ notify, confirm, reloadSelector, ...extra }, initial);
+  return { notify, confirm, reloadSelector, connections };
 }
+
+const attempt = (patch: Partial<ModalLoginAttempt> = {}): ModalLoginAttempt => ({
+  id: "attempt-1",
+  name: "work",
+  mode: "add",
+  status: "waiting",
+  url: "https://modal.com/token-flow/tf-test",
+  error: null,
+  expires_at: "2026-12-08T11:00:00Z",
+  workspace: null,
+  ...patch,
+});
 
 const stubFetch = (handler: (url: string, init?: RequestInit) => Response | Promise<Response>) => {
   const fetchMock = vi.fn(async (url: string, init?: RequestInit) => handler(url, init));
@@ -149,6 +162,81 @@ describe("removing a Modal Profile", () => {
     expect(await connections.remove("play")).toEqual({ ok: false, error: detail });
     expect(connections.snapshot().profiles).toHaveLength(2);
     expect(notify).toHaveBeenCalledWith(`Removing “play” failed: ${detail}`, "error");
+  });
+});
+
+describe("browser sign-in", () => {
+  const timer = () => 1 as unknown as ReturnType<typeof setInterval>;
+
+  it("POSTs the attempt, shows the modal.com URL, and starts polling", async () => {
+    const waiting = attempt();
+    const fetchMock = stubFetch(() => Response.json(waiting, { status: 201 }));
+    const { connections } = setup({ status: "ready" }, true, { interval: vi.fn(timer), clearInterval: vi.fn() });
+
+    const outcome = await connections.startLogin(" work ", " dev ", "add");
+
+    expect(outcome).toEqual({ ok: true, attempt: waiting });
+    expect(sent(fetchMock)[0]).toEqual([
+      "POST",
+      "/api/host-config/modal-profiles/login",
+      JSON.stringify({ name: "work", environment: "dev", mode: "add" }),
+    ]);
+    expect(connections.snapshot().login).toEqual(waiting);
+  });
+
+  it("adopts the saved profile and reloads the selector when the browser flow succeeds", async () => {
+    const fetchMock = stubFetch((url) => {
+      if (url.endsWith("/login")) return Response.json(attempt(), { status: 201 });
+      if (url.includes("/login/attempt-1")) return Response.json(attempt({ status: "success", url: null, workspace: "acme" }));
+      return Response.json(view([profile("work", { default: true })]));
+    });
+    const { connections, notify, reloadSelector } = setup({ status: "ready" }, true, { interval: vi.fn(timer), clearInterval: vi.fn() });
+
+    await connections.startLogin("work", "", "add");
+    await vi.waitFor(() => expect(connections.snapshot().login).toBeNull());
+    await vi.waitFor(() => expect(connections.snapshot().profiles).toHaveLength(1));
+
+    expect(connections.snapshot().profiles.map((item) => item.name)).toEqual(["work"]);
+    expect(notify).toHaveBeenCalledWith("Modal Profile “work” connected to acme.", "success");
+    expect(reloadSelector).toHaveBeenCalled();
+    expect(fetchMock).toHaveBeenCalledWith("/api/host-config/modal-profiles/login/attempt-1", { cache: "no-store" });
+  });
+
+  it("reports an interrupted attempt when the backend no longer knows it", async () => {
+    stubFetch((url) => (
+      url.endsWith("/login")
+        ? Response.json(attempt(), { status: 201 })
+        : Response.json({ detail: "Unknown or interrupted Modal sign-in attempt. Start again." }, { status: 404 })
+    ));
+    const { connections, notify } = setup({ status: "ready" }, true, { interval: vi.fn(timer), clearInterval: vi.fn() });
+
+    await connections.startLogin("work", "", "add");
+    await vi.waitFor(() => expect(connections.snapshot().login?.status).toBe("error"));
+
+    expect(connections.snapshot().login?.error).toBe("This sign-in attempt was interrupted. Start again.");
+    expect(notify).toHaveBeenCalledWith("Modal sign-in failed: This sign-in attempt was interrupted. Start again.", "error");
+  });
+
+  it("cancels an attempt and keeps the banner available to dismiss", async () => {
+    const cancelled = attempt({ status: "cancelled", url: null, error: "Modal sign-in cancelled." });
+    const fetchMock = stubFetch(() => Response.json(cancelled));
+    const { connections, notify } = setup({ status: "ready", login: attempt() });
+
+    expect(await connections.cancelLogin("attempt-1")).toEqual({ ok: true });
+    expect(sent(fetchMock)).toEqual([
+      ["POST", "/api/host-config/modal-profiles/login/attempt-1/cancel", undefined],
+    ]);
+    expect(connections.snapshot().login).toEqual(cancelled);
+    expect(notify).toHaveBeenCalledWith("Modal sign-in cancelled.", "success");
+  });
+
+  it("reports a refused start as an outcome with the backend's fixed text", async () => {
+    const detail = "A Modal sign-in is already in progress. Finish it or cancel it before starting another.";
+    stubFetch(() => Response.json({ detail }, { status: 409 }));
+    const { connections, notify } = setup({ status: "ready" });
+
+    expect(await connections.startLogin("work", "", "add")).toEqual({ ok: false, error: detail });
+    expect(notify).toHaveBeenCalledWith(`Starting the Modal sign-in failed: ${detail}`, "error");
   });
 });
 

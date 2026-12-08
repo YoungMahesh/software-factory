@@ -236,6 +236,21 @@ def test_missing_staging_age_key_is_simply_absent(host, dotenv):
     assert "STAGING_AGE_PRIVATE_KEY" not in data
 
 
+def test_saved_exa_and_context7_keys_replace_captured_values_and_removal_clears_them(host, dotenv):
+    dotenv.write_text(dotenv.read_text() + "EXA_API_KEY=captured-exa\nCONTEXT7_API_KEY=captured-context7\n")
+    host.save("exa_api_key", "current-exa")
+    host.save("context7_api_key", "current-context7")
+
+    data = secrets(dotenv, host_config=True)
+
+    assert data["EXA_API_KEY"] == "current-exa"
+    assert data["CONTEXT7_API_KEY"] == "current-context7"
+    host.remove("exa_api_key")
+    host.remove("context7_api_key")
+    data = secrets(dotenv, host_config=True)
+    assert "EXA_API_KEY" not in data and "CONTEXT7_API_KEY" not in data
+
+
 @pytest.mark.parametrize("target_repository_name", ["my-project", None])
 def test_project_and_standalone_launches_drop_resource_plane_token(host, dotenv, target_repository_name):
     host.save("resource_plane_admin_token", SECRET)

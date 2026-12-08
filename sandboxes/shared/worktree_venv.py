@@ -1,5 +1,5 @@
 #!/usr/bin/python3
-"""Resolve the Python environment of the current Git worktree (ADR 0173).
+"""Resolve the Python environment of the current Git worktree (ADR 0174).
 
 The image links this file from `/opt/sf-worktree-bin` under the names of the
 tools it stands in for (`python3`, `pytest`, `pip`, `modal-sandbox`, ...). The

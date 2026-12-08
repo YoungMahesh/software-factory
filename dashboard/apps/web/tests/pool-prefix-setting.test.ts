@@ -47,7 +47,7 @@ describe("poolHasSignIns", () => {
   });
 });
 
-describe("Sign-in Pool prefix under Providers (Advanced)", () => {
+describe("Sign-in Pool prefix under Settings → Providers (Advanced)", () => {
   it("is editable, with Save, while no Sign-in exists", () => {
     const html = render(empty);
     expect(html).toContain("<summary");

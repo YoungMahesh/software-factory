@@ -1,6 +1,7 @@
 import { createElement } from "react";
 import { describe, expect, it, vi } from "vitest";
-import AutomationInboxPage from "@/components/automation-inbox-page";
+import { AUTOMATION_TIMEZONE } from "@dashboard/types";
+import AutomationInboxPage, { repositorySettingsPayload } from "@/components/automation-inbox-page";
 import { createDashboard } from "@/lib/dashboard";
 import { createAutomationInbox, type AutomationIssue, type AutomationTaskSettings } from "@/lib/dashboard/automation-inbox";
 import { createStore } from "@/lib/dashboard/store";
@@ -73,11 +74,34 @@ describe("Automation Inbox domain module", () => {
       return page();
     });
     const inbox = createAutomationInbox({ request: request as typeof fetch }, { repo: "org/repo", settings: task });
+    expect(inbox.snapshot().timezone).toBe(AUTOMATION_TIMEZONE);
     await inbox.saveSettings({ ...task, repo: "org/repo" });
     await inbox.checkSettings();
-    expect(request.mock.calls.find(([url, init]) => url.includes("automation-repository-settings") && init?.method === "PUT")?.[1]?.body).toBeDefined();
+    const putBody = request.mock.calls.find(([url, init]) => url.includes("automation-repository-settings") && init?.method === "PUT")?.[1]?.body;
+    expect(putBody).toBeDefined();
+    expect(JSON.parse(String(putBody)).timezone).toBe(AUTOMATION_TIMEZONE);
     expect(request.mock.calls.some(([url]) => url === "/api/automations/task-1/check")).toBe(true);
     expect(request.mock.calls.some(([url]) => url.startsWith("/api/automation-issues"))).toBe(false);
+  });
+
+  it("loads timezone from /api/automation-repository-settings and falls back to AUTOMATION_TIMEZONE", async () => {
+    let replyWithZone: string | undefined = "UTC";
+    const request = vi.fn(async (url: string) => {
+      if (url.startsWith("/api/automation-repository-settings")) {
+        return response({ repo: "org/repo", task: null, ...(replyWithZone ? { timezone: replyWithZone } : {}) });
+      }
+      return page();
+    });
+    const inbox = createAutomationInbox({ request: request as typeof fetch });
+    expect(inbox.snapshot().timezone).toBe(AUTOMATION_TIMEZONE);
+    inbox.selectRepository("org/repo");
+    await vi.waitFor(() => expect(inbox.snapshot().timezone).toBe("UTC"));
+
+    replyWithZone = undefined;
+    const defaultInbox = createAutomationInbox({ request: request as typeof fetch });
+    defaultInbox.selectRepository("org/repo");
+    await vi.waitFor(() => expect(defaultInbox.snapshot().settingsLoading).toBe(false));
+    expect(defaultInbox.snapshot().timezone).toBe(AUTOMATION_TIMEZONE);
   });
 
   it("requires a ready saved task and blocks duplicates and blocked issues before POST", async () => {
@@ -189,5 +213,62 @@ describe("Automation Inbox page", () => {
     expect(html).toContain("Preserve current behavior");
     expect(html).toContain("deadline is paused");
     expect(html).toContain("Open run");
+  });
+
+  it("preserves settingsDraft.timezone, inbox.timezone, or auto.timezone when building repository settings payloads", () => {
+    expect(
+      repositorySettingsPayload({
+        settingsDraft: { timezone: "Europe/London" },
+        repo: "org/repo",
+        dockerfile: "",
+        requiredTools: [],
+        requiredChecks: [],
+        inboxTimezone: "UTC",
+        autoTimezone: AUTOMATION_TIMEZONE,
+      }).timezone,
+    ).toBe("Europe/London");
+
+    expect(
+      repositorySettingsPayload({
+        settingsDraft: {},
+        repo: "org/repo",
+        dockerfile: "",
+        requiredTools: [],
+        requiredChecks: [],
+        inboxTimezone: "UTC",
+        autoTimezone: AUTOMATION_TIMEZONE,
+      }).timezone,
+    ).toBe("UTC");
+
+    expect(
+      repositorySettingsPayload({
+        settingsDraft: {},
+        repo: "org/repo",
+        dockerfile: "",
+        requiredTools: [],
+        requiredChecks: [],
+        inboxTimezone: "",
+        autoTimezone: "America/New_York",
+      }).timezone,
+    ).toBe("America/New_York");
+
+    const html = renderWithDashboard(
+      createElement(AutomationInboxPage),
+      createDashboard({
+        path: "/automations",
+        initial: {
+          automations: {
+            timezone: "UTC",
+            signIns: [{ id: "sign-in", provider: "codex", name: "Codex", ready: true }],
+          },
+          automationInbox: {
+            repo: "org/repo",
+            timezone: "UTC",
+            settings: { ...task, timezone: "UTC" },
+          },
+        },
+      }),
+    );
+    expect(html).toContain("Ready to run");
   });
 });

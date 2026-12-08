@@ -111,7 +111,12 @@ class IssueWorkspaceService:
         repo = self.repository(raw_repo)
         if self.store is None:
             raise IssueUnavailable("Issue verification storage is not configured.")
-        return self.store.latest(repo, number)
+        session = self.store.latest(repo, number)
+        if session is None:
+            return None
+        # The list route is also the page's reload path; include the durable
+        # action receipts so a confirmed update survives leaving the page.
+        return self.session(session.id)
 
     def answer_round(
         self, session_id: str, round_index: int, answers: list[dict]

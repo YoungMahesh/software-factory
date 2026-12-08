@@ -6,6 +6,7 @@ export type SettingsSectionId =
   | "prompts"
   | "host-defaults"
   | "connections"
+  | "providers"
   | "model-fallback"
   | "quota-refresher"
   | "backup-transfer";
@@ -145,6 +146,24 @@ export const SETTINGS_SECTIONS: readonly SettingsSectionMeta[] = [
     description: "Credentials the factory uses for external services. They are never shown again after saving.",
     entries: [
       {
+        id: "settings-opencode",
+        label: "OpenCode, Exa, and Context7",
+        description: "OpenCode Go, Exa web search, and Context7 credentials used by new sandboxes and snapshot restores.",
+        keywords: ["opencode", "exa", "context7", "web", "search", "mcp", "api key"],
+      },
+      {
+        id: "settings-exa",
+        label: "Exa API key",
+        description: "Native Exa web search in OpenCode.",
+        keywords: ["exa", "web", "search", "api key", "mcp"],
+      },
+      {
+        id: "settings-context7",
+        label: "Context7 API key",
+        description: "Context7 MCP documentation lookups in OpenCode.",
+        keywords: ["context7", "documentation", "docs", "mcp", "api key"],
+      },
+      {
         id: "settings-modal-profiles",
         label: "Modal Profiles",
         description: "Modal workspaces and tokens sandboxes run in.",
@@ -173,6 +192,44 @@ export const SETTINGS_SECTIONS: readonly SettingsSectionMeta[] = [
         label: "Resource Plane",
         description: "Admin token and optional domain override for databases and S3 storage.",
         keywords: ["resource", "plane", "database", "postgres", "s3", "storage"],
+      },
+    ],
+  },
+  {
+    id: "providers",
+    group: "integrations",
+    label: "Providers",
+    description: "Saved Sign-ins for sandboxes, Factory Host automations, and the Quota Refresher. Credentials are never shown again after saving.",
+    entries: [
+      {
+        id: "provider-tab-codex",
+        label: "Codex Sign-ins",
+        description: "ChatGPT Sign-ins A/B/C for sandboxes and the Quota Refresher, plus Device Sign-ins.",
+        keywords: ["codex", "chatgpt", "openai", "sign-in", "login", "device", "sandbox", "quota"],
+      },
+      {
+        id: "provider-tab-claude",
+        label: "Claude Sign-ins",
+        description: "Anthropic Sign-ins A/B/C for sandboxes and the Quota Refresher.",
+        keywords: ["claude", "anthropic", "sign-in", "login", "sandbox", "quota"],
+      },
+      {
+        id: "provider-tab-antigravity",
+        label: "Antigravity Sign-ins",
+        description: "Host-wide Google Sign-ins shared by sandboxes and Factory operations.",
+        keywords: ["antigravity", "google", "gemini", "sign-in", "login", "host-wide"],
+      },
+      {
+        id: "provider-tab-opencode",
+        label: "OpenCode Sign-in",
+        description: "Links to the OpenCode credentials in Connections.",
+        keywords: ["opencode", "api key", "sign-in", "login", "host-wide", "links", "connections"],
+      },
+      {
+        id: "provider-tab-host",
+        label: "Factory Host Sign-ins",
+        description: "Named Codex and Claude Sign-ins reserved for Factory Host automations.",
+        keywords: ["factory host", "automation", "codex", "claude", "sign-in"],
       },
     ],
   },
@@ -258,6 +315,7 @@ export const SETTINGS_SECTIONS: readonly SettingsSectionMeta[] = [
 
 const HASH_SECTION_PREFIXES: readonly [string, SettingsSectionId][] = [
   ["settings-host-", "host-defaults"],
+  ["settings-providers", "providers"],
   ["settings-quota-", "quota-refresher"],
 ];
 
@@ -283,6 +341,11 @@ const HASH_TO_SECTION: Record<string, SettingsSectionId> = {
   "settings-issue-improvement": "prompts",
   "settings-host-defaults": "host-defaults",
   "settings-connections": "connections",
+  "settings-providers": "providers",
+  "settings-opencode": "connections",
+  "settings-opencode-go": "connections",
+  "settings-exa": "connections",
+  "settings-context7": "connections",
   "settings-modal-profiles": "connections",
   "settings-github-access": "connections",
   "settings-cloudflare-tunnel": "connections",

@@ -71,7 +71,7 @@ def test_a_first_launch_imports_the_environment_key_once_and_a_later_removal_sti
 
 def test_non_host_launches_and_launches_without_the_flag_keep_the_environment(host, dotenv, monkeypatch):
     host.set_key(KEY)
-    assert secrets(dotenv)["OPENCODE_GO_API_KEY"] == "old-dotenv-key"  # snapshot restores and other paths
+    assert secrets(dotenv)["OPENCODE_GO_API_KEY"] == "old-dotenv-key"  # a local CLI launch
     monkeypatch.delenv("FACTORY_BACKEND_LOCAL")
     assert secrets(dotenv, host_opencode=True)["OPENCODE_GO_API_KEY"] == "old-dotenv-key"
 
@@ -105,14 +105,17 @@ def launch_options(monkeypatch, tmp_path, request, *, on_host):
     return captured[0]
 
 
-@pytest.mark.parametrize("request_args, on_host, expected", [
-    ({}, True, True),
-    ({}, False, False),
-    ({"from_snapshot": "im-snapshot"}, True, False),
+@pytest.mark.parametrize("request_args, on_host, opencode, antigravity", [
+    ({}, True, True, True),
+    ({}, False, False, False),
+    ({"from_snapshot": "im-snapshot"}, True, True, False),
 ])
-def test_only_fresh_t3_launches_on_the_host_ask_for_the_host_sign_in(monkeypatch, tmp_path, request_args, on_host, expected):
+def test_host_opencode_follows_snapshots_but_antigravity_tokens_stay_captured(
+    monkeypatch, tmp_path, request_args, on_host, opencode, antigravity,
+):
     options = launch_options(monkeypatch, tmp_path, LaunchRequest(name="box", **request_args), on_host=on_host)
-    assert bool(options.get("host_opencode")) is expected and bool(options.get("host_antigravity")) is expected
+    assert bool(options.get("host_opencode")) is opencode
+    assert bool(options.get("host_antigravity")) is antigravity
 
 
 def models(store, env):

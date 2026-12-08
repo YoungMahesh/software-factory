@@ -226,6 +226,22 @@ CREDENTIALS: tuple[Credential, ...] = (
     ),
     Credential(
         group=GROUPS[3],
+        names=("EXA_API_KEY",),
+        purpose="Native Exa web search in OpenCode.",
+        location="Host Configuration key `exa_api_key`; an existing `.env` value seeds it once.",
+        holders="Operator machine, Factory Host and Development Sandboxes. Never a project's deployed runtime.",
+        note="optional; dashboard-managed under Settings > Connections > OpenCode",
+    ),
+    Credential(
+        group=GROUPS[3],
+        names=("CONTEXT7_API_KEY",),
+        purpose="Context7 MCP documentation lookups in OpenCode.",
+        location="Host Configuration key `context7_api_key`; an existing `.env` value seeds it once.",
+        holders="Operator machine, Factory Host and Development Sandboxes. Never a project's deployed runtime.",
+        note="optional; dashboard-managed under Settings > Connections > OpenCode",
+    ),
+    Credential(
+        group=GROUPS[3],
         names=("CLOUDFLARE_TUNNEL_TOKEN",),
         purpose="Token for the preconfigured sandbox application tunnel.",
         location="Host Configuration key `tunnel_token`; an existing `.env` value seeds it once.",
