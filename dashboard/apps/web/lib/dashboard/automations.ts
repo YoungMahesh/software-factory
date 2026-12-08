@@ -1,3 +1,4 @@
+import { providerLabelsFor, providersFor } from "@/lib/provider-ui";
 import type { Notify } from "./feedback";
 import type { Route } from "./route";
 import { createStore, type Observable } from "./store";
@@ -5,12 +6,9 @@ import { createStore, type Observable } from "./store";
 export type AutomationProvider = "codex" | "claude" | "antigravity";
 export type AutomationStatus = string;
 
-export const AUTOMATION_PROVIDERS: readonly AutomationProvider[] = ["codex", "claude", "antigravity"];
-export const PROVIDER_LABELS: Record<AutomationProvider, string> = {
-  codex: "Codex",
-  claude: "Claude",
-  antigravity: "Antigravity",
-};
+const automationProviderIds = providersFor("automation");
+export const AUTOMATION_PROVIDERS: readonly AutomationProvider[] = automationProviderIds;
+export const PROVIDER_LABELS: Record<AutomationProvider, string> = providerLabelsFor(automationProviderIds);
 export const OPTION_LABELS: Record<string, string> = {
   reasoningEffort: "Reasoning effort",
   effort: "Effort",

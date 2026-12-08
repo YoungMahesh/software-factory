@@ -2,7 +2,12 @@
 
 import { useEffect, useState } from "react";
 import { useHostSignIns } from "@/hooks/use-dashboard";
-import type { HostSignInProvider } from "@/lib/dashboard/host-sign-ins";
+import {
+  HOST_SIGN_IN_PROVIDERS,
+  HOST_SIGN_IN_PROVIDER_LABELS,
+  type HostSignInProvider,
+} from "@/lib/dashboard/host-sign-ins";
+import { providerLabel } from "@/lib/provider-ui";
 
 export function HostSignInsPage() {
   const hostSignIns = useHostSignIns();
@@ -24,8 +29,9 @@ export function HostSignInsPage() {
       <form className="flex flex-wrap gap-2" onSubmit={(event) => { event.preventDefault(); void submitCreate(); }}>
         <label className="sr-only" htmlFor="host-provider">Provider</label>
         <select id="host-provider" value={provider} onChange={(event) => setProvider(event.target.value as HostSignInProvider)} className="rounded-lg border border-hairline bg-canvas px-3 py-2 text-sm">
-          <option value="codex">Codex</option>
-          <option value="claude">Claude</option>
+          {HOST_SIGN_IN_PROVIDERS.map((p) => (
+            <option key={p} value={p}>{HOST_SIGN_IN_PROVIDER_LABELS[p]}</option>
+          ))}
         </select>
         <label className="sr-only" htmlFor="host-name">Sign-in name</label>
         <input id="host-name" value={name} onChange={(event) => setName(event.target.value)} maxLength={80} placeholder="Name this sign-in" className="min-w-48 flex-1 rounded-lg border border-hairline bg-canvas px-3 py-2 text-sm" />
@@ -42,7 +48,7 @@ export function HostSignInsPage() {
           <div className="flex items-start justify-between gap-2">
             <div>
               <h3 className="font-semibold">{row.name}</h3>
-              <p className="text-xs text-muted">{row.provider === "codex" ? "Codex" : "Claude"} · Factory Host</p>
+              <p className="text-xs text-muted">{HOST_SIGN_IN_PROVIDER_LABELS[row.provider] ?? providerLabel(row.provider)} · Factory Host</p>
             </div>
             <span className={`rounded-full px-2 py-1 text-xs ${row.ready ? "bg-success/10 text-success" : "bg-surface-soft text-muted"}`}>{row.ready ? "Ready" : "Not ready"}</span>
           </div>
