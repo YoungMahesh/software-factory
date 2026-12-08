@@ -24,7 +24,7 @@ export function poolHasSignIns(pool: PoolRows | null): boolean | null {
 }
 
 /**
- * The Sign-in Pool's volume prefix under Providers (Advanced). It names the Modal Volumes that hold the Sign-ins, so it
+ * The Sign-in Pool's volume prefix under Settings → Providers (Advanced). It names the Modal Volumes that hold the Sign-ins, so it
  * is editable only until the first Sign-in exists. The backend enforces the same rule and checks every Modal Profile.
  */
 export function PoolPrefixSetting({

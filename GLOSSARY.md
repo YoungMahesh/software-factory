@@ -41,10 +41,11 @@ _Avoid_: Sandbox Web Dashboard, Main Dashboard, Modal Sandbox Runner, runner das
 The area of the Factory Dashboard for creating and opening Builder Workspaces, where the operator selects a running Development Sandbox with the required Sandbox Features or launches a new one.
 
 **Providers**:
-The area of the Factory Dashboard for managing the saved Sign-ins of each Provider (Codex, Claude, Antigravity, and OpenCode) and, for Codex and Claude, their Sandbox Claims.
+The **Factory Settings → Integrations** section for managing the saved Sign-ins of each Provider (Codex, Claude, Antigravity, and OpenCode), the Factory Host Sign-ins used by automations, and, for Codex and Claude, their Sandbox Claims.
+_Avoid_: Profiles page, provider accounts page
 
 **Factory Settings**:
-The area of the Factory Dashboard, shared by all operators, for the Orchestration Spec (which holds the Writing Model, Work on Issues Template, Issue Improvement Prompt, and Model Fallback defaults), Default Repository, host defaults (such as git identity, timezone, and the sandbox SSH public key), Connections, Quota Refresher settings (the Ping Settings, Ping Interval, and No-ping Period), and the Settings Export and Credentials Transfer.
+The area of the Factory Dashboard, shared by all operators, for the Orchestration Spec (which holds the Writing Model, Work on Issues Template, Issue Improvement Prompt, and Model Fallback defaults), Default Repository, host defaults (such as git identity, timezone, and the sandbox SSH public key), Connections, Providers, Quota Refresher settings (the Ping Settings, Ping Interval, and No-ping Period), the Google Drive usage backup and restore, and the Settings Export and Credentials Transfer.
 _Avoid_: Preferences, Config page
 
 **Modal Sandbox CLI**:
@@ -293,6 +294,22 @@ The catalog of Filesystem Snapshots and their associated sandbox metadata. Remov
 
 **T3 Code Persistent Storage Volume** (retired; superseded by the Factory Host `t3-usage/` store in ADR 0169):
 Historical Modal Volume (`t3code-usage-v1`/`v2`) for T3 Code usage records. Replaced by Factory Host-backed HTTPS storage (`<state_root>/t3-usage/`) keeping the `records-1` usage-only layout so sandboxes across Modal profiles share combined history (ADR 0156, ADR 0169).
+
+**T3 Usage Backup**:
+A complete age-encrypted archive of the Factory Host `t3-usage/` store, uploaded to the **Software Factory Backups** Drive folder. The Factory Backend creates one daily at 03:00 UTC, keeps the newest 30 successful snapshots, and never prunes after a failed attempt (ADR 0172).
+_Avoid_: Snapshot (unqualified), usage export
+
+**Recovery Passphrase**:
+The passphrase that opens a **T3 Usage Backup**. The Factory Backend keeps an encrypted copy for unattended backups; the operator keeps an independent copy outside the Factory Host for recovery after host loss (ADR 0172).
+_Avoid_: Backup password, Drive password
+
+**Software Factory Backups Folder**:
+The one Google Drive folder the Factory Backend creates and confines every backup operation to. `drive.file` is a file-grant scope, not a folder boundary, so the folder is enforced by application code (ADR 0172).
+_Avoid_: Backup directory (unqualified)
+
+**T3 Usage Restore Preview**:
+A validated, summarized staging copy of a **T3 Usage Backup** shown before replacement. While it is open, usage writes pause; confirming swaps the staged store in atomically, and cancelling or an invalid archive leaves current usage untouched (ADR 0172).
+_Avoid_: Restore plan, import preview
 
 ### Agents, access, and sign-ins
 

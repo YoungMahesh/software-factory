@@ -1,4 +1,5 @@
 import { type SignInPreviewView, signInPreviewScope } from "@/lib/launch-sign-in-preview";
+import { providerLabel } from "@/lib/provider-ui";
 
 export function LaunchSignInPreview({ view, profile, onRefresh, disabled }: {
   view: SignInPreviewView;
@@ -21,7 +22,7 @@ export function LaunchSignInPreview({ view, profile, onRefresh, disabled }: {
             {(["claude", "codex"] as const).map((provider) => {
               const selected = view.preview![provider];
               return <div key={provider}>
-                <dt className="font-medium text-ink">{provider === "claude" ? "Claude" : "Codex"}{selected.label ? ` · Sign-in ${selected.label}` : ""}</dt>
+                <dt className="font-medium text-ink">{providerLabel(provider)}{selected.label ? ` · Sign-in ${selected.label}` : ""}</dt>
                 <dd className="text-muted">{selected.saved_login
                   ? `Saved sign-in · ${selected.account || "Account details unavailable"}`
                   : selected.label ? "Manual sign-in required"

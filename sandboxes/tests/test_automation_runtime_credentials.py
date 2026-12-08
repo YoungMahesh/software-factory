@@ -173,9 +173,10 @@ def test_verification_stage_uses_a_disposable_executable_home(tmp_path):
     assert result.returncode == 0
     stage_args = calls[0]
     assert "/tmp:rw,noexec,nosuid,nodev,size=256m" in stage_args
-    assert "/home/automation:rw,exec,nosuid,nodev,size=256m,uid=10001,gid=10001" in stage_args
-    second_env = stage_args.index("--env", stage_args.index("--env") + 1)
-    assert stage_args[second_env + 1] == "HOME=/home/automation"
+    assert runtime._mount(runtime.state / "stage-home", "/home/automation") in stage_args
+    assert stage_args[stage_args.index("--memory") + 1] == "3g"
+    assert "NODE_OPTIONS=--max-old-space-size=2048" in stage_args
+    assert stage_args[stage_args.index("HOME=/home/automation") - 1] == "--env"
 
 
 def test_save_rejects_missing_malformed_or_symlinked_auth_without_publishing(tmp_path):

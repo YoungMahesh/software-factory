@@ -156,6 +156,12 @@ def test_routes_enforce_bearer_auth_writer_isolation_slim_tables_and_mtime(host_
         # Management routes reject Bearer tokens.
         assert client.get("/api/t3-usage/status", headers=hdr_a).status_code == 401
         assert client.post("/api/t3-usage/compact", headers=hdr_a).status_code == 401
+        assert client.get("/api/usage/report", headers=hdr_a).status_code == 401
+
+        # The dashboard report route uses the shared store and starts with no cached report.
+        empty_report = client.get("/api/usage/report", headers=_basic_headers())
+        assert empty_report.status_code == 200
+        assert empty_report.json() == {"report": None}
 
         # Writer A may write its own delta, opencode DB, rates, and slim conversation DB.
         delta_bytes = json.dumps({"version": 17, "files": {}, "models": [], "sessions": []}).encode()

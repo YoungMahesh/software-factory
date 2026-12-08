@@ -5,7 +5,8 @@ from typing import Any
 from fastapi import APIRouter, Depends, HTTPException
 from pydantic import BaseModel
 
-from ._errors import Conflict, Rejected, Unavailable, UnknownProfile
+from . import _modal_login
+from ._errors import Conflict, Rejected, Unavailable, UnknownLoginAttempt, UnknownProfile
 from ._modal_profiles import ModalProfiles
 from ._routes import _fail, _no_cache
 from ._validators import MAX_VALUE_LENGTH
@@ -51,6 +52,52 @@ def _text(value: Any, label: str, *, required: bool = True) -> str | None:
 
 def _credentials(body: TokenBody) -> tuple[str, str]:
     return _text(body.token_id, "the token ID"), _text(body.token_secret, "the token secret")
+
+
+def _login_call(run):
+    try:
+        return run()
+    except UnknownLoginAttempt:
+        raise _fail(404, "Unknown or interrupted Modal sign-in attempt. Start again.") from None
+    except UnknownProfile:
+        raise _fail(404, "Unknown Modal Profile.") from None
+    except Conflict as exc:
+        raise _fail(409, str(exc)) from None
+    except Rejected as exc:
+        raise _fail(422, str(exc)) from None
+    except Unavailable as exc:
+        raise _fail(503, str(exc) or "Modal could not start the sign-in. Try again.") from None
+    except HTTPException:
+        raise
+    except Exception:
+        # The exception may carry a returned token; publish fixed text only.
+        raise _fail(503, "Modal sign-in is temporarily unavailable.") from None
+
+
+class LoginBody(BaseModel):
+    name: Any = None
+    environment: Any = None
+    mode: Any = None
+
+
+@router.post("/login", status_code=201)
+def start_login(body: LoginBody):
+    name = _text(body.name, "the name")
+    environment = _text(body.environment, "the environment", required=False)
+    mode = _text(body.mode, "the mode", required=False) or "add"
+    if mode not in {"add", "replace"}:
+        raise _fail(422, "Send the mode as add or replace.")
+    return _login_call(lambda: _modal_login.start(ModalProfiles(), name, environment, replace=mode == "replace"))
+
+
+@router.get("/login/{attempt_id}")
+def login_status(attempt_id: str):
+    return _login_call(lambda: _modal_login.status(attempt_id))
+
+
+@router.post("/login/{attempt_id}/cancel")
+def cancel_login(attempt_id: str):
+    return _login_call(lambda: _modal_login.cancel(attempt_id))
 
 
 @router.get("")

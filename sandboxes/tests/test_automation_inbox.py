@@ -10,6 +10,7 @@ from fastapi.testclient import TestClient
 from sandbox.apps._github_repos import CachedGitHubRepo, RepositoryCatalogCache
 from sandbox.automations import AutomationService, AutomationStore, IssueSnapshot, TaskCreate, create_router
 from sandbox.automations._github import AutomationGitHub
+from sandbox.automations._scheduler import AUTOMATION_TIMEZONE
 
 
 class FakeGitHub:
@@ -59,17 +60,25 @@ def save_ready(service, *, orchestrator=None, subagent=None):
 
 def test_repo_settings_are_explicit_and_issue_reads_are_demanded(tmp_path):
     store, service, github, client = setup(tmp_path)
+    empty_settings = client.get("/api/automation-repository-settings", params={"repo": "widgets"})
+    assert empty_settings.status_code == 200
+    assert empty_settings.json() == {"repo": "acme/widgets", "task": None, "timezone": AUTOMATION_TIMEZONE}
     saved = client.put("/api/automation-repository-settings", json={"name": "Inbox", "repo": "widgets", "prompt": "Implement"})
     assert saved.status_code == 200
     assert saved.json()["repo"] == "acme/widgets"
-    assert client.get("/api/automation-repository-settings", params={"repo": "widgets"}).json()["task"]["id"] == saved.json()["task"]["id"]
+    repo_settings = client.get("/api/automation-repository-settings", params={"repo": "widgets"})
+    assert repo_settings.status_code == 200
+    assert repo_settings.json()["task"]["id"] == saved.json()["task"]["id"]
+    assert repo_settings.json()["timezone"] == AUTOMATION_TIMEZONE
     assert github.reads == 0
     issues = client.get("/api/automation-issues", params={"repo": "widgets"})
     assert issues.status_code == 200
     assert issues.json()["issues"][0]["body"] == "Full issue body"
     assert issues.json()["next_cursor"] == "next"
     assert github.reads == 1
-    assert client.get("/api/automations").status_code == 200
+    automations = client.get("/api/automations")
+    assert automations.status_code == 200
+    assert automations.json()["timezone"] == AUTOMATION_TIMEZONE
     assert github.reads == 1
 
 

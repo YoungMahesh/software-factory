@@ -98,7 +98,7 @@ def antigravity_sign_in(store, item: AntigravityItem) -> Outcome:
             store, name=item.name, email=item.email, subject=item.subject,
             refresh_token=item.refresh_token, client_id=item.client_id, client_secret=item.client_secret,
         )
-        return Outcome("added", "Not checked with Google; sign in again from Providers if it stops working.")
+        return Outcome("added", "Not checked with Google; sign in again from Settings → Providers if it stops working.")
     except Exception as exc:  # noqa: BLE001 - classified by ``failure``
         return failure(exc, item.refresh_token, item.client_secret)
 

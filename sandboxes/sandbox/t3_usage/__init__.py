@@ -8,8 +8,9 @@ from ._migrate import (
     resolve_profile_volume_specs,
     verify_combined_usage,
 )
+from ._report import T3UsageReportService
 from ._routes import create_router
-from ._store import PayloadTooLargeError, T3UsageStore
+from ._store import PayloadTooLargeError, T3UsageStore, UsageStoreBusy
 from ._tokens import (
     DEFAULT_USAGE_TTL_SECS,
     WRITER_ID_RE,
@@ -24,7 +25,9 @@ __all__ = [
     "DEFAULT_USAGE_TTL_SECS",
     "DEFAULT_USAGE_VOLUME",
     "PayloadTooLargeError",
+    "T3UsageReportService",
     "T3UsageStore",
+    "UsageStoreBusy",
     "WRITER_ID_RE",
     "create_router",
     "decode_usage_token",

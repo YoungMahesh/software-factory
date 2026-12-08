@@ -1,10 +1,13 @@
 "use client";
 
-import type { QuotaState } from "@dashboard/types";
+import type { QuotaPolicy, QuotaState } from "@dashboard/types";
 import { formatDate } from "@/lib/format";
-import { QUOTA_PROVIDER_LABELS } from "@/lib/quota-policy";
+import { noPingLabel, QUOTA_PROVIDER_LABELS } from "@/lib/quota-policy";
 
-export function quotaActionLabel(action: string): string {
+export function quotaActionLabel(action: string, policy?: QuotaPolicy | null): string {
+  if (action === "no_ping_period" && policy?.no_ping?.enabled) {
+    return `No-ping period (${noPingLabel(policy)})`;
+  }
   const labels: Record<string, string> = {
     no_ping_period: "No-ping period",
     ping_disabled: "Pings off for this provider",
@@ -46,13 +49,13 @@ export function QuotaRunHistory({ state, loading, onPageChange }: {
           <h4 className="font-medium"><time dateTime={item.started_at}>{formatDate(item.started_at)}</time></h4>
           <span className="rounded-full bg-surface-card px-2 py-1 text-xs text-muted">{item.source === "cron" ? "Scheduled" : item.source === "check" ? "Quota check" : "Manual"}</span>
         </div>
-        <p className={`font-medium break-words ${item.status === "error" || item.status === "partial" ? "text-error" : "text-ink"}`}>{quotaActionLabel(item.status)}</p>
+        <p className={`font-medium break-words ${item.status === "error" || item.status === "partial" ? "text-error" : "text-ink"}`}>{quotaActionLabel(item.status, state?.policy)}</p>
         {item.error && <p className="text-error break-words">{item.error}</p>}
         <div className="space-y-3">
           {item.profiles.map((signIn) => <div key={`${signIn.provider}:${signIn.profile}`} className="border-t border-hairline pt-2 space-y-1">
             <p className="font-medium">{QUOTA_PROVIDER_LABELS[signIn.provider] ?? signIn.provider} · {signIn.profile}</p>
             <p className={`text-xs break-words ${signIn.error ? "text-error" : "text-muted"}`}>
-              {signIn.error ?? (signIn.reset_pending ? "Ping sent; reset pending" : quotaActionLabel(signIn.action))}
+              {signIn.error ?? (signIn.reset_pending ? "Ping sent; reset pending" : quotaActionLabel(signIn.action, state?.policy))}
             </p>
             {signIn.quota && <p className="text-xs text-muted">Five-hour {signIn.quota.five_hour.remaining_pct.toFixed(1)}% · Weekly {signIn.quota.weekly.remaining_pct.toFixed(1)}%{signIn.quota.monthly ? ` · Monthly ${signIn.quota.monthly.remaining_pct.toFixed(1)}%` : ""}</p>}
           </div>)}

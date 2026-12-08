@@ -4,6 +4,7 @@ import { useState } from "react";
 import type { LaunchResponse } from "@dashboard/types";
 import { AlertTriangle, CheckCircle2, ChevronDown, ChevronRight, Copy, X } from "lucide-react";
 import { copyToClipboard, getLaunchSshCommand, getLaunchSshConfig } from "@/lib/format";
+import { PROVIDER_UI_DATA } from "@/lib/provider-ui";
 import { safeT3ConnectMessage } from "@/lib/t3-connect";
 
 export interface LaunchResultModalProps {
@@ -189,13 +190,13 @@ export function LaunchResultModal({
           {result.t3_port && (
             <div className="space-y-1 text-xs text-muted">
               <p>
-                Codex Sign-in{" "}
+                {PROVIDER_UI_DATA.codex.tabLabel} Sign-in{" "}
                 <span className="text-ink font-medium">
                   {result.codex_profile || "none (manual sign-in)"}
                 </span>
               </p>
               <p>
-                Claude Sign-in{" "}
+                {PROVIDER_UI_DATA.claude.tabLabel} Sign-in{" "}
                 <span className="text-ink font-medium">
                   {result.claude_profile || "none (manual sign-in)"}
                 </span>

@@ -7,11 +7,12 @@ import { OpenCodeConnectionsCard } from "@/components/settings/opencode-connecti
 import { ResourcePlaneCard } from "@/components/settings/resource-plane-card";
 import { StagingKeyCard } from "@/components/settings/staging-key-card";
 import { CONNECTIONS_SECTION_ID, SettingsSection } from "@/components/settings/section-nav";
+import { PROVIDERS_SETTINGS_PATH } from "@/lib/provider-links";
 
 /**
  * Connections: saved credentials for external services (ADR 0130, decision 14). Modal Profiles, GitHub access, the
  * Cloudflare tunnel, the configuration store, the Staging Key, the Resource Plane, and OpenCode (Go, Exa, Context7)
- * live here; the other Provider Sign-ins stay on Providers.
+ * live here; the other Provider Sign-ins have their own Providers section beside this one.
  */
 export function ConnectionsSection() {
   return (
@@ -19,7 +20,7 @@ export function ConnectionsSection() {
       id={CONNECTIONS_SECTION_ID}
       title="Connections"
       groupLabel="Integrations"
-      description="Credentials the factory uses for external services, such as Modal Profiles, GitHub access, the Cloudflare tunnel, the configuration store, the Staging Key, the Resource Plane, and OpenCode. They are never shown again after saving."
+      description="Credentials the factory uses for external services, such as Modal Profiles, GitHub access, the Cloudflare tunnel, the configuration store, the Staging Key, and the Resource Plane. They are never shown again after saving."
     >
       <OpenCodeConnectionsCard />
       <ModalProfilesCard />
@@ -29,8 +30,8 @@ export function ConnectionsSection() {
       <StagingKeyCard />
       <ResourcePlaneCard />
       <p className="text-xs sm:text-sm text-muted">
-        Provider Sign-ins (Codex, Claude, and Antigravity) are managed on{" "}
-        <Link href="/providers" className="text-primary hover:underline">
+        Provider Sign-ins (Codex, Claude, Antigravity, and Factory Host) are managed in{" "}
+        <Link href={PROVIDERS_SETTINGS_PATH} className="text-primary hover:underline">
           Providers
         </Link>
         .

@@ -4,14 +4,20 @@ The factory default (settings, sandbox launch) and the automation schedule (IST 
 literal in several modules. These tests pin today's values and behavior so naming the constants cannot change them.
 """
 
+import json
 import os
+import re
+import shutil
+import subprocess
 from datetime import datetime, timedelta, timezone
+from pathlib import Path
 from types import SimpleNamespace
 from typing import get_args
 from unittest.mock import patch
 from zoneinfo import ZoneInfo
 
 import pytest
+from pydantic import ValidationError
 
 from sandbox import config
 from sandbox.automations import _scheduler, next_run_at, occurrence
@@ -19,6 +25,10 @@ from sandbox.automations._models import Task
 from sandbox.automations._scheduler import AUTOMATION_TIMEZONE
 from sandbox.config import resolve_timezone
 from sandbox.quotas._policy import NoPingPeriod
+from shared.image import LOCAL_STARTUP_SCRIPT
+
+BASH = shutil.which("bash")
+TIMEZONES_JSON = Path(__file__).resolve().parents[2] / "dashboard/packages/types/src/timezones.json"
 
 IST = ZoneInfo("Asia/Kolkata")
 UTC = timezone.utc
@@ -124,6 +134,8 @@ def test_next_run_reads_the_clock_in_ist_when_given_a_utc_instant():
 def test_the_factory_default_timezone_is_named_once_and_the_quota_default_follows_it():
     assert config.FACTORY_DEFAULT_TIMEZONE == "Asia/Kolkata"
     assert NoPingPeriod.model_fields["timezone"].default == config.FACTORY_DEFAULT_TIMEZONE
+    with pytest.raises(ValidationError, match=f"for example {re.escape(config.FACTORY_DEFAULT_TIMEZONE)} or UTC"):
+        NoPingPeriod(timezone="Mars/Olympus")
 
 
 def test_the_automation_clock_is_named_and_its_task_literal_is_pinned_to_it():
@@ -133,3 +145,53 @@ def test_the_automation_clock_is_named_and_its_task_literal_is_pinned_to_it():
     assert field.default == AUTOMATION_TIMEZONE
     assert AUTOMATION_TIMEZONE == "Asia/Kolkata"
     assert _scheduler.IST.key == AUTOMATION_TIMEZONE
+
+
+def _startup_target_tz_expression() -> tuple[str, str]:
+    assignments = [
+        line.strip()
+        for line in LOCAL_STARTUP_SCRIPT.read_text(encoding="utf-8").splitlines()
+        if line.lstrip().startswith("TARGET_TZ=")
+    ]
+    assert len(assignments) == 1, f"expected a single TARGET_TZ assignment in startup.sh, got {assignments!r}"
+    expression = assignments[0]
+    match = re.fullmatch(r'TARGET_TZ="\$\{TZ:-\$\{DEFAULT_TIMEZONE:-([^}]+)\}\}"', expression)
+    assert match, f"unexpected TARGET_TZ expression in startup.sh: {expression!r}"
+    return expression, match.group(1)
+
+
+def test_startup_script_timezone_fallback_agrees_with_factory_default():
+    _, fallback = _startup_target_tz_expression()
+    assert fallback == config.FACTORY_DEFAULT_TIMEZONE
+
+
+@pytest.mark.skipif(BASH is None, reason="bash is not installed, so startup.sh timezone expansion cannot be run")
+@pytest.mark.parametrize(
+    ("env_overrides", "expected"),
+    [
+        ({}, config.FACTORY_DEFAULT_TIMEZONE),
+        ({"TZ": "", "DEFAULT_TIMEZONE": ""}, config.FACTORY_DEFAULT_TIMEZONE),
+        ({"DEFAULT_TIMEZONE": "America/New_York"}, "America/New_York"),
+        ({"DEFAULT_TIMEZONE": "America/New_York", "TZ": "Europe/London"}, "Europe/London"),
+    ],
+)
+def test_startup_script_timezone_expression_resolves_tz_then_default_timezone_then_fallback(env_overrides, expected):
+    expression, _ = _startup_target_tz_expression()
+    result = subprocess.run(
+        [BASH, "-c", f'set -euo pipefail\n{expression}\nprintf "%s" "$TARGET_TZ"'],
+        env={"PATH": str(Path(BASH).parent), **env_overrides},
+        capture_output=True,
+        text=True,
+        check=True,
+    )
+    assert result.stdout == expected
+
+
+def test_dashboard_timezones_json_agrees_with_backend_constants():
+    expected = {
+        "factory_default_timezone": config.FACTORY_DEFAULT_TIMEZONE,
+        "automation_timezone": AUTOMATION_TIMEZONE,
+    }
+    raw = TIMEZONES_JSON.read_text(encoding="utf-8")
+    assert json.loads(raw) == expected
+    assert raw == json.dumps(expected, indent=2) + "\n"

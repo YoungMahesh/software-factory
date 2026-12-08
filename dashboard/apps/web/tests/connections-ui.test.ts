@@ -5,7 +5,7 @@ vi.mock("next/navigation", () => ({
   useSearchParams: () => new URLSearchParams("section=connections"),
   useRouter: () => ({ replace: vi.fn(), push: vi.fn() }),
 }));
-import type { HostConfigItem, StoredModalProfile } from "@dashboard/types";
+import type { HostConfigItem, ModalLoginAttempt, StoredModalProfile } from "@dashboard/types";
 import BuilderPage from "@/app/page";
 import ScratchpadPage from "@/app/scratchpad/page";
 import SettingsPage from "@/app/settings/page";
@@ -48,18 +48,32 @@ const connected = (): HostConfigState => ({
   settings: [item("git_name"), item("gh_org_name", { configured: true, source: "imported", value: "acme", updated_at: "2026-12-01T09:00:00Z" })],
   credentials: [item("gh_token", { secret: true, exportable: false, configured: true, source: "saved", hint: "…wxyz", updated_at: "2026-12-01T09:30:00Z" })],
 });
-const modal = (patch: Partial<ModalProfilesState> = {}): ModalProfilesState => ({ profiles: [], defaultName: null, status: "ready", ...patch });
+const modal = (patch: Partial<ModalProfilesState> = {}): ModalProfilesState => ({ profiles: [], defaultName: null, status: "ready", login: null, ...patch });
+const login = (patch: Partial<ModalLoginAttempt> = {}): ModalLoginAttempt => ({
+  id: "attempt-1",
+  name: "work",
+  mode: "add",
+  status: "waiting",
+  url: "https://modal.com/token-flow/tf-test",
+  error: null,
+  expires_at: "2026-12-08T11:00:00Z",
+  workspace: null,
+  ...patch,
+});
 
 // The Builder starts with a prompt, so only a missing Connection can be what disables Create App.
 const builder = { draft: { ...initialDraft(), prompt: "Build a habit tracker" } };
 const render = (page: () => unknown, hostConfig: HostConfigState, connections: ModalProfilesState) =>
   renderWithDashboard(createElement(page as never), createDashboard({ initial: { hostConfig, connections, builder } }));
-const control = (html: string, id: string) => html.match(new RegExp(`<(?:input|textarea|button)[^>]*id="${id}"[^>]*>`))?.[0] ?? "";
+const control = (html: string, id: string) =>
+  html.match(new RegExp(`<(?:input|textarea|button|summary|a)[^>]*id="${id}"[^>]*>`))?.[0] ?? "";
 
 describe("Connections section", () => {
   it("with nothing configured loads, offers to add a profile and a token, and shows no secret", () => {
     const html = render(SettingsPage, empty(), modal());
     expect(html).toContain("No Modal Profile yet");
+    expect(control(html, "modal-profile-connect")).toContain('disabled=""');
+    expect(html).toContain("Advanced: paste a token instead");
     expect(control(html, "modal-profile-new-save")).toContain('disabled=""');
     expect(html).toContain("No token saved.");
     expect(control(html, "settings-github-token")).toContain('type="password"');
@@ -78,6 +92,32 @@ describe("Connections section", () => {
     expect(control(html, "modal-profile-play-default")).not.toBe("");
     expect(control(html, "modal-profile-play-replace")).not.toBe("");
     expect(control(html, "modal-profile-play-remove")).not.toBe("");
+    expect(control(html, "modal-profile-play-reconnect")).not.toBe("");
+  });
+
+  it("shows a live modal.com sign-in with its link and cancel, and disables starting another", () => {
+    const html = render(
+      SettingsPage,
+      connected(),
+      modal({ login: login(), defaultName: "work", profiles: [profile("work", { default: true })] }),
+    );
+    expect(html).toContain('data-modal-login="waiting"');
+    expect(control(html, "modal-login-url")).toContain('href="https://modal.com/token-flow/tf-test"');
+    expect(control(html, "modal-login-cancel")).not.toBe("");
+    expect(control(html, "modal-profile-connect")).toContain('disabled=""');
+    expect(control(html, "modal-profile-work-reconnect")).toContain('disabled=""');
+  });
+
+  it("shows a failed sign-in with its fixed error and a dismiss action", () => {
+    const html = render(
+      SettingsPage,
+      connected(),
+      modal({ login: login({ status: "error", url: null, error: "Modal rejected this token ID and secret." }), defaultName: "work", profiles: [profile("work", { default: true })] }),
+    );
+    expect(html).toContain('data-modal-login="error"');
+    expect(html).toContain("Modal rejected this token ID and secret.");
+    expect(control(html, "modal-login-dismiss")).not.toBe("");
+    expect(control(html, "modal-login-cancel")).toBe("");
   });
 
   it("shows the saved GitHub token only as a hint and the organization as a value", () => {

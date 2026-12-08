@@ -1,13 +1,14 @@
 "use client";
 
 import { useEffect, useMemo, useRef, useState } from "react";
-import { QUOTA_PING_PROVIDERS, type QuotaPingProvider, type QuotaPolicy } from "@dashboard/types";
+import type { QuotaPingProvider, QuotaPolicy } from "@dashboard/types";
 import { Loader2 } from "lucide-react";
 import { useOptionalQuotas } from "@/components/quota-provider";
 import {
   MAX_INTERVAL_MINUTES,
   INTERVAL_STEP_MINUTES,
   MIN_INTERVAL_MINUTES,
+  QUOTA_PROVIDERS,
   QUOTA_PROVIDER_LABELS,
   hasErrors,
   loadQuotaPolicy,
@@ -81,7 +82,7 @@ export function QuotaRefresherForm({
           A provider with pings off is still checked, but it gets no pings, including from Run Refresher Now.
         </p>
         <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
-          {QUOTA_PING_PROVIDERS.map((provider) => (
+          {QUOTA_PROVIDERS.map((provider) => (
             <PingSwitch key={provider} provider={provider} checked={policy.ping[provider]} onChange={(on) => setPing(provider, on)} />
           ))}
         </div>

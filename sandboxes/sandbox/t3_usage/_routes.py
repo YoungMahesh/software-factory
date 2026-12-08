@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import logging
 import mimetypes
 from typing import Callable
 from urllib.parse import urlsplit
@@ -11,7 +12,8 @@ from pydantic import BaseModel, Field
 
 from sandbox.config import resolve_factory_endpoint
 
-from ._store import PayloadTooLargeError, T3UsageStore
+from ._report import T3UsageReportService, T3UsageTimeZoneError, normalize_time_zone
+from ._store import PayloadTooLargeError, T3UsageStore, UsageStoreBusy
 from ._tokens import (
     DEFAULT_USAGE_TTL_SECS,
     decode_usage_token,
@@ -33,11 +35,22 @@ class PruneRequest(BaseModel):
     days: int = Field(default=92, ge=1, le=3650)
 
 
+class ReportRefreshRequest(BaseModel):
+    time_zone: str = "UTC"
+
+
+logger = logging.getLogger(__name__)
+
+
 def _request_endpoint(request: Request, explicit: str | None = None) -> str:
     if explicit and explicit.strip():
         return explicit.strip().rstrip("/")
     proto = (request.headers.get("x-forwarded-proto") or "").split(",")[0].strip()
-    host = (request.headers.get("x-forwarded-host") or request.headers.get("host") or "").split(",")[0].strip()
+    host = (
+        (request.headers.get("x-forwarded-host") or request.headers.get("host") or "")
+        .split(",")[0]
+        .strip()
+    )
     if proto and host:
         return f"{proto}://{host}".rstrip("/")
     resolved = resolve_factory_endpoint()
@@ -61,6 +74,7 @@ def create_router(
     *,
     management_permission: Callable[[Request], object] | None = None,
     secret_getter: Callable[[], str] | None = None,
+    report_getter: Callable[[], T3UsageReportService] | None = None,
 ) -> APIRouter:
     router = APIRouter()
 
@@ -75,6 +89,11 @@ def create_router(
         if secret_getter is not None:
             return secret_getter()
         return t3_usage_secret()
+
+    def report() -> T3UsageReportService:
+        if report_getter is not None:
+            return report_getter()
+        return T3UsageReportService(store())
 
     def require_management(request: Request) -> None:
         if management_permission is None or management_permission(request) is False:
@@ -152,6 +171,8 @@ def create_router(
             )
         except PermissionError as exc:
             raise HTTPException(403, str(exc)) from None
+        except UsageStoreBusy as exc:
+            raise HTTPException(503, str(exc), headers={"Retry-After": "30"}) from None
         except PayloadTooLargeError as exc:
             raise HTTPException(413, str(exc)) from None
         except ValueError as exc:
@@ -176,7 +197,9 @@ def create_router(
         endpoint = _request_endpoint(request, payload.endpoint)
         creds = usage_token(endpoint, secret, writer_id, ttl=payload.ttl)
         if not creds:
-            raise HTTPException(400, f"Cannot issue T3 usage token for endpoint {endpoint!r}")
+            raise HTTPException(
+                400, f"Cannot issue T3 usage token for endpoint {endpoint!r}"
+            )
         return creds
 
     @router.get("/api/t3-usage/status")
@@ -194,5 +217,27 @@ def create_router(
     ):
         days = payload.days if payload is not None else 92
         return {"ok": True, **store().prune(days=days)}
+
+    @router.get("/api/usage/report")
+    def get_report(_: None = Depends(require_management)):
+        """Return the last successfully calculated dashboard report, if any."""
+        return {"report": report().load()}
+
+    @router.post("/api/usage/report/refresh")
+    def refresh_report(
+        payload: ReportRefreshRequest | None = None,
+        _: None = Depends(require_management),
+    ):
+        """Recalculate the dashboard report using T3 Code's own usage reader."""
+        time_zone = payload.time_zone if payload is not None else "UTC"
+        try:
+            time_zone = normalize_time_zone(time_zone)
+        except T3UsageTimeZoneError as exc:
+            raise HTTPException(400, str(exc)) from None
+        try:
+            return {"report": report().refresh(time_zone=time_zone)}
+        except Exception as exc:
+            logger.exception("T3 usage report refresh failed")
+            raise HTTPException(502, f"Usage report refresh failed: {exc}") from None
 
     return router

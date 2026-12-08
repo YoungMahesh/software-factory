@@ -18,10 +18,13 @@ export * from "./opencode-sign-in";
 export * from "./host-config";
 export * from "./modal-profiles";
 export * from "./settings-transfer";
+export * from "./drive-backup";
 export * from "./tools-report";
+export * from "./usage";
 
 export * from "./credentials-transfer";
 
 export * from "./model-fallback";
 export * from "./decisions";
 export * from "./projects";
+export * from "./timezones";
