@@ -245,12 +245,12 @@ class _FakeContainer:
         return {}
 
 
-class _FakeExecutor:
+class _FakeSink:
     def __init__(self):
         self.saved = []
 
     @staticmethod
-    def _remaining(_run):
+    def remaining(_run):
         return 60
 
     @staticmethod
@@ -258,10 +258,10 @@ class _FakeExecutor:
         return None
 
     @staticmethod
-    def _check(_run, _fence):
+    def ensure_active(_run, _fence):
         return None
 
-    def _save_meta(self, _container, value):
+    def save_meta(self, _container, value):
         self.saved.append(value)
 
 
@@ -291,11 +291,11 @@ def test_terminal_parent_waits_for_children_and_continues_once():
         ],
         projections=[old_projection, old_projection, old_projection, old_projection, new_projection],
     )
-    executor = _FakeExecutor()
+    sink = _FakeSink()
     outcome = SimpleNamespace(status="completed", needs_input=False)
 
     result, run_id, again = handle_terminal(
-        executor, container, run, "thread-orc", "t3-old", old_projection, outcome, 1,
+        sink, container, run, "thread-orc", "t3-old", old_projection, outcome, 1,
         {"instanceId": "codex", "model": "gpt-6.2-sol"}, 0,
     )
 
@@ -303,4 +303,4 @@ def test_terminal_parent_waits_for_children_and_continues_once():
     assert run_id == "t3-new"
     assert result is new_projection
     assert container.calls and container.calls[0]["payload"]["type"] == "message.dispatch"
-    assert executor.saved == [{"active_run_id": "t3-new"}]
+    assert sink.saved == [{"active_run_id": "t3-new"}]

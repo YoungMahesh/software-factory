@@ -3,14 +3,13 @@ from __future__ import annotations
 
 import time
 from datetime import datetime, timezone
-from pathlib import Path
 
 from sandbox.automations._github import AutomationGitHub
 from sandbox.automations._store import AutomationConflict
 from sandbox.automations._models import issue_page_run, now_iso
 from ._authority import delegate_target, role_selection_stop, shell_subagent_issue
 from ._credentials import OrchestrationSpecUnavailable, RuntimeCredentials
-from ._attempt_support import log, quota_identity, record_attempt, skip_attempt
+from ._attempt_support import quota_identity, record_attempt, skip_attempt
 from ._docker import DockerError, RunContainer
 from ._images import ImageChecker
 from ._outcome import ACTIVE, RuntimeProtocolError, inspect_attempt
@@ -19,6 +18,7 @@ from ._orchestration import capture_and_persist, handle_terminal
 from ._interaction import dispatch_pending_answer, pause_run, pending_questions
 from ._publication import verify_and_publish
 from ._reconcile import reconcile_original
+from ._sink import RunSinkMixin
 from ._state import (
     build_prompt,
     bundle_script,
@@ -41,7 +41,7 @@ class _AwaitingInput(RuntimeError):
         self.questions = questions
 
 
-class RuntimeExecutor:
+class RuntimeExecutor(RunSinkMixin):
     """Run task-scoped T3 work and publish only independently verified changes.
 
     Factories and clock functions are injectable to keep orchestration tests offline.
@@ -304,7 +304,7 @@ class RuntimeExecutor:
                 skip_attempt(self, run, fence, container, attempts, index, selection, "shared_quota_exhausted", True)
                 continue
             if index > 0 and attempts[history_count:]:
-                log(self, run, fence, f"Switching fallback to {selection.provider}/{selection.model}")
+                self.log(run, fence, f"Switching fallback to {selection.provider}/{selection.model}")
             chosen = credentials.selection(selection)
             thread_id, t3_run = dispatch(container, run, index, project, self._branch(run),
                                           chosen, build_prompt(task, attempts, delegation_target=delegation_target,

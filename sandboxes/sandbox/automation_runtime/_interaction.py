@@ -6,6 +6,7 @@ from datetime import datetime, timezone
 from typing import Any
 
 from ._outcome import RuntimeProtocolError
+from ._sink import RunSink
 from ._state import request_id
 
 
@@ -56,16 +57,16 @@ def dispatch_pending_answer(container: Any, run: Any, meta: dict[str, Any]) -> b
     return True
 
 
-def pause_run(executor: Any, container: Any, run: Any, fence: int, credentials: Any,
+def pause_run(sink: RunSink, container: Any, run: Any, fence: int, credentials: Any,
               questions: list[dict[str, Any]]) -> dict[str, Any]:
     """Stop and remove the disposable runtime while preserving its mounted state."""
-    executor._quiesce(container, credentials)
+    sink.quiesce(container, credentials)
     container.remove()
     since = datetime.now(timezone.utc).isoformat()
-    remaining = max(0.0, executor._deadline(run) - executor.clock())
-    executor._persist(run, fence, status="awaiting_input", finished_at=None,
-                      pending_inputs=questions, awaiting_input_since=since,
-                      remaining_seconds=remaining, continue_pending=False)
+    remaining = sink.remaining_seconds(run)
+    sink.persist(run, fence, status="awaiting_input", finished_at=None,
+                 pending_inputs=questions, awaiting_input_since=since,
+                 remaining_seconds=remaining, continue_pending=False)
     return {"status": "awaiting_input", "finished_at": None,
             "pending_inputs": questions, "awaiting_input_since": since,
             "remaining_seconds": remaining, "continue_pending": False}
