@@ -19,6 +19,7 @@ export * from "./host-config";
 export * from "./modal-profiles";
 export * from "./settings-transfer";
 export * from "./tools-report";
+export * from "./usage";
 
 export * from "./credentials-transfer";
 
