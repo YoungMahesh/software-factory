@@ -1,6 +1,7 @@
 "use client";
 
 import Link from "next/link";
+import { CANCELLABLE_RUN_STATUSES, RESUMABLE_RUN_STATUSES } from "@dashboard/types";
 import { useState } from "react";
 import AutomationRegistrationCredentials from "@/components/automation-registration-credentials";
 import AutomationRunDetails from "@/components/automation-run-details";
@@ -247,8 +248,8 @@ export default function AutomationsPage() {
             <div className="flex flex-wrap items-center justify-between gap-2">
               <h4 className="font-medium">Run {auto.selectedRun.id} · {auto.selectedRun.status}</h4>
               <div className="flex gap-2">
-                {["queued", "preparing", "running", "checking", "publishing"].includes(auto.selectedRun.status) && <button className={button} disabled={auto.busy} onClick={() => void auto.cancel(auto.selectedRun!.id)}>Cancel</button>}
-                {["quota_blocked", "interrupted", "failed", "timed_out", "needs_verification", "partial"].includes(auto.selectedRun.status) && <button className={button} disabled={auto.busy} onClick={() => void auto.resume(auto.selectedRun!.id)}>Resume</button>}
+                {CANCELLABLE_RUN_STATUSES.includes(auto.selectedRun.status) && <button className={button} disabled={auto.busy} onClick={() => void auto.cancel(auto.selectedRun!.id)}>Cancel</button>}
+                {RESUMABLE_RUN_STATUSES.includes(auto.selectedRun.status) && <button className={button} disabled={auto.busy} onClick={() => void auto.resume(auto.selectedRun!.id)}>Resume</button>}
               </div>
             </div>
             <p className="text-sm">{auto.selectedRun.summary || auto.selectedRun.error || "No run summary yet."}</p>

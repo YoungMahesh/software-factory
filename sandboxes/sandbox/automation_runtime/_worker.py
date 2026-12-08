@@ -13,13 +13,13 @@ from pathlib import Path
 
 from sandbox.apps import FactoryStateStore
 from sandbox.automations import AutomationConflict, AutomationStore, dispatch_due
-from sandbox.automations._models import Readiness
+from sandbox.automations._models import Readiness, WORKER_SLOT_STATUSES
 from sandbox.issue_workspace import IssueWorkspaceStore, SessionConflict
 
 from ._checks import RuntimeCheckQueue
 from ._integration import make_runtime_executor, make_verification_executor
 
-ACTIVE = {"preparing", "running", "checking", "publishing", "cancel_requested"}
+ACTIVE = WORKER_SLOT_STATUSES
 
 
 class AutomationWorker:

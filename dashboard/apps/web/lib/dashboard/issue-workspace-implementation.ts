@@ -1,3 +1,4 @@
+import { RESUMABLE_RUN_STATUSES, TERMINAL_RUN_STATUSES } from "@dashboard/types";
 import type {
   AutomationModelChoice,
   AutomationSelection,
@@ -5,20 +6,7 @@ import type {
 } from "./automations";
 import type { ImplementationRun, VerificationSession } from "./issue-workspace-types";
 
-export const IMPLEMENTATION_TERMINAL = new Set([
-  "completed",
-  "no_change",
-  "cancelled",
-  "needs_decision",
-  "quota_blocked",
-  "failed",
-  "timed_out",
-  "interrupted",
-  "missed",
-  "skipped",
-  "needs_verification",
-  "partial",
-]);
+export const IMPLEMENTATION_TERMINAL = new Set(TERMINAL_RUN_STATUSES);
 
 export function selectionReady(
   selection: AutomationSelection | null | undefined,
@@ -66,14 +54,7 @@ export function orchestratorPrefill(
 }
 
 /** Backend states that accept an explicit resume request. */
-export const PUBLICATION_RESUMABLE = new Set([
-  "partial",
-  "quota_blocked",
-  "interrupted",
-  "failed",
-  "timed_out",
-  "needs_verification",
-]);
+export const PUBLICATION_RESUMABLE = new Set(RESUMABLE_RUN_STATUSES);
 
 /**
  * Whether the page may offer comment-only publication recovery.

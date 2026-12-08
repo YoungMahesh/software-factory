@@ -21,6 +21,11 @@ const task: AutomationTaskSettings = {
 };
 const response = (data: unknown) => Response.json(data);
 const page = (issues: AutomationIssue[] = [issue], next_cursor: string | null = null) => response({ repo: "org/repo", issues, next_cursor });
+const ACTIVE_STATUSES = ["queued", "preparing", "running", "checking", "publishing", "awaiting_input", "cancel_requested"];
+const TERMINAL_STATUSES = [
+  "completed", "no_change", "needs_decision", "quota_blocked", "failed", "timed_out",
+  "cancelled", "interrupted", "missed", "skipped", "needs_verification", "partial",
+];
 
 describe("Automation Inbox domain module", () => {
   it("does not fetch issues at construction, default seeding, or repository switch", async () => {
@@ -102,6 +107,19 @@ describe("Automation Inbox domain module", () => {
     defaultInbox.selectRepository("org/repo");
     await vi.waitFor(() => expect(defaultInbox.snapshot().settingsLoading).toBe(false));
     expect(defaultInbox.snapshot().timezone).toBe(AUTOMATION_TIMEZONE);
+  });
+
+  it("treats exactly the live run statuses as existing duplicates before POST", async () => {
+    const request = vi.fn(async () => page());
+    const inbox = createAutomationInbox({ request: request as typeof fetch }, { repo: "org/repo" });
+    for (const status of ACTIVE_STATUSES) {
+      expect(await inbox.runIssue({ ...issue, status, run_id: "run-1" })).toBe("existing");
+    }
+    for (const status of TERMINAL_STATUSES.filter((item) => item !== "needs_verification")) {
+      expect(await inbox.runIssue({ ...issue, status, run_id: "run-1" })).toBe("error");
+    }
+    expect(await inbox.runIssue({ ...issue, status: "needs_verification", run_id: "run-1" })).toBe("blocked");
+    expect(request).not.toHaveBeenCalled();
   });
 
   it("requires a ready saved task and blocks duplicates and blocked issues before POST", async () => {

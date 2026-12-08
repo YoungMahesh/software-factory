@@ -2,6 +2,7 @@
 
 import { useEffect, useState } from "react";
 import Link from "next/link";
+import { ACTIVE_RUN_STATUS_SET } from "@dashboard/types";
 import Markdown from "react-markdown";
 import remarkGfm from "remark-gfm";
 import AutomationDependencyGraph from "@/components/automation-dependency-graph";
@@ -16,7 +17,7 @@ const field = "w-full rounded-lg border border-hairline bg-canvas px-3 py-2 text
 const button = "inline-flex items-center justify-center gap-2 rounded-lg border border-hairline bg-canvas px-3 py-2 text-sm font-medium hover:bg-surface-soft disabled:cursor-not-allowed disabled:opacity-45";
 const primary = "inline-flex items-center justify-center gap-2 rounded-lg bg-primary px-4 py-2 text-sm font-semibold text-on-primary hover:opacity-90 disabled:cursor-not-allowed disabled:opacity-45";
 const card = "rounded-2xl border border-hairline bg-surface-card p-4 shadow-sm";
-const busyStatuses = new Set(["queued", "running", "preparing", "checking", "publishing", "awaiting_input", "cancel_requested"]);
+const busyStatuses = ACTIVE_RUN_STATUS_SET;
 
 function runLabel(status: string) {
   return status.replaceAll("_", " ").replace(/\b\w/g, (letter) => letter.toUpperCase());

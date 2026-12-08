@@ -39,6 +39,13 @@ const task = {
   enabled: false,
 };
 const response = (data: unknown) => Response.json(data);
+const RUN_STATUSES = [
+  "queued", "preparing", "running", "checking", "publishing", "awaiting_input", "cancel_requested",
+  "completed", "no_change", "needs_decision", "quota_blocked", "failed", "timed_out", "cancelled",
+  "interrupted", "missed", "skipped", "needs_verification", "partial",
+];
+const CANCELLABLE_STATUSES = ["queued", "preparing", "running", "checking", "publishing"];
+const RESUMABLE_STATUSES = ["quota_blocked", "interrupted", "failed", "timed_out", "needs_verification", "partial"];
 
 afterEach(() => vi.unstubAllGlobals());
 
@@ -235,6 +242,18 @@ describe("HostSignIns module", () => {
 });
 
 describe("Automations page", () => {
+  it("offers Cancel and Resume only for their declared run statuses", () => {
+    for (const status of RUN_STATUSES) {
+      const run = { id: "run-1", task_id: task.id, task_revision: 2, source: "manual", status };
+      const html = renderWithDashboard(
+        createElement(AutomationsPage),
+        createDashboard({ initial: { automations: { tasks: [], runs: [run], selectedRun: run } } }),
+      );
+      expect(html.includes(">Cancel<"), `Cancel for ${status}`).toBe(CANCELLABLE_STATUSES.includes(status));
+      expect(html.includes(">Resume<"), `Resume for ${status}`).toBe(RESUMABLE_STATUSES.includes(status));
+    }
+  });
+
   it("loads supporting files, checks, skill, and issue labels for the initially selected task", () => {
     const configured = {
       ...task,
