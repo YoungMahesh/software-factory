@@ -7,7 +7,6 @@ committed without the session row it belongs to. It is separate from
 
 from __future__ import annotations
 
-import sqlite3
 import uuid
 
 from ._models import (
@@ -21,27 +20,28 @@ from ._models import (
 )
 
 
+_ACTION_SCHEMA = """
+CREATE TABLE IF NOT EXISTS issue_verification_action_receipts(
+    id TEXT PRIMARY KEY,
+    session_id TEXT NOT NULL,
+    action TEXT NOT NULL,
+    reviewed_version TEXT NOT NULL,
+    state TEXT NOT NULL,
+    data TEXT NOT NULL,
+    created_at TEXT NOT NULL,
+    updated_at TEXT NOT NULL,
+    UNIQUE(session_id, action, reviewed_version)
+);
+CREATE INDEX IF NOT EXISTS issue_verification_action_receipts_session
+    ON issue_verification_action_receipts(session_id);
+"""
+
+
 class ActionReceiptMixin:
     """Receipt table plus the stale flag on an Issue Verification Session."""
 
-    def _ensure_action_tables(self, c) -> None:
-        c.executescript(
-            """
-            CREATE TABLE IF NOT EXISTS issue_verification_action_receipts(
-                id TEXT PRIMARY KEY,
-                session_id TEXT NOT NULL,
-                action TEXT NOT NULL,
-                reviewed_version TEXT NOT NULL,
-                state TEXT NOT NULL,
-                data TEXT NOT NULL,
-                created_at TEXT NOT NULL,
-                updated_at TEXT NOT NULL,
-                UNIQUE(session_id, action, reviewed_version)
-            );
-            CREATE INDEX IF NOT EXISTS issue_verification_action_receipts_session
-                ON issue_verification_action_receipts(session_id);
-            """
-        )
+    def _register_action_tables(self) -> None:
+        self.database.register_schema("issue_workspace_action_receipts", _ACTION_SCHEMA)
 
     @staticmethod
     def _receipt(row) -> ActionReceipt | None:
@@ -50,7 +50,7 @@ class ActionReceiptMixin:
     def receipt(
         self, session_id: str, action: ActionName, reviewed_version: str
     ) -> ActionReceipt | None:
-        with self._lock, sqlite3.connect(self.db_path, timeout=10) as c:
+        with self.database.read() as c:
             row = c.execute(
                 "SELECT data FROM issue_verification_action_receipts "
                 "WHERE session_id=? AND action=? AND reviewed_version=?",
@@ -59,7 +59,7 @@ class ActionReceiptMixin:
         return ActionReceipt.model_validate_json(row[0]) if row else None
 
     def receipts(self, session_id: str) -> list[ActionReceipt]:
-        with self._lock, sqlite3.connect(self.db_path, timeout=10) as c:
+        with self.database.read() as c:
             rows = c.execute(
                 "SELECT data FROM issue_verification_action_receipts "
                 "WHERE session_id=? ORDER BY rowid",
