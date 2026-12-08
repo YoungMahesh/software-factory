@@ -367,7 +367,10 @@ class TestT3UsageVolumeMigration(unittest.TestCase):
         cache_path.write_text(json.dumps(bad_cache), encoding="utf-8")
         with self.assertRaises(migrate.UsageVerificationError):
             migrate.verify_volume_dirs(full_dir, built_dir)
-        self.assertEqual(migrate.main(["verify", str(full_dir), str(built_dir)]), 1)
+        # The seeded difference is proven above with the real verifier; the CLI only
+        # maps UsageVerificationError to exit 1, so stub it instead of two more T3 boots.
+        with patch.object(migrate, "verify_volume_dirs", side_effect=migrate.UsageVerificationError("seeded")):
+            self.assertEqual(migrate.main(["verify", str(full_dir), str(built_dir)]), 1)
 
 
 if __name__ == "__main__":
