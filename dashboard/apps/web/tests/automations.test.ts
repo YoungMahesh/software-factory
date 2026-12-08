@@ -1,12 +1,18 @@
+import { readFileSync } from "node:fs";
+import path from "node:path";
 import { createElement } from "react";
 import { afterEach, describe, expect, it, vi } from "vitest";
+import { AUTOMATION_TIMEZONE } from "@dashboard/types";
 import AutomationsPage from "@/components/automations-page";
 import { createDashboard } from "@/lib/dashboard";
 import {
   DEFAULT_AUTOMATION_MODELS,
   addAutomationModel,
+  automationDraft,
   createAutomations,
   formatNextExecution,
+  formatTimeZoneShort,
+  parseTaskDraftPayload,
   setAutomationReasoningOption,
   switchAutomationProvider,
 } from "@/lib/dashboard/automations";
@@ -169,10 +175,46 @@ describe("Automations module", () => {
     expect(automations.snapshot().selectedRun?.status).toBe("cancel_requested");
   });
 
-  it("formats next scheduled IST execution time for enabled tasks", () => {
+  it("defaults timezone to AUTOMATION_TIMEZONE and adopts timezone from GET /api/automations", async () => {
+    const request = vi.fn(async (url: string, init?: RequestInit) => {
+      if (url === "/api/automations" && init?.method === "POST") return response({ ...task, id: "task-new", timezone: "UTC" });
+      if (url === "/api/automations") return response({ tasks: [{ ...task, timezone: "UTC" }], runs: [], timezone: "UTC" });
+      return response({ sign_ins: [], accounts: [], credentials: [] });
+    });
+    const automations = createAutomations({ request: request as typeof fetch });
+    expect(automations.snapshot().timezone).toBe(AUTOMATION_TIMEZONE);
+    expect(automationDraft().timezone).toBe(AUTOMATION_TIMEZONE);
+    expect(automationDraft(undefined, "UTC").timezone).toBe("UTC");
+
+    await automations.load();
+    expect(automations.snapshot().timezone).toBe("UTC");
+
+    await automations.saveDraft(null, { name: "New UTC task", repo: "org/repo", prompt: "Work" }, "{}", "[]", "", undefined, "[]");
+    const postCall = request.mock.calls.find(([url, init]) => url === "/api/automations" && init?.method === "POST");
+    expect(JSON.parse(String(postCall?.[1]?.body)).timezone).toBe("UTC");
+
+    expect(parseTaskDraftPayload({ name: "Draft" }, "{}", "[]", "", "[]", "UTC").timezone).toBe("UTC");
+  });
+
+  it("formats short timezone names and next scheduled execution times for default and non-default zones", () => {
+    const sample = new Date("2026-12-04T09:00:00Z");
+    expect(formatTimeZoneShort("Asia/Kolkata", sample)).toBe("IST");
+    expect(formatTimeZoneShort("UTC", sample)).toBe("UTC");
+    expect(formatTimeZoneShort("Mars/Olympus", sample)).toBe("Mars/Olympus");
+
     expect(formatNextExecution(task, {})).toBe("Paused");
-    const formatted = formatNextExecution({ ...task, enabled: true }, { "task-1": "2026-12-04T09:00:00+05:30" });
-    expect(formatted).toContain("IST");
+    const istWithNext = formatNextExecution({ ...task, enabled: true }, { "task-1": "2026-12-04T09:00:00+05:30" });
+    expect(istWithNext).toContain("IST");
+    expect(formatNextExecution({ ...task, enabled: true }, {})).toBe("09:00 IST (daily)");
+
+    const utcWithNext = formatNextExecution(
+      { ...task, enabled: true, timezone: "UTC" },
+      { "task-1": "2026-12-04T09:00:00Z" },
+    );
+    expect(utcWithNext).toContain("UTC");
+    expect(utcWithNext).not.toContain("IST");
+    expect(formatNextExecution({ ...task, enabled: true, timezone: "UTC" }, {})).toBe("09:00 UTC (daily)");
+    expect(formatNextExecution({ ...task, enabled: true, timezone: "" }, {}, "UTC")).toBe("09:00 UTC (daily)");
   });
 });
 
@@ -219,12 +261,50 @@ describe("Automations page", () => {
       createElement(AutomationsPage),
       createDashboard({ initial: { automations: { tasks: [{ ...task, enabled: true }], runs: [], nextRuns: { "task-1": "2026-12-04T09:00:00+05:30" } } } }),
     );
-    expect(html).toContain("Daily Factory Host tasks");
+    expect(html).toContain("Daily Factory Host tasks run at the saved time in Asia/Kolkata.");
+    expect(html).toContain("org/repo · 09:00 IST · r2");
+    expect(html).toContain("Daily time (Asia/Kolkata)");
     expect(html).toContain("Check / Rebuild");
     expect(html).toContain("Not checked or blocked");
     expect(html).toContain("Run history");
     expect(html).toContain("Next scheduled run:");
     expect(html).toContain("Reasoning effort");
     expect(html).toContain("GPT-6.2 Sol");
+  });
+
+  it("renders a non-default configured automation timezone across subtitle, task row, next run, and time input label", () => {
+    const utcTask = { ...task, enabled: true, timezone: "UTC" };
+    const html = renderWithDashboard(
+      createElement(AutomationsPage),
+      createDashboard({
+        initial: {
+          automations: {
+            timezone: "UTC",
+            tasks: [utcTask],
+            runs: [],
+            nextRuns: { "task-1": "2026-12-04T09:00:00Z" },
+          },
+        },
+      }),
+    );
+    expect(html).toContain("Daily Factory Host tasks run at the saved time in UTC.");
+    expect(html).toContain("org/repo · 09:00 UTC · r2");
+    expect(html).toContain("Daily time (UTC)");
+    expect(html).toContain("Next run:");
+    expect(html).not.toContain("Asia/Kolkata");
+    expect(html).not.toContain("IST");
+  });
+
+  it("contains no hardcoded Asia/Kolkata or IST string literals in timezone-derived dashboard files", () => {
+    const webRoot = path.resolve(import.meta.dirname, "..");
+    for (const relPath of [
+      "lib/quota-policy.ts",
+      "lib/dashboard/automations.ts",
+      "components/automations-page.tsx",
+      "components/automation-inbox-page.tsx",
+    ]) {
+      const source = readFileSync(path.join(webRoot, relPath), "utf8");
+      expect(source, `unexpected hardcoded timezone literal in ${relPath}`).not.toMatch(/["'`](?:Asia\/Kolkata|IST)["'`]/);
+    }
   });
 });

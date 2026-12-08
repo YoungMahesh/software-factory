@@ -1,3 +1,4 @@
+import { AUTOMATION_TIMEZONE } from "@dashboard/types";
 import { providerLabelsFor, providersFor } from "@/lib/provider-ui";
 import type { Notify } from "./feedback";
 import type { Route } from "./route";
@@ -61,7 +62,7 @@ export interface AutomationTask {
   image_digest?: string | null;
   readiness?: { ready: boolean; detail: string; checks?: unknown[] };
   schedule_time: string;
-  timezone: "Asia/Kolkata";
+  timezone: string;
   grace_minutes: number;
   deadline_minutes: number;
   models: AutomationSelection[];
@@ -133,6 +134,7 @@ export interface AutomationState {
   tasks: AutomationTask[];
   runs: AutomationRun[];
   nextRuns: Record<string, string | null>;
+  timezone: string;
   models: AutomationModelChoice[];
   selectedRun: AutomationRun | null;
   signIns: AutomationSignIn[];
@@ -180,7 +182,7 @@ export interface Automations extends Observable<AutomationState> {
 
 const ACTIVE_ROUTE = "/automations";
 const POLL_MS = 15000;
-const emptyTask = (): Partial<AutomationTask> => ({
+const emptyTask = (timezone = AUTOMATION_TIMEZONE): Partial<AutomationTask> => ({
   name: "",
   repo: "",
   branch: "",
@@ -191,7 +193,7 @@ const emptyTask = (): Partial<AutomationTask> => ({
   required_tools: [],
   required_checks: [],
   schedule_time: "09:00",
-  timezone: "Asia/Kolkata",
+  timezone,
   grace_minutes: 30,
   deadline_minutes: 90,
   models: [],
@@ -200,8 +202,8 @@ const emptyTask = (): Partial<AutomationTask> => ({
 });
 const msg = (e: unknown) => (e instanceof Error ? e.message : String(e));
 
-export function automationDraft(task?: AutomationTask): Partial<AutomationTask> {
-  return task ? structuredClone(task) : emptyTask();
+export function automationDraft(task?: AutomationTask, timezone = AUTOMATION_TIMEZONE): Partial<AutomationTask> {
+  return task ? structuredClone(task) : emptyTask(timezone);
 }
 
 export function defaultOptionForChoice(choice?: AutomationModelChoice): Record<string, unknown> {
@@ -266,19 +268,39 @@ export function isTaskEnableable(task: AutomationTask | null, signIns: Automatio
   return task.models.every((m) => signIns.some((s) => s.id === m.sign_in_id && s.provider === m.provider && s.ready));
 }
 
-export function formatNextExecution(task: AutomationTask | null, nextRuns: Record<string, string | null>): string {
+export function formatTimeZoneShort(timeZone: string, date = new Date()): string {
+  try {
+    const part = new Intl.DateTimeFormat("en-IN", {
+      timeZone,
+      timeZoneName: "short",
+    })
+      .formatToParts(date)
+      .find((item) => item.type === "timeZoneName")?.value;
+    return part || timeZone;
+  } catch {
+    return timeZone;
+  }
+}
+
+export function formatNextExecution(
+  task: AutomationTask | null,
+  nextRuns: Record<string, string | null>,
+  fallbackTimezone = AUTOMATION_TIMEZONE,
+): string {
   if (!task) return "—";
   if (!task.enabled) return "Paused";
+  const timeZone = task.timezone || fallbackTimezone;
   const nextIso = nextRuns[task.id];
-  if (!nextIso) return `${task.schedule_time} IST (daily)`;
+  if (!nextIso) return `${task.schedule_time} ${formatTimeZoneShort(timeZone)} (daily)`;
   const parsed = new Date(nextIso);
   if (Number.isNaN(parsed.getTime())) return nextIso;
   try {
-    return `${new Intl.DateTimeFormat("en-IN", {
-      timeZone: "Asia/Kolkata",
+    const formatted = new Intl.DateTimeFormat("en-IN", {
+      timeZone,
       dateStyle: "medium",
       timeStyle: "short",
-    }).format(parsed)} IST`;
+    }).format(parsed);
+    return `${formatted} ${formatTimeZoneShort(timeZone, parsed)}`;
   } catch {
     return nextIso;
   }
@@ -290,6 +312,7 @@ export function parseTaskDraftPayload(
   toolsText: string,
   labelsText: string,
   checksText?: string,
+  defaultTimezone = AUTOMATION_TIMEZONE,
 ): Partial<AutomationTask> {
   const files = JSON.parse(filesText) as unknown;
   const tools = JSON.parse(toolsText) as unknown;
@@ -318,7 +341,7 @@ export function parseTaskDraftPayload(
     required_tools: tools as AutomationTask["required_tools"],
     required_checks: requiredChecks,
     issue_labels: labelsText.split(",").map((x) => x.trim()).filter(Boolean),
-    timezone: "Asia/Kolkata",
+    timezone: draft.timezone || defaultTimezone,
     enabled: false,
   };
 }
@@ -333,6 +356,7 @@ export function createAutomations(deps: AutomationDeps = {}, initial: Partial<Au
     tasks: [],
     runs: [],
     nextRuns: {},
+    timezone: AUTOMATION_TIMEZONE,
     models: DEFAULT_AUTOMATION_MODELS,
     selectedRun: null,
     signIns: [],
@@ -378,7 +402,7 @@ export function createAutomations(deps: AutomationDeps = {}, initial: Partial<Au
     const id = ++seq;
     store.set({ loading: true });
     const [data, host, agy, creds] = await Promise.allSettled([
-      json<{ tasks: AutomationTask[]; runs: AutomationRun[]; next_runs?: Record<string, string | null>; models?: AutomationModelChoice[] }>("/api/automations", { signal: own.signal }),
+      json<{ tasks: AutomationTask[]; runs: AutomationRun[]; next_runs?: Record<string, string | null>; timezone?: string; models?: AutomationModelChoice[] }>("/api/automations", { signal: own.signal }),
       json<{ sign_ins: Array<Omit<AutomationSignIn, "provider"> & { provider: "codex" | "claude" }> }>("/api/host-sign-ins", { signal: own.signal }),
       json<{ accounts: Array<{ id: string; name: string; signed_in: boolean; email?: string | null }> }>("/api/antigravity-admin", { signal: own.signal }),
       json<{ credentials?: RegistrationCredential[] }>("/api/automations/credentials", { signal: own.signal }),
@@ -389,6 +413,9 @@ export function createAutomations(deps: AutomationDeps = {}, initial: Partial<Au
         next.tasks = data.value.tasks ?? [];
         next.runs = data.value.runs ?? [];
         next.nextRuns = data.value.next_runs ?? {};
+        if (typeof data.value.timezone === "string" && data.value.timezone.trim()) {
+          next.timezone = data.value.timezone.trim();
+        }
         if (Array.isArray(data.value.models) && data.value.models.length > 0) {
           next.models = data.value.models;
         }
@@ -558,7 +585,7 @@ export function createAutomations(deps: AutomationDeps = {}, initial: Partial<Au
     async saveDraft(editingId, draft, filesText, toolsText, labelsText, expectedRevision, checksText) {
       let payload: Partial<AutomationTask>;
       try {
-        payload = parseTaskDraftPayload(draft, filesText, toolsText, labelsText, checksText);
+        payload = parseTaskDraftPayload(draft, filesText, toolsText, labelsText, checksText, store.snapshot().timezone);
       } catch (e) {
         return { task: null, error: msg(e) };
       }

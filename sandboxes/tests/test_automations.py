@@ -9,6 +9,7 @@ from fastapi.testclient import TestClient
 from sandbox.apps._github_repos import CachedGitHubRepo, RepositoryCatalogCache
 from sandbox.apps import FactoryStateStore
 from sandbox.automations import AutomationConflict, AutomationService, AutomationStore, Readiness, TaskCreate, TaskUpdate, create_router, dispatch_due
+from sandbox.automations._scheduler import AUTOMATION_TIMEZONE
 from sandbox.automation_runtime._integration import make_service
 
 
@@ -35,6 +36,23 @@ def test_standalone_service_uses_builtin_model_catalog(tmp_path):
     _, service = setup(tmp_path)
     assert service.model_catalog is None
     assert service.list()["models"] == load_default()["t3"]["models"]
+
+
+def test_list_reports_authoritative_automation_timezone_even_when_empty(tmp_path):
+    _, service = setup(tmp_path)
+    empty = service.list()
+    assert empty["tasks"] == []
+    assert empty["timezone"] == AUTOMATION_TIMEZONE
+
+    app = FastAPI()
+    app.include_router(create_router(lambda: service, management_permission=lambda request: True))
+    client = TestClient(app)
+    assert client.get("/api/automations").json()["timezone"] == AUTOMATION_TIMEZONE
+
+    draft(service)
+    populated = service.list()
+    assert len(populated["tasks"]) == 1
+    assert populated["timezone"] == AUTOMATION_TIMEZONE
 
 
 def test_composed_service_uses_effective_model_catalog_and_fails_closed(tmp_path):
