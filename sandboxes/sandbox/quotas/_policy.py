@@ -54,7 +54,7 @@ class NoPingPeriod(BaseModel):
         try:
             ZoneInfo(value)
         except (KeyError, ValueError, OSError):
-            raise ValueError(f"{value!r} is not a known IANA time zone, for example Asia/Kolkata or UTC") from None
+            raise ValueError(f"{value!r} is not a known IANA time zone, for example {FACTORY_DEFAULT_TIMEZONE} or UTC") from None
         return value
 
     @model_validator(mode="after")

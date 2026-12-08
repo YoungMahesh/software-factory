@@ -1,8 +1,12 @@
 import { extractApiError } from "@/lib/format";
+import { providerLabelsFor } from "@/lib/provider-ui";
 import type { Notify } from "./feedback";
 import { createStore, type Observable } from "./store";
 
 export type HostSignInProvider = "codex" | "claude";
+export const HOST_SIGN_IN_PROVIDERS: readonly HostSignInProvider[] = ["codex", "claude"];
+export const HOST_SIGN_IN_PROVIDER_LABELS: Record<HostSignInProvider, string> =
+  providerLabelsFor(HOST_SIGN_IN_PROVIDERS);
 
 export interface HostSignInAttempt {
   id: string;

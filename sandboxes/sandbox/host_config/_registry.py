@@ -51,7 +51,7 @@ class Key:
     # Whether a Settings Export includes it. Secrets are never exportable.
     exportable: bool = True
     # Where the dashboard edits it: "general" is Host defaults under Settings; "providers" is Providers (Advanced).
-    section: Literal["general", "providers"] = "general"
+    section: Literal["general", "connections", "providers"] = "general"
     # The backend creates the value on first use and no one can enter or remove it (a status secret). Always secret.
     generated: bool = False
     # Called with (current effective value, new value) before a change is stored; raises Rejected or Unavailable.
@@ -149,6 +149,10 @@ REGISTRY = validate_registry(Registry((
     # The runtime GitHub copy of the Factory Backend (ADR 0130, decision 6); the deployment copies stay in .env.
     Key("gh_org_name", "GitHub organization", type="github-org", seed_env=("GH_ORG_NAME", "GH_ORG"), launch_env="GH_ORG_NAME", validate=validators.github_org),
     Key("gh_token", "GitHub token", type="github-token", secret=True, seed_env=("GH_TOKEN", "GITHUB_TOKEN"), launch_env="GH_TOKEN", validate=validators.github_token, verify=verify_github_token),
+    # OpenCode's Exa web search and Context7 integration (ADR 0126 amendment). One host-wide key each, delivered to
+    # every host launch, including a snapshot restore, so a captured copy is replaced or cleared before startup.
+    Key("exa_api_key", "Exa API key", secret=True, seed_env=("EXA_API_KEY",), launch_env="EXA_API_KEY", validate=validators.api_key, connection=True, section="connections"),
+    Key("context7_api_key", "Context7 API key", secret=True, seed_env=("CONTEXT7_API_KEY",), launch_env="CONTEXT7_API_KEY", validate=validators.api_key, connection=True, section="connections"),
     # Connections without a cheap read-only check: shape is validated locally and nothing is verified over the network.
     Key("tunnel_token", "Cloudflare tunnel token", type="tunnel-token", secret=True, seed_env=("CLOUDFLARE_TUNNEL_TOKEN",), launch_env="CLOUDFLARE_TUNNEL_TOKEN", validate=connection_validators.tunnel_token, connection=True),
     Key("age_private_key", "Configuration-store decryption key", type="age-private-key", secret=True, seed_env=("AGE_PRIVATE_KEY", "SOPS_AGE_KEY"), launch_env="AGE_PRIVATE_KEY", validate=connection_validators.age_private_key, public_value=connection_validators.age_public_key, connection=True),

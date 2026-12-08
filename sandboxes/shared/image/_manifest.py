@@ -28,6 +28,7 @@ class Versions(StrictModel):
     pnpm: str
     ruff: str
     sops: str
+    yq: str
     t3_version: str
     t3_sha256: str
     codex_version: str

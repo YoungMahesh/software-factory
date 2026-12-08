@@ -16,6 +16,7 @@ versions:
   pnpm: "12.25.1"
   ruff: "0.17.6"
   sops: "v3.13.3"
+  yq: "v4.54.3"
   t3_version: "0.1.11"
   t3_sha256: "2b691c07f5bcb5adea4a863d5324aae7db21bd6d82280cec7787836dcaa013e1"
   codex_version: "0.171.0"
@@ -76,8 +77,9 @@ base:
     # Database clients matching Resource Plane and local state workflows
     - postgresql-client
     - sqlite3
-    # Shell formatting and minimal SSH ergonomics
+    # Shell formatting, shell linting, and minimal SSH ergonomics
     - shfmt
+    - shellcheck
     - tmux
     - nano
     # System libraries and fonts required by headless Chromium/Chrome and T3 Code browser
@@ -115,6 +117,12 @@ base:
       url: "https://github.com/cloudflare/cloudflared/releases/latest/download/cloudflared-linux-amd64"
       destination: /usr/local/bin/cloudflared
       chmod: true
+    - kind: download
+      repo: mikefarah/yq
+      version: yq
+      asset: yq_linux_amd64
+      destination: /usr/local/bin/yq
+      chmod: true
     - kind: uv
       install_dir: /usr/local/bin
     - kind: uv_tool
@@ -124,6 +132,11 @@ base:
     - kind: symlink
       target: /usr/bin/fdfind
       link: /usr/local/bin/fd
+    # Per-worktree Python environment resolver (ADR 0174). The symlinks stand in
+    # for the tools whose nearest `.venv` should win over the Sandbox Virtualenv.
+    - kind: run
+      command: >-
+        mkdir -p /opt/sf-worktree-bin && for name in python python3 python3.12 pip pip3 pytest modal-sandbox; do ln -sf /usr/local/bin/sf-worktree-venv "/opt/sf-worktree-bin/$name"; done
     # Configure global pip defaults to allow non-venv installs when needed
     - kind: run
       command: >-
@@ -232,6 +245,10 @@ base:
     - name: repo-bootstrap
       source: shared/repo_bootstrap.py
       install: /usr/local/bin/repo-bootstrap
+      chmod: group
+    - name: worktree-venv
+      source: shared/worktree_venv.py
+      install: /usr/local/bin/sf-worktree-venv
       chmod: group
 
   startup_stages:

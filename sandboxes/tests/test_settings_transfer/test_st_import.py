@@ -201,7 +201,7 @@ def test_a_literal_secret_in_the_spec_is_skipped_without_echoing_it(target, make
 
     token = "secret-value-never-exported"
     opencode = deepcopy(load_default()["opencode"])
-    opencode["settings"]["mcp"]["exa"]["headers"]["x-api-key"] = token
+    opencode["settings"]["mcp"]["context7"]["headers"]["CONTEXT7_API_KEY"] = token
     file = {
         "kind": "software-factory-settings-export", "schema_version": 2,
         "sections": {ORCHESTRATION: {"customized": {"opencode": opencode},

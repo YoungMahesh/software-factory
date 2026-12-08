@@ -229,6 +229,33 @@ class TestT3CodeStartup(unittest.TestCase):
             self.assertEqual(settings_data["providerInstances"]["antigravity"]["displayName"], "Primary")
             self.assertEqual(settings_data["providerInstances"]["antigravity-secondary"]["displayName"], "Secondary")
 
+    def test_setup_rewrites_opencode_credentials_and_clears_a_captured_copy(self):
+        with tempfile.TemporaryDirectory() as tmpdir:
+            tmp_path = Path(tmpdir)
+            setup_script = self._setup_with_defaults(tmp_path)
+            home_dir = tmp_path / "home"
+            env_file = home_dir / ".config" / "opencode" / "opencode.env"
+            env_file.parent.mkdir(parents=True)
+            env_file.write_text("OPENCODE_GO_API_KEY=captured-go\nEXA_API_KEY=captured-exa\nCONTEXT7_API_KEY=captured-context7\n")
+            bashrc = home_dir / ".bashrc"
+            bashrc.write_text('export OPENCODE_GO_API_KEY="captured-go"\nkeep-me\n')
+            base = {"PATH": os.environ.get("PATH", "/bin:/usr/bin"), "HOME": str(home_dir),
+                    "FACTORY_WRITING_MODEL_DIR": str(self.repo_root / "shared")}
+            first = subprocess.run(
+                ["bash", str(setup_script), "--t3"], capture_output=True, text=True,
+                env={**base, "OPENCODE_GO_API_KEY": "current-go", "EXA_API_KEY": "current-exa"},
+            )
+            self.assertEqual(first.returncode, 0, f"setup.sh failed: {first.stderr}")
+            self.assertEqual(env_file.read_text(), "OPENCODE_GO_API_KEY=current-go\nEXA_API_KEY=current-exa\n")
+            self.assertNotIn("captured", bashrc.read_text())
+            self.assertIn("keep-me", bashrc.read_text())
+            self.assertIn("export EXA_API_KEY=current-exa", bashrc.read_text())
+
+            second = subprocess.run(["bash", str(setup_script), "--t3"], capture_output=True, text=True, env=base)
+            self.assertEqual(second.returncode, 0, f"setup.sh failed: {second.stderr}")
+            self.assertFalse(env_file.exists())
+            self.assertNotIn("EXA_API_KEY", bashrc.read_text())
+
     def test_startup_and_setup_scripts_contain_opencode_preauth(self):
         startup_content = self.startup_sh.read_text()
         setup_content = (self.repo_root / "scripts" / "setup.sh").read_text()

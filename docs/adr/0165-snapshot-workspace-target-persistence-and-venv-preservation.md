@@ -1,6 +1,6 @@
 # Snapshot Workspace Target Directory Persistence and Virtualenv Preservation
 
-**Status**: Accepted (Amends [ADR 0024](0024-filesystem-snapshots-in-unified-sandbox-runner.md), [ADR 0050](0050-developer-cli-tooling-precedence-and-dot-directory-resolution.md), and [ADR 0059](0059-sandbox-software-factory-commit-provenance.md))
+**Status**: Accepted (Amends [ADR 0024](0024-filesystem-snapshots-in-unified-sandbox-runner.md), [ADR 0050](0050-developer-cli-tooling-precedence-and-dot-directory-resolution.md), and [ADR 0059](0059-sandbox-software-factory-commit-provenance.md); decision 4 amended by [ADR 0174](0174-worktree-python-environments.md))
 
 We establish explicit workspace target directory persistence and virtualenv preservation for Modal sandbox filesystem snapshots, preventing secondary repository clones (such as backup or mirror directories) from hijacking `TARGET_DIR` and corrupting the active Python environment on resumption.
 

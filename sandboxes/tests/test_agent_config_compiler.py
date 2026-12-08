@@ -40,8 +40,6 @@ OPENCODE_GOLDEN = {
         "command": ["pnpm", "exec", "prettier", "--write", "$FILE"],
     }},
     "mcp": {
-        "exa": {"type": "remote", "url": "https://mcp.exa.ai/mcp",
-                "headers": {"x-api-key": "{env:EXA_API_KEY}"}, "enabled": True},
         "context7": {"type": "remote", "url": "https://mcp.context7.com/mcp", "oauth": False,
                      "headers": {"CONTEXT7_API_KEY": "{env:CONTEXT7_API_KEY}"}, "enabled": True},
         "playwright": {"type": "local", "command": ["npx", "@playwright/mcp@latest", "--browser", "chrome",
@@ -109,6 +107,13 @@ def test_builtin_default_compiles_to_characterized_artifacts():
     assert json.loads(compile_files(default)[CLAUDE_SETTINGS_PATH]) == {"env": {}}
     default["t3"]["favorites"] = []
     assert "favorites" not in compile_t3_defaults(default)
+
+
+def test_native_websearch_is_the_only_exa_surface():
+    config = _parse_jsonc(compile_opencode(load_default()))
+
+    assert config["websearch"] == {"provider": "exa"}
+    assert "exa" not in config["mcp"]
 
 
 def test_provider_registry_maps_claude_spec_id_to_t3_driver():
