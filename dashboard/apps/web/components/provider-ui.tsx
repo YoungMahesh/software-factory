@@ -3,7 +3,7 @@ import type { ProviderLoginAttemptBase } from "@dashboard/types";
 import { AntigravitySignInsPage } from "@/components/antigravity-sign-ins-page";
 import { ClaudeSignInCard } from "@/components/claude-sign-in-card";
 import { CodexSignInCard } from "@/components/codex-sign-in-card";
-import { OpenCodeSignInPage } from "@/components/opencode-sign-in-page";
+import { OpenCodeProviderPanel } from "@/components/opencode-provider-panel";
 import type { ProviderSignInCardProps } from "@/components/provider-sign-ins-page";
 import { PROVIDER_UI_DATA, type PageSignInData, type PoolSignInData, type ProviderId } from "@/lib/provider-ui";
 
@@ -34,5 +34,5 @@ export const PROVIDER_UI: Record<ProviderId, ProviderUi> = {
   codex: poolUi(PROVIDER_UI_DATA.codex, CodexSignInCard),
   claude: poolUi(PROVIDER_UI_DATA.claude, ClaudeSignInCard),
   antigravity: { ...PROVIDER_UI_DATA.antigravity, Page: AntigravitySignInsPage },
-  opencode: { ...PROVIDER_UI_DATA.opencode, Page: OpenCodeSignInPage },
+  opencode: { ...PROVIDER_UI_DATA.opencode, Page: OpenCodeProviderPanel },
 };
