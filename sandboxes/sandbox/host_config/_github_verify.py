@@ -6,9 +6,9 @@ accept. Every outcome is reported with fixed text, because an exception from the
 """
 
 import logging
-import urllib.error
-import urllib.request
 from collections.abc import Callable
+
+from sandbox.github import GitHubClient
 
 from ._errors import Rejected, Unavailable
 
@@ -22,16 +22,12 @@ Request = Callable[[str], int]
 
 
 def request_user(token: str) -> int:
-    request = urllib.request.Request(
-        VERIFY_URL,
-        headers={"Authorization": f"Bearer {token}", "Accept": "application/vnd.github+json", "User-Agent": "software-factory-control-plane"},
-        method="GET",
+    client = GitHubClient(
+        token,
+        user_agent="software-factory-control-plane",
+        timeout=VERIFY_TIMEOUT_SECONDS,
     )
-    try:
-        with urllib.request.urlopen(request, timeout=VERIFY_TIMEOUT_SECONDS) as response:
-            return response.status
-    except urllib.error.HTTPError as exc:
-        return exc.code
+    return client.send("GET", VERIFY_URL).status
 
 
 def verify_github_token(token: str, request: Request | None = None) -> None:

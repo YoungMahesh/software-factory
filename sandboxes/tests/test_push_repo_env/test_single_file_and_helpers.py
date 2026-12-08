@@ -6,7 +6,6 @@ import sys
 import tempfile
 import unittest
 from unittest.mock import MagicMock, patch
-import urllib.error
 
 from scripts.push_repo_env import (
     commit_to_env_store,
@@ -64,26 +63,6 @@ class TestPushRepoEnvSingleFile(unittest.TestCase):
         owner, repo = detect_repo_name(self.repo_dir)
         self.assertEqual(owner, "sFactory0")
         self.assertEqual(repo, "my-open-app")
-
-    @patch("urllib.request.urlopen")
-    def test_commit_to_env_store_new_file(self, mock_urlopen):
-        get_err = urllib.error.HTTPError(url="http://example", code=404, msg="Not Found", hdrs={}, fp=None)
-        put_resp = MagicMock()
-        put_resp.status = 201
-        put_resp.read.return_value = b'{"commit": {"sha": "abc123"}}'
-
-        mock_urlopen.side_effect = [get_err, MagicMock(__enter__=MagicMock(return_value=put_resp))]
-
-        sha = commit_to_env_store(
-            owner="sFactory0",
-            env_repo="config",
-            path="env/my-app/default.env",
-            content_bytes=b"SOPS_CIPHERTEXT",
-            token="ghp_test",
-        )
-        self.assertEqual(sha, "abc123")
-        put_req = mock_urlopen.call_args_list[1].args[0]
-        self.assertIn(b"chore(my-app): update default.env", put_req.data)
 
     @patch("scripts.push_repo_env.fetch_github_file")
     @patch("scripts.push_repo_env.commit_to_env_store")

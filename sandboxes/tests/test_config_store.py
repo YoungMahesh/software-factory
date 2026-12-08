@@ -1,15 +1,20 @@
 """Central Config Store behavior through its repository interface and HTTP adapter."""
 
 import base64
-import io
 import json
-from urllib.error import HTTPError, URLError
+from urllib.error import URLError
 from urllib.parse import unquote, urlparse
-from unittest.mock import patch
 
 import pytest
 
-from sandbox.config_store import CentralConfigStore, ConfigStoreError, ConfigStoreHTTPError, github_json_request
+from github_transport_support import ScriptedTransport, body_response, route_config_store
+from sandbox.config_store import (
+    CentralConfigStore,
+    ConfigStoreError,
+    ConfigStoreHTTPError,
+    github_json_request,
+)
+from sandbox.github import GitHubResponse
 
 
 class GitHubMemory:
@@ -24,7 +29,12 @@ class GitHubMemory:
         self.calls.append((url, token, method, payload))
         path = unquote(urlparse(url).path).split("/contents/", 1)[-1]
         if "/git/trees/" in url:
-            return 200, {"tree": [{"type": "blob", "path": p, "sha": v[0]} for p, v in self.files.items()]}
+            return 200, {
+                "tree": [
+                    {"type": "blob", "path": p, "sha": v[0]}
+                    for p, v in self.files.items()
+                ]
+            }
         current = self.files.get(path)
         if method == "GET":
             if current:
@@ -33,12 +43,20 @@ class GitHubMemory:
             return (200, entries) if entries else (404, {"message": "Not Found"})
         if method == "PUT":
             if current and payload.get("sha") != current[0]:
-                return (409 if "sha" in payload else 422), {"message": "sha wasn't supplied or did not match"}
+                return (409 if "sha" in payload else 422), {
+                    "message": "sha wasn't supplied or did not match"
+                }
             if not current and "sha" in payload:
                 return 409, {"message": "File does not exist"}
             self.sequence += 1
-            self.files[path] = (f"version-{self.sequence}", base64.b64decode(payload["content"]))
-            return (200 if current else 201), {"content": self.metadata(path), "commit": {"sha": f"commit-{self.sequence}"}}
+            self.files[path] = (
+                f"version-{self.sequence}",
+                base64.b64decode(payload["content"]),
+            )
+            return (200 if current else 201), {
+                "content": self.metadata(path),
+                "commit": {"sha": f"commit-{self.sequence}"},
+            }
         if method == "DELETE":
             if current is None or payload["sha"] != current[0]:
                 return 409, {"message": "SHA mismatch"}
@@ -48,20 +66,26 @@ class GitHubMemory:
 
     def metadata(self, path):
         sha, data = self.files[path]
-        return {"type": "file", "name": path.rsplit("/", 1)[-1], "path": path, "sha": sha,
-                "content": base64.b64encode(data).decode(), "encoding": "base64", "size": len(data)}
+        return {
+            "type": "file",
+            "name": path.rsplit("/", 1)[-1],
+            "path": path,
+            "sha": sha,
+            "content": base64.b64encode(data).decode(),
+            "encoding": "base64",
+            "size": len(data),
+        }
 
-    def urlopen(self, request, *, timeout):
-        assert timeout == 20
-        assert request.get_header("Authorization") == "Bearer test-token"
-        assert request.get_header("Cache-control") == "no-cache, max-age=0"
-        status, body = self(request.full_url, "test-token", method=request.get_method(),
-                            payload=json.loads(request.data) if request.data else None)
-        stream = io.BytesIO(json.dumps(body).encode())
-        if status >= 400:
-            raise HTTPError(request.full_url, status, "GitHub error", {}, stream)
-        stream.status = status
-        return stream
+    def send(self, request):
+        token = request.headers.get("Authorization", "").removeprefix("Bearer ")
+        payload = json.loads(request.body) if request.body else None
+        status, body = self(request.url, token, method=request.method, payload=payload)
+        return GitHubResponse(
+            status=status,
+            headers={},
+            body=json.dumps(body).encode("utf-8"),
+            url=request.url,
+        )
 
 
 def test_missing_file_differs_from_empty_file_and_update_preserves_versions():
@@ -103,31 +127,46 @@ def test_create_only_write_never_overwrites_an_existing_note():
         store.write("scratchpad/idea.md", b"second", "create")
     assert error.value.creation_collision
     assert store.read("scratchpad/idea.md").content == b"first"
-    assert not ConfigStoreHTTPError(422, {"message": "Validation failed"}, "x").creation_collision
+    assert not ConfigStoreHTTPError(
+        422, {"message": "Validation failed"}, "x"
+    ).creation_collision
 
 
-@pytest.mark.parametrize("error", [TimeoutError(), URLError("offline"), ValueError("bad JSON")])
+@pytest.mark.parametrize(
+    "error", [TimeoutError(), URLError("offline"), ValueError("bad JSON")]
+)
 def test_transport_failure_is_not_absence_and_cannot_trigger_a_write(error):
-    with patch("urllib.request.urlopen", side_effect=error) as send:
+    transport = ScriptedTransport(error)
+    with route_config_store(transport):
         with pytest.raises(ConfigStoreError):
-            CentralConfigStore("owner", "token").upsert("env/p/default.env", b"data", "write")
-        assert send.call_count == 1
+            CentralConfigStore("owner", "token").upsert(
+                "env/p/default.env", b"data", "write"
+            )
+        assert len(transport.requests) == 1
 
 
-@pytest.mark.parametrize("body", [{"content": "%%%"}, {"content": "x", "encoding": "none"}, []])
+@pytest.mark.parametrize(
+    "body", [{"content": "%%%"}, {"content": "x", "encoding": "none"}, []]
+)
 def test_malformed_content_is_not_missing(body):
-    store = CentralConfigStore("owner", "token", request=lambda *args, **kwargs: (200, body))
+    store = CentralConfigStore(
+        "owner", "token", request=lambda *args, **kwargs: (200, body)
+    )
     with pytest.raises(ConfigStoreError):
         store.read("env/p/default.env")
 
 
 def test_unreadable_or_truncated_catalog_cannot_be_used_to_infer_deletions():
     with pytest.raises(ConfigStoreHTTPError) as error:
-        CentralConfigStore("owner", "token", request=lambda *a, **k: (403, {"message": "Forbidden"})).list_directory("scratchpad")
+        CentralConfigStore(
+            "owner", "token", request=lambda *a, **k: (403, {"message": "Forbidden"})
+        ).list_directory("scratchpad")
     assert error.value.status == 403
     for body in [{"tree": [], "truncated": True}, {"tree": "wrong"}]:
         with pytest.raises(ConfigStoreError):
-            CentralConfigStore("owner", "token", request=lambda *a, **k: (200, body)).list_tree()
+            CentralConfigStore(
+                "owner", "token", request=lambda *a, **k: (200, body)
+            ).list_tree()
 
 
 def test_paths_are_encoded_and_cannot_change_the_operation_target():
@@ -143,16 +182,26 @@ def test_paths_are_encoded_and_cannot_change_the_operation_target():
 
 
 def test_malformed_json_and_http_error_details_are_consistent():
-    stream = io.BytesIO(b"{invalid")
-    stream.status = 200
-    with patch("urllib.request.urlopen", return_value=stream):
+    transport = ScriptedTransport(
+        body_response(b"{invalid"),
+        GitHubResponse(
+            status=503,
+            headers={},
+            body=b"temporarily unavailable",
+            url="https://api.github.com/repos/o/config",
+        ),
+    )
+    with route_config_store(transport):
         with pytest.raises(ConfigStoreError):
             github_json_request("https://api.github.com/repos/o/config", "token")
-    response = HTTPError("https://api.github.com", 503, "error", {}, io.BytesIO(b"temporarily unavailable"))
-    with patch("urllib.request.urlopen", side_effect=response):
-        status, body = github_json_request("https://api.github.com/repos/o/config", "token")
+        status, body = github_json_request(
+            "https://api.github.com/repos/o/config", "token"
+        )
         assert status == 503
         assert body == {"message": "temporarily unavailable"}
+    assert transport.requests[0].headers["Cache-Control"] == "no-cache, max-age=0"
+    assert transport.requests[0].headers["Pragma"] == "no-cache"
+    assert transport.requests[0].headers["Authorization"] == "Bearer token"
 
 
 def test_all_three_domain_workflows_use_the_same_http_persistence_seam():
@@ -162,19 +211,47 @@ def test_all_three_domain_workflows_use_the_same_http_persistence_seam():
     from sandbox.scratchpad import commit_scratchpad_note, read_scratchpad_note
 
     remote = GitHubMemory()
-    with patch("urllib.request.urlopen", side_effect=remote.urlopen):
+    with route_config_store(remote):
         # Encryption is supplied by the vault domain, never by persistence.
-        commit_to_env_store("owner", "config", "env/project/default.env", b"ENC[encrypted]", "test-token")
-        assert fetch_github_file("owner", "config", "env/project/default.env", "test-token") == "ENC[encrypted]"
-        commit_caddy_store_file("owner", "caddy/prod/conf/Caddyfile", b"plain ingress", "test-token", "backup")
+        commit_to_env_store(
+            "owner",
+            "config",
+            "env/project/default.env",
+            b"ENC[encrypted]",
+            "test-token",
+        )
+        assert (
+            fetch_github_file(
+                "owner", "config", "env/project/default.env", "test-token"
+            )
+            == "ENC[encrypted]"
+        )
+        commit_caddy_store_file(
+            "owner",
+            "caddy/prod/conf/Caddyfile",
+            b"plain ingress",
+            "test-token",
+            "backup",
+        )
         # Filtering still belongs to Host Ingress Proxy backup, not repository transport.
-        commit_caddy_store_file("owner", "caddy/prod/conf/file.tmp", b"transient", "test-token", "fixture")
-        assert fetch_caddy_store_bundle("owner", "prod", "test-token") == {"conf/Caddyfile": "plain ingress"}
-        saved = commit_scratchpad_note("owner", title="Note", content="Body", token="test-token")
-        second = commit_scratchpad_note("owner", title="Note", content="Other", token="test-token")
+        commit_caddy_store_file(
+            "owner", "caddy/prod/conf/file.tmp", b"transient", "test-token", "fixture"
+        )
+        assert fetch_caddy_store_bundle("owner", "prod", "test-token") == {
+            "conf/Caddyfile": "plain ingress"
+        }
+        saved = commit_scratchpad_note(
+            "owner", title="Note", content="Body", token="test-token"
+        )
+        second = commit_scratchpad_note(
+            "owner", title="Note", content="Other", token="test-token"
+        )
         assert saved.filename == "note.md"
         assert second.filename == "note-2.md"
-        assert read_scratchpad_note("owner", saved.filename, "test-token").content == "Body"
+        assert (
+            read_scratchpad_note("owner", saved.filename, "test-token").content
+            == "Body"
+        )
     assert all("/repos/owner/config/" in url for url, *_ in remote.calls)
 
 
@@ -182,15 +259,17 @@ def test_ingress_bundle_refuses_a_partial_read_when_a_listed_file_disappears():
     from sandbox.caddy_store import fetch_caddy_store_bundle
 
     remote = GitHubMemory()
-    CentralConfigStore("owner", "test-token", request=remote).write("caddy/prod/conf/Caddyfile", b"data", "create")
-    original = remote.urlopen
+    CentralConfigStore("owner", "test-token", request=remote).write(
+        "caddy/prod/conf/Caddyfile", b"data", "create"
+    )
+    original = remote.send
 
-    def disappearing_file(request, **kwargs):
-        if "/contents/" in request.full_url:
+    def disappearing_file(request):
+        if "/contents/" in request.url:
             remote.files.clear()
-        return original(request, **kwargs)
+        return original(request)
 
-    with patch("urllib.request.urlopen", side_effect=disappearing_file):
+    with route_config_store(ScriptedTransport(handler=disappearing_file)):
         with pytest.raises(ConfigStoreError, match="changed while reading"):
             fetch_caddy_store_bundle("owner", "prod", "test-token")
 
@@ -203,5 +282,20 @@ def test_malformed_write_success_is_reported_as_ambiguous_failure_without_retry(
         return 201, {}
 
     with pytest.raises(ConfigStoreError, match="Malformed commit response"):
-        CentralConfigStore("owner", "token", request=request).write("env/p/default.env", b"data", "write")
+        CentralConfigStore("owner", "token", request=request).write(
+            "env/p/default.env", b"data", "write"
+        )
     assert len(calls) == 1
+
+
+def test_config_store_refuses_a_redirect_instead_of_following_it_with_the_token():
+    from github_transport_support import redirect_response
+
+    transport = ScriptedTransport(redirect_response("https://evil.example/steal"))
+    with route_config_store(transport):
+        with pytest.raises(ConfigStoreHTTPError) as failure:
+            CentralConfigStore("owner", "secret-token").read("env/p/default.env")
+    assert failure.value.status == 302
+    assert len(transport.requests) == 1
+    assert transport.requests[0].headers["Authorization"] == "Bearer secret-token"
+    assert "secret-token" not in str(failure.value)

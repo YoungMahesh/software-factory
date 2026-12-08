@@ -3,6 +3,7 @@ from __future__ import annotations
 from types import SimpleNamespace
 
 import httpx
+import pytest
 
 from sandbox.automations import AutomationStore, Task
 from sandbox.automations._github import AutomationGitHub
@@ -169,3 +170,53 @@ def test_issue_authorization_replaces_only_the_ready_label_requirement(tmp_path)
 
     assert api.issue_snapshot(task, 3).status == "blocked"
     assert api.issue_snapshot(task, 3, authorized=True).status == "ready"
+
+
+def test_automation_api_uses_shared_headers_and_accepts_success_statuses(tmp_path):
+    store = AutomationStore(tmp_path / "automation.db")
+    make_task(store)
+    seen = []
+
+    def handler(request):
+        seen.append(request)
+        return httpx.Response(201, json={"number": 1, "html_url": "https://github.com/acme/widgets/issues/1"})
+
+    api = AutomationGitHub(
+        FakeFactoryStore(),
+        store,
+        token_resolver=lambda: "secret-token",
+        http_transport=httpx.MockTransport(handler),
+    )
+    assert api._api("POST", "/repos/acme/widgets/issues", json={"title": "x"})["number"] == 1
+    request = seen[0]
+    assert request.headers["Authorization"] == "Bearer secret-token"
+    assert request.headers["X-GitHub-Api-Version"] == "2022-11-28"
+    assert request.headers["User-Agent"] == "software-factory-automations"
+
+
+def test_automation_api_refuses_redirects_and_hides_the_response_body(tmp_path):
+    from sandbox.automations._github import GitHubRequestError
+
+    store = AutomationStore(tmp_path / "automation.db")
+    make_task(store)
+    calls = []
+
+    def handler(request):
+        calls.append(request)
+        return httpx.Response(
+            302,
+            headers={"Location": "https://evil.example/steal", "X-Secret": "secret-token"},
+            json={"message": "secret-token"},
+        )
+
+    api = AutomationGitHub(
+        FakeFactoryStore(),
+        store,
+        token_resolver=lambda: "secret-token",
+        http_transport=httpx.MockTransport(handler),
+    )
+    with pytest.raises(GitHubRequestError) as failure:
+        api._api("GET", "/repos/acme/widgets")
+    assert failure.value.status_code == 302 and failure.value.definitive is False
+    assert len(calls) == 1
+    assert "secret-token" not in str(failure.value)

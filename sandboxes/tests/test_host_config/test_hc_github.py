@@ -109,3 +109,23 @@ def test_an_invalid_environment_token_is_ignored_with_a_log_that_names_no_value(
     caplog.set_level(logging.DEBUG)
     monkeypatch.setenv("GH_TOKEN", "ghp has a space")
     assert config.resolve("gh_token") is None and "ghp has a space" not in caplog.text and "GH_TOKEN" in caplog.text
+
+
+def test_the_read_only_check_uses_the_shared_seam_and_returns_githubs_status(monkeypatch):
+    from github_transport_support import ScriptedTransport, json_response, redirect_response
+    from sandbox.github import GitHubClient
+
+    transport = ScriptedTransport(
+        json_response({"login": "acme"}, status=401),
+        redirect_response("https://evil.example/steal"),
+    )
+    monkeypatch.setattr(
+        _github_verify,
+        "GitHubClient",
+        lambda *args, **kwargs: GitHubClient(*args, transport=transport, **kwargs),
+    )
+    assert _github_verify.request_user(TOKEN) == 401
+    assert _github_verify.request_user(TOKEN) == 302
+    assert transport.requests[0].headers["Authorization"] == f"Bearer {TOKEN}"
+    assert transport.requests[0].headers["User-Agent"] == "software-factory-control-plane"
+    assert len(transport.requests) == 2

@@ -13,7 +13,7 @@ import time
 from typing import Any, Callable
 from urllib.parse import quote
 
-import httpx
+from sandbox.github import GitHubClient, GitHubError, HttpxTransport
 
 from ._comments import AutomationComments
 from ._graph import build_issue_graph, repository_from_url
@@ -33,12 +33,11 @@ _MARKER_PREFIX = "<!-- software-factory-automation:"
 _SAFE_ERROR = "GitHub publication could not be verified; inspect the run before retrying."
 
 
-class GitHubRequestError(RuntimeError):
+class GitHubRequestError(GitHubError):
     """A non-success GitHub response with its HTTP status preserved for callers."""
 
     def __init__(self, message: str, status_code: int | None = None):
-        super().__init__(message)
-        self.status_code = status_code
+        super().__init__(message, status=status_code)
 
 
 class AutomationGitHub(AutomationComments, IssueActionMixin):
@@ -87,10 +86,13 @@ class AutomationGitHub(AutomationComments, IssueActionMixin):
         )
 
     def _client(self):
-        return httpx.Client(transport=self._transport, timeout=self._budget(25), follow_redirects=False,
-                            headers={"Authorization": f"Bearer {self._token()}",
-                                     "Accept": "application/vnd.github+json",
-                                     "X-GitHub-Api-Version": "2022-11-28"})
+        transport = HttpxTransport(self._transport) if self._transport is not None else None
+        return GitHubClient(
+            self._token(),
+            transport=transport,
+            timeout=self._budget(25),
+            user_agent="software-factory-automations",
+        )
 
     @staticmethod
     def _clean_repo(repo: str) -> str:
@@ -103,15 +105,19 @@ class AutomationGitHub(AutomationComments, IssueActionMixin):
     def _api(self, method: str, path: str, **kwargs):
         client = self._client()
         try:
-            with client as client:
-                response = client.request(method, _API + path, **kwargs)
-        except Exception:
-            raise RuntimeError("GitHub request failed") from None
-        if not response.is_success:
+            response = client.request(
+                method, path, accepted=tuple(range(200, 300)), **kwargs
+            )
+        except GitHubError as error:
+            if error.status is None:
+                raise RuntimeError("GitHub request failed") from None
             # Never forward response body or transport exception text; either can contain secrets.
-            raise GitHubRequestError(f"GitHub request failed with HTTP {response.status_code}",
-                                     response.status_code)
+            raise GitHubRequestError(
+                f"GitHub request failed with HTTP {error.status}", error.status
+            ) from None
         try:
+            if not response.body:
+                raise ValueError("empty response")
             return response.json()
         except (ValueError, json.JSONDecodeError):
             raise RuntimeError("GitHub returned an invalid response") from None

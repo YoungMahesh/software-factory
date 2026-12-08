@@ -24,6 +24,8 @@ def isolate_factory_state_db(tmp_path, monkeypatch):
         "T3_USAGE_URL",
         "T3_USAGE_TOKEN",
         "T3_USAGE_WRITER_ID",
+        "EXA_API_KEY",
+        "CONTEXT7_API_KEY",
     ):
         monkeypatch.delenv(key, raising=False)
     set_default_store(None)

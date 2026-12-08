@@ -63,3 +63,47 @@ def test_disabled_archived_or_renamed_repositories_are_rejected():
         github.request = MagicMock(return_value=metadata)
         with pytest.raises(ValueError):
             github.validate("owner/app")
+
+
+def test_issue_client_shares_auth_version_and_redirect_policy(monkeypatch):
+    from github_transport_support import ScriptedTransport, json_response, redirect_response
+    from sandbox.github import GitHubClient
+    from sandbox.issues import _github as issue_github
+
+    transport = ScriptedTransport(
+        json_response({"login": "owner"}),
+        redirect_response("https://evil.example/steal"),
+    )
+    monkeypatch.setattr(
+        issue_github,
+        "GitHubClient",
+        lambda *args, **kwargs: GitHubClient(*args, transport=transport, **kwargs),
+    )
+    github = IssueGitHub("secret-token")
+    assert github.request("GET", "/user") == {"login": "owner"}
+    request = transport.requests[0]
+    assert request.headers["Authorization"] == "Bearer secret-token"
+    assert request.headers["X-GitHub-Api-Version"] == "2022-11-28"
+    with pytest.raises(GitHubFailure) as failure:
+        github.request("GET", "/repos/owner/app")
+    assert failure.value.status == 302 and failure.value.definitive is False
+    assert len(transport.requests) == 2 and "secret-token" not in str(failure.value)
+
+
+def test_issue_creation_accepts_a_201_receipt(monkeypatch):
+    from github_transport_support import ScriptedTransport, json_response
+    from sandbox.github import GitHubClient
+    from sandbox.issues import _github as issue_github
+
+    transport = ScriptedTransport(
+        json_response(
+            {"number": 9, "html_url": "https://github.com/owner/app/issues/9"},
+            status=201,
+        )
+    )
+    monkeypatch.setattr(
+        issue_github,
+        "GitHubClient",
+        lambda *args, **kwargs: GitHubClient(*args, transport=transport, **kwargs),
+    )
+    assert IssueGitHub("secret-token").request("POST", "/repos/owner/app/issues", json={})["number"] == 9
