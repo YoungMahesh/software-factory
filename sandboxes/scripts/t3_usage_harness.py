@@ -25,6 +25,12 @@ _TOKEN_FIELDS = (
     "uncachedInputTokens", "cachedInputTokens", "cacheCreationTokens",
     "outputTokens", "reasoningTokens",
 )
+# Variables a throwaway T3 reader may keep when it runs inside the Factory Backend,
+# whose environment also holds dashboard and GitHub credentials.
+_SAFE_ENV = (
+    "PATH", "LANG", "LC_ALL", "TMPDIR", "TZ", "SSL_CERT_FILE", "SSL_CERT_DIR",
+    "HTTP_PROXY", "HTTPS_PROXY", "NO_PROXY", "http_proxy", "https_proxy", "no_proxy",
+)
 
 
 def _port() -> int:
@@ -85,7 +91,7 @@ def _ws_read(sock: socket.socket, buffered: bytearray) -> tuple[bool, int, bytes
     return fin, opcode, payload
 
 
-def _rpc(port: int, ticket: str) -> dict[str, Any]:
+def _rpc(port: int, ticket: str, *, time_zone: str = "UTC") -> dict[str, Any]:
     key = base64.b64encode(os.urandom(16)).decode()
     sock = socket.create_connection(("127.0.0.1", port), timeout=10)
     sock.settimeout(30)
@@ -108,7 +114,7 @@ def _rpc(port: int, ticket: str) -> dict[str, Any]:
     buffered = bytearray(response[header_end + 4:])
     _ws_frame(sock, json.dumps({
         "_tag": "Request", "id": "1", "tag": "server.getUsageSummary",
-        "payload": {"sinceDay": "2020-01-01", "untilDay": "2099-12-31", "timeZone": "UTC", "awaitRefresh": True},
+        "payload": {"sinceDay": "2020-01-01", "untilDay": "2099-12-31", "timeZone": time_zone, "awaitRefresh": True},
         "headers": [],
     }).encode())
     try:
@@ -182,6 +188,8 @@ def usage_totals(
     include_scan_paths: bool = False,
     remove_transcripts_after_query: bool = False,
     export_cache_dir: Path | None = None,
+    time_zone: str = "UTC",
+    minimal_env: bool = False,
 ) -> dict[str, Any]:
     """Start throwaway T3, copy data into a private HOME, and query usage totals."""
     if not T3_BINARY.is_file():
@@ -190,7 +198,11 @@ def usage_totals(
         root = Path(temporary)
         home, base = root / "home", root / "base"
         home.mkdir()
-        env = os.environ.copy()
+        env = (
+            {key: value for key, value in os.environ.items() if key in _SAFE_ENV}
+            if minimal_env
+            else os.environ.copy()
+        )
         for name in _SCAN_ENV:
             env.pop(name, None)
         roots = provider_roots or {}
@@ -204,12 +216,16 @@ def usage_totals(
             destination = base / "userdata"
             destination.mkdir(parents=True)
             for item in cache_source.iterdir():
-                if item.is_file() and item.name.startswith("usage-scan-cache-"):
+                if not item.is_file():
+                    continue
+                if item.name.startswith("usage-scan-cache-"):
                     target = destination / item.name
                     shutil.copy2(item, target)
                     _remap_cache_paths(
                         target, {source: str(home / relative) for source, (_, relative) in roots.items()}
                     )
+                elif item.name == "usage-model-rates.json":
+                    shutil.copy2(item, destination / item.name)
         for relative, source in (transcript_sources or {}).items():
             if source.exists():
                 target = home / relative
@@ -251,7 +267,7 @@ def usage_totals(
             ).strip()
             ticket_url = f"{url}/api/auth/websocket-ticket/rpc"
             ticket = _http_json(ticket_url, token=token, body={})["ticket"]
-            result = _rpc(port, ticket)
+            result = _rpc(port, ticket, time_zone=time_zone)
             totals = _totals(result)
             without_transcripts = None
             codex_evidence = None
@@ -259,7 +275,7 @@ def usage_totals(
                 for relative in transcript_sources:
                     shutil.rmtree(home / relative, ignore_errors=True)
                 ticket = _http_json(ticket_url, token=token, body={})["ticket"]
-                without_transcripts = _totals(_rpc(port, ticket))
+                without_transcripts = _totals(_rpc(port, ticket, time_zone=time_zone))
                 codex_prefix = str(home / ".codex-profile/sessions") + "/"
                 codex_entries = [
                     key for cached in (base / "userdata").glob("usage-scan-cache-*.json")

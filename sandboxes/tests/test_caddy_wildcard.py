@@ -129,6 +129,9 @@ class TestCaddyWildcard(unittest.TestCase):
             rendered,
         )
         self.assertNotIn("header_up Host {upstream_hostport}", rendered)
+        cli_matcher = rendered.split("@sandbox_dashboard_cli", 1)[1].split("}", 1)[0]
+        self.assertIn("/api/t3-usage/*", cli_matcher)
+        self.assertNotIn("/api/usage", cli_matcher)
         self.assertEqual(extract_dashboard_upstream(rendered), "factory-backend:8000")
         self.assertEqual(extract_dashboard_web_upstream(rendered), "sandbox-dashboard-web:3000")
 

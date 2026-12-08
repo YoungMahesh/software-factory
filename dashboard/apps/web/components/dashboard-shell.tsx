@@ -20,6 +20,7 @@ import {
   Search,
   Server,
   Settings,
+  TrendingUp,
   X,
   Zap,
   Workflow,
@@ -103,6 +104,7 @@ function ShellFrame({ children, externalLinks = [] }: DashboardShellProps) {
   const navItems = [
     { href: "/providers", label: "Providers", count: null, Icon: KeyRound, id: "nav-tab-providers" },
     { href: "/quotas", label: "Quotas", count: null, Icon: Gauge, id: "nav-tab-quotas" },
+    { href: "/usage", label: "Usage", count: null, Icon: TrendingUp, id: "nav-tab-usage" },
     { href: "/automations", label: "Automations", count: null, Icon: Workflow, id: "nav-tab-automations" },
     { href: "/projects", label: "Projects", count: null, Icon: Layers, id: "nav-tab-projects" },
     { href: "/decisions", label: "Decisions", count: pendingDecisionCount, Icon: CheckSquare, id: "nav-tab-decisions" },
