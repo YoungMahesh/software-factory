@@ -104,6 +104,7 @@ export function ImplementationModelPicker({
             aria-label={`${label} Provider`}
             className={select}
             value={selection?.provider ?? ""}
+            disabled={!models.length}
             onChange={(event) =>
               onChange(
                 selectionFor(

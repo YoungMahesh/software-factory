@@ -13,11 +13,17 @@ from sandbox.automations._scheduler import AUTOMATION_TIMEZONE
 from sandbox.automation_runtime._integration import make_service
 
 
-def setup(tmp_path, *, checker=None, clock=None):
+MODELS = [
+    {"provider": "codex", "model": "gpt", "option_key": "reasoningEffort", "options": ["low", "high"]},
+    {"provider": "claude", "model": "claude-subagent", "option_key": "effort", "options": ["low", "high"]},
+]
+
+
+def setup(tmp_path, *, checker=None, clock=None, model_catalog=lambda: MODELS):
     store = AutomationStore(tmp_path / "factory.db", clock=clock)
     catalog = RepositoryCatalogCache(org="acme", repos=[CachedGitHubRepo(full_name="acme/widgets", name="widgets", owner="acme", default_branch="trunk")])
     service = AutomationService(store, repo_catalog=catalog, allowed_org="acme", checker=checker,
-                                sign_in_ready=lambda provider, sign_in: True)
+                                sign_in_ready=lambda provider, sign_in: True, model_catalog=model_catalog)
     return store, service
 
 
@@ -33,7 +39,7 @@ def ready(service, task):
 def test_standalone_service_uses_builtin_model_catalog(tmp_path):
     from sandbox.agent_config._core import load_default
 
-    _, service = setup(tmp_path)
+    _, service = setup(tmp_path, model_catalog=None)
     assert service.model_catalog is None
     assert service.list()["models"] == load_default()["t3"]["models"]
 

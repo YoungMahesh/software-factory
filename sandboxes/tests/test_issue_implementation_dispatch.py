@@ -133,10 +133,15 @@ def test_implement_requires_both_valid_role_selections_before_any_claim(tmp_path
     unavailable = implement(
         client, subagent={**SUBAGENT, "sign_in_id": "missing-sign-in"}
     )
+    unsupported = implement(
+        client, subagent={**SUBAGENT, "options": {"effort": "ultra"}}
+    )
 
     assert missing.status_code == 422
     assert invalid.status_code == 400 and "not available" in invalid.json()["detail"]
     assert unavailable.status_code == 400 and "Sign-in" in unavailable.json()["detail"]
+    assert unsupported.status_code == 400
+    assert "reasoning option" in unsupported.json()["detail"]
     assert store.automations.list_runs() == []
 
 

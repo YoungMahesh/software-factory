@@ -13,6 +13,13 @@ from sandbox.automations._github import AutomationGitHub
 from sandbox.automations._scheduler import AUTOMATION_TIMEZONE
 
 
+MODELS = [
+    {"provider": "codex", "model": "gpt", "option_key": "reasoningEffort", "options": ["low", "high"]},
+    {"provider": "codex", "model": "gpt-orchestrator", "option_key": "reasoningEffort", "options": ["low", "high"]},
+    {"provider": "claude", "model": "claude-subagent", "option_key": "effort", "options": ["low", "high"]},
+]
+
+
 class FakeGitHub:
     def __init__(self):
         self.reads = 0
@@ -43,7 +50,7 @@ def setup(tmp_path):
         full_name="acme/widgets", name="widgets", owner="acme", default_branch="main")])
     github = FakeGitHub()
     service = AutomationService(store, repo_catalog=catalog, allowed_org="acme",
-        sign_in_ready=lambda *_: True, github=github)
+        sign_in_ready=lambda *_: True, model_catalog=lambda: MODELS, github=github)
     app = FastAPI()
     app.include_router(create_router(lambda: service, management_permission=lambda request: True))
     return store, service, github, TestClient(app)
@@ -220,7 +227,7 @@ def test_github_issue_snapshot_preserves_long_body_and_fails_closed_on_unknown_b
     store = AutomationStore(tmp_path / "github.db")
     task = save_ready(AutomationService(store, repo_catalog=RepositoryCatalogCache(org="acme", repos=[CachedGitHubRepo(
         full_name="acme/widgets", name="widgets", owner="acme", default_branch="main")]),
-        sign_in_ready=lambda *_: True, github=FakeGitHub()))
+        sign_in_ready=lambda *_: True, model_catalog=lambda: MODELS, github=FakeGitHub()))
     body = "spec " * 6000
 
     def handler(request):

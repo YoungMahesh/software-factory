@@ -181,7 +181,7 @@ export default function AutomationsPage() {
               const optionValue = selectedChoice ? String(m.options[selectedChoice.option_key] ?? "") : "";
               return <div key={`${m.provider}-${i}`} className="grid gap-2 md:grid-cols-[1fr_1fr_1.3fr_auto]">
                 <label className="text-xs">Provider
-                  <select className={`${input} mt-1`} value={m.provider} onChange={(e) => changeModel(i, switchAutomationProvider(e.target.value as AutomationProvider, auto.models, auto.signIns))}>
+                  <select className={`${input} mt-1`} value={m.provider} disabled={!auto.models.length} onChange={(e) => changeModel(i, switchAutomationProvider(e.target.value as AutomationProvider, auto.models, auto.signIns))}>
                     {AUTOMATION_PROVIDERS.map((p) => <option key={p} value={p}>{PROVIDER_LABELS[p]}</option>)}
                   </select>
                 </label>
@@ -192,7 +192,7 @@ export default function AutomationsPage() {
                   </select>
                 </label>
                 <label className="text-xs">Model
-                  <select className={`${input} mt-1`} value={m.model} onChange={(e) => changeModel(i, switchAutomationModel(m.provider, e.target.value, auto.models))}>
+                  <select className={`${input} mt-1`} value={m.model} disabled={!auto.models.length} onChange={(e) => changeModel(i, switchAutomationModel(m.provider, e.target.value, auto.models))}>
                     <option value="">Select model</option>
                     {m.model && !list.some((c) => c.model === m.model) && <option value={m.model}>{m.model}</option>}
                     {list.map((choice) => <option key={choice.model} value={choice.model}>{choice.label}</option>)}
@@ -213,6 +213,7 @@ export default function AutomationsPage() {
               </div>;
             })}
             <button type="button" className={button} onClick={addModel} disabled={!auto.models.length || !auto.signIns.length}>Add model selection</button>
+            {!auto.models.length && <p className="text-xs text-muted">{auto.modelsLoaded ? "The backend Orchestration Spec declares no models." : "Model choices are loading from the backend Orchestration Spec. Controls stay disabled until the catalog is available."}</p>}
             {!auto.signIns.length && <p className="text-xs text-muted">No saved Provider Sign-ins were found. No model or sign-in is selected automatically.</p>}
           </fieldset>
           <div className="flex flex-wrap gap-2">
