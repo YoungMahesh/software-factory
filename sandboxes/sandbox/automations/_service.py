@@ -4,13 +4,13 @@ from __future__ import annotations
 
 import re
 import uuid
-from typing import Callable, get_args
+from typing import Callable
 
 from ._models import (
+    ACTIVE_STATUSES,
+    ACTIVE_STATUS_ORDER,
     Readiness,
     Run,
-    RunStatus,
-    TERMINAL,
     Task,
     TaskCreate,
     TaskUpdate,
@@ -234,9 +234,7 @@ class AutomationService:
     def list(self) -> dict:
         tasks = self.store.list_tasks()
         recent = self.store.list_runs()
-        active = self.store.list_runs_by_status(
-            tuple(status for status in get_args(RunStatus) if status not in TERMINAL)
-        )
+        active = self.store.list_runs_by_status(ACTIVE_STATUS_ORDER)
         runs = {run.id: run for run in [*recent, *active]}
         return {
             "tasks": tasks,
@@ -360,15 +358,7 @@ class AutomationService:
 
     def cancel(self, run_id: str) -> Run:
         run = self._run(run_id)
-        if run.status not in {
-            "queued",
-            "awaiting_input",
-            "preparing",
-            "running",
-            "checking",
-            "publishing",
-            "cancel_requested",
-        }:
+        if run.status not in ACTIVE_STATUSES:
             return run
         if run.status in {"queued", "awaiting_input"}:
             return self.store.update_run(

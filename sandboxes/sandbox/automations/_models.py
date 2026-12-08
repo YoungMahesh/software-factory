@@ -2,11 +2,12 @@
 
 from __future__ import annotations
 
+from dataclasses import dataclass
 from datetime import datetime, timezone
 import hashlib
 import json
 import re
-from typing import Any, Literal
+from typing import Any, Literal, get_args
 from pydantic import BaseModel, Field, field_validator, model_validator
 
 Provider = Literal["codex", "claude", "antigravity"]
@@ -31,20 +32,90 @@ RunStatus = Literal[
     "needs_verification",
     "partial",
 ]
-TERMINAL = {
-    "completed",
-    "no_change",
-    "needs_decision",
-    "quota_blocked",
-    "failed",
-    "timed_out",
-    "cancelled",
-    "interrupted",
-    "missed",
-    "skipped",
-    "needs_verification",
-    "partial",
-}
+
+
+@dataclass(frozen=True)
+class RunLifecycle:
+    """One Automation Run status and the lifecycle facts the code derives from it.
+
+    ``active`` runs are unsettled: they may still change without an explicit resume,
+    and they hold the per-Issue duplicate guard. ``worker_slot`` narrows that to the
+    runs a worker may hold or reclaim. ``resumable`` terminal runs accept an explicit
+    continuation. ``session_state`` is the durable Issue Verification Session state.
+    """
+
+    status: RunStatus
+    active: bool
+    terminal: bool
+    worker_slot: bool
+    resumable: bool
+    session_state: str
+
+
+RUN_LIFECYCLE: tuple[RunLifecycle, ...] = (
+    RunLifecycle("queued", True, False, False, False, "implementing"),
+    RunLifecycle("preparing", True, False, True, False, "implementing"),
+    RunLifecycle("running", True, False, True, False, "implementing"),
+    RunLifecycle("checking", True, False, True, False, "checking"),
+    RunLifecycle("publishing", True, False, True, False, "publishing"),
+    RunLifecycle("awaiting_input", True, False, False, False, "implementing"),
+    RunLifecycle("cancel_requested", True, False, True, False, "implementing"),
+    RunLifecycle("completed", False, True, False, False, "completed"),
+    RunLifecycle("no_change", False, True, False, False, "completed"),
+    RunLifecycle("needs_decision", False, True, False, False, "needs_decision"),
+    RunLifecycle("quota_blocked", False, True, False, True, "quota_blocked"),
+    RunLifecycle("failed", False, True, False, True, "failed"),
+    RunLifecycle("timed_out", False, True, False, True, "failed"),
+    RunLifecycle("cancelled", False, True, False, False, "cancelled"),
+    RunLifecycle("interrupted", False, True, False, True, "failed"),
+    RunLifecycle("missed", False, True, False, False, "failed"),
+    RunLifecycle("skipped", False, True, False, False, "failed"),
+    RunLifecycle("needs_verification", False, True, False, True, "failed"),
+    RunLifecycle("partial", False, True, False, True, "partial"),
+)
+
+
+def _validate_run_lifecycle(rows: tuple[RunLifecycle, ...]) -> None:
+    """A status is classified exactly once, and its lifecycle flags agree."""
+    declared = get_args(RunStatus)
+    seen = [row.status for row in rows]
+    repeated = {status for status in seen if seen.count(status) > 1}
+    if repeated:
+        raise ValueError(f"Run lifecycle repeats statuses: {sorted(repeated)}")
+    missing = set(declared) - set(seen)
+    unknown = set(seen) - set(declared)
+    if missing or unknown:
+        raise ValueError(
+            f"Run lifecycle must classify every RunStatus exactly once; "
+            f"missing={sorted(missing)} unknown={sorted(unknown)}"
+        )
+    for row in rows:
+        if row.active == row.terminal:
+            raise ValueError(
+                f"Run status {row.status!r} must be either active or terminal"
+            )
+        if row.worker_slot and not row.active:
+            raise ValueError(
+                f"Run status {row.status!r} cannot own a worker slot outside the active set"
+            )
+        if row.resumable and not row.terminal:
+            raise ValueError(
+                f"Run status {row.status!r} cannot be resumable before it is terminal"
+            )
+
+
+_validate_run_lifecycle(RUN_LIFECYCLE)
+
+ACTIVE_STATUS_ORDER: tuple[str, ...] = tuple(
+    row.status for row in RUN_LIFECYCLE if row.active
+)
+ACTIVE_STATUSES = frozenset(ACTIVE_STATUS_ORDER)
+TERMINAL_STATUSES = frozenset(
+    row.status for row in RUN_LIFECYCLE if row.terminal
+)
+WORKER_SLOT_STATUSES = frozenset(row.status for row in RUN_LIFECYCLE if row.worker_slot)
+RESUMABLE_STATUSES = frozenset(row.status for row in RUN_LIFECYCLE if row.resumable)
+SESSION_STATE_BY_RUN_STATUS = {row.status: row.session_state for row in RUN_LIFECYCLE}
 
 
 def resolve_catalog_repository(

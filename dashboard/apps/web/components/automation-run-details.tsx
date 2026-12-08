@@ -1,6 +1,7 @@
 "use client";
 
 import { useState } from "react";
+import { RUN_DETAILS_CANCELLABLE_STATUSES } from "@dashboard/types";
 import type { AutomationRunDetail, PendingInput } from "@/lib/dashboard/automation-inbox";
 
 const button = "inline-flex min-h-10 items-center justify-center rounded-lg border border-hairline px-3 py-2 text-sm disabled:opacity-45";
@@ -19,7 +20,7 @@ export default function AutomationRunDetails({ run, busy, onAnswer, onCancel }: 
     groups.set(question.id, [...(groups.get(question.id) ?? []), question]);
   }
   const waiting = run.status === "awaiting_input";
-  const cancellable = ["queued", "preparing", "running", "checking", "publishing", "awaiting_input"].includes(run.status);
+  const cancellable = RUN_DETAILS_CANCELLABLE_STATUSES.includes(run.status);
   return <section className="space-y-4 rounded-2xl border border-hairline bg-surface-card p-4 shadow-sm" aria-label={`Run ${run.id.slice(0, 8)} details`}>
     <header>
       <p className="text-xs font-semibold uppercase tracking-wide text-primary-active">{waiting ? "Operator input needed" : "Run details"}</p>

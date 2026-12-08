@@ -8,6 +8,7 @@ from contextlib import contextmanager
 from datetime import datetime, timedelta
 from pathlib import Path
 
+from sandbox.automations._models import RUN_LIFECYCLE
 from sandbox.automations._store import AutomationStore
 from sandbox.factory_db import FactoryDatabase
 
@@ -25,14 +26,21 @@ from ._receipts import ActionReceiptMixin
 # session while one of these is current would duplicate work, so POST /sessions
 # returns the current session. Ready and paused states are history from which a
 # new session may be started (concern: a changed main or unavailable model).
-BLOCKING_STATES = (
+# Verification-only states come first; a run-backed state is blocking whenever
+# its run is active, so the guard follows the one Run lifecycle table.
+_VERIFICATION_BLOCKING_STATES = (
     "queued",
     "preparing",
     "verifying",
     "awaiting_answers",
-    "implementing",
-    "checking",
-    "publishing",
+)
+BLOCKING_STATES = tuple(
+    dict.fromkeys(
+        (
+            *_VERIFICATION_BLOCKING_STATES,
+            *(row.session_state for row in RUN_LIFECYCLE if row.active),
+        )
+    )
 )
 
 

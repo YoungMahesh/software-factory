@@ -10,6 +10,7 @@ export * from "./provider-sign-ins";
 export * from "./providers";
 export * from "./device-sign-ins";
 export * from "./launch-options";
+export * from "./automation-run-lifecycle";
 export * from "./codex-sign-ins";
 export * from "./claude-sign-ins";
 export * from "./t3-connect";

@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import { POLLING_RUN_STATUSES } from "@dashboard/types";
 import { ArrowLeft, Loader2, RefreshCw } from "lucide-react";
 import { AutomationRunCanvas } from "@/components/automation-run-canvas";
 import {
@@ -8,7 +9,7 @@ import {
   type AutomationCanvasPayload,
 } from "@/lib/dashboard/automation-orchestration";
 
-const ACTIVE = new Set(["queued", "preparing", "running", "checking", "publishing", "cancel_requested"]);
+const ACTIVE = new Set(POLLING_RUN_STATUSES);
 
 export function AutomationLiveRun({ runId }: { runId: string }) {
   const [payload, setPayload] = useState<AutomationCanvasPayload | null>(null);

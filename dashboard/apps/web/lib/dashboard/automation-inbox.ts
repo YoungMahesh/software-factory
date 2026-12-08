@@ -1,4 +1,4 @@
-import { AUTOMATION_TIMEZONE } from "@dashboard/types";
+import { ACTIVE_RUN_STATUS_SET, AUTOMATION_TIMEZONE } from "@dashboard/types";
 import { createStore, type Observable } from "./store";
 import type { AutomationRun, AutomationTask } from "./automations";
 
@@ -95,7 +95,7 @@ export interface AutomationInbox extends Observable<AutomationInboxState> {
   cancelRun(runId: string): Promise<void>;
 }
 
-const activeStatuses = new Set(["queued", "preparing", "running", "checking", "publishing", "awaiting_input", "cancel_requested"]);
+const activeStatuses = ACTIVE_RUN_STATUS_SET;
 export const unresolvedBlockers = (issue: AutomationIssue) => issue.blocked_by.filter((blocker) => blocker.state.toLowerCase() !== "closed");
 export const isBlockedIssue = (issue: AutomationIssue) => unresolvedBlockers(issue).length > 0 || ["blocked", "needs_verification"].includes(issue.status);
 const message = (error: unknown) => error instanceof Error ? error.message : String(error);

@@ -2,18 +2,13 @@
 
 from __future__ import annotations
 
+from ._models import RESUMABLE_STATUSES
+
 
 def resume_run(service, run_id: str):
     """Queue one resume run, or only the missing comment step for a partial publication."""
     run = service._run(run_id)
-    if run.status not in (
-        "partial",
-        "quota_blocked",
-        "interrupted",
-        "failed",
-        "timed_out",
-        "needs_verification",
-    ):
+    if run.status not in RESUMABLE_STATUSES:
         raise ValueError(f"Run in {run.status} state cannot be resumed")
     if (
         run.status in ("failed", "timed_out")

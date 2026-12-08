@@ -13,7 +13,15 @@ import uuid
 
 from sandbox.factory_db import FactoryDatabase
 
-from ._models import IssueDependencyGraph, IssueSnapshot, Readiness, Run, Task, now_iso
+from ._models import (
+    ACTIVE_STATUS_ORDER,
+    IssueDependencyGraph,
+    IssueSnapshot,
+    Readiness,
+    Run,
+    Task,
+    now_iso,
+)
 
 class AutomationConflict(ValueError): pass
 
@@ -101,7 +109,7 @@ class AutomationStore:
         return Task.model_validate_json(row[0]) if row else None
 
     def issue_run_state(self, repo: str, number: int) -> tuple[Run | None, dict | None]:
-        active = ("queued", "preparing", "running", "checking", "publishing", "awaiting_input", "cancel_requested")
+        active = ACTIVE_STATUS_ORDER
         with self.database.read() as c:
             rows = c.execute("SELECT data FROM automation_runs WHERE status IN (" + ",".join("?" for _ in active) + ") ORDER BY rowid DESC", active).fetchall()
             proposal = c.execute("SELECT state,pr_url,updated_at FROM automation_proposals WHERE repo=? AND fingerprint=?", (repo.casefold(), f"issue:{number}")).fetchone()
@@ -123,7 +131,7 @@ class AutomationStore:
                         ) -> tuple[Run | None, Run | None, dict | None]:
         """Atomically prevent duplicate issue runs and issue PRs across processes."""
         with self._tx() as c:
-            active = ("queued", "preparing", "running", "checking", "publishing", "awaiting_input", "cancel_requested")
+            active = ACTIVE_STATUS_ORDER
             rows = c.execute("SELECT data FROM automation_runs WHERE status IN (" + ",".join("?" for _ in active) + ")", active).fetchall()
             for row in rows:
                 existing = Run.model_validate_json(row[0])

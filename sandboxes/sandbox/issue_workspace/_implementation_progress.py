@@ -4,6 +4,8 @@ from __future__ import annotations
 
 from typing import Any
 
+from sandbox.automations._models import SESSION_STATE_BY_RUN_STATUS
+
 from ._models import (
     IssueUnavailable,
     SessionConflict,
@@ -11,27 +13,7 @@ from ._models import (
     VerificationSession,
 )
 
-_ACTIVE_STATES = {
-    "queued": "implementing",
-    "preparing": "implementing",
-    "running": "implementing",
-    "awaiting_input": "implementing",
-    "cancel_requested": "implementing",
-    "checking": "checking",
-    "publishing": "publishing",
-    "completed": "completed",
-    "no_change": "completed",
-    "partial": "partial",
-    "cancelled": "cancelled",
-    "needs_decision": "needs_decision",
-    "quota_blocked": "quota_blocked",
-    "failed": "failed",
-    "timed_out": "failed",
-    "interrupted": "failed",
-    "missed": "failed",
-    "skipped": "failed",
-    "needs_verification": "failed",
-}
+_ACTIVE_STATES = SESSION_STATE_BY_RUN_STATUS
 
 _RUN_FIELDS = (
     "id",
