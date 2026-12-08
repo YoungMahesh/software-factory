@@ -158,7 +158,7 @@ def test_reserve_honors_the_opencode_setting_and_fences_five_hours(store):
 
 
 @pytest.mark.parametrize("status,message", [
-    (401, "OpenCode rejected the API key. Check the OpenCode Sign-in under Providers."),
+    (401, "OpenCode rejected the API key. Check the OpenCode Sign-in in Settings → Providers."),
     (403, "No active OpenCode Go subscription."),
     (500, "OpenCode is unavailable."),
 ])
@@ -217,7 +217,7 @@ def test_a_sign_in_removed_after_the_run_began_is_an_error_row_not_a_crash(store
     monkeypatch.setattr(_opencode, "signed_in", lambda _: True)  # The run decided to include the row, then the key vanished.
     SignInService(store).remove()
     result = row(refresh(store, "manual"))
-    assert (result.action, result.error, result.quota) == ("error", "No OpenCode Sign-in is saved. Add one under Providers.", None)
+    assert (result.action, result.error, result.quota) == ("error", "No OpenCode Sign-in is saved. Add one in Settings → Providers.", None)
     assert opencode.requests == []
 
 

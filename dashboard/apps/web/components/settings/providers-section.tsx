@@ -3,20 +3,22 @@
 import { useRouter } from "next/navigation";
 import { PROVIDER_PANEL_ID, ProviderTabList, providerTabDomId } from "@/components/provider-tab-list";
 import { providerTabHref, useActiveProviderTab } from "@/components/provider-tabs";
+import { PROVIDERS_SECTION_ID, SettingsSection } from "./section-nav";
 
-export function ProvidersPage() {
+/** Factory Settings → Integrations → Providers (ADR 0125 amendment): the Provider tabs and their Sign-in pages. */
+export function ProvidersSection() {
   const router = useRouter();
   const active = useActiveProviderTab();
   const Panel = active.Panel;
 
   return (
-    <div className="space-y-5">
-      <div>
-        <h1 className="text-xl font-semibold">Providers</h1>
-        <p className="text-sm text-muted mt-1">
-          Manage the saved sign-ins that sandboxes and the Quota Refresher use for each provider.
-        </p>
-      </div>
+    <SettingsSection
+      id={PROVIDERS_SECTION_ID}
+      title="Providers"
+      groupLabel="Integrations"
+      headingLevel={2}
+      description="Manage the saved Sign-ins that sandboxes, Factory Host automations, and the Quota Refresher use for each Provider."
+    >
       <ProviderTabList
         activeId={active.id}
         onSelect={(id) => {
@@ -26,6 +28,6 @@ export function ProvidersPage() {
       <div role="tabpanel" id={PROVIDER_PANEL_ID} aria-labelledby={providerTabDomId(active.id)}>
         <Panel key={active.id} />
       </div>
-    </div>
+    </SettingsSection>
   );
 }

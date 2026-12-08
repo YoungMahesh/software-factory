@@ -206,7 +206,7 @@ export default function AutomationsPage() {
                     </select>
                   </label>
                 )}
-                {!signIns.length && <p className="md:col-span-3 text-xs text-error">No {PROVIDER_LABELS[m.provider] ?? m.provider} sign-ins are available. Add and authorize one in Providers.</p>}
+                {!signIns.length && <p className="md:col-span-3 text-xs text-error">No {PROVIDER_LABELS[m.provider] ?? m.provider} sign-ins are available. Add and authorize one in Settings → Providers.</p>}
                 {signIns.length > 0 && !signIns.some((s) => s.id === m.sign_in_id && s.ready) && <p className="md:col-span-3 text-xs text-warning">Selected sign-in is missing or not ready. Enable will be blocked until it is verified.</p>}
               </div>;
             })}

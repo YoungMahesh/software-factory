@@ -43,7 +43,7 @@ def test_any_2xx_answer_is_a_successful_ping(status):
 
 
 @pytest.mark.parametrize("response,message", [
-    (httpx.Response(401, json={"error": KEY}), "OpenCode rejected the API key. Check the OpenCode Sign-in under Providers."),
+    (httpx.Response(401, json={"error": KEY}), "OpenCode rejected the API key. Check the OpenCode Sign-in in Settings → Providers."),
     (httpx.Response(403, json={"error": KEY}), "No active OpenCode Go subscription."),
     (httpx.Response(429, json={"error": KEY}), "OpenCode reports the allowance is exhausted."),
     (httpx.Response(500, text=KEY), "OpenCode is unavailable."),

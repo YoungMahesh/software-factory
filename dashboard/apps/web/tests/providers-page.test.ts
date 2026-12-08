@@ -2,26 +2,27 @@ import { createElement, isValidElement, type ReactElement } from "react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import type { ProfileInfo } from "@dashboard/types";
 
-const nav = vi.hoisted(() => ({ search: "", replace: vi.fn() }));
+const nav = vi.hoisted(() => ({ search: "", pathname: "/settings", replace: vi.fn() }));
 vi.mock("next/navigation", () => ({
-  usePathname: () => "/providers",
+  usePathname: () => nav.pathname,
   useSearchParams: () => new URLSearchParams(nav.search),
   useRouter: () => ({ replace: nav.replace, push: vi.fn() }),
 }));
 vi.mock("@/components/search-query", () => ({ useSearchQuery: () => ({ searchQuery: "" }) }));
 
-import ProvidersRoute from "@/app/providers/page";
+import SettingsPage from "@/app/settings/page";
 import { ProviderTabList, nextProviderTabId } from "@/components/provider-tab-list";
 import { PROVIDER_TABS, providerTabHref, resolveProviderTab } from "@/components/provider-tabs";
-import { ProvidersPage } from "@/components/providers-page";
+import { ProvidersSection } from "@/components/settings/providers-section";
 import { createDashboard } from "@/lib/dashboard";
 import { renderWithDashboard } from "./support/render";
 
 const profiles: ProfileInfo[] = [{ name: "alpha", active: false }, { name: "beta", active: true }];
 const dashboard = () => createDashboard({ initial: { modalProfile: { selected: "all", profiles, loaded: true } } });
 const render = (search: string) => {
-  nav.search = search;
-  return renderWithDashboard(createElement(ProvidersRoute), dashboard());
+  nav.pathname = "/settings";
+  nav.search = search.startsWith("section=") ? search : `section=providers&${search}`;
+  return renderWithDashboard(createElement(SettingsPage), dashboard());
 };
 
 const HEADINGS = { codex: "Codex Sign-ins", claude: "Claude Sign-ins", antigravity: "Antigravity Sign-ins", opencode: "OpenCode Sign-in", host: "Factory Host Sign-ins" } as const;
@@ -42,16 +43,16 @@ describe("Providers tab registry", () => {
   it("selects by the provider query and falls back to Codex for a missing or unknown value", () => {
     for (const id of ["codex", "claude", "antigravity", "opencode", "host"]) expect(resolveProviderTab(id).id).toBe(id);
     for (const value of [null, undefined, "", "unknown", "CODEX", "OpenCode"]) expect(resolveProviderTab(value).id).toBe("codex");
-    expect(providerTabHref("claude")).toBe("/providers?provider=claude");
-    expect(providerTabHref("opencode")).toBe("/providers?provider=opencode");
+    expect(providerTabHref("claude")).toBe("/settings?section=providers&provider=claude");
+    expect(providerTabHref("opencode")).toBe("/settings?section=providers&provider=opencode");
   });
 });
 
-describe("Providers page", () => {
-  it("shows the Providers heading and an accessible tablist with the selected tab", () => {
+describe("Providers under Factory Settings", () => {
+  it("shows the Providers section heading and an accessible tablist with the selected tab", () => {
     const html = render("provider=claude");
-    expect(html).toContain("<h1");
-    expect(html).toContain(">Providers</h1>");
+    expect(html).toContain('id="settings-providers"');
+    expect(html).toContain(">Providers</h2>");
     expect(html).toContain('role="tablist"');
     expect(html).toContain('role="tabpanel"');
     expect(html.match(/role="tab"/g)).toHaveLength(5);
@@ -94,7 +95,6 @@ describe("Providers page", () => {
     const html = render("provider=antigravity");
     expect(html).toContain("Add sign-in");
     expect(html).not.toContain("modal-profile");
-    expect(html).not.toContain("<select");
   });
 
   it("keeps the host-wide OpenCode tab free of Modal Profile controls", () => {
@@ -102,7 +102,6 @@ describe("Providers page", () => {
     expect(html).toMatch(/id="provider-tab-opencode"[^>]*aria-selected="true"/);
     expect(html).toContain("Save sign-in");
     expect(html).not.toContain("modal-profile");
-    expect(html).not.toContain("<select");
   });
 });
 
@@ -115,14 +114,14 @@ function findAll(node: unknown, match: (element: Element) => boolean): Element[]
 }
 
 describe("Providers tab switching", () => {
-  it("replaces the URL without scrolling or a history entry, and ignores the already selected tab", () => {
-    nav.search = "provider=codex";
-    const list = findAll(ProvidersPage(), (element) => element.type === ProviderTabList)[0];
+  it("replaces the Settings URL without scrolling or a history entry, and ignores the already selected tab", () => {
+    nav.search = "section=providers&provider=codex";
+    const list = findAll(ProvidersSection(), (element) => element.type === ProviderTabList)[0];
     const onSelect = list.props.onSelect as (id: string) => void;
     onSelect("codex");
     expect(nav.replace).not.toHaveBeenCalled();
     onSelect("opencode");
-    expect(nav.replace).toHaveBeenCalledExactlyOnceWith("/providers?provider=opencode", { scroll: false });
+    expect(nav.replace).toHaveBeenCalledExactlyOnceWith("/settings?section=providers&provider=opencode", { scroll: false });
   });
 
   it("selects a tab on click and moves with arrow, Home, and End keys wrapping at both ends", () => {

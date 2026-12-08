@@ -121,17 +121,17 @@ describe("quota observations and errors", () => {
     expect(page).not.toContain("Monthly window");
   });
 
-  it("deep-links each provider's sign-ins on the Providers page", () => {
+  it("deep-links each provider's sign-ins in the Settings Providers section", () => {
     context.error = null;
     context.state = null;
     const page = renderToStaticMarkup(createElement(QuotasPage));
-    expect(page).toContain('href="/providers?provider=codex"');
+    expect(page).toContain('href="/settings?section=providers&amp;provider=codex"');
     expect(page).toContain(">Manage Codex sign-ins<");
-    expect(page).toContain('href="/providers?provider=claude"');
+    expect(page).toContain('href="/settings?section=providers&amp;provider=claude"');
     expect(page).toContain(">Manage Claude sign-ins<");
-    expect(page).toContain('href="/providers?provider=antigravity"');
+    expect(page).toContain('href="/settings?section=providers&amp;provider=antigravity"');
     expect(page).toContain(">Manage Antigravity sign-ins<");
-    expect(page).toContain('href="/providers?provider=opencode"');
+    expect(page).toContain('href="/settings?section=providers&amp;provider=opencode"');
     expect(page).toContain(">Manage OpenCode sign-ins<");
     for (const retired of ["/codex-profiles", "/claude-profiles", "/antigravity-profiles"]) {
       expect(page).not.toContain(retired);

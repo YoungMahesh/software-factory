@@ -1,5 +1,5 @@
 /**
- * Shown on Providers in a Local Factory (ADR 0131, decision 6): sandboxes read pool status through a signed HTTPS
+ * Shown in Settings → Providers in a Local Factory (ADR 0131, decision 6): sandboxes read pool status through a signed HTTPS
  * request to the Factory Backend, and no status token is minted for a localhost endpoint.
  */
 export function LocalFactoryStatusNotice() {
