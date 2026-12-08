@@ -6,6 +6,7 @@ export type SettingsSectionId =
   | "prompts"
   | "host-defaults"
   | "connections"
+  | "providers"
   | "model-fallback"
   | "quota-refresher"
   | "backup-transfer";
@@ -177,6 +178,44 @@ export const SETTINGS_SECTIONS: readonly SettingsSectionMeta[] = [
     ],
   },
   {
+    id: "providers",
+    group: "integrations",
+    label: "Providers",
+    description: "Saved Sign-ins for sandboxes, Factory Host automations, and the Quota Refresher. Credentials are never shown again after saving.",
+    entries: [
+      {
+        id: "provider-tab-codex",
+        label: "Codex Sign-ins",
+        description: "ChatGPT Sign-ins A/B/C for sandboxes and the Quota Refresher, plus Device Sign-ins.",
+        keywords: ["codex", "chatgpt", "openai", "sign-in", "login", "device", "sandbox", "quota"],
+      },
+      {
+        id: "provider-tab-claude",
+        label: "Claude Sign-ins",
+        description: "Anthropic Sign-ins A/B/C for sandboxes and the Quota Refresher.",
+        keywords: ["claude", "anthropic", "sign-in", "login", "sandbox", "quota"],
+      },
+      {
+        id: "provider-tab-antigravity",
+        label: "Antigravity Sign-ins",
+        description: "Host-wide Google Sign-ins shared by sandboxes and Factory operations.",
+        keywords: ["antigravity", "google", "gemini", "sign-in", "login", "host-wide"],
+      },
+      {
+        id: "provider-tab-opencode",
+        label: "OpenCode Sign-in",
+        description: "The host-wide OpenCode Go API key shared by sandboxes and Factory operations.",
+        keywords: ["opencode", "api key", "sign-in", "login", "host-wide"],
+      },
+      {
+        id: "provider-tab-host",
+        label: "Factory Host Sign-ins",
+        description: "Named Codex and Claude Sign-ins reserved for Factory Host automations.",
+        keywords: ["factory host", "automation", "codex", "claude", "sign-in"],
+      },
+    ],
+  },
+  {
     id: "model-fallback",
     group: "integrations",
     label: "Model Fallback",
@@ -258,6 +297,7 @@ export const SETTINGS_SECTIONS: readonly SettingsSectionMeta[] = [
 
 const HASH_SECTION_PREFIXES: readonly [string, SettingsSectionId][] = [
   ["settings-host-", "host-defaults"],
+  ["settings-providers", "providers"],
   ["settings-quota-", "quota-refresher"],
 ];
 
@@ -283,6 +323,7 @@ const HASH_TO_SECTION: Record<string, SettingsSectionId> = {
   "settings-issue-improvement": "prompts",
   "settings-host-defaults": "host-defaults",
   "settings-connections": "connections",
+  "settings-providers": "providers",
   "settings-modal-profiles": "connections",
   "settings-github-access": "connections",
   "settings-cloudflare-tunnel": "connections",
