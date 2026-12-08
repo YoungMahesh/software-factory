@@ -54,6 +54,7 @@ const modal: ModalProfilesState = {
   profiles: [{ name: "work", environment: "main", default: true, source: "saved", token_id_hint: "…a", token_secret_hint: "…b", updated_at: "x" }],
   defaultName: "work",
   status: "ready",
+  login: null,
 };
 const tool = (name: string, status: ToolEntry["status"], patch: Partial<ToolEntry> = {}): ToolEntry => ({
   name,
@@ -249,7 +250,7 @@ describe("gating the new features", () => {
         createDashboard({ initial: { hostConfig: hostConfig(), connections: profiles } }),
       );
     const button = (html: string) => html.match(/<button[^>]*>(?:(?!<\/button>).)*Launch Sandbox<\/button>/s)?.[0] ?? "";
-    const blocked = launch({ profiles: [], defaultName: null, status: "ready" });
+    const blocked = launch({ profiles: [], defaultName: null, status: "ready", login: null });
     expect(button(blocked)).toContain('disabled=""');
     expect(blocked).toContain('data-blocked-feature="launch-sandbox"');
     const open = launch(modal);

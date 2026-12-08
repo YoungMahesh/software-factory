@@ -20,3 +20,19 @@ export const StoredModalProfilesViewSchema = z.object({
   default: z.string().nullable(),
 });
 export type StoredModalProfilesView = z.infer<typeof StoredModalProfilesViewSchema>;
+
+/**
+ * One browser sign-in attempt as `/api/host-config/modal-profiles/login` returns it. The token pair never
+ * appears: only the modal.com URL and a fixed status do.
+ */
+export const ModalLoginAttemptSchema = z.object({
+  id: z.string(),
+  name: z.string(),
+  mode: z.enum(["add", "replace"]),
+  status: z.enum(["starting", "waiting", "saving", "success", "error", "cancelled", "expired"]),
+  url: z.string().nullable(),
+  error: z.string().nullable(),
+  expires_at: z.string(),
+  workspace: z.string().nullable(),
+});
+export type ModalLoginAttempt = z.infer<typeof ModalLoginAttemptSchema>;
