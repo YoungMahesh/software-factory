@@ -524,7 +524,7 @@ if [ "${ENABLE_MODAL:-}" = "1" ]; then
     grep -qxF "source $VENV_DIR/bin/activate" ~/.bashrc 2>/dev/null || echo "source $VENV_DIR/bin/activate" >> ~/.bashrc
     grep -qxF "VIRTUAL_ENV=\"$VENV_DIR\"" /etc/environment 2>/dev/null || echo "VIRTUAL_ENV=\"$VENV_DIR\"" >> /etc/environment
 
-    # ADR 0173: the worktree resolver stays ahead of the Sandbox Virtualenv. It is
+    # ADR 0174: the worktree resolver stays ahead of the Sandbox Virtualenv. It is
     # appended after the activation line so a new shell prepends it last and wins.
     if [ -d "$RESOLVER_DIR" ]; then
         export PATH="$RESOLVER_DIR:$PATH"
