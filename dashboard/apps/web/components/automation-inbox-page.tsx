@@ -10,6 +10,7 @@ import { ArrowUpRight, CircleHelp, LoaderCircle, RefreshCw, Settings2 } from "lu
 import { useAutomationInbox, useAutomations, useFactorySettings } from "@/hooks/use-dashboard";
 import { AUTOMATION_PROVIDERS, addAutomationModel, OPTION_LABELS, PROVIDER_LABELS, setAutomationReasoningOption, switchAutomationModel, switchAutomationProvider, type AutomationSelection, type AutomationTask } from "@/lib/dashboard/automations";
 import { isBlockedIssue, unresolvedBlockers, type AutomationIssue, type AutomationTaskSettings } from "@/lib/dashboard/automation-inbox";
+import { PROVIDERS_SETTINGS_PATH } from "@/lib/provider-links";
 
 const field = "w-full rounded-lg border border-hairline bg-canvas px-3 py-2 text-sm text-ink";
 const button = "inline-flex items-center justify-center gap-2 rounded-lg border border-hairline bg-canvas px-3 py-2 text-sm font-medium hover:bg-surface-soft disabled:cursor-not-allowed disabled:opacity-45";
@@ -171,7 +172,7 @@ export default function AutomationInboxPage({ initialRepo = "" }: { initialRepo?
         {inbox.settings && <button type="button" className={button} disabled={inbox.settingsSaving} onClick={() => void checkSettings()}>Check / Rebuild runtime</button>}
       </div>
       {inbox.settingsLoading && <p className="text-sm text-muted">Loading repository settings…</p>}
-      {inbox.settingsError && <p role="alert" className="rounded-lg border border-error/40 bg-error/5 p-3 text-sm text-error">{inbox.settingsError} {inbox.settingsError.toLowerCase().includes("sign-in") || inbox.settingsError.toLowerCase().includes("credential") ? <Link className="underline" href="/providers">Open Providers</Link> : null}</p>}
+      {inbox.settingsError && <p role="alert" className="rounded-lg border border-error/40 bg-error/5 p-3 text-sm text-error">{inbox.settingsError} {inbox.settingsError.toLowerCase().includes("sign-in") || inbox.settingsError.toLowerCase().includes("credential") ? <Link className="underline" href={PROVIDERS_SETTINGS_PATH}>Open Providers</Link> : null}</p>}
       {!inbox.settingsLoading && !inbox.settings && !inbox.settingsError && <p className="rounded-lg border border-warning/40 bg-warning/5 p-3 text-sm">This repository has no saved run settings yet. Select a Provider Sign-in and model, then save once to enable issue runs.</p>}
       {(inbox.settings || !inbox.settingsLoading) && <div className="space-y-4">
         <div className="grid gap-3 sm:grid-cols-2">
@@ -186,7 +187,7 @@ export default function AutomationInboxPage({ initialRepo = "" }: { initialRepo?
             const signIns = auto.signIns.filter((item) => item.provider === selection.provider);
             return <div className="grid gap-2 sm:grid-cols-2" key={`${selection.provider}-${index}`}>
               <label className="text-xs">Provider<select className={`${field} mt-1`} value={selection.provider} onChange={(e) => updateModel(index, switchAutomationProvider(e.target.value as AutomationTask["models"][number]["provider"], auto.models, auto.signIns) as Partial<AutomationSelection>)}>{AUTOMATION_PROVIDERS.map((provider) => <option key={provider} value={provider}>{PROVIDER_LABELS[provider as keyof typeof PROVIDER_LABELS]}</option>)}</select></label>
-              <label className="text-xs">Saved Sign-in<select className={`${field} mt-1`} value={selection.sign_in_id} onChange={(e) => updateModel(index, { sign_in_id: e.target.value })}><option value="">Select Sign-in</option>{signIns.map((item) => <option key={item.id} value={item.id}>{item.name}{item.ready ? "" : " · needs setup"}</option>)}</select>{!signIns.some((item) => item.id === selection.sign_in_id && item.ready) && <Link className="mt-1 inline-block text-primary-active underline" href="/providers">Set up this Provider</Link>}</label>
+              <label className="text-xs">Saved Sign-in<select className={`${field} mt-1`} value={selection.sign_in_id} onChange={(e) => updateModel(index, { sign_in_id: e.target.value })}><option value="">Select Sign-in</option>{signIns.map((item) => <option key={item.id} value={item.id}>{item.name}{item.ready ? "" : " · needs setup"}</option>)}</select>{!signIns.some((item) => item.id === selection.sign_in_id && item.ready) && <Link className="mt-1 inline-block text-primary-active underline" href={PROVIDERS_SETTINGS_PATH}>Set up this Provider</Link>}</label>
               <label className="text-xs sm:col-span-2">Model<select className={`${field} mt-1`} value={selection.model} onChange={(e) => updateModel(index, switchAutomationModel(selection.provider as AutomationSelection["provider"], e.target.value, auto.models))}>{models.map((choice) => <option key={choice.model} value={choice.model}>{choice.label}</option>)}</select></label>
               {selectedModel && <label className="text-xs sm:col-span-2">{OPTION_LABELS[selectedModel.option_key] ?? "Reasoning option"}<select className={`${field} mt-1`} value={String(selection.options[selectedModel.option_key] ?? "")} onChange={(e) => updateModel(index, { options: setAutomationReasoningOption(selection as AutomationSelection, selectedModel, e.target.value) })}><option value="">Default ({selectedModel.default_option})</option>{selectedModel.options.map((option) => <option key={option} value={option}>{option}</option>)}</select></label>}
               <button type="button" className={`${button} text-xs sm:col-span-2 sm:justify-self-start`} onClick={() => setDraft((previous) => {
@@ -197,7 +198,7 @@ export default function AutomationInboxPage({ initialRepo = "" }: { initialRepo?
           })}
           {!settingsDraft.models?.length && <p className="text-sm text-muted">No model selected. Add one to configure the run.</p>}
           <button type="button" className={button} onClick={addModel} disabled={!auto.signIns.length}>Add Provider Sign-in</button>
-          {!auto.signIns.length && <p className="text-xs text-warning">No saved Sign-ins are available. <Link className="underline" href="/providers">Open Providers to sign in</Link>, then return here.</p>}
+          {!auto.signIns.length && <p className="text-xs text-warning">No saved Sign-ins are available. <Link className="underline" href={PROVIDERS_SETTINGS_PATH}>Open Providers to sign in</Link>, then return here.</p>}
         </fieldset>
         <details open={advanced} onToggle={(e) => setAdvanced(e.currentTarget.open)} className="rounded-xl border border-hairline p-3">
           <summary className="cursor-pointer text-sm font-semibold">Advanced runtime tools</summary>
@@ -207,12 +208,12 @@ export default function AutomationInboxPage({ initialRepo = "" }: { initialRepo?
           <label className="mt-3 block text-sm">Required verification checks (JSON list of argv lists)<textarea className={`${field} mt-1 font-mono`} rows={4} value={checksText} onChange={(e) => setAdvancedDraft({ key: settingsKey, toolsText, checksText: e.target.value, dockerfile })} /></label>
         </details>
         {settingsFormError && <p role="alert" className="text-sm text-error">{settingsFormError}</p>}
-        {inbox.settings?.readiness && <p className={`text-sm ${isReady ? "text-success" : "text-warning"}`}>{isReady ? "Runtime and Sign-ins ready" : !credentialsReady ? "A selected Provider Sign-in is missing or not ready. " : "Runtime needs a check: "}{!credentialsReady && <Link className="underline" href="/providers">Open Providers</Link>}{" · "}{inbox.settings.readiness.detail}</p>}
+        {inbox.settings?.readiness && <p className={`text-sm ${isReady ? "text-success" : "text-warning"}`}>{isReady ? "Runtime and Sign-ins ready" : !credentialsReady ? "A selected Provider Sign-in is missing or not ready. " : "Runtime needs a check: "}{!credentialsReady && <Link className="underline" href={PROVIDERS_SETTINGS_PATH}>Open Providers</Link>}{" · "}{inbox.settings.readiness.detail}</p>}
         <div className="flex flex-wrap gap-2"><button type="button" className={primary} disabled={inbox.settingsSaving || !settingsDraft.models?.length} onClick={() => void saveSettings()}>{inbox.settingsSaving ? "Saving…" : "Save run settings"}</button>{inbox.settings && <button type="button" className={button} onClick={() => void checkSettings()}>Check / Rebuild</button>}</div>
       </div>}
     </section>}
 
-    {inbox.error && <p role="alert" className="rounded-xl border border-error/40 bg-error/5 p-3 text-sm text-error">{inbox.error}{/sign-?in|credential|provider/i.test(inbox.error) && <> <Link className="underline" href="/providers">Open Providers</Link></>}</p>}
+    {inbox.error && <p role="alert" className="rounded-xl border border-error/40 bg-error/5 p-3 text-sm text-error">{inbox.error}{/sign-?in|credential|provider/i.test(inbox.error) && <> <Link className="underline" href={PROVIDERS_SETTINGS_PATH}>Open Providers</Link></>}</p>}
 
     <AutomationDependencyGraph repo={inbox.repo} />
 

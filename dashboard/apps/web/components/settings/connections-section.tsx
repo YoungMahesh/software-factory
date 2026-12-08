@@ -6,10 +6,12 @@ import { ModalProfilesCard } from "@/components/settings/modal-profiles-card";
 import { ResourcePlaneCard } from "@/components/settings/resource-plane-card";
 import { StagingKeyCard } from "@/components/settings/staging-key-card";
 import { CONNECTIONS_SECTION_ID, SettingsSection } from "@/components/settings/section-nav";
+import { PROVIDERS_SETTINGS_PATH } from "@/lib/provider-links";
 
 /**
  * Connections: saved credentials for external services (ADR 0130, decision 14). Modal Profiles, GitHub access, the
- * Cloudflare tunnel, the configuration store, the Staging Key, and the Resource Plane live here; Provider Sign-ins stay on Providers.
+ * Cloudflare tunnel, the configuration store, the Staging Key, and the Resource Plane live here; Provider Sign-ins have
+ * their own Providers section beside this one.
  */
 export function ConnectionsSection() {
   return (
@@ -26,8 +28,8 @@ export function ConnectionsSection() {
       <StagingKeyCard />
       <ResourcePlaneCard />
       <p className="text-xs sm:text-sm text-muted">
-        Provider Sign-ins (Codex, Claude, Antigravity, OpenCode) are managed on{" "}
-        <Link href="/providers" className="text-primary hover:underline">
+        Provider Sign-ins (Codex, Claude, Antigravity, OpenCode, and Factory Host) are managed in{" "}
+        <Link href={PROVIDERS_SETTINGS_PATH} className="text-primary hover:underline">
           Providers
         </Link>
         .

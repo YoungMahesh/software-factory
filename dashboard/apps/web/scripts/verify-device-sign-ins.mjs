@@ -73,7 +73,7 @@ try {
   });
   await b.call('Fetch.enable',{patterns:[{urlPattern:'*/api/*',requestStage:'Request'}]});
   const navigate=async()=>{
-    await b.call('Page.navigate',{url:`http://127.0.0.1:${port}/providers?provider=codex`});
+    await b.call('Page.navigate',{url:`http://127.0.0.1:${port}/settings?section=providers&provider=codex`});
     await until(()=>b.evaluate(`Boolean(${expressionSection}?.querySelector('article'))`),'Device Sign-ins hydrated',40000);
   };
   const has=async text=>b.evaluate(`${expressionSection}?.innerText.includes(${JSON.stringify(text)}) ?? false`);

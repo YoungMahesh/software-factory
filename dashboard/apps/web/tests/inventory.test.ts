@@ -257,7 +257,7 @@ describe("auto-refresh", () => {
     await vi.advanceTimersByTimeAsync(5000);
     expect(net.matching("/api/snapshots")).toHaveLength(1);
 
-    route.set("/providers");
+    route.set("/settings");
     const before = net.calls.length;
     await vi.advanceTimersByTimeAsync(10_000);
     expect(net.calls).toHaveLength(before);

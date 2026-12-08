@@ -41,7 +41,7 @@ export interface PageSignInUi extends ProviderTabUi {
 
 export type ProviderUi = PoolSignInUi | PageSignInUi;
 
-/** Each Provider's page is a row here, so the Providers page and its tabs enumerate them. Keys match the manifest ids. */
+/** Each Provider's page is a row here, so the Settings Providers section and its tabs enumerate them. Keys match the manifest ids. */
 function poolUi<TAttempt extends ProviderLoginAttemptBase>(
   ui: Omit<PoolSignInUi, "kind" | "Card"> & { Card: ComponentType<ProviderSignInCardProps<TAttempt>> },
 ): PoolSignInUi {

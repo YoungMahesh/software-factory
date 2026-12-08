@@ -1,6 +1,6 @@
 # Single-Section Settings Sidebar Layout
 
-**Status**: Accepted and implemented. Amends [ADR 0130](0130-host-configuration-in-the-factory-dashboard.md) (decision 14: Factory Settings layout), [ADR 0123](0123-scratchpad-issue-selection-and-work-on-issues-template.md), [ADR 0127](0127-configurable-quota-refresher-settings.md), [ADR 0128](0128-editable-issue-improvement-prompt.md), and [ADR 0132](0132-settings-export-and-credentials-transfer.md) for section layout and navigation.
+**Status**: Accepted and implemented. Amends [ADR 0130](0130-host-configuration-in-the-factory-dashboard.md) (decision 14: Factory Settings layout), [ADR 0123](0123-scratchpad-issue-selection-and-work-on-issues-template.md), [ADR 0127](0127-configurable-quota-refresher-settings.md), [ADR 0128](0128-editable-issue-improvement-prompt.md), and [ADR 0132](0132-settings-export-and-credentials-transfer.md) for section layout and navigation. The [Providers amendment](#amendment-providers-section-2026-12-08) below adds the Providers section.
 
 Factory Settings previously stacked all four sections (`General`, `Connections`, `Quota Refresher`, and `Backup and Transfer`) on one long vertical page with anchor jump links, and bundled `Writing Model`, `Default Repository`, both prompts, and `Host defaults` (with two separate save flows) under `General`. Operators only want to see and work within one section at a time, using a grouped sidebar navigation pattern modeled on T3 Code's settings layout.
 
@@ -22,3 +22,17 @@ Factory Settings previously stacked all four sections (`General`, `Connections`,
 - **Keep four stacked sections with tabs only.** Rejected: `General` would continue mixing unrelated prompt editors, model selection, and independently saved host defaults under two competing save flows.
 - **Full-page Settings takeover hiding the main dashboard tabs.** Rejected: forces an extra click to jump between `Settings` and `Providers` or `Builder`.
 - **Split Connections into five individual sidebar items.** Deferred: grouping the five write-only external service cards under `Connections` keeps the sidebar concise while still supporting keyword search via **Search settings**.
+
+## Amendment: Providers section (2026-12-08)
+
+**Status**: Accepted and implemented. Extends decision 2's Integrations group and decision 4's section list. It does not change the two-pane layout, sidebar search, draft preservation, or the independent Save actions.
+
+Provider Sign-ins were the one credential area outside Factory Settings. Operators look for external accounts in Settings, so **Providers** joins **Connections** under **Integrations**, with the existing Provider tabs, Sign-in pages, and Codex Device Sign-ins section unchanged.
+
+1. **Nine sections.** The section registry adds `providers` after `connections`. The Settings sidebar shows it in the **Integrations** group with the other credential areas.
+2. **One deep-link shape.** `/settings?section=providers&provider=codex|claude|antigravity|opencode|host` selects a Provider tab, defaulting to `codex`. `?provider=` keeps its meaning; `?profile=` still means a Modal Profile.
+3. **Legacy route.** `/providers` (with an optional `?provider=`) redirects to the matching Settings tab. The old `/codex-profiles`, `/claude-profiles`, and `/antigravity-profiles` routes remain removed without redirects.
+4. **Navigation.** The top-level **Providers** entry is removed. **Settings** is the active top-level tab on every Provider tab, and the header Modal Profile selector still hides on the host-wide Antigravity and OpenCode tabs.
+5. **Search.** The sidebar indexes each Provider tab and its Sign-ins, so Provider names and "device sign-in" reach **Providers** directly.
+
+The separate [ADR 0125](0125-merge-provider-sign-ins-into-providers.md) amendment records the changed route; the Sign-in model, reservations, and credential scopes there stand.
