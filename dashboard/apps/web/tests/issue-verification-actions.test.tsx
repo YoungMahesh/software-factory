@@ -298,8 +298,12 @@ describe("Reviewed actions panel", () => {
     expect(html).toContain("Closing explanation");
     expect(html).toContain("The feature already exists on main.");
     expect(html).toContain("Reviewed title");
+    expect(html).toContain("Reviewed body");
     expect(html).toContain('aria-label="title update preview"');
     expect(html).toContain('aria-label="body update preview"');
+    expect(html).toContain('aria-label="Reviewed update body"');
+    expect(html).toMatch(/>Before</);
+    expect(html).toMatch(/>After</);
     expect(html).toContain("Closed on GitHub");
     const reviewedActions = html
       .split('aria-label="Reviewed actions"')[1]

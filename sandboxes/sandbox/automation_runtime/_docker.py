@@ -78,14 +78,14 @@ class RunContainer:
         return f"type=bind,src={self.host_root / relative},dst={destination}"
 
     @staticmethod
-    def _limits():
+    def _limits(memory="2g"):
         return [
             "--user",
             "10001:10001",
             "--cpus",
             "1",
             "--memory",
-            "2g",
+            memory,
             "--pids-limit",
             "256",
             "--cap-drop",
@@ -101,16 +101,22 @@ class RunContainer:
 
     def prepare(self):
         self.directory.mkdir(parents=True, exist_ok=True, mode=0o700)
+        stage_home = self.state / "stage-home"
         for target in (
             self.state,
             self.workspace,
             self.output,
             self.state / "home",
+            stage_home,
             self.state / "t3",
         ):
             if target.is_symlink():
                 raise DockerError("Automation mount roots must not be symlinks")
             target.mkdir(parents=True, exist_ok=True, mode=0o700)
+        # The stage runs before make_accessible() and writes package-manager caches
+        # under HOME. Keep that HOME on the run's disk-backed state: a cold install
+        # in a large repository can exceed a small tmpfs.
+        os.chown(stage_home, 10001, 10001, follow_symlinks=False)
 
     def make_accessible(self):
         """Only the run's explicit mount roots become readable by its container UID."""
@@ -263,15 +269,20 @@ class RunContainer:
             "run",
             "--name",
             name,
-            *self._limits(),
+            *self._limits("3g"),
             "--env",
             "HOME=/home/automation",
-            "--tmpfs",
-            "/home/automation:rw,exec,nosuid,nodev,size=256m,uid=10001,gid=10001",
+            # repo-bootstrap asks Node for a 4 GB heap. Keep the bootstrap's Node
+            # processes inside this stage's cgroup while leaving the agent runtime
+            # at its normal limit.
+            "--env",
+            "NODE_OPTIONS=--max-old-space-size=2048",
             "--workdir",
             "/workspace",
             "--mount",
             self._mount(self.workspace, "/workspace"),
+            "--mount",
+            self._mount(self.state / "stage-home", "/home/automation"),
         ]
         if output:
             args += ["--mount", self._mount(self.output, "/output")]

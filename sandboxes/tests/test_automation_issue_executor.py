@@ -49,6 +49,7 @@ def execution(tmp_path):
         publication={"state": "published"},
         stages=[],
         bootstrap_failure=False,
+        accessible_before_bootstrap=False,
     )
 
     class Docker:
@@ -117,7 +118,12 @@ def execution(tmp_path):
         def stop(self):
             pass
 
+        def make_accessible(self):
+            self.accessible = True
+
         def stage(self, _image, argv, **_kwargs):
+            if list(argv)[:1] == ["repo-bootstrap"]:
+                state.accessible_before_bootstrap = getattr(self, "accessible", False)
             self.last_stages = getattr(self, "last_stages", [])
             self.last_stages.append(list(argv))
             state.stages.append(list(argv))
@@ -269,6 +275,7 @@ def test_issue_page_run_bootstraps_dependencies_before_dispatch(execution):
     result = value.runtime.execute(task, run, fence=fence)
 
     assert result["status"] == "completed", result
+    assert value.state.accessible_before_bootstrap is True
     assert value.state.stages[0][:1] == ["repo-bootstrap"], value.state.stages
     assert "--include" in value.state.stages[0] and "python" in value.state.stages[0]
     assert ["true"] in value.state.stages

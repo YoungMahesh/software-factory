@@ -35,9 +35,17 @@ class Container:
         self.projections = list(projections)
         self.shells = list(shells or [])
         self.state = Path("/tmp/automation-test-state")
+        self.workspace = Path("/tmp/automation-test-workspace")
+        self.name = "factory-automation-test"
         self.calls = []
         self.meta = {}
         self.stopped = False
+
+    def prepare(self):
+        pass
+
+    def inspect(self):
+        return None
 
     def projection(self, _):
         return self.projections.pop(0)
@@ -61,6 +69,9 @@ class Container:
         if argv == ["fail-check"]:
             return SimpleNamespace(returncode=1)
         return SimpleNamespace(returncode=0)
+
+    def make_accessible(self):
+        self.calls.append(("make_accessible", []))
 
 
 class Credentials:
@@ -484,4 +495,3 @@ def test_known_exhausted_shared_quota_skips_model_selection(monkeypatch):
     result = value._attempts(task(models=[model("codex")]), run(), 7, container, creds, "project", GitHub(), BASE, False)
     assert result["status"] == "quota_blocked"
     assert metadata["attempts"][0]["failure_code"] == "shared_quota_exhausted"
-
