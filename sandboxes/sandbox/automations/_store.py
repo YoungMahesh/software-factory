@@ -8,24 +8,22 @@ import json
 from pathlib import Path
 import re
 import secrets
-import sqlite3
-import threading
 import time
 import uuid
 
-from ._models import IssueDependencyGraph, IssueSnapshot, Run, Task, now_iso
+from sandbox.factory_db import FactoryDatabase
+
+from ._models import IssueDependencyGraph, IssueSnapshot, Readiness, Run, Task, now_iso
 
 class AutomationConflict(ValueError): pass
 
 class AutomationStore:
-    """SQLite repository. Pass FactoryStateStore.db_path to share its durable database."""
-    def __init__(self, db_path: str | Path, *, clock=None):
-        self.db_path = Path(db_path)
+    """SQLite repository. Pass a FactoryDatabase to share its durable database."""
+    def __init__(self, database: FactoryDatabase | str | Path, *, clock=None):
+        self.database = FactoryDatabase.coerce(database)
+        self.db_path = self.database.path
         self.clock = clock or time.time
-        self.db_path.parent.mkdir(parents=True, exist_ok=True)
-        self._lock = threading.RLock()
-        with self._tx() as c:
-            c.executescript("""
+        self.database.register_schema("automations", """
             CREATE TABLE IF NOT EXISTS automation_tasks(id TEXT PRIMARY KEY, revision INTEGER NOT NULL, data TEXT NOT NULL);
             CREATE TABLE IF NOT EXISTS automation_snapshots(task_id TEXT NOT NULL, revision INTEGER NOT NULL, data TEXT NOT NULL, PRIMARY KEY(task_id,revision));
             CREATE TABLE IF NOT EXISTS automation_runs(id TEXT PRIMARY KEY, task_id TEXT NOT NULL, status TEXT NOT NULL, scheduled_at TEXT, data TEXT NOT NULL, snapshot TEXT NOT NULL);
@@ -44,16 +42,8 @@ class AutomationStore:
 
     @contextmanager
     def _tx(self):
-        with self._lock:
-            c = sqlite3.connect(self.db_path, timeout=15, isolation_level=None)
-            c.row_factory = sqlite3.Row
-            try:
-                c.execute("BEGIN IMMEDIATE")
-                yield c
-                c.commit()
-            except Exception:
-                c.rollback(); raise
-            finally: c.close()
+        with self.database.transaction() as c:
+            yield c
 
     @staticmethod
     def _task(row) -> Task | None:
@@ -106,13 +96,13 @@ class AutomationStore:
             return saved
 
     def repository_task(self, repo: str) -> Task | None:
-        with self._lock, sqlite3.connect(self.db_path, timeout=10) as c:
+        with self.database.read() as c:
             row = c.execute("SELECT t.data FROM automation_repository_settings s JOIN automation_tasks t ON t.id=s.task_id WHERE s.repo=?", (repo.casefold(),)).fetchone()
         return Task.model_validate_json(row[0]) if row else None
 
     def issue_run_state(self, repo: str, number: int) -> tuple[Run | None, dict | None]:
         active = ("queued", "preparing", "running", "checking", "publishing", "awaiting_input", "cancel_requested")
-        with self._lock, sqlite3.connect(self.db_path, timeout=10) as c:
+        with self.database.read() as c:
             rows = c.execute("SELECT data FROM automation_runs WHERE status IN (" + ",".join("?" for _ in active) + ") ORDER BY rowid DESC", active).fetchall()
             proposal = c.execute("SELECT state,pr_url,updated_at FROM automation_proposals WHERE repo=? AND fingerprint=?", (repo.casefold(), f"issue:{number}")).fetchone()
         for row in rows:
@@ -158,12 +148,12 @@ class AutomationStore:
             return run, None, None
 
     def get_task(self, task_id: str) -> Task | None:
-        with self._lock, sqlite3.connect(self.db_path, timeout=10) as c:
+        with self.database.read() as c:
             row = c.execute("SELECT data FROM automation_tasks WHERE id=?", (task_id,)).fetchone()
         return self._task(row)
 
     def list_tasks(self) -> list[Task]:
-        with self._lock, sqlite3.connect(self.db_path, timeout=10) as c:
+        with self.database.read() as c:
             rows = c.execute("SELECT data FROM automation_tasks ORDER BY rowid DESC").fetchall()
         return [Task.model_validate_json(r[0]) for r in rows]
 
@@ -176,6 +166,21 @@ class AutomationStore:
             raw = saved.model_dump_json()
             c.execute("UPDATE automation_tasks SET revision=?,data=? WHERE id=? AND revision=?", (saved.revision, raw, task.id, expected_revision))
             c.execute("INSERT INTO automation_snapshots VALUES(?,?,?)", (saved.id, saved.revision, raw))
+            return saved
+
+    def invalidate_for_runtime_check(self, task: Task) -> Task:
+        """Clear readiness and the pinned image before a host runtime check runs."""
+        with self._tx() as c:
+            row = c.execute("SELECT revision,data FROM automation_tasks WHERE id=?", (task.id,)).fetchone()
+            if row is None or row[0] != task.revision:
+                raise AutomationConflict("Task revision changed before runtime check")
+            current = Task.model_validate_json(row[1])
+            saved = current.model_copy(update={
+                "enabled": False, "image_digest": None,
+                "readiness": Readiness(ready=False, detail="Runtime check queued on Factory Host", checks=[]),
+            })
+            c.execute("UPDATE automation_tasks SET data=? WHERE id=? AND revision=?",
+                      (saved.model_dump_json(), task.id, task.revision))
             return saved
 
     def set_task(self, task: Task) -> Task:
@@ -203,17 +208,17 @@ class AutomationStore:
         return run
 
     def get_run(self, run_id: str) -> Run | None:
-        with self._lock, sqlite3.connect(self.db_path, timeout=10) as c:
+        with self.database.read() as c:
             row = c.execute("SELECT data FROM automation_runs WHERE id=?", (run_id,)).fetchone()
         return self._run(row)
 
     def get_run_snapshot(self, run_id: str) -> Task | None:
-        with self._lock, sqlite3.connect(self.db_path, timeout=10) as c:
+        with self.database.read() as c:
             row = c.execute("SELECT snapshot FROM automation_runs WHERE id=?", (run_id,)).fetchone()
         return Task.model_validate_json(row[0]) if row else None
 
     def list_runs(self, task_id: str | None = None, limit: int = 100) -> list[Run]:
-        with self._lock, sqlite3.connect(self.db_path, timeout=10) as c:
+        with self.database.read() as c:
             rows = c.execute("SELECT data FROM automation_runs" + (" WHERE task_id=?" if task_id else "") + " ORDER BY rowid DESC LIMIT ?", ((task_id, limit) if task_id else (limit,))).fetchall()
         return [Run.model_validate_json(r[0]) for r in rows]
 
@@ -224,7 +229,7 @@ class AutomationStore:
             return []
         placeholders = ",".join("?" for _ in values)
         order = "ASC" if oldest_first else "DESC"
-        with self._lock, sqlite3.connect(self.db_path, timeout=10) as c:
+        with self.database.read() as c:
             rows = c.execute(
                 f"SELECT data FROM automation_runs WHERE status IN ({placeholders}) ORDER BY rowid {order}",
                 values,
@@ -238,7 +243,7 @@ class AutomationStore:
 
     def assert_fence(self, run_id: str, fence: int) -> None:
         """Raise if this run no longer owns a live host lease."""
-        with self._lock, sqlite3.connect(self.db_path, timeout=10) as c:
+        with self.database.read() as c:
             lease = c.execute("SELECT run_id,fence,until_at FROM automation_lease WHERE id=1").fetchone()
         if not self._lease_valid(lease, run_id, fence, self.clock()):
             raise AutomationConflict("Worker lease was fenced or expired")
@@ -261,7 +266,7 @@ class AutomationStore:
             return run
 
     def has_occurrence(self, task_id: str, local_date: str) -> bool:
-        with self._lock, sqlite3.connect(self.db_path, timeout=10) as c:
+        with self.database.read() as c:
             return bool(c.execute("SELECT 1 FROM automation_occurrences WHERE task_id=? AND local_date=?",
                                   (task_id, local_date)).fetchone())
 
@@ -360,7 +365,7 @@ class AutomationStore:
         return cid, token
 
     def verify_credential(self, credential_id: str, token: str) -> set[str] | None:
-        with self._lock, sqlite3.connect(self.db_path, timeout=10) as c:
+        with self.database.read() as c:
             row = c.execute("SELECT digest,repos,revoked FROM automation_credentials WHERE id=?", (credential_id,)).fetchone()
         if not row or row[2]:
             return None
@@ -377,7 +382,7 @@ class AutomationStore:
 
     def list_credentials(self) -> list[dict]:
         """Public administrative metadata; credential hashes and secrets never leave storage."""
-        with self._lock, sqlite3.connect(self.db_path, timeout=10) as c:
+        with self.database.read() as c:
             rows = c.execute("SELECT id,repos,revoked FROM automation_credentials ORDER BY rowid DESC").fetchall()
         return [{"id": row[0], "repositories": json.loads(row[1]), "revoked": bool(row[2])} for row in rows]
 
@@ -385,7 +390,7 @@ class AutomationStore:
         with self._tx() as c: c.execute("INSERT INTO automation_receipts VALUES(?,?,?,?,?,?) ON CONFLICT(run_id) DO UPDATE SET state=excluded.state,branch=excluded.branch,commit_sha=excluded.commit_sha,pr_url=excluded.pr_url,detail=excluded.detail", (run_id,state,branch,commit_sha,pr_url,detail))
 
     def get_receipt(self, run_id: str) -> dict | None:
-        with self._lock, sqlite3.connect(self.db_path, timeout=10) as c:
+        with self.database.read() as c:
             row = c.execute("SELECT state,branch,commit_sha,pr_url,detail FROM automation_receipts WHERE run_id=?", (run_id,)).fetchone()
         return dict(zip(("state", "branch", "commit_sha", "pr_url", "detail"), row)) if row else None
 
@@ -398,7 +403,7 @@ class AutomationStore:
             )
 
     def get_comment_receipt(self, run_id: str) -> dict | None:
-        with self._lock, sqlite3.connect(self.db_path, timeout=10) as c:
+        with self.database.read() as c:
             row = c.execute("SELECT state,comment_id,comment_url,detail,updated_at FROM automation_comment_receipts WHERE run_id=?", (run_id,)).fetchone()
         return dict(zip(("state", "comment_id", "comment_url", "detail", "updated_at"), row)) if row else None
 
@@ -408,7 +413,7 @@ class AutomationStore:
             c.execute("INSERT INTO automation_proposals VALUES(?,?,?,?,?) ON CONFLICT(repo,fingerprint) DO UPDATE SET state=excluded.state,pr_url=excluded.pr_url,updated_at=excluded.updated_at", (repo.casefold(), fingerprint, state, pr_url, now_iso()))
 
     def get_proposal(self, repo: str, fingerprint: str) -> dict | None:
-        with self._lock, sqlite3.connect(self.db_path, timeout=10) as c:
+        with self.database.read() as c:
             row = c.execute("SELECT state,pr_url,updated_at FROM automation_proposals WHERE repo=? AND fingerprint=?", (repo.casefold(), fingerprint)).fetchone()
         return dict(zip(("state", "pr_url", "updated_at"), row)) if row else None
 
@@ -421,7 +426,7 @@ class AutomationStore:
 
     def open_proposal(self, repo: str) -> dict | None:
         """Return a known open proposal for a target repository, enforcing the one-open guard."""
-        with self._lock, sqlite3.connect(self.db_path, timeout=10) as c:
+        with self.database.read() as c:
             row = c.execute("SELECT fingerprint,pr_url,updated_at FROM automation_proposals WHERE repo=? AND state='open' ORDER BY updated_at DESC LIMIT 1", (repo.casefold(),)).fetchone()
         return dict(zip(("fingerprint", "pr_url", "updated_at"), row)) if row else None
 
@@ -432,6 +437,6 @@ class AutomationStore:
                       (graph.repo.casefold(), graph.refreshed_at, graph.model_dump_json()))
 
     def get_issue_graph(self, repo: str) -> IssueDependencyGraph | None:
-        with self._lock, sqlite3.connect(self.db_path, timeout=10) as c:
+        with self.database.read() as c:
             row = c.execute("SELECT data FROM automation_issue_graphs WHERE repo=?", (repo.casefold(),)).fetchone()
         return IssueDependencyGraph.model_validate_json(row[0]) if row else None

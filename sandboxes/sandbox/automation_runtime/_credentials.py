@@ -178,7 +178,8 @@ class RuntimeCredentials:
         if provider in _FILES:
             if key not in self._leases:
                 from sandbox.host_signins import HostSignIns, HostSignInStore
-                store = HostSignInStore(str(self.factory_store.db_path))
+                database = getattr(self.factory_store, "database", None)
+                store = HostSignInStore(database if database is not None else str(self.factory_store.db_path))
                 service = HostSignIns(store)
                 cm = service.reserve(sign_in_id, self.run_id, self.ttl_seconds)
                 lease = self._stack.enter_context(cm)

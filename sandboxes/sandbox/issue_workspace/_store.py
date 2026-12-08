@@ -2,8 +2,6 @@
 
 from __future__ import annotations
 
-import sqlite3
-import threading
 import time
 import uuid
 from contextlib import contextmanager
@@ -11,6 +9,7 @@ from datetime import datetime, timedelta
 from pathlib import Path
 
 from sandbox.automations._store import AutomationStore
+from sandbox.factory_db import FactoryDatabase
 
 from ._models import (
     OperatorQuestion,
@@ -42,21 +41,22 @@ class IssueWorkspaceStore(ActionReceiptMixin):
 
     def __init__(
         self,
-        db_path: str | Path,
+        database: FactoryDatabase | str | Path,
         *,
         automations: AutomationStore | None = None,
         clock=None,
         deadline_minutes: int = 90,
     ):
-        self.db_path = Path(db_path)
-        self.db_path.parent.mkdir(parents=True, exist_ok=True)
-        self.automations = automations or AutomationStore(self.db_path)
+        if automations is not None:
+            self.automations = automations
+            self.database = automations.database
+        else:
+            self.database = FactoryDatabase.coerce(database)
+            self.automations = AutomationStore(self.database)
+        self.db_path = self.database.path
         self.clock = clock or time.time
         self.deadline_minutes = deadline_minutes
-        self._lock = threading.RLock()
-        with self._tx() as c:
-            c.executescript(
-                """
+        self.database.register_schema("issue_workspace", """
                 CREATE TABLE IF NOT EXISTS issue_verification_sessions(
                     id TEXT PRIMARY KEY,
                     repo TEXT NOT NULL,
@@ -70,28 +70,17 @@ class IssueWorkspaceStore(ActionReceiptMixin):
                     ON issue_verification_sessions(repo, number, state);
                 CREATE INDEX IF NOT EXISTS issue_verification_sessions_state
                     ON issue_verification_sessions(state);
-                """
-            )
-            self._ensure_action_tables(c)
+                """)
+        self._register_action_tables()
 
     @contextmanager
     def _tx(self):
-        with self._lock:
-            c = sqlite3.connect(self.db_path, timeout=15, isolation_level=None)
-            c.row_factory = sqlite3.Row
-            try:
-                c.execute("BEGIN IMMEDIATE")
-                yield c
-                c.commit()
-            except Exception:
-                c.rollback()
-                raise
-            finally:
-                c.close()
+        with self.database.transaction() as c:
+            yield c
 
     def latest(self, repo: str, number: int) -> VerificationSession | None:
         """Return the most recently created session for the Issue, in any state."""
-        with self._lock, sqlite3.connect(self.db_path, timeout=10) as c:
+        with self.database.read() as c:
             row = c.execute(
                 "SELECT data FROM issue_verification_sessions WHERE repo=? AND number=? "
                 "ORDER BY rowid DESC LIMIT 1",
@@ -127,7 +116,7 @@ class IssueWorkspaceStore(ActionReceiptMixin):
             return session, True
 
     def get(self, session_id: str) -> VerificationSession | None:
-        with self._lock, sqlite3.connect(self.db_path, timeout=10) as c:
+        with self.database.read() as c:
             row = c.execute(
                 "SELECT data FROM issue_verification_sessions WHERE id=?", (session_id,)
             ).fetchone()
@@ -406,7 +395,7 @@ class IssueWorkspaceStore(ActionReceiptMixin):
         return session.remaining_seconds
 
     def assert_fence(self, session_id: str, fence: int) -> None:
-        with self._lock, sqlite3.connect(self.db_path, timeout=10) as c:
+        with self.database.read() as c:
             self._assert_fence(c, session_id, fence)
 
     def _assert_fence(self, c, session_id: str, fence: int) -> None:

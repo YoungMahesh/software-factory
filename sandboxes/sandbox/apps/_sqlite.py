@@ -1,4 +1,4 @@
-"""SQLite connection, WAL transaction management, and domain row persistence."""
+"""Factory database facade and domain row persistence for FactoryStateStore."""
 
 from __future__ import annotations
 
@@ -12,6 +12,7 @@ from typing import Any, Iterator, TypeVar
 
 from pydantic import BaseModel
 
+from sandbox.factory_db import FactoryDatabase
 from sandbox.providers import pool_ids
 
 from ._models import FactoryAppRecord, LaunchRequestRecord, utc_now_iso
@@ -22,9 +23,6 @@ _TModel = TypeVar("_TModel", bound=BaseModel)
 _ID_PATTERN = re.compile(r"^[A-Za-z0-9_-]+$")
 LOCAL_STATE_FALLBACK_DIR = Path.home() / ".software-factory"
 CONTAINER_DATA_DIR = Path("/app/.data")
-
-_LOCKS_GUARD = threading.Lock()
-_DB_LOCKS: dict[Path, threading.RLock] = {}
 
 _SCHEMA_SQL = """
 CREATE TABLE IF NOT EXISTS apps (
@@ -121,16 +119,6 @@ CREATE TABLE IF NOT EXISTS maintenance (
 """
 
 
-def _get_lock_for_db(db_path: Path) -> threading.RLock:
-    resolved = db_path.resolve()
-    with _LOCKS_GUARD:
-        lock = _DB_LOCKS.get(resolved)
-        if lock is None:
-            lock = threading.RLock()
-            _DB_LOCKS[resolved] = lock
-        return lock
-
-
 def resolve_state_paths(
     root_dir: Path | str | None = None,
     db_path: Path | str | None = None,
@@ -163,6 +151,7 @@ class SqlStateMixin:
 
     root_dir: Path
     db_path: Path
+    database: FactoryDatabase
     _lock: threading.RLock
 
     def _init_sqlite(
@@ -171,9 +160,9 @@ class SqlStateMixin:
         db_path: Path | str | None = None,
     ) -> None:
         self.root_dir, self.db_path = resolve_state_paths(root_dir=root_dir, db_path=db_path)
-        self._lock = _get_lock_for_db(self.db_path)
-        self._tx_local = threading.local()
-        self._ensure_schema()
+        self.database = FactoryDatabase(self.db_path)
+        self.database.register_schema("factory_state", _SCHEMA_SQL, migrate=self._drop_retired_columns)
+        self._lock = self.database.lock
 
     @staticmethod
     def _validate_id(record_id: str) -> str:
@@ -187,37 +176,6 @@ class SqlStateMixin:
             return model_cls.model_validate_json(raw)
         except Exception as exc:
             raise RuntimeError(f"Failed parsing factory state {label}") from exc
-
-    def _open_connection(self) -> sqlite3.Connection:
-        self.db_path.parent.mkdir(parents=True, exist_ok=True)
-        conn = sqlite3.connect(
-            self.db_path,
-            timeout=10.0,
-            isolation_level=None,
-            check_same_thread=False,
-        )
-        conn.execute("PRAGMA busy_timeout = 10000")
-        conn.execute("PRAGMA synchronous = NORMAL")
-        conn.execute("PRAGMA foreign_keys = ON")
-        return conn
-
-    def _ensure_schema(self) -> None:
-        with self._lock:
-            conn = self._open_connection()
-            try:
-                mode_row = conn.execute("PRAGMA journal_mode").fetchone()
-                if not mode_row or str(mode_row[0]).lower() != "wal":
-                    conn.execute("PRAGMA journal_mode = WAL")
-                conn.execute("BEGIN IMMEDIATE")
-                try:
-                    conn.executescript(_SCHEMA_SQL)
-                    self._drop_retired_columns(conn)
-                    conn.commit()
-                except Exception:
-                    conn.rollback()
-                    raise
-            finally:
-                conn.close()
 
     @staticmethod
     def _drop_retired_columns(conn: sqlite3.Connection) -> None:
@@ -234,42 +192,8 @@ class SqlStateMixin:
     @contextmanager
     def _tx(self, *, read_only: bool = False) -> Iterator[sqlite3.Connection]:
         """Executes within a reentrant locked SQLite transaction (WAL)."""
-        with self._lock:
-            state = self._tx_local
-            depth = getattr(state, "depth", 0)
-            if depth > 0:
-                if not read_only and getattr(state, "read_only", False):
-                    raise RuntimeError("Cannot start a write transaction inside a read-only transaction")
-                state.depth = depth + 1
-                try:
-                    yield state.conn
-                finally:
-                    state.depth = depth
-                return
-
-            conn = self._open_connection()
-            conn.execute("BEGIN" if read_only else "BEGIN IMMEDIATE")
-            state.conn = conn
-            state.depth = 1
-            state.read_only = read_only
-            try:
-                yield conn
-            except Exception:
-                conn.rollback()
-                raise
-            else:
-                if not read_only:
-                    try:
-                        self._before_commit()
-                    except Exception:
-                        conn.rollback()
-                        raise
-                conn.commit()
-            finally:
-                state.depth = 0
-                state.conn = None
-                state.read_only = False
-                conn.close()
+        with self.database.transaction(read_only=read_only, before_commit=self._before_commit) as conn:
+            yield conn
 
     def import_json_directory(self, src_dir: Path | str) -> dict[str, int]:
         return import_json_directory(self, src_dir)

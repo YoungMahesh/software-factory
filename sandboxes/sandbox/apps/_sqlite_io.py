@@ -318,6 +318,7 @@ def restore_database(store: SqlStateMixin, src_path: Path | str, passphrase: str
                 dst.close()
         finally:
             src.close()
+        store.database.secure_files()
 
 
 __all__ = [

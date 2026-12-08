@@ -30,7 +30,7 @@ class AutomationWorker:
         self.executor = executor
         self.verification_store = verification_store
         self.verification_executor = verification_executor
-        self.checks = RuntimeCheckQueue(factory_store.db_path)
+        self.checks = RuntimeCheckQueue(factory_store.database, automations=automation_store)
         self.poll_seconds = poll_seconds
         self.lease_seconds = lease_seconds
         self.owner = uuid.uuid4().hex
@@ -222,11 +222,9 @@ def run_worker() -> None:
             fcntl.flock(lock_file, fcntl.LOCK_EX | fcntl.LOCK_NB)
         except BlockingIOError:
             raise RuntimeError("An Automation worker already holds the host state lock") from None
-        automation_store = AutomationStore(factory_store.db_path)
+        automation_store = AutomationStore(factory_store.database)
         executor = make_runtime_executor(factory_store, automation_store)
-        verification_store = IssueWorkspaceStore(
-            factory_store.db_path, automations=automation_store
-        )
+        verification_store = IssueWorkspaceStore(factory_store.database, automations=automation_store)
         verification_executor = make_verification_executor(
             factory_store, verification_store
         )
