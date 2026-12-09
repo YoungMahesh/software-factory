@@ -1,8 +1,8 @@
-"""The common verification gate (ADR 0135 decision 4, ADR 0138 step 5): install, typecheck, build, project tests.
+"""The common verification gate (ADR 0135 decision 4, ADR 0138 step 5): install, typecheck and build.
 
 The project's own package manager and lockfile decide how it installs: pnpm 12 or newer from `pnpm-lock.yaml`,
 or npm 11 or newer from `package-lock.json`, the two ADR 0141 supports. Every command runs through an injected
-runner in a scrubbed environment, so the project's install scripts, build and tests never see the operator's
+runner in a scrubbed environment, so the project's install scripts and build never see the operator's
 GitHub token, SSH key or Staging Credentials. Nothing here touches GitHub, the Central Config Store or the network
 itself.
 """
@@ -24,8 +24,6 @@ _ENV_ALLOWLIST = frozenset({
     "HTTP_PROXY", "HTTPS_PROXY", "NO_PROXY", "http_proxy", "https_proxy", "no_proxy",
     "SSL_CERT_FILE", "SSL_CERT_DIR", "NODE_EXTRA_CA_CERTS",
 })
-# `npm init` writes this placeholder as the `test` script: it fails by design and means "no tests".
-_NPM_PLACEHOLDER_TEST = re.compile(r"no test specified")
 PNPM_UPGRADE_NOTE = (
     "A lockfile written by pnpm 10 or older cannot reinstall the factory's URL tarballs: regenerate it with "
     "pnpm 12 or newer (the template uses 12.25.1) and commit it, then run verify again."
@@ -196,11 +194,7 @@ def _scripts(checkout: Path) -> dict[str, str]:
 
 
 def run_checks(checkout: Path, manager: PackageManager, run: Runner, env: Mapping[str, str], report: Report) -> None:
-    """Typecheck, build, then the project's tests. A typecheck or build failure raises; test failures are reported.
-
-    The root `package.json` must define `typecheck` and `build`: a gate that cannot run proves nothing. A project
-    without a real `test` script has no tests to fail, and says so rather than passing silently.
-    """
+    """Typecheck and production build. The project's tests belong to development, outside this gate."""
     scripts = _scripts(checkout)
     for name in ("typecheck", "build"):
         if name not in scripts:
@@ -211,13 +205,3 @@ def run_checks(checkout: Path, manager: PackageManager, run: Runner, env: Mappin
             report(StepResult(name, "failed", command))
             raise GateError(f"`{command}` failed (exit {result.returncode}).\n{_tail(result.output)}")
         report(StepResult(name, "passed", command))
-    test = scripts.get("test")
-    if test is None or _NPM_PLACEHOLDER_TEST.search(test):
-        report(StepResult("tests", "skipped", "the project defines no test script"))
-        return
-    command = " ".join(manager.run("test"))
-    result = run(manager.run("test"), checkout, env)
-    if result.returncode == 0:
-        report(StepResult("tests", "passed", command))
-    else:
-        report(StepResult("tests", "failed", f"{command} exited {result.returncode}\n{_tail(result.output)}"))

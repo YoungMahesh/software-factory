@@ -20,7 +20,7 @@ def build_deploy_app_parser() -> argparse.ArgumentParser:
         "target",
         nargs="?",
         default=None,
-        help="Local project path, repo name, or 'down' subcommand (defaults to current directory).",
+        help="App name for teardown, or 'down' subcommand. Deploys use --repo.",
     )
     parser.add_argument(
         "extra_target",
@@ -28,8 +28,8 @@ def build_deploy_app_parser() -> argparse.ArgumentParser:
         default=None,
         help="Optional app name/path when using 'deploy-app down <target>'.",
     )
-    parser.add_argument("--repo", default=None, help="GitHub repository (<repo> or <owner>/<repo>) to deploy from GitHub + Central Config Store (config).")
-    parser.add_argument("-b", "--branch", default="main", help="Git branch to pull in --repo mode (default: main).")
+    parser.add_argument("--repo", default=None, help="GitHub repository (<repo> or <owner>/<repo>) to deploy from GitHub + Central Config Store.")
+    parser.add_argument("-b", "--branch", default="main", help="Git branch to deploy (default: main).")
     parser.add_argument("--subdomain", default=None, help="Override subdomain label under APPS_BASE_DOMAIN.")
     parser.add_argument("--base-domain", default=None, help="Override APPS_BASE_DOMAIN (e.g. apps.example.com).")
     parser.add_argument("--cf-dns-token", default=None, help="Cloudflare DNS-01 token if wildcard Caddy setup is needed.")
@@ -58,6 +58,9 @@ def main(argv: Sequence[str] | None = None) -> int:
         target = args.extra_target
     elif args.extra_target is not None:
         parser.error(f"Unexpected argument: {args.extra_target}")
+
+    if not is_down and target is not None:
+        parser.error("deploy-app deploys from GitHub only; use --repo <name> [--branch <branch>].")
 
     if args.purge and not is_down:
         parser.error("--purge can only be used with down / --down.")

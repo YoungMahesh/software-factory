@@ -22,6 +22,7 @@ from sandbox.env_store import (
     VaultBundle, parse_env_text, resolve_sandbox_bundle, serialize_env_dict,
 )
 from sandbox import host_config
+from sandbox.host_config._registry import factory_repository_launch_signal
 from sandbox.provenance import resolve_host_git_identity, resolve_host_software_factory_provenance
 from sandbox.config import (
     DEFAULT_T3_PORT, DEFAULT_WEB_PORT,
@@ -260,6 +261,7 @@ class SandboxLauncher:
             "SSH_AUTHORIZED_KEY": pubkey_content, "PORT": str(DEFAULT_WEB_PORT),
             "HOSTNAME": "0.0.0.0", "APP_NAME": sandbox_name,
             "MODAL_APP_NAME": app_name, "SANDBOX_NAME": sandbox_name,
+            **factory_repository_launch_signal(target_repo_name),
             "TZ": target_tz, "DEFAULT_TIMEZONE": target_tz,
             "OPENCODE_ENV_PATH": "/root/.config/opencode/opencode.env",
         }
