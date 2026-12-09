@@ -46,6 +46,8 @@ function resolveSecret(env: NodeJS.ProcessEnv): string {
  *   HTTP 403 `Sign-up is closed`. The list is read on every sign-up, so a
  *   change needs no rebuild. It restricts sign-up only: an existing account
  *   can always sign in.
+ * - `SIGNUP_OPEN=true` (opt-in, off by default) lets any email address sign
+ *   up, and ignores `SIGNUP_ALLOWLIST` for sign-up.
  * - `BETTER_AUTH_SECRET` signs sessions. Outside production a development
  *   secret is used when it is unset; in production it is required.
  * - `NEXT_PUBLIC_APP_URL` is the public URL; it defaults to the Local

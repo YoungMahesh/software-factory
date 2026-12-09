@@ -38,7 +38,8 @@ def test_entry_schema(feature_id):
     # Every feature started at 1.0.0 (ADR 0139). `db` is at 1.2.0: 1.1.0 added the migration check (#246) and 1.2.0 derives the local compose name (#266); `object-storage` is at 1.1.0 for the same fix.
     # `web` is at 1.1.0: its compose file is portable and the Host Overlay carries what only the Factory Host needs (ADR 0144).
     # `web` is at 1.1.1: a patch release that lowers the health handler's default check timeout below the container's (#263).
-    assert entry["version"] == {"database": "1.2.0", "object-storage": "1.1.0", "web": "1.1.1"}.get(feature_id, "1.0.0")
+    # `auth` is at 1.1.0: an opt-in `SIGNUP_OPEN=true` lets any email sign up; the default stays closed.
+    assert entry["version"] == {"database": "1.2.0", "object-storage": "1.1.0", "web": "1.1.1", "auth": "1.1.0"}.get(feature_id, "1.0.0")
 
     if entry["package"] is None:
         assert entry["source"] is None, "a feature without a package has no source directory"

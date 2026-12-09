@@ -32,7 +32,7 @@
     "auth": {
       "package": "@software-factory/auth",
       "source": "packages/auth",
-      "version": "1.0.0",
+      "version": "1.1.0",
       "requires": ["web", "database"],
       "payload": [],
       "libraries": ["better-auth", "next-auth", "@auth/core", "lucia"]
