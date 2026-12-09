@@ -1,6 +1,6 @@
 {
   "name": "@software-factory/auth",
-  "version": "1.0.0",
+  "version": "1.1.0",
   "description": "Software Factory authentication feature: Better Auth on the Drizzle adapter with a closed sign-up allowlist, and its tables and migrations in the factory schema. Prebuilt: compiled JavaScript, type declarations and migrations only.",
   "license": "MIT",
   "repository": {

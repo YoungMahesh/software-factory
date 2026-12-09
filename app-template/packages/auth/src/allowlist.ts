@@ -14,14 +14,25 @@ export function parseSignupAllowlist(value: string | undefined): string[] {
 }
 
 /**
+ * Whether `SIGNUP_OPEN` is `true` (case-insensitive). It is opt-in: when it is
+ * unset or anything else, sign-up stays closed unless emails are listed.
+ */
+export function isSignupOpen(env: NodeJS.ProcessEnv = process.env): boolean {
+  return (env.SIGNUP_OPEN ?? "").trim().toLowerCase() === "true";
+}
+
+/**
  * Whether `email` may sign up. The match is exact and case-insensitive, and an
  * empty allowlist allows nobody: sign-up is closed unless emails are listed.
+ * With `SIGNUP_OPEN=true` any email address may sign up.
  */
 export function isSignupAllowed(
   email: unknown,
   env: NodeJS.ProcessEnv = process.env,
 ): boolean {
   if (typeof email !== "string") return false;
+  const address = email.trim().toLowerCase();
+  if (isSignupOpen(env)) return address.includes("@");
   const allowlist = parseSignupAllowlist(env.SIGNUP_ALLOWLIST);
-  return allowlist.includes(email.trim().toLowerCase());
+  return allowlist.includes(address);
 }

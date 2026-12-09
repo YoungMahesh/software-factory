@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { isSignupAllowed, parseSignupAllowlist } from "../src/index.js";
+import { isSignupAllowed, isSignupOpen, parseSignupAllowlist } from "../src/index.js";
 
 describe("SIGNUP_ALLOWLIST", () => {
   it("parses a comma-separated list, trimmed and lowercased", () => {
@@ -24,6 +24,23 @@ describe("SIGNUP_ALLOWLIST", () => {
     // Matching is exact: no domain or substring match.
     expect(isSignupAllowed("me@example.com.evil.test", env)).toBe(false);
     expect(isSignupAllowed("xme@example.com", env)).toBe(false);
+  });
+
+  it("lets any email sign up only when SIGNUP_OPEN is true", () => {
+    expect(isSignupOpen({ SIGNUP_OPEN: "true" })).toBe(true);
+    expect(isSignupOpen({ SIGNUP_OPEN: " TRUE " })).toBe(true);
+    expect(isSignupOpen({ SIGNUP_OPEN: "false" })).toBe(false);
+    expect(isSignupOpen({ SIGNUP_OPEN: "yes" })).toBe(false);
+    expect(isSignupOpen({})).toBe(false);
+
+    const open = { SIGNUP_OPEN: "true" };
+    expect(isSignupAllowed("anyone@example.com", open)).toBe(true);
+    expect(isSignupAllowed("  Someone@Else.test ", open)).toBe(true);
+    expect(isSignupAllowed("not-an-email", open)).toBe(false);
+    expect(isSignupAllowed(undefined, open)).toBe(false);
+
+    const notOpen = { SIGNUP_OPEN: "false", SIGNUP_ALLOWLIST: "me@example.com" };
+    expect(isSignupAllowed("other@example.com", notOpen)).toBe(false);
   });
 
   it("allows nobody when the list is empty, and rejects non-strings", () => {

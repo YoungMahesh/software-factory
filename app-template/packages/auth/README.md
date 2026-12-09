@@ -9,6 +9,7 @@ import { authMigrations, authSchema, createAuth, toNextJsHandler } from "@repo/a
 ## Contract (ADR 0139)
 
 - `SIGNUP_ALLOWLIST` is a comma-separated list of emails, matched exactly and case-insensitively. An empty or missing list refuses every sign-up with HTTP 403 `Sign-up is closed`. It is read on every sign-up and restricts sign-up only: an existing account can always sign in. A refused sign-up never reveals whether the email already has an account.
+- `SIGNUP_OPEN=true` is an opt-in (off by default) that lets any email address sign up and ignores `SIGNUP_ALLOWLIST` for sign-up. Anything other than `true` keeps sign-up restricted to the allowlist.
 - `BETTER_AUTH_SECRET` signs sessions. In production it is required: without it the auth route answers 500 and the rest of the app is unaffected. Outside production a development secret is used, so a clone runs without configuration. `next build` never needs it.
 - `NEXT_PUBLIC_APP_URL` is the public URL (default `http://localhost:3000`).
 - The tables `factory.user`, `factory.session`, `factory.account` and `factory.verification` ship in `migrations/`, tracked in `drizzle.__factory_auth_migrations` and applied by the `database` feature's `runMigrations`. A project that does not pass `authMigrations` never gets them.
