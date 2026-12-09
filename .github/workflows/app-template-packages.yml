@@ -10,33 +10,11 @@ name: App Template Packages
 # styling package, and scaffold an app with `create-app`, install it from the
 # packed tarballs, and build, migrate and health-check it. Nothing is published
 # from here.
+#
+# Manual dispatch only (ADR 0179); pull requests and main merges do not start it.
 
 on:
-  pull_request:
-    paths:
-      - "app-template/packages/**"
-      - "app-template/integration/**"
-      - "app-template/scripts/**"
-      - "app-template/features.json"
-      - "app-template/apps/web/**"
-      - "app-template/base/**"
-      - "sandboxes/sandbox/projects/**"
-      - "sandboxes/sandbox/app_scaffolder/**"
-      - "sandboxes/scripts/create_app.py"
-      - ".github/workflows/app-template-*.yml"
-  push:
-    branches: [main]
-    paths:
-      - "app-template/packages/**"
-      - "app-template/integration/**"
-      - "app-template/scripts/**"
-      - "app-template/features.json"
-      - "app-template/apps/web/**"
-      - "app-template/base/**"
-      - "sandboxes/sandbox/projects/**"
-      - "sandboxes/sandbox/app_scaffolder/**"
-      - "sandboxes/scripts/create_app.py"
-      - ".github/workflows/app-template-*.yml"
+  workflow_dispatch:
 
 permissions:
   contents: read

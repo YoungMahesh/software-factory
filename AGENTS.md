@@ -109,6 +109,7 @@ For every PR, follow the [PR evidence policy](.agents/skills/pr/SKILL.md#pr-evid
 - **Public Repository**: `YoungMahesh/software-factory` is the public mirror for user-facing links, documentation, and GHCR defaults.
 - **Root README ([`readme.md`](readme.md))**: Whenever changing CLI commands or flags, environment variables, subsystem structure, repository URLs, or setup/verification steps, update [`readme.md`](readme.md) (and [`docs/guides/cli.md`](docs/guides/cli.md) when CLI options change) and re-test any modified commands in `readme.md`.
 - **Sandbox live verification**: Target `${GH_ORG_NAME}/software-factory` with `modal-sandbox --testing --repo software-factory` or `sandboxes/scripts/test_live_sandbox.py`. Terminate test sandboxes immediately after verification.
+- **GitHub workflows are manual**: Every workflow in `.github/workflows/` runs only by `workflow_dispatch` (ADR 0179). When a change touches the package workflow inputs, run `gh workflow run app-template-packages.yml --ref <branch>` before handing off and name the run in the PR evidence. Release with `gh workflow run app-template-release.yml -f tag=app-template/<name>/vX.Y.Z` after pushing the tag.
 
 ### Universal file line budget and ratchet
 
