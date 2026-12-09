@@ -1,8 +1,8 @@
-# Issue Verification Workspace
+# Issue Workspace
 
 The Issue Workspace is the Factory Dashboard page for one GitHub Issue. It keeps the dashboard context that a direct GitHub link loses: the Issue's dependency picture, a durable verification session against current `main`, saved clarification, and reviewed Close, Update, and Implement actions.
 
-This guide describes the operator workflow. The architectural decisions are recorded in [ADR 0170](../adr/0170-issue-verification-sessions-precede-reviewed-actions.md), with extensions to [ADR 0147](../adr/0147-automation-tasks-outlive-their-authoring-sandboxes.md), [ADR 0155](../adr/0155-the-orchestration-spec-declares-how-agents-and-subagents-work.md), [ADR 0160](../adr/0160-manually-selected-github-issues-drive-automation-runs.md), and [ADR 0164](../adr/0164-manually-refreshed-issue-dependency-graph.md).
+This guide describes the operator workflow. The architectural decisions are recorded in [ADR 0170](../adr/0170-issue-verification-sessions-precede-reviewed-actions.md), with extensions to [ADR 0147](../adr/0147-automation-tasks-outlive-their-authoring-sandboxes.md), [ADR 0155](../adr/0155-the-orchestration-spec-declares-how-agents-and-subagents-work.md), [ADR 0160](../adr/0160-manually-selected-github-issues-drive-automation-runs.md), and [ADR 0164](../adr/0164-manually-refreshed-issue-dependency-graph.md), and [ADR 0176](../adr/0176-one-issues-browser-and-shared-repository-settings.md).
 
 ## Open an Issue page
 
@@ -14,9 +14,9 @@ The page URL is stable and shareable:
 
 For example, `/automations/issues/42?repo=acme/widgets`. The query carries the repository so the same page can be reopened directly.
 
-Every node in the **Issue Dependency Graph** opens this internal page, including open Issues, closed context nodes, and cross-repository blockers. Dependency links inside the page also open internal issue pages. **Open on GitHub** is a secondary action in the page header. If the Issue or its repository is unavailable, inaccessible, or no longer readable, the page shows an in-dashboard error with an optional GitHub link; it never redirects automatically.
+Every node in the **Dependencies** view opens this internal page, including open Issues, closed context nodes, and cross-repository blockers. Dependency links inside the page also open internal issue pages. **Open on GitHub** is a secondary action in the page header. If the Issue or its repository is unavailable, inaccessible, or no longer readable, the page shows an in-dashboard error with an optional GitHub link; it never redirects automatically.
 
-**Back to graph** returns to `/automations?repo=<owner/name>` and restores the originating repository's retained graph.
+**Back to Issues** returns to `/automations?repo=<owner/name>` and restores the originating repository's retained Issues snapshot.
 
 ## Read an Issue and understand freshness
 
@@ -25,18 +25,18 @@ The page shows the repository, Issue number, title, open/closed state, labels, f
 Two freshness readings are separate:
 
 - **Issue read** is the time the page last read this Issue. **Refresh issue** re-reads only this Issue and its direct dependency context.
-- **Graph snapshot** is the last successful manual **Refresh graph** on the Automations page.
+- **Issues snapshot** is the last successful manual **Refresh Issues** on the Issues page.
 
-Opening or refreshing the Issue page does **not** refresh the retained Issue Dependency Graph, and it does not fetch the Automation Inbox. The graph stays a retained snapshot until an operator explicitly refreshes it. Closing or updating an Issue through its page also does not make the graph claim to be current.
+Opening or refreshing the Issue page does **not** refresh the retained Issues snapshot. It stays a retained snapshot until an operator explicitly refreshes it. Closing or updating an Issue through its page also does not make the snapshot claim to be current.
 
-For Inbox behavior, see [Automations and the Factory Dashboard](../guides/control-plane.md) and the [Factory Dashboard README](https://github.com/YoungMahesh/software-factory/blob/main/dashboard/README.md#automations).
+For the List and Dependencies views, repository settings, and Saved tasks, see [Automations and the Factory Dashboard](../guides/control-plane.md) and the [Factory Dashboard README](https://github.com/YoungMahesh/software-factory/blob/main/dashboard/README.md#automations).
 
-## Verify Issue
+## Review issue
 
 Verification is analysis only. It does not edit the Issue, close it, create a pull request, or start implementation.
 
 1. Choose a **Provider**, **Sign-in**, **model**, and supported reasoning option. The choices come from the same model catalog and saved Sign-ins used by Automation Runs.
-2. Select **Verify Issue**. The Factory Host resolves the latest remote `main`, clones the repository's bare cache if it does not exist, fetches it if it does, and creates an isolated checkout at the resolved commit. It never substitutes an automation branch, the repository default branch, or an old workspace.
+2. Select **Review issue**. The Factory Host resolves the latest remote `main`, clones the repository's bare cache if it does not exist, fetches it if it does, and creates an isolated checkout at the resolved commit. It never substitutes an automation branch, the repository default branch, or an old workspace.
 3. The page records and displays the exact **main commit** and **Issue version**. The Issue version is a fingerprint of the reviewed title, body, and labels. The baseline stays fixed for the session.
 4. When analysis completes, the page shows the agent's recommendation (`valid`, `close`, or `update`), a summary, and evidence that references real files or code excerpts.
 
@@ -44,12 +44,12 @@ A missing repository, an unavailable `main`, or a missing repository dependency 
 
 ## Answer questions and challenge findings
 
-When the agent needs a decision, it opens a **Verification Round** with one or more questions. Each question displays a concrete recommended answer.
+When the agent needs a decision, it opens a **Questions** round backed by a Verification Round. Each question displays a concrete recommended answer.
 
 - **Yes** accepts the displayed recommendation exactly. It does not store a generic "yes".
 - **Custom Answer** records your own nonempty text, including disagreement.
 
-**Submit answers** is disabled until every pending question in the current round has an answer. The backend enforces the same rule, so an incomplete round cannot advance even if the button is bypassed. A submitted round is append-only: earlier questions, recommendations, answers, findings, and evidence remain visible in **Round history** after later rounds.
+**Submit answers** is disabled until every pending question in the current round has an answer. The backend enforces the same rule, so an incomplete round cannot advance even if the button is bypassed. A submitted round is append-only: earlier questions, recommendations, answers, findings, and evidence remain visible in **Questions** history after later rounds.
 
 Submission continues the same session and checkout, then produces revised findings and any genuinely necessary follow-up questions. Reloading the page or returning later restores the pending round and saved history. Repeated clicks cannot advance the session twice.
 
@@ -62,7 +62,7 @@ Reviewed actions become available when findings are ready and no question round 
 - **Close issue** shows the exact closing explanation. Confirming posts that explanation and closes the Issue. A retry reuses the same comment marker and reconciles instead of posting a second comment.
 - **Update issue** shows the exact reviewed title and body diff. Confirming applies only those changed fields; labels and other GitHub fields are not changed.
 
-Immediately before applying either action, the backend re-reads the Issue and re-resolves remote `main`. If the Issue fingerprint or main commit differs from the reviewed session, the action is refused, the session is marked stale, and nothing is applied. Run **Verify Issue** again and review new findings before retrying.
+Immediately before applying either action, the backend re-reads the Issue and re-resolves remote `main`. If the Issue fingerprint or main commit differs from the reviewed session, the action is refused, the session is marked stale, and nothing is applied. Run **Review issue** again and review new findings before retrying.
 
 Each attempt has a durable **action receipt**. A `needs_verification` receipt means GitHub could not confirm the result; inspect the Issue before retrying. The receipt is saved even when the page shows an error, and a retry reconciles the prior attempt before repeating a mutation.
 
@@ -76,7 +76,7 @@ Select **Implement** to reveal the implementation form:
 2. Optionally add an implementation brief for instructions beyond the reviewed findings and answers.
 3. **Start implementation** stays disabled until both role selections are valid. The selected models and options are saved with the run and do not change Factory Settings or the shared Orchestration Spec defaults.
 
-Implementation does **not** require the `ready-for-agent` label. It does preserve every other guard: the Issue must be open, its native blockers must be verified and resolved, the repository automation runtime must be ready, the atomic per-Issue claim must be available, no active run may exist for the Issue, and no automation pull request may already be open. A changed Issue version or main commit blocks dispatch until verification is refreshed. The Automation Inbox's own rules are unchanged and still require `ready-for-agent` for Inbox runs.
+Implementation does **not** require the `ready-for-agent` label. It does preserve every other guard: the Issue must be open, its native blockers must be verified and resolved, the repository runtime must be ready with at least one required check, the atomic per-Issue claim must be available, no active run may exist for the Issue, and no automation pull request may already be open. A changed Issue version or main commit blocks dispatch until review is refreshed. This is the only Issue implementation path; `ready-for-agent` only filters the Issues List.
 
 The run's orchestrator plans and manages T3 subagents. Every direct T3 child, including discovery and review work, must use the selected Subagent Model and options. A provider-native subagent or a mismatched child is rejected; the run pauses rather than substituting or falling back to the factory delegation default. An unavailable or quota-blocked selected role also pauses for an operator decision with the work preserved.
 
@@ -108,8 +108,8 @@ Publication is recoverable:
 ## What remains manual
 
 - **PR merge** is always a human review action. Publication does not merge, deploy, or close the Issue.
-- **Refresh graph** is always manual. Issue reads, verification, and reviewed actions do not refresh the retained graph.
-- **Inbox eligibility** is unchanged. The Automation Inbox still lists open `ready-for-agent` Issues and applies its own Run authorization, blocker, claim, and PR rules.
+- **Refresh Issues** is always manual. Issue reads, review, and reviewed actions do not refresh the retained Issues snapshot.
+- `ready-for-agent` is a List filter and review aid, not a second execution authorization.
 - **Production rollout** of the Factory Backend, dashboard, and Automation Runtime image remains an operator deployment step.
 
 ## Verification evidence and limits

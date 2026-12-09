@@ -1,39 +1,36 @@
 import { ACTIVE_RUN_STATUS_SET, AUTOMATION_TIMEZONE } from "@dashboard/types";
 import { createStore, type Observable } from "./store";
-import type { AutomationRun, AutomationTask } from "./automations";
+import type { DependencyGraph } from "./automation-dependency-graph";
+import type { AutomationRun, AutomationSelection, AutomationTask } from "./automations";
 
+/** One open Issue in the retained repository snapshot shared by List and Dependencies. */
 export interface AutomationIssue {
   number: number;
   title: string;
-  body: string;
-  url: string;
-  updated_at: string;
+  state: string;
   labels: string[];
-  fingerprint: string;
-  blocked_by: Array<{ number: number; title: string; url: string; state: string }>;
-  blocked_reason?: string | null;
-  status: string;
-  run_id: string | null;
-  pr_url: string | null;
+  updated_at: string;
+  url: string;
+  ready: boolean;
+  blocked: boolean;
+  in_cycle: boolean;
 }
 
-export interface AutomationTaskSettings {
-  id: string;
-  revision: number;
-  name: string;
+/** Shared repository execution configuration; never a runnable or scheduled task. */
+export interface RepositorySettings {
   repo: string;
+  revision: number;
   branch?: string | null;
-  prompt: string;
-  files: Record<string, string>;
   dockerfile: string;
   required_tools: Array<{ name: string; command: string[]; expected?: string }>;
-  required_checks?: string[][];
+  required_checks: string[][];
   deadline_minutes: number;
-  schedule_time?: string;
-  timezone?: string;
-  grace_minutes?: number;
-  models: Array<{ provider: string; sign_in_id: string; model: string; options: Record<string, unknown> }>;
-  readiness?: { ready: boolean; detail: string };
+  models: AutomationSelection[];
+  orchestrator?: AutomationSelection | null;
+  subagent?: AutomationSelection | null;
+  image_digest?: string | null;
+  readiness?: { ready: boolean; detail: string; checks?: unknown[] };
+  updated_at?: string;
 }
 
 export interface PendingInput {
@@ -56,15 +53,11 @@ export interface AutomationRunDetail extends AutomationRun {
 
 export interface AutomationInboxState {
   repo: string;
-  issues: AutomationIssue[];
-  selectedNumber: number | null;
-  fetched: boolean;
-  nextCursor: string | null;
-  fetchedAt: string | null;
+  snapshot: DependencyGraph | null;
   loading: boolean;
-  loadingMore: boolean;
+  refreshing: boolean;
   error: string;
-  settings: AutomationTaskSettings | null;
+  settings: RepositorySettings | null;
   timezone: string;
   settingsLoading: boolean;
   settingsError: string;
@@ -83,41 +76,53 @@ export interface AutomationInboxDeps {
 export interface AutomationInbox extends Observable<AutomationInboxState> {
   seedDefaultRepository(repo: string): void;
   selectRepository(repo: string): void;
-  fetchIssues(): Promise<void>;
-  loadMore(): Promise<void>;
-  selectIssue(number: number | null): void;
+  loadSnapshot(): Promise<void>;
+  refreshIssues(): Promise<void>;
   loadSettings(): Promise<void>;
-  saveSettings(task: Record<string, unknown>): Promise<void>;
+  saveSettings(settings: Partial<RepositorySettings>): Promise<void>;
   checkSettings(): Promise<void>;
-  runIssue(issue: AutomationIssue): Promise<"queued" | "review_required" | "blocked" | "existing" | "error">;
   inspectRun(runId: string): Promise<void>;
   answerRun(runId: string, requestId: string, answers: Record<string, string>): Promise<void>;
   cancelRun(runId: string): Promise<void>;
 }
 
 const activeStatuses = ACTIVE_RUN_STATUS_SET;
-export const unresolvedBlockers = (issue: AutomationIssue) => issue.blocked_by.filter((blocker) => blocker.state.toLowerCase() !== "closed");
-export const isBlockedIssue = (issue: AutomationIssue) => unresolvedBlockers(issue).length > 0 || ["blocked", "needs_verification"].includes(issue.status);
 const message = (error: unknown) => error instanceof Error ? error.message : String(error);
 
-export function createAutomationInbox(deps: AutomationInboxDeps = {}, initial: Partial<AutomationInboxState> = {}): AutomationInbox {
+export function createAutomationInbox(
+  deps: AutomationInboxDeps = {},
+  initial: Partial<AutomationInboxState> = {},
+): AutomationInbox {
   const request: typeof fetch = deps.request ?? ((input, init) => fetch(input, init));
   const runsSource = deps.runs;
   const store = createStore<AutomationInboxState>({
-    repo: "", issues: [], selectedNumber: null, fetched: false, nextCursor: null, fetchedAt: null,
-    loading: false, loadingMore: false, error: "", settings: null, timezone: AUTOMATION_TIMEZONE, settingsLoading: false,
-    settingsError: "", settingsSaving: false, runs: runsSource?.snapshot().runs ?? [], runDetails: {}, answerBusy: false, ...initial,
+    repo: "",
+    snapshot: null,
+    loading: false,
+    refreshing: false,
+    error: "",
+    settings: null,
+    timezone: AUTOMATION_TIMEZONE,
+    settingsLoading: false,
+    settingsError: "",
+    settingsSaving: false,
+    runs: runsSource?.snapshot().runs ?? [],
+    runDetails: {},
+    answerBusy: false,
+    ...initial,
   });
   let generation = 0;
-  let requestSequence = 0;
+  let snapshotSequence = 0;
   let settingsSequence = 0;
   let defaultSeeded = false;
-  const fetchedAt = deps.now ?? (() => new Date());
 
   async function json<T>(url: string, init?: RequestInit): Promise<T> {
     const response = await request(url, { cache: "no-store", ...init });
     if (!response.ok) {
-      const data = await response.json().catch(() => null) as { detail?: string; error?: string } | null;
+      const data = (await response.json().catch(() => null)) as {
+        detail?: string;
+        error?: string;
+      } | null;
       throw new Error(data?.detail ?? data?.error ?? `${response.status} ${response.statusText}`);
     }
     return response.json() as Promise<T>;
@@ -132,31 +137,37 @@ export function createAutomationInbox(deps: AutomationInboxDeps = {}, initial: P
   function selectRepository(repo: string) {
     if (repo === store.snapshot().repo) return;
     generation += 1;
-    store.set({ repo, issues: [], selectedNumber: null, fetched: false, nextCursor: null, fetchedAt: null,
-      loading: false, loadingMore: false, error: "", settings: null, settingsError: "" });
-    store.set({ settingsLoading: false, settingsSaving: false });
-    if (repo) void loadSettings();
+    store.set({
+      repo,
+      snapshot: null,
+      loading: false,
+      refreshing: false,
+      error: "",
+      settings: null,
+      settingsError: "",
+    });
+    if (repo) {
+      void loadSnapshot();
+      void loadSettings();
+    }
   }
 
-  async function fetchPage(cursor?: string, append = false) {
+  async function loadSnapshot() {
     const { repo } = store.snapshot();
-    if (!repo || (append && !store.snapshot().nextCursor)) return;
+    if (!repo) return;
     const ownGeneration = generation;
-    const sequence = ++requestSequence;
-    store.set(append ? { loadingMore: true, error: "" } : { loading: true, error: "" });
+    const sequence = ++snapshotSequence;
+    store.set({ loading: true, error: "" });
     try {
-      const params = new URLSearchParams({ repo });
-      if (cursor) params.set("cursor", cursor);
-      const data = await json<{ repo: string; issues: AutomationIssue[]; next_cursor: string | null }>(`/api/automation-issues?${params}`);
-      if (ownGeneration !== generation || sequence !== requestSequence) return;
-      const current = store.snapshot();
-      const issues = [...new Map((append ? [...current.issues, ...data.issues] : data.issues).map((issue) => [issue.number, issue])).values()];
-      store.set({ issues, nextCursor: data.next_cursor, fetched: true, fetchedAt: fetchedAt().toISOString(),
-        selectedNumber: append ? current.selectedNumber : null, error: "" });
+      const data = await json<{ repo: string; snapshot: DependencyGraph | null }>(
+        `/api/automation-issue-snapshot?repo=${encodeURIComponent(repo)}`,
+      );
+      if (ownGeneration !== generation || sequence !== snapshotSequence) return;
+      store.set({ snapshot: data.snapshot, loading: false, error: "" });
     } catch (error) {
-      if (ownGeneration === generation && sequence === requestSequence) store.set({ error: message(error) });
-    } finally {
-      if (ownGeneration === generation && sequence === requestSequence) store.set({ loading: false, loadingMore: false });
+      if (ownGeneration === generation && sequence === snapshotSequence) {
+        store.set({ loading: false, error: message(error) });
+      }
     }
   }
 
@@ -167,26 +178,40 @@ export function createAutomationInbox(deps: AutomationInboxDeps = {}, initial: P
     const sequence = ++settingsSequence;
     store.set({ settingsLoading: true, settingsError: "" });
     try {
-      const data = await json<{ repo: string; task: AutomationTaskSettings | null; timezone?: string }>(`/api/automation-repository-settings?repo=${encodeURIComponent(repo)}`);
+      const data = await json<{
+        repo: string;
+        settings: RepositorySettings | null;
+        timezone?: string;
+      }>(`/api/automation-repository-settings?repo=${encodeURIComponent(repo)}`);
       if (ownGeneration === generation && sequence === settingsSequence) {
         store.set({
-          settings: data.task,
-          ...(typeof data.timezone === "string" && data.timezone.trim() ? { timezone: data.timezone.trim() } : {}),
+          settings: data.settings,
+          ...(typeof data.timezone === "string" && data.timezone.trim()
+            ? { timezone: data.timezone.trim() }
+            : {}),
           settingsError: "",
         });
       }
     } catch (error) {
-      if (ownGeneration === generation && sequence === settingsSequence) store.set({ settingsError: message(error) });
+      if (ownGeneration === generation && sequence === settingsSequence) {
+        store.set({ settingsError: message(error) });
+      }
     } finally {
-      if (ownGeneration === generation && sequence === settingsSequence) store.set({ settingsLoading: false });
+      if (ownGeneration === generation && sequence === settingsSequence) {
+        store.set({ settingsLoading: false });
+      }
     }
   }
 
   async function inspectRun(runId: string) {
     try {
-      const detail = await json<AutomationRunDetail>(`/api/automation-runs/${encodeURIComponent(runId)}`);
-      store.set({ runDetails: { ...store.snapshot().runDetails, [runId]: detail },
-        runs: [detail, ...store.snapshot().runs.filter((run) => run.id !== runId)] });
+      const detail = await json<AutomationRunDetail>(
+        `/api/automation-runs/${encodeURIComponent(runId)}`,
+      );
+      store.set({
+        runDetails: { ...store.snapshot().runDetails, [runId]: detail },
+        runs: [detail, ...store.snapshot().runs.filter((run) => run.id !== runId)],
+      });
     } catch (error) {
       store.set({ error: message(error) });
     }
@@ -195,17 +220,17 @@ export function createAutomationInbox(deps: AutomationInboxDeps = {}, initial: P
   runsSource?.subscribe(() => {
     const source = runsSource.snapshot();
     store.set({ runs: source.runs });
-    const settings = store.snapshot().settings;
-    const refreshedTask = settings && (source.tasks ?? []).find((task) => task.id === settings.id);
-    if (refreshedTask) store.set({ settings: refreshedTask as AutomationTaskSettings });
     const repo = store.snapshot().repo;
     const details = { ...store.snapshot().runDetails };
     for (const run of source.runs) {
       const issue = (run as AutomationRun & { issue?: { repo?: string; number?: number } }).issue;
       if (details[run.id] || (issue?.repo === repo && run.status === "awaiting_input")) {
         const rich = run as AutomationRunDetail;
-        if (Array.isArray(rich.pending_inputs) || details[run.id]) details[run.id] = { ...details[run.id], ...rich };
-        else void inspectRun(run.id);
+        if (Array.isArray(rich.pending_inputs) || details[run.id]) {
+          details[run.id] = { ...details[run.id], ...rich };
+        } else {
+          void inspectRun(run.id);
+        }
       }
     }
     store.set({ runDetails: details });
@@ -221,104 +246,140 @@ export function createAutomationInbox(deps: AutomationInboxDeps = {}, initial: P
     subscribe: store.subscribe,
     seedDefaultRepository,
     selectRepository,
-    fetchIssues: () => fetchPage(),
-    loadMore: () => fetchPage(store.snapshot().nextCursor ?? undefined, true),
-    selectIssue: (selectedNumber) => store.set({ selectedNumber }),
+    loadSnapshot,
+    async refreshIssues() {
+      const { repo, refreshing } = store.snapshot();
+      if (!repo || refreshing) return;
+      const ownGeneration = generation;
+      const sequence = ++snapshotSequence;
+      store.set({ refreshing: true, error: "" });
+      try {
+        const data = await json<{ repo: string; snapshot: DependencyGraph }>(
+          "/api/automation-issue-snapshot/refresh",
+          {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ repo }),
+          },
+        );
+        if (ownGeneration !== generation || sequence !== snapshotSequence) return;
+        store.set({ snapshot: data.snapshot, refreshing: false, error: "" });
+      } catch (error) {
+        // A failed refresh keeps the previous complete snapshot and its timestamp.
+        if (ownGeneration === generation && sequence === snapshotSequence) {
+          store.set({ refreshing: false, error: message(error) });
+        }
+      }
+    },
     loadSettings,
-    async saveSettings(task) {
+    async saveSettings(settings) {
       const { repo } = store.snapshot();
       if (!repo) return;
       const ownGeneration = generation;
       const sequence = ++settingsSequence;
       store.set({ settingsSaving: true, settingsError: "" });
       try {
-        const taskCreate = { ...task } as Record<string, unknown>;
-        delete taskCreate.id;
-        delete taskCreate.revision;
-        delete taskCreate.readiness;
-        delete taskCreate.image_digest;
-        delete taskCreate.enabled;
-        delete taskCreate.created_at;
-        delete taskCreate.updated_at;
-        const saved = await json<{ repo: string; task: AutomationTaskSettings; timezone?: string }>(`/api/automation-repository-settings?repo=${encodeURIComponent(repo)}`, {
+        const payload: Record<string, unknown> = {
+          repo,
+          branch: settings.branch ?? null,
+          dockerfile: settings.dockerfile ?? "",
+          required_tools: settings.required_tools ?? [],
+          required_checks: settings.required_checks ?? [],
+          deadline_minutes: Number(settings.deadline_minutes ?? 90),
+          models: settings.models ?? [],
+          orchestrator: settings.orchestrator ?? null,
+          subagent: settings.subagent ?? null,
+        };
+        const saved = await json<{
+          repo: string;
+          settings: RepositorySettings;
+          timezone?: string;
+        }>("/api/automation-repository-settings", {
           method: "PUT",
           headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({
-            ...taskCreate,
-            repo,
-            name: String(task.name ?? `${repo} issue automation`),
-            timezone: (typeof task.timezone === "string" && task.timezone.trim()) ? task.timezone.trim() : store.snapshot().timezone,
-          }),
+          body: JSON.stringify(payload),
         });
         if (ownGeneration === generation && sequence === settingsSequence) {
           store.set({
-            settings: saved.task,
-            ...(typeof saved.timezone === "string" && saved.timezone.trim() ? { timezone: saved.timezone.trim() } : {}),
+            settings: saved.settings,
+            ...(typeof saved.timezone === "string" && saved.timezone.trim()
+              ? { timezone: saved.timezone.trim() }
+              : {}),
           });
         }
-      } catch (error) { if (ownGeneration === generation && sequence === settingsSequence) store.set({ settingsError: message(error) }); }
-      finally { if (ownGeneration === generation && sequence === settingsSequence) store.set({ settingsSaving: false }); }
+      } catch (error) {
+        if (ownGeneration === generation && sequence === settingsSequence) {
+          store.set({ settingsError: message(error) });
+        }
+      } finally {
+        if (ownGeneration === generation && sequence === settingsSequence) {
+          store.set({ settingsSaving: false });
+        }
+      }
     },
     async checkSettings() {
-      const settings = store.snapshot().settings;
-      if (!settings) return;
+      const { repo, settings } = store.snapshot();
+      if (!repo || !settings) return;
       const ownGeneration = generation;
       try {
-        await json(`/api/automations/${encodeURIComponent(settings.id)}/check`, { method: "POST" });
-        if (ownGeneration === generation) await loadSettings();
-      } catch (error) { if (ownGeneration === generation) store.set({ settingsError: message(error) }); }
-    },
-    async runIssue(issue) {
-      const { repo } = store.snapshot();
-      const ownGeneration = generation;
-      if (isBlockedIssue(issue)) return "blocked";
-      if (activeStatuses.has(issue.status) && issue.run_id) return "existing";
-      if (issue.pr_url || issue.status === "pr_open") return "existing";
-      const settings = store.snapshot().settings;
-      if (!settings || !settings.readiness?.ready) {
-        store.set({ error: settings ? "Run settings need a successful runtime check. Open Repository settings and choose Check / Rebuild." : "No saved run settings exist for this repository. Open Repository settings to configure a Provider Sign-in and runtime." });
-        return "error";
-      }
-      try {
-        const result = await json<{ status: "queued" | "review_required" | "blocked" | "existing"; issue: AutomationIssue; run: AutomationRun | null; detail: string | null }>("/api/automation-issues/run", {
-          method: "POST", headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ repo, number: issue.number, fingerprint: issue.fingerprint }),
+        const data = await json<{
+          repo: string;
+          settings: RepositorySettings;
+          timezone?: string;
+        }>("/api/automation-repository-settings/check", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ repo }),
         });
-        const current = store.snapshot();
-        if (ownGeneration !== generation) return result.status;
-        const updatedIssue = {
-          ...result.issue,
-          ...((result.status === "blocked" || result.issue.status === "needs_verification") && result.detail ? { blocked_reason: result.detail } : {}),
-          ...(result.status === "review_required" ? { status: "review_required" } : {}),
-          ...(result.status === "blocked" ? { status: "blocked" } : {}),
-          ...(result.run && (result.status === "queued" || result.status === "existing") ? {
-            status: result.run.status, run_id: result.run.id, pr_url: result.run.pr_url ?? result.issue.pr_url,
-          } : {}),
-        };
-        const runs = result.run ? [result.run, ...current.runs.filter((run) => run.id !== result.run!.id)] : current.runs;
-        store.set({ issues: current.issues.map((item) => item.number === issue.number ? updatedIssue : item),
-          selectedNumber: issue.number, runs, error: "" });
-        return result.status;
-      } catch (error) { if (ownGeneration === generation) store.set({ error: message(error) }); return "error"; }
+        if (ownGeneration === generation) {
+          store.set({
+            settings: data.settings,
+            ...(typeof data.timezone === "string" && data.timezone.trim()
+              ? { timezone: data.timezone.trim() }
+              : {}),
+          });
+        }
+      } catch (error) {
+        if (ownGeneration === generation) {
+          store.set({ settingsError: message(error) });
+        }
+      }
     },
     inspectRun,
     async answerRun(runId, requestId, answers) {
       store.set({ answerBusy: true, error: "" });
       try {
-        const run = await json<AutomationRunDetail>(`/api/automation-runs/${encodeURIComponent(runId)}/answer`, {
-          method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ request_id: requestId, answers }),
+        const run = await json<AutomationRunDetail>(
+          `/api/automation-runs/${encodeURIComponent(runId)}/answer`,
+          {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ request_id: requestId, answers }),
+          },
+        );
+        store.set({
+          runDetails: { ...store.snapshot().runDetails, [runId]: run },
+          runs: [run, ...store.snapshot().runs.filter((item) => item.id !== runId)],
         });
-        store.set({ runDetails: { ...store.snapshot().runDetails, [runId]: run },
-          runs: [run, ...store.snapshot().runs.filter((item) => item.id !== runId)] });
-      } catch (error) { store.set({ error: message(error) }); }
-      finally { store.set({ answerBusy: false }); }
+      } catch (error) {
+        store.set({ error: message(error) });
+      } finally {
+        store.set({ answerBusy: false });
+      }
     },
     async cancelRun(runId) {
       try {
-        const run = await json<AutomationRunDetail>(`/api/automation-runs/${encodeURIComponent(runId)}/cancel`, { method: "POST" });
-        store.set({ runDetails: { ...store.snapshot().runDetails, [runId]: run },
-          runs: [run, ...store.snapshot().runs.filter((item) => item.id !== runId)] });
-      } catch (error) { store.set({ error: message(error) }); }
+        const run = await json<AutomationRunDetail>(
+          `/api/automation-runs/${encodeURIComponent(runId)}/cancel`,
+          { method: "POST" },
+        );
+        store.set({
+          runDetails: { ...store.snapshot().runDetails, [runId]: run },
+          runs: [run, ...store.snapshot().runs.filter((item) => item.id !== runId)],
+        });
+      } catch (error) {
+        store.set({ error: message(error) });
+      }
     },
   };
 }

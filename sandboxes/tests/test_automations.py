@@ -337,3 +337,20 @@ def test_run_list_omits_orchestration_but_canvas_returns_it(tmp_path):
     canvas = svc.canvas(run.id)
     assert canvas["task"]["name"] == "Nightly"
     assert canvas["run"]["orchestration"]["subtasks"][0]["title"] == "Inspect"
+
+
+def test_opencode_readiness_uses_the_one_saved_host_signin(tmp_path):
+    from sandbox.apps._store import FactoryStateStore
+    from sandbox.opencode import SignInService
+
+    factory = FactoryStateStore(root_dir=tmp_path / "factory")
+    factory.save_repo_catalog(RepositoryCatalogCache(
+        org="acme",
+        repos=[CachedGitHubRepo(full_name="acme/widgets", name="widgets", owner="acme", default_branch="trunk")],
+    ))
+    service = make_service(factory, AutomationStore(factory.db_path))
+    assert service.sign_in_ready("opencode", "opencode") is False
+    assert service.sign_in_ready("opencode", "another") is False
+    SignInService(factory, fetch=lambda key: {}).set_key("sk-go-readiness-key")
+    assert service.sign_in_ready("opencode", "opencode") is True
+    assert service.sign_in_ready("opencode", "another") is False

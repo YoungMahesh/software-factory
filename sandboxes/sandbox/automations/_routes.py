@@ -8,7 +8,7 @@ from pydantic import BaseModel, Field
 
 from sandbox._route_helpers import authorize_dashboard, invoke_route
 
-from ._models import TaskCreate, TaskUpdate
+from ._models import RepositorySettingsUpdate, TaskCreate, TaskUpdate
 from ._service import AutomationService
 from ._store import AutomationConflict
 
@@ -26,13 +26,11 @@ class AnswerBody(BaseModel):
     answers: dict[str, Any] | str
 
 
-class IssueRunBody(BaseModel):
-    repo: str
-    number: int = Field(ge=1)
-    fingerprint: str
-
-
 class IssueGraphBody(BaseModel):
+    repo: str
+
+
+class RepositoryCheckBody(BaseModel):
     repo: str
 
 
@@ -94,20 +92,29 @@ def create_router(
             raise HTTPException(403, "Repository-scoped task credential is invalid")
         return invoke(lambda: s.create(payload))
 
-    @router.get("/api/automation-issues")
-    def list_automation_issues(request: Request, repo: str, cursor: str | None = None):
+    @router.get("/api/automation-issue-snapshot")
+    def get_issue_snapshot(request: Request, repo: str):
         dashboard(request)
-        return invoke(lambda: service().list_automation_issues(repo, cursor))
+        return invoke(lambda: service().issues_snapshot(repo))
 
+    @router.post("/api/automation-issue-snapshot/refresh")
+    def refresh_issue_snapshot(request: Request, payload: IssueGraphBody):
+        dashboard(request)
+        return invoke(lambda: service().refresh_issues(payload.repo))
+
+    # Transitional aliases: clients on the old graph route read and refresh the one
+    # retained List-and-Dependencies snapshot instead of a separate graph.
     @router.get("/api/automation-issue-graph")
     def get_issue_graph(request: Request, repo: str):
         dashboard(request)
-        return invoke(lambda: service().issue_dependency_graph(repo))
+        result = invoke(lambda: service().issues_snapshot(repo))
+        return {"repo": result["repo"], "graph": result["snapshot"]}
 
     @router.post("/api/automation-issue-graph/refresh")
     def refresh_issue_graph(request: Request, payload: IssueGraphBody):
         dashboard(request)
-        return invoke(lambda: service().refresh_issue_dependency_graph(payload.repo))
+        result = invoke(lambda: service().refresh_issues(payload.repo))
+        return {"repo": result["repo"], "graph": result["snapshot"]}
 
     @router.get("/api/automation-repository-settings")
     def get_repository_settings(request: Request, repo: str):
@@ -115,20 +122,14 @@ def create_router(
         return invoke(lambda: service().repository_settings(repo))
 
     @router.put("/api/automation-repository-settings")
-    def put_repository_settings(request: Request, payload: TaskCreate):
+    def put_repository_settings(request: Request, payload: RepositorySettingsUpdate):
         dashboard(request)
         return invoke(lambda: service().save_repository_settings(payload))
 
-    @router.post("/api/automation-issues/run")
-    def run_automation_issue(request: Request, payload: IssueRunBody):
+    @router.post("/api/automation-repository-settings/check")
+    def check_repository_settings(request: Request, payload: RepositoryCheckBody):
         dashboard(request)
-        return invoke(
-            lambda: service().run_automation_issue(
-                payload.repo,
-                payload.number,
-                payload.fingerprint,
-            )
-        )
+        return invoke(lambda: service().check_repository_settings(payload.repo))
 
     @router.get("/api/automations")
     def list_tasks(request: Request):

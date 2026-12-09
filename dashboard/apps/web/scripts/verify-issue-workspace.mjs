@@ -220,6 +220,9 @@ const graph={
     '  click n2 "/automations/issues/7?repo=org%2Fother" "Open Issue #7" _self',
   ].join('\n'),
   open_issues:1,
+  issues:[
+    {number:12,title:'Add a verification workspace',state:'open',labels:['ready-for-agent','dashboard'],updated_at:'2026-12-06T12:00:00Z',url:'https://github.com/org/repo/issues/12',ready:true,blocked:false,in_cycle:false},
+  ],
   refreshed_at:'2026-12-01T12:00:00Z',
 };
 const issueCalls=()=>calls.filter(c=>c.path==='/api/issue-workspace/issue').length;
@@ -240,10 +243,13 @@ try {
       {full_name:'org/repo',name:'repo',owner:'org',private:false,default_branch:'main',description:null,updated_at:null,html_url:null},
       {full_name:'org/other',name:'other',owner:'org',private:false,default_branch:'main',description:null,updated_at:null,html_url:null},
     ]};
+    else if(url.pathname==='/api/automation-issue-snapshot'&&method==='GET') result={repo:'org/repo',snapshot:url.searchParams.get('repo')==='org/repo'?graph:null};
+    else if(url.pathname==='/api/automation-issue-snapshot/refresh') {status=500;result={detail:'The synthetic Issues snapshot must not refresh from the Issue page.'};}
     else if(url.pathname==='/api/automation-issue-graph'&&method==='GET') result={repo:'org/repo',graph:url.searchParams.get('repo')==='org/repo'?graph:null};
     else if(url.pathname==='/api/automation-issue-graph/refresh') {status=500;result={detail:'The synthetic graph must not refresh from the issue page.'};}
     else if(url.pathname==='/api/automation-issue-graph') {status=500;result={detail:'The synthetic graph must not refresh from the issue page.'};}
-    else if(url.pathname==='/api/automation-repository-settings') result={repo:url.searchParams.get('repo')??'org/repo',task:null};
+    else if(url.pathname==='/api/automation-repository-settings') result={repo:url.searchParams.get('repo')??'org/repo',settings:null};
+    else if(url.pathname==='/api/opencode-admin') result={sign_in:null};
     else if(url.pathname==='/api/issue-workspace/sessions'&&method==='GET') result=(verificationSession&&url.searchParams.get('repo')==='org/repo'&&Number(url.searchParams.get('number'))===12)?verificationSession:null;
     else if(url.pathname==='/api/issue-workspace/sessions'&&method==='POST') {
       const body=JSON.parse(event.request.postData??'{}');
@@ -391,6 +397,13 @@ try {
   const pathIs=async path=>{try{return await b.evaluate(`location.pathname===${JSON.stringify(path)}`);}catch{return false;}};
 
   await navigate('/automations?repo=org%2Frepo');
+  await until(()=>b.evaluate(`[...document.querySelectorAll('[role=tab]')].some(t=>t.textContent.includes('Dependencies'))`),'Issues view tabs',40000);
+  await until(()=>b.evaluate(`[...document.querySelectorAll('select')].some(s=>s.value==='org/repo')`),'repository seeded from query',40000);
+  await until(()=>text('Snapshot refreshed Dec 1, 2026'),'retained Issues snapshot loaded',40000);
+  await capture('issues-list-desktop');
+  await capture('issues-list-mobile',{mobile:true});
+  await b.call('Emulation.setDeviceMetricsOverride',{width:1440,height:1000,deviceScaleFactor:1,mobile:false});
+  await b.evaluate(`[...document.querySelectorAll('[role=tab]')].find(t=>t.textContent.includes('Dependencies')).click()`);
   await until(()=>b.evaluate(`Boolean(document.querySelector('svg a[href*="/automations/issues/12"]'))`),'internal SVG anchor',40000);
   await until(()=>b.evaluate(`[...document.querySelectorAll('select')].some(s=>s.value==='org/repo')`),'repository seeded from query');
   await capture('graph-desktop');
@@ -413,9 +426,11 @@ try {
   await b.call('Input.dispatchKeyEvent',{type:'keyUp',key:'Enter',code:'Enter',windowsVirtualKeyCode:13,nativeVirtualKeyCode:13});
   await until(()=>pathIs('/automations/issues/12'),'SVG node navigates with the keyboard',40000);
   await until(()=>b.evaluate(`document.body.innerText.includes('Add a verification workspace')`),'issue page rendered after keyboard activation',40000);
-  await b.evaluate(`(()=>{const a=[...document.querySelectorAll('a')].find(a=>a.textContent.includes('Back to graph'));a.click();})()`);
-  await until(()=>pathIs('/automations'),'Back to graph after keyboard activation');
-  await until(()=>b.evaluate(`Boolean(document.querySelector('svg a[href*="/automations/issues/12"]'))`),'graph restored for mouse activation',40000);
+  await b.evaluate(`(()=>{const a=[...document.querySelectorAll('a')].find(a=>a.textContent.includes('Back to Issues'));a.click();})()`);
+  await until(()=>pathIs('/automations'),'Back to Issues after keyboard activation');
+  await until(()=>b.evaluate(`[...document.querySelectorAll('select')].some(s=>s.value==='org/repo')`),'Back to Issues restores repository for mouse activation',40000);
+  await b.evaluate(`[...document.querySelectorAll('[role=tab]')].find(t=>t.textContent.includes('Dependencies')).click()`);
+  await until(()=>b.evaluate(`Boolean(document.querySelector('svg a[href*="/automations/issues/12"]'))`),'Issues snapshot restored for mouse activation',40000);
   await b.call('Emulation.setDeviceMetricsOverride',{width:1440,height:1000,deviceScaleFactor:1,mobile:false});
   await b.evaluate(`(()=>{const a=document.querySelector('svg a[href*="/automations/issues/12"]');a.scrollIntoView({block:'center'});return new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve)));})()`);
   const rect=await b.evaluate(`(()=>{const r=document.querySelector('svg a[href*="/automations/issues/12"]').getBoundingClientRect();return {x:r.x+r.width/2,y:r.y+r.height/2};})()`);
@@ -425,15 +440,15 @@ try {
   await until(()=>text('Add a verification workspace'),'issue page rendered after SVG click',40000);
   assert.equal(await b.evaluate(`new URLSearchParams(location.search).get('repo')`),'org/repo');
   assert.equal(await text('Issue read:'),true);
-  assert.equal(await text('Graph snapshot:'),true);
+  assert.equal(await text('Issues snapshot:'),true);
   assert.equal(await text('Blocked by'),true);
   assert.equal(await text('Blocking'),true);
   assert.equal(await text('Open on GitHub'),true);
   await capture('issue-desktop',{selector:'main'});
   await capture('issue-mobile',{mobile:true,selector:'main'});
   await until(()=>b.evaluate(`[...document.querySelectorAll('select')].some(s=>s.value==='sign-in-codex')`),'verification Sign-in is selectable',40000);
-  assert.equal(await text('Verify Issue'),true);
-  await b.evaluate(`[...document.querySelectorAll('button')].find(b=>b.textContent.includes('Verify Issue')).click()`);
+  assert.equal(await text('Review issue'),true);
+  await b.evaluate(`[...document.querySelectorAll('button')].find(b=>b.textContent.includes('Review issue')).click()`);
   await until(()=>text('Verifying'),'verification session reports verifying',40000);
   await capture('verification-starting-desktop',{selector:'main'});
   await until(()=>text('Round 1 questions'),'verification round one asks for answers',40000);
@@ -450,8 +465,8 @@ try {
   const progressReads=()=>calls.filter(c=>c.method==='GET'&&c.path.endsWith('/progress')).length;
   const submitDisabled=async()=>b.evaluate(`[...document.querySelectorAll('button')].find(b=>b.textContent.includes('Submit answers')).disabled`);
   assert.equal(await submitDisabled(),true,'Submit is disabled before any answer');
-  await capture('verification-round1-desktop',{selector:'section[aria-label="Verification round 1 answers"]'});
-  await capture('verification-round1-mobile',{mobile:true,selector:'section[aria-label="Verification round 1 answers"]'});
+  await capture('verification-round1-desktop',{selector:'section[aria-label="Question round 1 answers"]'});
+  await capture('verification-round1-mobile',{mobile:true,selector:'section[aria-label="Question round 1 answers"]'});
   await clickRadio('r1-1',0);
   assert.equal(await submitDisabled(),true,'Submit stays disabled until every question is answered');
   await clickRadio('r1-2',1);
@@ -459,7 +474,7 @@ try {
   assert.equal(await submitDisabled(),false,'Submit enables after every question has an answer');
   await clickButton('Submit answers');
   await until(()=>text('Round 2 questions'),'submission opens the next round in the same session',40000);
-  assert.equal(await text('Round history'),true);
+  assert.equal(await text('Question history'),true);
   assert.equal(await text('Yes, remove it in the update'),true);
   assert.equal(await text('No, keep the legacy redirect permanently.'),true);
   const verificationPosts=()=>calls.filter(c=>c.method==='POST'&&c.path==='/api/issue-workspace/sessions').length;
@@ -473,10 +488,10 @@ try {
   await b.call('Page.reload');
   await until(()=>sessionReads()>beforeReload,'reloaded page reads the saved session',40000);
   await until(()=>text('Round 2 questions'),'current round and history survive reload',40000);
-  assert.equal(await text('Round history'),true);
+  assert.equal(await text('Question history'),true);
   assert.equal(await text('No, keep the legacy redirect permanently.'),true);
   assert.equal(await text('abcdef123456'),true);
-  await capture('verification-round2-reloaded-desktop',{selector:'section[aria-label="Verification round 2 answers"]'});
+  await capture('verification-round2-reloaded-desktop',{selector:'section[aria-label="Question round 2 answers"]'});
   await clickRadio('r2-1',0);
   await clickButton('Submit answers');
   await until(()=>text('Findings ready'),'the final answer round yields ready findings',40000);
@@ -493,13 +508,13 @@ try {
   await b.call('Page.reload');
   await until(()=>sessionReads()>beforeReplyReload,'reloaded page restores operator replies',40000);
   await until(()=>text('Agent reply: Yes, the regression test covers this round.'),'operator reply survives reload',40000);
-  assert.equal(await text('Round history'),true);
+  assert.equal(await text('Question history'),true);
   assert.equal(await text('Does the regression test cover this round?'),true);
-  await capture('verification-history-reloaded-desktop',{selector:'section[aria-label="Verification round history"]'});
+  await capture('verification-history-reloaded-desktop',{selector:'section[aria-label="Question history"]'});
   await until(()=>text('Reviewed actions'),'reviewed actions panel',40000);
   assert.equal(await b.evaluate(`document.querySelector('textarea[aria-label="Closing explanation"]').value`),reviewedCloseComment,'close explanation is displayed');
   assert.equal(await text(reviewedTitle),true,'update title preview is displayed');
-  assert.equal(await text(reviewedBody),true,'update body preview is displayed');
+  assert.equal(await b.evaluate(`document.querySelector('textarea[aria-label="Reviewed update body"]').value`),reviewedBody,'update body preview is displayed');
   assert.equal(await b.evaluate(`Boolean(document.querySelector('section[aria-label="Reviewed actions"] button[aria-label="Implement"]'))`),false,'Implement belongs to the S6 panel');
   await capture('reviewed-actions-desktop',{selector:'section[aria-label="Reviewed actions"]'});
   await capture('reviewed-actions-mobile',{mobile:true,selector:'section[aria-label="Reviewed actions"]'});
@@ -578,12 +593,13 @@ try {
   assert.equal(graphReads(),beforeRefresh.graph,'Refresh issue does not read the graph again');
   assert.equal(graphRefreshes(),beforeRefresh.refresh,'Refresh issue never refreshes the graph');
   assert.equal(inboxFetches(),beforeRefresh.inbox,'Refresh issue never fetches the Inbox');
-  await b.evaluate(`(()=>{const a=[...document.querySelectorAll('a')].find(a=>a.textContent.includes('Back to graph'));a.click();})()`);
-  await until(()=>pathIs('/automations'),'Back to graph');
-  await until(()=>b.evaluate(`[...document.querySelectorAll('select')].some(s=>s.value==='org/repo')`),'Back to graph restores repository');
-  await until(()=>b.evaluate(`Boolean(document.querySelector('section[aria-label="Issue dependency graph"]'))`),'retained graph panel');
-  assert.equal(inboxFetches(),0,'Back to graph does not fetch Inbox issues');
-  assert.equal(graphRefreshes(),0,'Back to graph does not refresh the graph');
+  await b.evaluate(`(()=>{const a=[...document.querySelectorAll('a')].find(a=>a.textContent.includes('Back to Issues'));a.click();})()`);
+  await until(()=>pathIs('/automations'),'Back to Issues');
+  await until(()=>b.evaluate(`[...document.querySelectorAll('select')].some(s=>s.value==='org/repo')`),'Back to Issues restores repository');
+  await b.evaluate(`[...document.querySelectorAll('[role=tab]')].find(t=>t.textContent.includes('Dependencies')).click()`);
+  await until(()=>b.evaluate(`Boolean(document.querySelector('section[aria-label="Issue dependency graph"]'))`),'retained Issues snapshot panel');
+  assert.equal(inboxFetches(),0,'Back to Issues does not fetch Inbox issues');
+  assert.equal(graphRefreshes(),0,'Back to Issues does not refresh the Issues snapshot');
 
   await navigate('/automations/issues/5?repo=org%2Frepo');
   await until(()=>text('Closed prerequisite'),'closed issue detail');
@@ -613,7 +629,7 @@ try {
     'SVG node anchor is keyboard focusable and the node list covers external context',
     'keyboard Enter on the focused SVG node navigates inside the dashboard',
     'mouse selection of the SVG node navigates inside the dashboard',
-    'Back to graph restores the query repository without fetching Inbox issues or refreshing the graph',
+    'Back to Issues restores the query repository without fetching Inbox issues or refreshing the Issues snapshot',
     'manual Refresh issue re-reads only the Issue',
     'closed and cross-repository Issue pages render',
     'not-found and access-denied states stay in the dashboard with explicit GitHub links',

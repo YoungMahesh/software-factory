@@ -39,7 +39,18 @@ def test_builtin_default_characterizes_every_migrated_source():
     assert default["t3"]["favorites"] == [
         {"provider": "opencode", "model": "opencode-go/deepseek-v4.1-flash"}
     ]
-    assert len(default["t3"]["models"]) == 12
+    assert len(default["t3"]["models"]) == 13
+    opencode_t3 = next(
+        entry for entry in default["t3"]["models"] if entry["provider"] == "opencode"
+    )
+    assert opencode_t3 == {
+        "provider": "opencode",
+        "model": "opencode-go/deepseek-v4.1-flash",
+        "label": "OpenCode Go · DeepSeek V4.1 Flash 1017",
+        "option_key": "variant",
+        "options": ["low", "high", "max"],
+        "default_option": "high",
+    }
     assert all(entry["model"] != "gemini-3.8-flash" for entry in default["t3"]["models"])
     assert default["writing_model"] == {"selected": "antigravity-hydrogen", "effort": "low"}
     assert [entry["id"] for entry in default["models"]["writing"]] == [
@@ -340,3 +351,40 @@ def test_keep_section_route_clears_default_changed_and_preserves_custom_copy(tmp
     assert body["sections"]["prompts"] == {"state": "customized", "default_changed": False}
     assert body["document"]["prompts"]["work_on_issues_template"] == "custom operator template"
     assert client.post("/api/agent-config/sections/unknown/keep").status_code == 404
+
+
+def test_opencode_model_is_appended_to_a_customized_t3_section_without_overwriting_choices(tmp_path):
+    from sandbox.apps._store import FactoryStateStore
+    from sandbox.agent_config._core import load_default
+
+    factory = FactoryStateStore(root_dir=tmp_path / "factory")
+    defaults = load_default()
+    custom = {
+        **defaults["t3"],
+        "driver_order": ["codex", "claudeAgent"],
+        "models": [entry for entry in defaults["t3"]["models"] if entry["provider"] == "codex"],
+        "favorites": [{"provider": "codex", "model": "gpt-6-luna"}],
+    }
+    factory.save_agent_config({"t3": custom})
+    effective, statuses = factory.get_agent_config()
+
+    entries = effective["t3"]["models"]
+    assert [entry["provider"] for entry in entries] == ["codex"] * 6 + ["opencode"]
+    assert entries[-1] == next(
+        entry
+        for entry in defaults["t3"]["models"]
+        if entry["provider"] == "opencode"
+    )
+    assert effective["t3"]["driver_order"] == ["codex", "claudeAgent"]
+    assert effective["t3"]["favorites"] == [{"provider": "codex", "model": "gpt-6-luna"}]
+    assert statuses["t3"]["state"] == "customized"
+
+    # A second read is idempotent and does not append a duplicate.
+    again, _ = factory.get_agent_config()
+    assert [entry["provider"] for entry in again["t3"]["models"]] == ["codex"] * 6 + ["opencode"]
+
+    # After the one-time amendment the operator may remove OpenCode again.
+    removed = {**again["t3"], "models": [entry for entry in again["t3"]["models"] if entry["provider"] != "opencode"]}
+    factory.save_agent_config({"t3": removed})
+    final, _ = factory.get_agent_config()
+    assert all(entry["provider"] != "opencode" for entry in final["t3"]["models"])

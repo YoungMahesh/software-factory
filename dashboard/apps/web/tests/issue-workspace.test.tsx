@@ -32,6 +32,7 @@ const graph: DependencyGraph = {
   cycles: [],
   mermaid: "flowchart LR",
   open_issues: 0,
+  issues: [],
   refreshed_at: "2026-12-01T12:00:00Z",
 };
 
@@ -228,7 +229,7 @@ describe("Issue workspace page", () => {
     expect(html).toContain("Open on GitHub");
     expect(html).toContain("Issue read:");
     expect(html).toContain("Dec 7, 2026");
-    expect(html).toContain("Graph snapshot:");
+    expect(html).toContain("Issues snapshot:");
     expect(html).toContain("Dec 1, 2026");
     expect(html).toContain("Refresh issue");
   });

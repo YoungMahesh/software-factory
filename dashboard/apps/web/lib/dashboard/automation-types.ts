@@ -3,7 +3,7 @@ import type { Notify } from "./feedback";
 import type { Route } from "./route";
 import type { Observable } from "./store";
 
-export type AutomationProvider = "codex" | "claude" | "antigravity";
+export type AutomationProvider = "codex" | "claude" | "antigravity" | "opencode";
 export type AutomationStatus = string;
 
 const automationProviderIds = providersFor("automation");
@@ -13,13 +13,14 @@ export const OPTION_LABELS: Record<string, string> = {
   reasoningEffort: "Reasoning effort",
   effort: "Effort",
   thought_level: "Thought level",
+  variant: "Variant",
 };
 
 export interface AutomationModelChoice {
   provider: AutomationProvider;
   model: string;
   label: string;
-  option_key: "reasoningEffort" | "effort" | "thought_level";
+  option_key: "reasoningEffort" | "effort" | "thought_level" | "variant";
   options: string[];
   default_option: string;
 }

@@ -122,6 +122,7 @@ class CustomizedSection(StrictModel):
 
 class AgentConfigRecord(StrictModel):
     migrated: bool = False
+    opencode_model_added: bool = False
     sections: dict[str, CustomizedSection] = Field(default_factory=dict)
 
 

@@ -239,7 +239,7 @@ describe("Issue verification Q&A panel", () => {
       }),
     );
 
-    expect(html).toContain("Round history");
+    expect(html).toContain("Question history");
     expect(html).toContain("Round 1");
     expect(html).toContain("Yes:");
     expect(html).toContain("Yes, remove it in the update");
@@ -268,7 +268,7 @@ describe("Issue verification Q&A panel", () => {
     );
 
     expect(html).toContain("Findings ready");
-    expect(html).toContain('aria-label="Verification Provider"');
+    expect(html).toContain('aria-label="Review Provider"');
     expect(html).toContain("Verify again");
     expect(html).toContain("Ask the agent a question or challenge a finding");
     expect(html).toContain("Ask question");

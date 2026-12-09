@@ -80,12 +80,16 @@ def test_run_receives_compiled_effective_spec_including_managed_settings(tmp_pat
             {"provider": "opencode", "model": "opencode-go/deepseek-v4.1-flash"}
         ]
         assert "writingModelEntry" not in settings
+        opencode_config = state / "agent-defaults/root/.config/opencode/opencode.json"
+        assert opencode_config.read_text() == expected[
+            "/root/.config/opencode/opencode.json"]
         assert all(path.stat().st_mode & 0o777 == 0o644 for path in (
             state / "agent-defaults/etc/codex/config.toml",
             state / "agent-defaults/etc/claude-code/CLAUDE.md",
             state / "agent-defaults/etc/claude-code/managed-settings.json",
+            opencode_config,
         ))
-    assert len(replace_calls) == 4
+    assert len(replace_calls) == 5
 
 
 def test_run_scoped_roles_override_staged_delegation_defaults_and_lease_both_signins(tmp_path):
@@ -252,3 +256,61 @@ def test_claude_maps_to_t3_driver_and_exhausted_quota_state_is_surfaced(tmp_path
         assert settings["providerInstances"]["host-" + claude]["driver"] == "claudeAgent"
         assert creds.quota_key(task.models[0]) in creds.exhausted_quotas
 
+
+
+def test_opencode_reuses_the_one_host_signin_and_dispatches_the_variant(tmp_path):
+    from sandbox.apps._store import FactoryStateStore
+    from sandbox.opencode import SignInService
+
+    factory = FactoryStateStore(root_dir=tmp_path / "factory")
+    SignInService(factory, fetch=lambda key: {}).set_key("sk-go-test-key-123456")
+    task = SimpleNamespace(models=[{"provider": "opencode", "sign_in_id": "opencode",
+        "model": "opencode-go/deepseek-v4.1-flash", "options": {"variant": "high"}}])
+    state = tmp_path / "run-state"
+    with RuntimeCredentials(factory, task, "run-1", state, 300) as credentials:
+        settings = json.loads((state / "t3/userdata/settings.json").read_text())
+        assert settings["providerInstances"]["opencode"] == {
+            "driver": "opencode", "enabled": True, "binaryPath": "/usr/local/bin/opencode"}
+        assert credentials.selection(task.models[0]) == {
+            "instanceId": "opencode", "model": "opencode-go/deepseek-v4.1-flash",
+            "options": {"variant": "high"}}
+        env_file = state / "opencode.env"
+        assert env_file.read_text() == "OPENCODE_GO_API_KEY=sk-go-test-key-123456\n"
+        assert env_file.stat().st_mode & 0o777 == 0o600
+        assert (state / "agent-defaults/root/.config/opencode/opencode.json").is_file()
+    assert "sk-go-test-key-123456" not in (state / "t3/userdata/settings.json").read_text()
+
+
+def test_missing_opencode_signin_fails_closed_without_substitution(tmp_path):
+    from sandbox.apps._store import FactoryStateStore
+
+    factory = FactoryStateStore(root_dir=tmp_path / "factory")
+    task = SimpleNamespace(models=[{"provider": "opencode", "sign_in_id": "opencode",
+        "model": "opencode-go/deepseek-v4.1-flash", "options": {"variant": "high"}}])
+    state = tmp_path / "run-state"
+    with RuntimeCredentials(factory, task, "run-1", state, 300) as credentials:
+        assert credentials.unavailable == [{"provider": "opencode",
+            "sign_in_id": "opencode", "reason": "Saved Sign-in is unavailable"}]
+        with pytest.raises(ValueError, match="unavailable"):
+            credentials.selection(task.models[0])
+        assert not (state / "opencode.env").exists()
+
+
+def test_docker_start_passes_the_staged_opencode_env_file(tmp_path):
+    from sandbox.automation_runtime._docker import RunContainer
+
+    runtime = RunContainer(tmp_path, "2" * 32, host_root=tmp_path)
+    runtime.prepare()
+    (runtime.state / "opencode.env").write_text("OPENCODE_GO_API_KEY=test\n")
+    calls = []
+    runtime.inspect = lambda: None
+    runtime.make_accessible = lambda: None
+
+    def command(*args, **kwargs):
+        calls.append(args)
+        return SimpleNamespace(stdout="container-id" if args[0] == "run" else "", returncode=0)
+
+    runtime.command = command
+    assert runtime.start("image-digest") == "container-id"
+    run_args = calls[-1]
+    assert run_args[run_args.index("--env-file") + 1] == str(runtime.state / "opencode.env")

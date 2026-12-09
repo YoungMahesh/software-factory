@@ -13,14 +13,18 @@ import uuid
 
 from sandbox.factory_db import FactoryDatabase
 
+from ._migration import migrate_legacy_workflows
 from ._models import (
     ACTIVE_STATUS_ORDER,
     IssueDependencyGraph,
     IssueSnapshot,
     Readiness,
+    RepositorySettings,
     Run,
     Task,
     now_iso,
+    repository_settings_from_task,
+    repository_settings_task,
 )
 
 class AutomationConflict(ValueError): pass
@@ -46,7 +50,7 @@ class AutomationStore:
             CREATE TABLE IF NOT EXISTS automation_proposals(repo TEXT NOT NULL, fingerprint TEXT NOT NULL, state TEXT NOT NULL, pr_url TEXT, updated_at TEXT NOT NULL, PRIMARY KEY(repo,fingerprint));
             CREATE TABLE IF NOT EXISTS automation_repository_settings(repo TEXT PRIMARY KEY, task_id TEXT NOT NULL);
             CREATE TABLE IF NOT EXISTS automation_issue_graphs(repo TEXT PRIMARY KEY, refreshed_at TEXT NOT NULL, data TEXT NOT NULL);
-            """)
+            """, migrate=migrate_legacy_workflows)
 
     @contextmanager
     def _tx(self):
@@ -103,7 +107,19 @@ class AutomationStore:
                 c.execute("INSERT INTO automation_repository_settings VALUES(?,?)", (saved.repo.casefold(), saved.id))
             return saved
 
+    def repository_settings(self, repo: str) -> RepositorySettings | None:
+        task = self.repository_task(repo)
+        return repository_settings_from_task(task) if task else None
+
+    def save_repository_settings(self, settings: RepositorySettings) -> RepositorySettings:
+        """Save shared repository configuration without creating a runnable task."""
+        current = self.repository_task(settings.repo)
+        task = repository_settings_task(
+            settings, task_id=current.id if current else uuid.uuid4().hex)
+        return repository_settings_from_task(self.save_repository_task(task))
+
     def repository_task(self, repo: str) -> Task | None:
+        """The hidden immutable revision the host runtime snapshots for this repository."""
         with self.database.read() as c:
             row = c.execute("SELECT t.data FROM automation_repository_settings s JOIN automation_tasks t ON t.id=s.task_id WHERE s.repo=?", (repo.casefold(),)).fetchone()
         return Task.model_validate_json(row[0]) if row else None
@@ -161,8 +177,12 @@ class AutomationStore:
         return self._task(row)
 
     def list_tasks(self) -> list[Task]:
+        """Saved tasks only; repository configuration is never a runnable task."""
         with self.database.read() as c:
-            rows = c.execute("SELECT data FROM automation_tasks ORDER BY rowid DESC").fetchall()
+            rows = c.execute(
+                "SELECT data FROM automation_tasks WHERE id NOT IN "
+                "(SELECT task_id FROM automation_repository_settings) ORDER BY rowid DESC"
+            ).fetchall()
         return [Task.model_validate_json(r[0]) for r in rows]
 
     def save_task(self, task: Task, expected_revision: int) -> Task:

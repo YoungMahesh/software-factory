@@ -119,8 +119,7 @@ class RuntimeExecutor(RunSinkMixin):
                 base = self._load_meta(container).get("base_commit") or run.base_commit
                 if not base:
                     return self._finish(run, fence, "interrupted", error="Saved workspace has no base commit")
-            eligible = ([run.issue.model_dump()] if run.issue else
-                        github.eligible_issues(task) if task.issue_labels and not recovering else None)
+            eligible = [run.issue.model_dump()] if run.issue else None
             stage_task_inputs(task, container, eligible_issues=eligible)
             meta = self._load_meta(container)
             meta.update(base_commit=base, branch=self._branch(run))

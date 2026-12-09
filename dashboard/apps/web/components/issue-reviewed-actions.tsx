@@ -134,7 +134,7 @@ export default function IssueReviewedActions() {
           </p>
           <p>{staleReason(session)}</p>
           <p className="text-xs text-muted">
-            Run Verify Issue again and review new findings before closing or
+            Run Review issue again and review new findings before closing or
             updating this Issue.
           </p>
         </div>

@@ -182,6 +182,9 @@ class RunContainer:
                     self._mount(self.state / relative, destination) + ",readonly",
                 )
             )
+        opencode_env = self.state / "opencode.env"
+        if opencode_env.is_file():
+            args.extend(("--env-file", str(opencode_env)))
         args.extend(
             (
                 "--entrypoint",

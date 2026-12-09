@@ -124,18 +124,18 @@ def _runtime_settings(service, repo: str) -> Task:
     task = service.store.automations.repository_task(repo)
     if task is None:
         raise ImplementationBlocked(
-            "Save automation settings for this repository before implementing an Issue"
+            "Save repository settings for this repository before implementing an Issue"
         )
     if not task.readiness.ready or not task.image_digest:
         detail = (task.readiness.detail or "the runtime has not been checked").strip()
         raise ImplementationBlocked(
-            "The repository automation runtime is not ready: "
-            f"{detail}. Run the repository runtime check and try again"
+            "The repository runtime is not ready: "
+            f"{detail}. Check the repository runtime and try again"
         )
     if not task.required_checks:
         raise ImplementationBlocked(
-            "Repository automation settings declare no required checks. Add at least "
-            "one required verification command in Repository settings before "
+            "Repository settings declare no required checks. Add at least one "
+            "required verification command in Repository settings before "
             "implementing an Issue; the agent's own verification commands are not used."
         )
     return task

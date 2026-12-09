@@ -87,7 +87,7 @@ export const PROVIDER_UI_DATA = {
     tabLabel: "OpenCode",
     hostWide: true,
     quota: true,
-    automation: false,
+    automation: true,
   },
 } as const satisfies Record<ProviderId, ProviderUiData>;
 

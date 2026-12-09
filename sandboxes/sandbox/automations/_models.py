@@ -10,7 +10,7 @@ import re
 from typing import Any, Literal, get_args
 from pydantic import BaseModel, Field, field_validator, model_validator
 
-Provider = Literal["codex", "claude", "antigravity"]
+Provider = Literal["codex", "claude", "antigravity", "opencode"]
 RunStatus = Literal[
     "queued",
     "preparing",
@@ -205,6 +205,88 @@ class Readiness(BaseModel):
     checks: list[dict[str, Any]] = Field(default_factory=list)
 
 
+class RepositorySettings(BaseModel):
+    """Repository-wide execution configuration shared by Issue work and Saved tasks.
+
+    It reuses the immutable Task revision storage the host runtime already
+    snapshots, but it is not runnable or schedulable and is never listed with
+    Saved tasks.
+    """
+    repo: str
+    revision: int = 1
+    branch: str | None = None
+    dockerfile: str = ""
+    required_tools: list[ToolRequirement] = Field(default_factory=list)
+    required_checks: list[list[str]] = Field(default_factory=list)
+    deadline_minutes: int = Field(default=90, ge=1, le=1440)
+    models: list[ModelSelection] = Field(default_factory=list)
+    orchestrator: ModelSelection | None = None
+    subagent: ModelSelection | None = None
+    image_digest: str | None = None
+    readiness: Readiness = Field(default_factory=Readiness)
+    updated_at: str = Field(default_factory=now_iso)
+
+    @field_validator("required_checks")
+    @classmethod
+    def validate_required_checks(cls, value: list[list[str]]) -> list[list[str]]:
+        return _validate_required_checks(value)
+
+    @model_validator(mode="after")
+    def role_selections_together(self):
+        if (self.orchestrator is None) != (self.subagent is None):
+            raise ValueError("Orchestrator and Subagent models must be configured together")
+        return self
+
+
+class RepositorySettingsUpdate(BaseModel):
+    repo: str
+    branch: str | None = None
+    dockerfile: str = ""
+    required_tools: list[ToolRequirement] = Field(default_factory=list)
+    required_checks: list[list[str]] = Field(default_factory=list)
+    deadline_minutes: int = Field(default=90, ge=1, le=1440)
+    models: list[ModelSelection] = Field(default_factory=list)
+    orchestrator: ModelSelection | None = None
+    subagent: ModelSelection | None = None
+
+    @field_validator("required_checks")
+    @classmethod
+    def validate_required_checks(cls, value: list[list[str]]) -> list[list[str]]:
+        return _validate_required_checks(value)
+
+    @model_validator(mode="after")
+    def role_selections_together(self):
+        if (self.orchestrator is None) != (self.subagent is None):
+            raise ValueError("Orchestrator and Subagent models must be configured together")
+        return self
+
+
+def repository_settings_from_task(task: Task) -> RepositorySettings:
+    """Project the hidden revision record onto the public repository configuration."""
+    return RepositorySettings(
+        repo=task.repo, revision=task.revision, branch=task.branch,
+        dockerfile=task.dockerfile, required_tools=task.required_tools,
+        required_checks=task.required_checks, deadline_minutes=task.deadline_minutes,
+        models=task.models, orchestrator=task.orchestrator, subagent=task.subagent,
+        image_digest=task.image_digest, readiness=task.readiness, updated_at=task.updated_at,
+    )
+
+
+def repository_settings_task(settings: RepositorySettings, *, task_id: str,
+                             prompt: str = "", files: dict[str, str] | None = None) -> Task:
+    """Build the immutable snapshot the existing host runtime executes."""
+    return Task(
+        id=task_id, revision=settings.revision,
+        name=f"{settings.repo} repository settings", repo=settings.repo,
+        branch=settings.branch, prompt=prompt, files=files or {},
+        dockerfile=settings.dockerfile, required_tools=settings.required_tools,
+        required_checks=settings.required_checks, image_digest=settings.image_digest,
+        readiness=settings.readiness, deadline_minutes=settings.deadline_minutes,
+        models=settings.models, orchestrator=settings.orchestrator,
+        subagent=settings.subagent, updated_at=settings.updated_at,
+    )
+
+
 class Task(BaseModel):
     id: str
     revision: int = 1
@@ -318,6 +400,19 @@ class DependencyEdge(BaseModel):
     in_cycle: bool = False
 
 
+class IssueSummary(BaseModel):
+    """One open Issue in the retained snapshot shared by List and Dependencies."""
+    number: int
+    title: str
+    state: str = "open"
+    labels: list[str] = Field(default_factory=list)
+    updated_at: str = ""
+    url: str = ""
+    ready: bool = False
+    blocked: bool = False
+    in_cycle: bool = False
+
+
 class IssueDependencyGraph(BaseModel):
     repo: str
     nodes: list[DependencyNode] = Field(default_factory=list)
@@ -325,6 +420,7 @@ class IssueDependencyGraph(BaseModel):
     cycles: list[list[str]] = Field(default_factory=list)
     mermaid: str = ""
     open_issues: int = 0
+    issues: list[IssueSummary] = Field(default_factory=list)
     refreshed_at: str = Field(default_factory=now_iso)
 
 

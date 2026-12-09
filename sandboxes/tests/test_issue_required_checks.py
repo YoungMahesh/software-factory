@@ -107,3 +107,35 @@ def test_missing_declared_checks_fails_the_publication_gate(tmp_path):
     assert "declare no required checks" in store.get_run(run.id).error
     assert server.pulls == []
     assert server.comments == []
+
+
+from test_automation_executor import (  # noqa: E402
+    BASE as EXECUTOR_BASE,
+    Container as ExecutorContainer,
+    Credentials as ExecutorCredentials,
+    GitHub as ExecutorGitHub,
+    executor as executor_plain,
+    projection as executor_projection,
+    run as executor_run,
+    task as executor_task,
+)
+
+
+def test_saved_task_declared_checks_are_repository_owned_and_ignore_agent_commands(tmp_path):
+    value, container = executor_plain(), ExecutorContainer([executor_projection("completed", text='{"decision":"implement","summary":"Done","verification_commands":[["agent-check"]]}')])
+    github = ExecutorGitHub()
+    value._save_meta = lambda *_args: None
+    value._load_meta = lambda *_args: {"attempts": []}
+    value._persist = lambda *_args, **_kwargs: None
+    value._check = lambda *_args: None
+    value._quiesce = lambda *_args: None
+    value._bundle = lambda *_args: tmp_path / "bundle"
+    configured = executor_task().model_copy(update={"required_checks": [["repo-check"]]})
+
+    outcome = value._complete(configured, executor_run(), 7, container, ExecutorCredentials(), github,
+                              EXECUTOR_BASE, container.projections[0], "t3-1")
+
+    assert outcome["status"] == "completed"
+    assert github.calls == 1
+    assert ("stage", ["repo-check"]) in container.calls
+    assert ("stage", ["agent-check"]) not in container.calls

@@ -4,6 +4,7 @@ import { createElement } from "react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { AUTOMATION_TIMEZONE } from "@dashboard/types";
 import AutomationsPage from "@/components/automations-page";
+import AutomationRunsPage from "@/app/automations/runs/page";
 import { createDashboard } from "@/lib/dashboard";
 import {
   addAutomationModel,
@@ -70,6 +71,45 @@ describe("Automations module", () => {
       ["codex", "host-1", true],
       ["antigravity", "agy-1", true],
     ]);
+  });
+
+  it("offers the saved OpenCode Go Sign-in and its variant choices without exposing the key", async () => {
+    const opencodeModel = {
+      provider: "opencode" as const,
+      model: "opencode-go/deepseek-v4.1-flash",
+      label: "OpenCode Go · DeepSeek V4.1 Flash 1017",
+      option_key: "variant" as const,
+      options: ["low", "high", "max"],
+      default_option: "high",
+    };
+    const request = vi.fn(async (url: string) => {
+      if (url === "/api/automations") {
+        return response({ tasks: [], runs: [], models: [opencodeModel] });
+      }
+      if (url === "/api/opencode-admin") {
+        return response({
+          sign_in: {
+            status: "signed_in",
+            key_hint: "…1234",
+            checked_at: "2026-12-07T00:00:00Z",
+            detail: null,
+          },
+        });
+      }
+      if (url === "/api/host-sign-ins") return response({ sign_ins: [] });
+      if (url === "/api/automations/credentials") return response({ credentials: [] });
+      return response({ accounts: [] });
+    });
+    const automations = createAutomations({ request: request as typeof fetch });
+    await automations.load();
+
+    expect(automations.snapshot().models).toEqual([opencodeModel]);
+    const opencode = automations.snapshot().signIns.find(
+      (signIn) => signIn.provider === "opencode",
+    );
+    expect(opencode).toMatchObject({ id: "opencode", ready: true, name: "OpenCode Go (…1234)" });
+    expect(JSON.stringify(automations.snapshot())).not.toContain("sk-");
+    expect(request).toHaveBeenCalledWith("/api/opencode-admin", expect.anything());
   });
 
   it("scopes polling to /automations and refreshes immediately after mutations even during a poll", async () => {
@@ -276,13 +316,12 @@ describe("Automations page", () => {
     }
   });
 
-  it("loads supporting files, checks, skill, and issue labels for the initially selected task", () => {
+  it("loads supporting files, checks, and skill for the initially selected task", () => {
     const configured = {
       ...task,
       files: { "review/SKILL.md": "Preserved task instructions" },
       required_tools: [{ name: "git", command: ["git", "--version"] }],
       required_checks: [["pytest", "-q"]],
-      issue_labels: ["automation-filter"],
     };
     const html = renderWithDashboard(
       createElement(AutomationsPage),
@@ -292,9 +331,34 @@ describe("Automations page", () => {
     expect(html).toContain("Preserved task instructions");
     expect(html).toContain("--version");
     expect(html).toContain("pytest");
-    expect(html).toContain("automation-filter");
     expect(html).toContain("Invoked skill");
     expect(html).not.toContain("claudeAgent");
+  });
+
+  it("lists saved Runs history with links to the Issue and optional run canvas", () => {
+    const run = {
+      id: "run-1",
+      task_id: "task-1",
+      task_revision: 1,
+      source: "manual",
+      status: "completed",
+      summary: "Published the reviewed implementation.",
+      issue: { repo: "org/repo", number: 12, title: "Add Issues" },
+      started_at: "2026-12-07T04:00:00Z",
+      pr_url: "https://github.com/org/repo/pull/30",
+    };
+    const html = renderWithDashboard(
+      createElement(AutomationRunsPage),
+      createDashboard({ initial: { automations: { runs: [run] } } }),
+    );
+
+    expect(html).toContain("Runs");
+    expect(html).toContain("#12 Add Issues");
+    expect(html).toContain("Completed");
+    expect(html).toContain("Published the reviewed implementation.");
+    expect(html).toContain('href="/automations/issues/12?repo=org%2Frepo"');
+    expect(html).toContain('href="/automations/runs/run-1"');
+    expect(html).toContain('href="https://github.com/org/repo/pull/30"');
   });
 
   it("renders task creation, provider options, next run time, and empty history without pretending tasks are ready", () => {
@@ -302,7 +366,7 @@ describe("Automations page", () => {
       createElement(AutomationsPage),
       createDashboard({ initial: { automations: { tasks: [{ ...task, enabled: true }], runs: [], models: MODELS, nextRuns: { "task-1": "2026-12-04T09:00:00+05:30" } } } }),
     );
-    expect(html).toContain("Daily Factory Host tasks run at the saved time in Asia/Kolkata.");
+    expect(html).toContain("Reusable manual and scheduled work.");
     expect(html).toContain("org/repo · 09:00 IST · r2");
     expect(html).toContain("Daily time (Asia/Kolkata)");
     expect(html).toContain("Check / Rebuild");
@@ -328,7 +392,7 @@ describe("Automations page", () => {
         },
       }),
     );
-    expect(html).toContain("Daily Factory Host tasks run at the saved time in UTC.");
+    expect(html).toContain("Reusable manual and scheduled work.");
     expect(html).toContain("org/repo · 09:00 UTC · r2");
     expect(html).toContain("Daily time (UTC)");
     expect(html).toContain("Next run:");

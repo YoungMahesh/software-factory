@@ -6,7 +6,13 @@ import re
 from typing import Any, Iterable
 from urllib.parse import quote
 
-from ._models import Blocker, DependencyEdge, DependencyNode, IssueDependencyGraph
+from ._models import (
+    Blocker,
+    DependencyEdge,
+    DependencyNode,
+    IssueDependencyGraph,
+    IssueSummary,
+)
 
 _ISSUE_URL = re.compile(
     r"^https?://(?:www\.)?github\.com/([^/]+)/([^/]+)/issues/(\d+)(?:[/?#].*)?$", re.I
@@ -95,6 +101,33 @@ def build_issue_graph(
         edges.values(), key=lambda edge: (edge.blocker, edge.dependent)
     )
     cycles = _cycles(nodes, ordered_edges)
+    summaries = sorted(
+        (
+            IssueSummary(
+                number=row["number"],
+                title=str(row.get("title") or ""),
+                state=str(row.get("state") or "open"),
+                labels=[
+                    str(item.get("name", ""))
+                    for item in row.get("labels", [])
+                    if isinstance(item, dict)
+                ],
+                updated_at=str(row.get("updated_at") or ""),
+                url=issue_url(repo, row["number"]),
+                ready="ready-for-agent"
+                in {
+                    str(item.get("name", ""))
+                    for item in row.get("labels", [])
+                    if isinstance(item, dict)
+                },
+                blocked=nodes[issue_key(repo, row["number"])].blocked,
+                in_cycle=nodes[issue_key(repo, row["number"])].in_cycle,
+            )
+            for row in rows
+        ),
+        key=lambda issue: (issue.updated_at, issue.number),
+        reverse=True,
+    )
     return IssueDependencyGraph(
         repo=repo,
         nodes=ordered,
@@ -102,6 +135,7 @@ def build_issue_graph(
         cycles=cycles,
         mermaid=_mermaid(repo, ordered, ordered_edges),
         open_issues=len(rows),
+        issues=summaries,
         refreshed_at=refreshed_at,
     )
 

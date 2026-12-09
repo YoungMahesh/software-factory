@@ -147,7 +147,7 @@ A Filesystem Snapshot covers the whole sandbox's root filesystem, including all 
 
 ## Issue verification workspace
 
-Every Issue Dependency Graph node opens the internal Issue Workspace at `/automations/issues/<number>?repo=<owner/name>`. It reads one Issue independently of the Automation Inbox and the retained graph, records a durable Issue Verification Session against the latest remote `main`, accepts yes/custom answer rounds and operator questions, applies reviewed Close/Update payloads behind freshness guards, and dispatches an explicitly authorized implementation Automation Run with run-scoped Orchestrator and Subagent Models. The operator workflow is documented in the [Issue verification workspace guide](issue-workspace.md); the architectural decision is [ADR 0170](../adr/0170-issue-verification-sessions-precede-reviewed-actions.md).
+Every Issue Dependency Graph node opens the internal Issue Workspace at `/automations/issues/<number>?repo=<owner/name>`. It reads one Issue independently of the retained Issues snapshot, records a durable Issue Verification Session against the latest remote `main`, accepts yes/custom answer rounds and operator questions, applies reviewed Close/Update payloads behind freshness guards, and dispatches an explicitly authorized implementation Automation Run with run-scoped Orchestrator and Subagent Models. The operator workflow is documented in the [Issue verification workspace guide](issue-workspace.md); the architectural decision is [ADR 0170](../adr/0170-issue-verification-sessions-precede-reviewed-actions.md).
 
 ## API routes
 
@@ -221,10 +221,10 @@ The API retains its existing `/api/apps` routes and `app_id` fields for Builder 
 | `GET` | `/api/models` | Basic | Available builder provider/model choices |
 | `GET` | `/api/github/repos` | Basic | Return persisted Repository Catalog from SQLite `factory.db` |
 | `POST` | `/api/github/repos/refresh` | Basic | Manually refresh Repository Catalog from GitHub |
-| `GET` | `/api/automation-issues` | Basic | Explicitly fetch one page of open `ready-for-agent` Issues for one catalog `repo`, with specifications, recorded blockers, and Factory execution status; optional `cursor` continues the list |
-| `POST` | `/api/automation-issues/run` | Basic | Revalidate the selected `repo`/`number` and reviewed `fingerprint`; return queued work, an updated specification requiring review, a blocker, or existing run/PR without duplicate execution |
-| `GET` | `/api/automation-issue-graph` | Basic | Read the retained per-repository Issue dependency graph and refresh timestamp from Factory state without contacting GitHub |
-| `POST` | `/api/automation-issue-graph/refresh` | Basic | Fetch every open Issue and its direct blockers, then atomically replace the saved graph; an incomplete fetch keeps the previous snapshot |
+| `GET` | `/api/automation-issue-snapshot` | Basic | Read the retained per-repository Issues snapshot (List summaries, dependency nodes, cycles, refresh timestamp) from Factory state without contacting GitHub |
+| `POST` | `/api/automation-issue-snapshot/refresh` | Basic | Fetch every open Issue and its direct blockers, then atomically replace the one complete Issues snapshot; an incomplete fetch keeps the previous snapshot |
+| `GET` | `/api/automation-issue-graph` | Basic | Transitional alias that reads the same retained Issues snapshot and returns its graph fields |
+| `POST` | `/api/automation-issue-graph/refresh` | Basic | Transitional alias that refreshes the same Issues snapshot |
 | `GET` | `/api/issue-workspace/issue` | Basic | Read one open or closed Issue by catalog `repo` and `number`, independent of `ready-for-agent` and the retained graph; returns labels, full Markdown body, blocked-by/blocking context, fingerprint, and fetch time, with a useful `404` or `403` detail |
 | `POST` | `/api/issue-workspace/sessions` | Basic | Body `{repo, number, model}`. Return the blocking Issue Verification Session, or create a new session when the latest is ready, failed, paused, or cancelled: validate the catalog repository and the selected Provider/model/Sign-in, record the Issue version, and queue latest-main analysis; analysis never edits GitHub or opens a PR |
 | `GET` | `/api/issue-workspace/sessions` | Basic | Return the latest verification session for `repo` and `number`, or `null`, from Factory state without contacting GitHub or T3 |
@@ -234,8 +234,9 @@ The API retains its existing `/api/apps` routes and `app_id` fields for Builder 
 | `POST` | `/api/issue-workspace/sessions/{session_id}/implement` | Basic | Body `{orchestrator, subagent, brief?}`. Explicitly authorize one implementation Automation Run after ready findings: validate both model/Sign-in selections, re-read the open Issue, require the reviewed fingerprint and remote main commit, verify blockers and repository runtime readiness, honour the atomic Issue claim and open-PR guard, persist the reviewed brief and verification context, and link the run to the session without requiring `ready-for-agent` |
 | `GET` | `/api/issue-workspace/sessions/{session_id}` | Basic | Read one durable session: state, recorded Issue version, main commit and verification time, model, findings/evidence, every question round and answer, operator questions, reviewed action payloads and stale reason, durable action receipts, linked implementation run, runtime identity, errors, and timestamps; never secrets |
 | `GET` | `/api/issue-workspace/sessions/{session_id}/progress` | Basic | Read the session plus its linked implementation run: status, timestamps, error, summary, PR link, pending inputs, logs, orchestration projection, and publication receipt from Factory state without contacting GitHub or T3; a status read failure is reported separately from a confirmed run failure |
-| `GET` | `/api/automation-repository-settings` | Basic | Read the saved execution task for `repo` from Factory state without fetching GitHub Issues |
-| `PUT` | `/api/automation-repository-settings` | Basic | Save the repository's versioned execution task without enabling a schedule or starting a run |
+| `GET` | `/api/automation-repository-settings` | Basic | Read the shared repository execution settings for `repo` without fetching GitHub Issues |
+| `PUT` | `/api/automation-repository-settings` | Basic | Save the shared repository settings without creating a runnable task, schedule, or run |
+| `POST` | `/api/automation-repository-settings/check` | Basic | Queue a host runtime check for the repository settings revision and return the queued readiness |
 | `GET` | `/api/automations` | Basic | List Automation Tasks and recent runs |
 | `POST` | `/api/automations` | Basic or repository-scoped Automation credential | Register a task for an allowed catalog repository; a sandbox credential can register only within its repository scope |
 | `GET` | `/api/automations/{task_id}` | Basic | Read an Automation Task and its readiness report |

@@ -1,6 +1,6 @@
 # Manually Refreshed Issue Dependency Graph
 
-**Status**: Accepted; implementation delivered; live GitHub dependency verification pending. Extended by [ADR 0170](0170-issue-verification-sessions-precede-reviewed-actions.md) for internal issue-page navigation; the retained, manually refreshed snapshot contract is unchanged.
+**Status**: Accepted; implementation delivered; live GitHub dependency verification pending. Extended by [ADR 0176](0176-one-issues-browser-and-shared-repository-settings.md): List and Dependencies share this one retained snapshot, with the same manual refresh contract. Extended by [ADR 0170](0170-issue-verification-sessions-precede-reviewed-actions.md) for internal issue-page navigation; the retained, manually refreshed snapshot contract is unchanged.
 
 Extends [ADR 0160](0160-manually-selected-github-issues-drive-automation-runs.md). The Automation Inbox exposes only open Issues labeled `ready-for-agent`, so it cannot by itself show the repository's complete open-issue dependency picture. Automations will also show an Issue Dependency Graph as a rendered Mermaid diagram.
 
@@ -35,3 +35,7 @@ Extends [ADR 0160](0160-manually-selected-github-issues-drive-automation-runs.md
 The Automation Inbox keeps its `ready-for-agent` filter and existing execution checks. The graph does not expand the Inbox or provide another Run action. PRs are not Issue nodes. Every open Issue in the selected repository contributes its direct blocking relationships, so chains among those Issues are visible without separately crawling them. Closed or external blockers provide direct context; the graph does not claim to have fetched those contextual Issues' own dependency lists. External nodes must identify their repository as well as their Issue number.
 
 A successful empty refresh replaces the old snapshot with the explicit no-open-Issues state. A failed initial refresh shows an error with no saved graph. After any later refresh failure, the graph and timestamp still describe the last successful refresh, not the failed attempt. Until another successful manual refresh, the diagram remains a historical view rather than a guarantee of current execution eligibility.
+
+## Amendment: one Issues snapshot (ADR 0176)
+
+[ADR 0176](0176-one-issues-browser-and-shared-repository-settings.md) makes the retained graph the **Dependencies** view of one **Issues snapshot** that also serves **List**. One **Refresh Issues** action replaces the complete snapshot; opening an Issue, changing views, or reviewing it never refreshes the snapshot. The failure behavior, manual refresh, independent timestamps, GitHub-owned relationships, and informational-only contract stay as decided above.

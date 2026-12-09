@@ -201,23 +201,37 @@ A tracked provisioning attempt to create or relaunch a Builder Workspace. Reconn
 ### Automations
 
 **Automation Task**:
-A reusable set of instructions for coding-agent work on a selected Target Repository, created and managed through the Factory Dashboard or registered from a Development Sandbox. Its lifetime is independent of the environment used to create it.
+A reusable set of instructions for coding-agent work on a selected Target Repository, created and managed through the Factory Dashboard or registered from a Development Sandbox. Its lifetime is independent of the environment used to create it. The dashboard calls this a **Saved task**; Issue implementation is not a Saved task.
+_Avoid_: Issue task, repository settings task
 
 **Automation Run**:
 One execution of an Automation Task, with its own progress and outcome. A run may use successive Provider and model selections when a selection exhausts its quota.
 
-**Automation Inbox**:
-The repository-scoped list of open GitHub Issues labeled `ready-for-agent`, offered to the operator for explicit selection and execution.
+**Issues browser**:
+The Factory Dashboard area at `/automations` for one Repository Catalog repository. Its **List** and **Dependencies** views render the same retained **Issues snapshot**; one explicit **Refresh Issues** action replaces that snapshot only after a complete GitHub read. Selecting an Issue opens its Issue Workspace; viewing or refreshing never starts work.
+_Avoid_: Automation Inbox, Issue inbox
+
+**Issues snapshot**:
+The durable per-repository record of every open GitHub Issue in one repository, its labels, readiness, and native blocking relationships, with a timestamp of the last successful refresh. A failed refresh keeps the previous complete snapshot and its timestamp.
+_Avoid_: Issue graph cache, Inbox page
 
 **Issue Dependency Graph**:
-The repository-scoped view of all open GitHub Issues and their blocking relationships, regardless of readiness labels. It informs the operator's work selection without authorizing execution.
+The **Dependencies** view of the Issues browser. It shows all open GitHub Issues and their blocking relationships, regardless of readiness labels, from the same retained Issues snapshot as List; it informs work selection without authorizing execution.
+
+**Repository Settings**:
+The shared per-repository execution configuration for Issue work and Saved tasks: base branch, runtime requirements and checked image readiness, required checks, execution deadline, and saved Provider/model/Sign-in defaults. It is not a runnable or schedulable task. Saved tasks may override it, and every run records its effective configuration.
+_Avoid_: Repository task, run settings task
 
 **Issue Workspace**:
-The internal Factory Dashboard page for one GitHub Issue at `/automations/issues/<number>?repo=<owner/name>`, showing its details, dependency context, Issue Verification Session, reviewed actions, and implementation progress. It is independent of the Automation Inbox and the retained Issue Dependency Graph.
+The internal Factory Dashboard page for one GitHub Issue at `/automations/issues/<number>?repo=<owner/name>`, showing its details, dependency context, Issue Verification Session, questions, reviewed actions, checks, and implementation progress. It is the one place to review or implement an Issue and reads live GitHub state independently of the retained Issues snapshot.
 _Avoid_: Inbox Issue, GitHub Issue view
 
+**Review issue**:
+The user-facing name of the Issue Workspace analysis step, backed by an **Issue Verification Session**. Reviewing examines the Issue against code; it never implements, edits GitHub, or opens a pull request.
+_Avoid_: Verify Issue, Verification run, Analysis run
+
 **Issue Verification Session**:
-The durable analysis of one recorded Issue Version against one recorded latest-main commit, with findings, evidence, question rounds, answers, operator questions, and reviewed proposals. It never implements, edits GitHub, or opens a pull request; implementation is a separate Automation Run started by explicit Implementation Authorization.
+The durable analysis of one recorded Issue Version against one recorded latest-main commit, with findings, evidence, question rounds, answers, operator questions, and reviewed proposals. It never implements, edits GitHub, or opens a pull request; implementation is a separate Automation Run started by explicit Implementation Authorization. The internal name stays precise in history and technical documentation.
 _Avoid_: Verification run, Analysis run (both imply an Automation Run)
 
 **Verification Round**:
@@ -237,7 +251,7 @@ The findings plus the exact Close explanation or Update title/body payload that 
 _Avoid_: Recommendation (the agent's `valid`, `close`, or `update` advice, not the reviewed payload)
 
 **Implementation Authorization**:
-The operator's explicit choice on an Issue Workspace to start one implementation Automation Run from a ready Issue Verification Session, with selected Orchestrator and Subagent Models chosen from supported model options and saved Sign-ins. The selections govern that run without changing the Orchestration Spec or Factory Settings defaults. Implementation Authorization replaces only the Automation Inbox's `ready-for-agent` requirement; the open-Issue, blocker, runtime, claim, active-run, and open-PR guards still apply.
+The operator's explicit choice on an Issue Workspace to start one implementation Automation Run from a ready Issue Verification Session, with selected Orchestrator and Subagent Models chosen from supported model options and saved Sign-ins. The selections govern that run without changing the Orchestration Spec or Factory Settings defaults. It is the only issue implementation authorization; `ready-for-agent` is a List filter and review aid, not a second path. The open-Issue, blocker, runtime, claim, active-run, and open-PR guards still apply.
 _Avoid_: `ready-for-agent` label, automatic implementation, unqualified approval
 
 **Awaiting Input**:

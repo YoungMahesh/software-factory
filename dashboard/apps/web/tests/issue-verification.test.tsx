@@ -181,7 +181,7 @@ describe("Issue verification panel", () => {
       }),
     );
 
-    expect(html).toContain("Verify Issue");
+    expect(html).toContain("Review issue");
     expect(html).toContain("Findings ready");
     expect(html).toContain("fingerprint-");
     expect(html).toContain("Dec 6, 2026");
@@ -191,7 +191,7 @@ describe("Issue verification panel", () => {
     expect(html).toContain("The endpoint still exists");
     expect(html).toContain("src/app.py:10-20");
     expect(html).toContain("The endpoint is still registered.");
-    expect(html).toContain("Verification completed");
+    expect(html).toContain("Review completed");
     expect(html).not.toContain("Custom Answer");
     expect(html).not.toContain(">Yes<");
   });
@@ -247,7 +247,7 @@ describe("Issue verification panel", () => {
     expect(html).toContain("Verify again");
   });
 
-  it("offers the selected model and an enabled Verify Issue button", () => {
+  it("offers the selected model and an enabled Review issue button", () => {
     const html = renderWithDashboard(
       <IssueWorkspacePage repo="org/repo" number={4} />,
       createDashboard({
@@ -258,10 +258,10 @@ describe("Issue verification panel", () => {
       }),
     );
 
-    expect(html).toContain('aria-label="Verification Provider"');
-    expect(html).toContain('aria-label="Verification Sign-in"');
-    expect(html).toContain('aria-label="Verification model"');
-    expect(html).toContain('aria-label="Verification reasoning"');
+    expect(html).toContain('aria-label="Review Provider"');
+    expect(html).toContain('aria-label="Review Sign-in"');
+    expect(html).toContain('aria-label="Review model"');
+    expect(html).toContain('aria-label="Review reasoning"');
     expect(html).toContain('value="sign-in-1"');
     expect(html).toContain('value="gpt-verification"');
     expect(html).not.toContain('disabled=""');

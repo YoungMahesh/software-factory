@@ -20,6 +20,18 @@ export interface DependencyEdge {
   in_cycle: boolean;
 }
 
+export interface DependencyIssue {
+  number: number;
+  title: string;
+  state: string;
+  labels: string[];
+  updated_at: string;
+  url: string;
+  ready: boolean;
+  blocked: boolean;
+  in_cycle: boolean;
+}
+
 export interface DependencyGraph {
   repo: string;
   nodes: DependencyNode[];
@@ -27,6 +39,7 @@ export interface DependencyGraph {
   cycles: string[][];
   mermaid: string;
   open_issues: number;
+  issues: DependencyIssue[];
   refreshed_at: string;
 }
 

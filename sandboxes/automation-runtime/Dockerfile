@@ -27,9 +27,13 @@ RUN curl -fsSL "https://github.com/pingdotgg/t3code/releases/download/v${T3_VERS
     && tar -xzf /tmp/t3.tar.gz -C /opt/t3 --strip-components=1 \
     && ln -s /opt/t3/t3 /usr/local/bin/t3 \
     && rm /tmp/t3.tar.gz
+RUN curl -fsSL https://opencode.ai/v2/install | HOME=/opt/opencode bash \
+    && ln -s /opt/opencode/.opencode/bin/opencode /usr/local/bin/opencode \
+    && chmod -R a+rX /opt/opencode
 RUN useradd --create-home --uid 10001 automation \
-    && mkdir -p /state/t3 /workspace \
-    && chown -R automation:automation /state /workspace
+    && mkdir -p /state/t3 /workspace /root/.config/opencode \
+    && chmod 0755 /root/.config/opencode \
+    && chown -R automation:automation /home/automation /state /workspace
 RUN mkdir -p /etc/codex /etc/claude-code
 COPY sandboxes/automation-runtime/control.mjs /opt/factory-runtime/control.mjs
 COPY sandboxes/shared/repo_bootstrap.py /usr/local/bin/repo-bootstrap

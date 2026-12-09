@@ -76,10 +76,11 @@ export function createAutomations(deps: AutomationDeps = {}, initial: Partial<Au
     loading = true;
     const id = ++seq;
     store.set({ loading: true });
-    const [data, host, agy, creds] = await Promise.allSettled([
+    const [data, host, agy, opencode, creds] = await Promise.allSettled([
       json<{ tasks: AutomationTask[]; runs: AutomationRun[]; next_runs?: Record<string, string | null>; timezone?: string; models?: AutomationModelChoice[] }>("/api/automations", { signal: own.signal }),
       json<{ sign_ins: Array<Omit<AutomationSignIn, "provider"> & { provider: "codex" | "claude" }> }>("/api/host-sign-ins", { signal: own.signal }),
       json<{ accounts: Array<{ id: string; name: string; signed_in: boolean; email?: string | null }> }>("/api/antigravity-admin", { signal: own.signal }),
+      json<{ sign_in: { status: string; key_hint?: string; detail?: string | null } | null }>("/api/opencode-admin", { signal: own.signal }),
       json<{ credentials?: RegistrationCredential[] }>("/api/automations/credentials", { signal: own.signal }),
     ]);
     if (id === seq && !own.signal.aborted && (!route || active)) {
@@ -111,11 +112,23 @@ export function createAutomations(deps: AutomationDeps = {}, initial: Partial<Au
           busy: false,
         })));
       }
+      if (opencode.status === "fulfilled" && opencode.value.sign_in) {
+        const saved = opencode.value.sign_in;
+        signIns.push({
+          id: "opencode",
+          name: saved.key_hint ? `OpenCode Go (${saved.key_hint})` : "OpenCode Go",
+          provider: "opencode",
+          ready: saved.status === "signed_in",
+          account: saved.key_hint ?? null,
+          busy: false,
+          detail: saved.detail ?? null,
+        });
+      }
       next.signIns = signIns;
       if (creds.status === "fulfilled") {
         next.credentials = creds.value.credentials ?? [];
       }
-      next.catalogError = [host, agy]
+      next.catalogError = [host, agy, opencode]
         .filter((x) => x.status === "rejected")
         .map((x) => msg((x as PromiseRejectedResult).reason))
         .join("; ");
