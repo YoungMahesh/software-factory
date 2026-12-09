@@ -492,12 +492,17 @@ modal-sandbox t3-usage import --volume t3code-usage-v2 --profile default --profi
 modal-sandbox t3-usage import --all-profiles --volume t3code-usage-v2
 modal-sandbox t3-usage import --from-dir /tmp/vol-a --from-dir /tmp/vol-b
 
+# Merge a preserved baseline and recovered directories into a verified archive:
+modal-sandbox t3-usage merge --baseline-dir /tmp/host-t3-usage --from-dir /tmp/vol-a --from-dir /tmp/vol-b --output /tmp/recovered-usage.tar.gz
+
 # Inspect, verify, compact deltas, prune, or back up/restore standalone:
 modal-sandbox t3-usage status
 modal-sandbox t3-usage verify --from-dir /tmp/vol-a --from-dir /tmp/vol-b
 modal-sandbox t3-usage compact
 modal-sandbox t3-usage prune --days 92
 ```
+
+`merge` writes no live state: it copies the baseline into temporary staging, imports the recovered directories with strict conflict detection, checks every token category and record count against the combined sources, repeats the import to prove totals do not change, and only then writes the archive. Ambiguous same-transcript histories stop before publication. Upload the resulting archive through **Restore T3 usage** or `modal-sandbox t3-usage restore`.
 
 ## Factory Host SSH Key and Credentials Check (`modal-sandbox host`, `modal-sandbox doctor`)
 

@@ -44,7 +44,7 @@ Existing jobs retain their bound configuration. Editing another stack's `.env` d
 
 ## Deployment behavior
 
-The combined Factory Backend/Dashboard job pins one full commit and ensures its GHCR images before entering maintenance. It closes new mutations, drains active requests and workers for up to 15 minutes, replaces Factory Backend over SSH, verifies its full commit, then replaces Factory Dashboard and verifies live health before reopening admission. Running Development Sandboxes remain independent.
+The combined Factory Backend/Dashboard job pins one full commit and ensures its GHCR images before entering maintenance. It closes new mutations, drains active requests and workers for up to 15 minutes, replaces Factory Backend over SSH, verifies its full commit, then replaces Factory Dashboard and verifies live health before reopening admission. After the dashboard is live, it also mints a short-lived writer token through the public URL, reads the public usage manifest with that Bearer token, and probes the upload authorization contract. A response from the dashboard login gate or any unexpected status fails the deployment, so a stale Caddy `/api/t3-usage/*` route cannot silently continue dropping sandbox uploads. Running Development Sandboxes remain independent.
 
 A drain timeout aborts before replacement. Backend replacement failure restores the previous image/configuration when possible. A dashboard failure after backend verification retains the verified backend and yields a `partial` outcome with **Retry Dashboard** at the same commit. Existing dashboard/backend compatibility requirements continue to apply.
 

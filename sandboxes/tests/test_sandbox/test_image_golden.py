@@ -29,6 +29,7 @@ GOLDEN_BASE_IMAGE_FILES = [
     ("scripts/create_app.py", "/usr/local/bin/create-app"),
     ("shared/t3_usage_sync.py", "/usr/local/bin/t3-usage-sync"),
     ("shared/t3_usage_layout.py", "/usr/local/bin/t3_usage_layout.py"),
+    ("shared/t3_usage_layout_strict.py", "/usr/local/bin/t3_usage_layout_strict.py"),
     ("shared/t3_usage_slim.py", "/usr/local/bin/t3_usage_slim.py"),
     ("shared/t3_usage_roots.py", "/usr/local/bin/t3_usage_roots.py"),
     ("shared/writing_model.py", "/usr/local/lib/factory/writing_model.py"),

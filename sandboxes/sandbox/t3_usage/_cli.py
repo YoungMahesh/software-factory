@@ -6,12 +6,15 @@ import argparse
 import json
 from pathlib import Path
 import sys
+import tempfile
 from typing import Sequence
 
 from sandbox.age_passphrase import NotDecryptable
 from sandbox.apps._sqlite_io import is_encrypted_backup
 from sandbox.state_cli import _default_db_path, _passphrase, _passphrase_options
 
+from ._archive import build_bundle_tar_gz
+from ._fs import atomic_write_bytes
 from ._migrate import (
     DEFAULT_USAGE_VOLUME,
     import_modal_volumes,
@@ -19,6 +22,7 @@ from ._migrate import (
     resolve_profile_volume_specs,
     verify_combined_usage,
 )
+from ._merge import merge_usage_dirs
 from ._store import T3UsageStore
 
 
@@ -51,6 +55,13 @@ def build_parser() -> argparse.ArgumentParser:
     ver = sub.add_parser("verify", help="Compare host T3 usage totals against source directories.")
     ver.add_argument("--state-dir", default=None, help="Factory Host data directory containing t3-usage/.")
     ver.add_argument("--from-dir", action="append", required=True, help="Exported usage directory to verify against.")
+
+    mrg = sub.add_parser("merge", help="Merge a baseline store and recovered sources into a verified archive.")
+    mrg.add_argument("--state-dir", default=None, help="Factory Host data directory used for temporary staging.")
+    mrg.add_argument("--baseline-dir", required=True, help="Current usage directory to preserve (t3-usage/ or its state root).")
+    mrg.add_argument("--from-dir", action="append", required=True, help="Recovered usage directory to merge (repeatable).")
+    mrg.add_argument("--output", required=True, help="Destination archive path (mode 0600).")
+    mrg.add_argument("--no-verify", action="store_true", help="Skip T3 totals, preservation, and repeat-import verification.")
 
     st = sub.add_parser("status", help="Inspect host T3 usage storage summary.")
     st.add_argument("--state-dir", default=None, help="Factory Host data directory containing t3-usage/.")
@@ -99,13 +110,33 @@ def main(argv: Sequence[str] | None = None) -> int:
         print(json.dumps(result, indent=2))
         return 1 if result.get("matched") is False else 0
 
+    if args.command == "merge":
+        state_root = Path(args.state_dir) if args.state_dir else _default_db_path(None).parent
+        state_root.mkdir(parents=True, exist_ok=True)
+        with tempfile.TemporaryDirectory(prefix="t3-usage-merge-", dir=str(state_root)) as tmp:
+            staging = Path(tmp) / "t3-usage"
+            result = merge_usage_dirs(
+                args.baseline_dir,
+                [Path(p) for p in args.from_dir],
+                staging,
+                verify=not args.no_verify,
+            )
+            if not args.no_verify and result.get("verified") is not True:
+                print(json.dumps(result, indent=2))
+                return 1
+            payload = build_bundle_tar_gz(staging)
+            atomic_write_bytes(Path(args.output), payload, mode=0o600)
+            result["archive"] = str(Path(args.output))
+            result["archive_bytes"] = len(payload)
+        print(json.dumps(result, indent=2))
+        return 0
+
     if args.command == "import":
         verify = not args.no_verify
         if args.from_dir:
             target = store.root
             if args.dry_run:
                 import shutil
-                import tempfile
 
                 with tempfile.TemporaryDirectory(prefix="t3-usage-dry-") as tmp:
                     dry_target = Path(tmp) / "t3-usage"

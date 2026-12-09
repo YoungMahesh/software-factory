@@ -18,8 +18,8 @@ from sandbox.profiles import get_client_for_profile, load_profiles_config
 from shared import t3_usage_layout, t3_usage_roots, t3_usage_slim
 
 from ._store import OPENCODE_NAME_RE, SQLITE_NAME_RE, T3UsageStore
+from ._verify import T3_BINARY, verify_combined_usage
 
-T3_BINARY = Path("/opt/t3/t3")
 DEFAULT_USAGE_VOLUME = "t3code-usage-v2"
 
 
@@ -229,7 +229,7 @@ def import_usage_dirs(
             converted = _maybe_convert_legacy_source(raw_src, legacy_root, idx)
             normalized_sources.append((label, converted))
 
-        for label, src in normalized_sources:
+        for _label, src in normalized_sources:
             src_cache = src / "cache"
             if src_cache.is_dir():
                 src_ver, _b, _d = t3_usage_layout._storage_version_and_base(src_cache)
@@ -238,6 +238,20 @@ def import_usage_dirs(
                 src_merged = t3_usage_layout._merged_storage(src_cache)
                 if isinstance(src_merged, dict) and src_merged.get("files") is not None:
                     caches_to_merge.append(t3_usage_roots.canonicalize(src_merged))
+
+        # Resolve the complete cache history before touching the target. A strict
+        # conflict must leave the destination untouched rather than choose by order.
+        canonical: dict[str, Any] | None = None
+        version = max_version or 2
+        if caches_to_merge:
+            merged_cache = t3_usage_layout._merge(caches_to_merge, strict=True)
+            version = merged_cache.get("version") or version
+            merged_cache["version"] = version
+            canonical = t3_usage_roots.canonicalize(merged_cache)
+
+        for label, src in normalized_sources:
+            src_cache = src / "cache"
+            if src_cache.is_dir():
                 _merge_rates(target_cache / "usage-model-rates.json", src_cache / "usage-model-rates.json")
 
             for db in _find_conversation_dbs(src):
@@ -273,12 +287,8 @@ def import_usage_dirs(
             delta.unlink(missing_ok=True)
 
         merged_files_count = 0
-        if caches_to_merge:
-            merged_cache = t3_usage_layout._merge(caches_to_merge)
-            ver = merged_cache.get("version") or max_version or 2
-            merged_cache["version"] = ver
-            canonical = t3_usage_roots.canonicalize(merged_cache)
-            t3_usage_layout._atomic_json(target_cache / f"usage-scan-cache-v{ver}.json", canonical)
+        if canonical is not None:
+            t3_usage_layout._atomic_json(target_cache / f"usage-scan-cache-v{version}.json", canonical)
             merged_files_count = len(canonical.get("files") or {})
 
         (target / t3_usage_layout.MARKER).write_text(
@@ -365,69 +375,3 @@ def resolve_profile_volume_specs(
         else:
             pairs.append((None, vol.strip()))
     return pairs
-
-
-def _query_totals_for_dir(usage_dir: Path, *, with_transcripts: bool) -> dict[str, dict[tuple[str, str, str], dict[str, Any]]]:
-    from scripts import t3_usage_harness, t3_usage_volume_migrate
-
-    has_default, has_profile = t3_usage_volume_migrate._cache_mode_flags(usage_dir)
-    modes = [m for m, enabled in ((False, has_default), (True, has_profile)) if enabled] or [False]
-    results: dict[str, dict[tuple[str, str, str], dict[str, Any]]] = {}
-    with tempfile.TemporaryDirectory(prefix="t3-usage-check-") as tmp:
-        scratch = Path(tmp)
-        for profile_mode in modes:
-            label = "profile" if profile_mode else "default"
-            totals = t3_usage_volume_migrate._query_volume(
-                usage_dir,
-                scratch,
-                with_transcripts=with_transcripts,
-                profile_mode=profile_mode,
-                has_profile=has_profile,
-            )
-            if not totals and (usage_dir / "conversations").is_dir():
-                summary = t3_usage_harness.usage_totals(
-                    cache_source=t3_usage_volume_migrate._prepare_merged_cache_dir(usage_dir, scratch),
-                    env_overrides={
-                        "ANTIGRAVITY_DATA_DIR": str(usage_dir / "conversations"),
-                        "OPENCODE_DATA_DIR": str(usage_dir / "opencode"),
-                    },
-                )
-                totals = t3_usage_harness.provider_model_day_totals(summary)
-            results[label] = totals
-    return results
-
-
-def verify_combined_usage(source_dirs: Sequence[Path], target_dir: Path) -> dict[str, Any]:
-    """Checks target `(provider, model, day)` totals against combined imported source totals."""
-    if not T3_BINARY.is_file():
-        return {"skipped": True, "reason": f"{T3_BINARY} not installed", "matched": None}
-
-    with tempfile.TemporaryDirectory(prefix="t3-verify-src-") as tmp:
-        expected_dir = Path(tmp) / "expected"
-        import_usage_dirs(source_dirs, expected_dir, verify=False)
-        expected_by_mode = _query_totals_for_dir(expected_dir, with_transcripts=True)
-    actual_by_mode = _query_totals_for_dir(target_dir, with_transcripts=False)
-
-    mismatches: list[dict[str, Any]] = []
-    modes_checked: dict[str, Any] = {}
-    for mode, expected in expected_by_mode.items():
-        actual = actual_by_mode.get(mode, {})
-        mode_missing = []
-        for key, exp_vals in sorted(expected.items()):
-            act_vals = actual.get(key)
-            if act_vals is None:
-                mode_missing.append({"key": list(key), "expected": exp_vals, "actual": None})
-                continue
-            for metric in ("input", "output", "cachedInput", "reasoning", "totalTokens"):
-                if metric in exp_vals and int(act_vals.get(metric, 0)) < int(exp_vals.get(metric, 0)):
-                    mode_missing.append({"key": list(key), "expected": exp_vals, "actual": act_vals})
-                    break
-        mismatches.extend(mode_missing)
-        modes_checked[mode] = {"expected_keys": len(expected), "actual_keys": len(actual)}
-
-    return {
-        "skipped": False,
-        "matched": len(mismatches) == 0,
-        "modes": modes_checked,
-        "mismatches": mismatches[:25],
-    }
