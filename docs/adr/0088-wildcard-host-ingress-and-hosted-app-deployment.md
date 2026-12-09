@@ -54,5 +54,6 @@ The operator removed the local-folder mode of `deploy-app` (decision 5), the mod
 - `deploy-app` deploys from GitHub only (`--repo` and `--branch`) and no longer accepts a directory.
 - `create-app --deploy` deploys only a repository that was pushed (`--github` or `--cloud`) and fails with a clear message otherwise.
 - Rolling back means deploying an earlier branch; there is no local checkout to redeploy.
+- A host directory that the removed mode created has no `.git`. The next GitHub deploy adopts it when the ownership record, or the container's compose labels, prove it belongs to the same app: the repository is cloned beside it, `.env` and `.certs/` are carried over, and the old directory is kept as `<dir>.before-git-adoption` (never deleted; the operator removes it once the app is healthy). A non-git directory without that proof is refused untouched.
 
 The code change and the documents that describe the removal (`docs/guides/applications.md`, `docs/guides/cli.md`, `docs/reference/environment.md` and `readme.md`) are complete.
