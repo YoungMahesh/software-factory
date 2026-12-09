@@ -21,6 +21,7 @@ from sandbox.projects._gate import run_command
 from sandbox.projects._github import get_default_branch_revision
 from sandbox.projects._manifest import ProjectManifestStore, validate_repo_name
 from sandbox.projects._receipts import InventoryReceiptStore
+from sandbox.projects._redact import scrub
 from sandbox.projects._registry import load_registry
 from sandbox.projects._sandbox_guard import inside_sandbox
 from sandbox.projects._verify import VerifyDeps, verify_project
@@ -73,7 +74,7 @@ def check_deploy_environment(
         try:
             staging_reader(CentralConfigStore(owner, token), repo)
         except Exception as exc:  # noqa: BLE001 - preserve the reader's value-free diagnosis
-            raise VerifyFailure("preflight", str(exc)) from None
+            raise VerifyFailure("preflight", scrub(str(exc), (token,))) from None
 
 
 def build_deps(owner: str, repo: str, token: str) -> VerifyDeps:
