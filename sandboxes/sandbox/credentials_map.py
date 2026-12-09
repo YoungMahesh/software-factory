@@ -51,7 +51,7 @@ CREDENTIALS: tuple[Credential, ...] = (
         names=("RESOURCE_PLANE_SSH_HOST", "DEPLOYMENT_HOST_SSH_HOST"),
         purpose="Hostname or IP that `modal-sandbox infra`, `deploy-app` and `projects verify` SSH to.",
         location="Factory-root `.env`; copied into the Deployment Backend's protected configuration snapshot.",
-        holders="Operator machine and Factory Host. Never a project sandbox.",
+        holders="Operator machine, Factory Host and factory-repository sandboxes. Never a project sandbox.",
         problem_when_missing=True,
     ),
     Credential(
@@ -59,7 +59,7 @@ CREDENTIALS: tuple[Credential, ...] = (
         names=("RESOURCE_PLANE_SSH_USER", "DEPLOYMENT_HOST_SSH_USER"),
         purpose="SSH user for Factory Host commands.",
         location="Factory-root `.env`; defaults to `root`.",
-        holders="Operator machine and Factory Host. Never a project sandbox.",
+        holders="Operator machine, Factory Host and factory-repository sandboxes. Never a project sandbox.",
         default="root",
     ),
     Credential(
@@ -67,7 +67,7 @@ CREDENTIALS: tuple[Credential, ...] = (
         names=("RESOURCE_PLANE_SSH_PORT", "DEPLOYMENT_HOST_SSH_PORT"),
         purpose="SSH port for Factory Host commands.",
         location="Factory-root `.env`; defaults to `22`.",
-        holders="Operator machine and Factory Host. Never a project sandbox.",
+        holders="Operator machine, Factory Host and factory-repository sandboxes. Never a project sandbox.",
         default="22",
     ),
     Credential(
@@ -81,7 +81,7 @@ CREDENTIALS: tuple[Credential, ...] = (
         "material a Deployment Backend worker reads.",
         location="Factory-root `.env` for the path, normally `.secrets/resource_plane_ssh`; key material only in "
         "the Deployment Backend's protected configuration snapshot.",
-        holders="Operator machine and Factory Host deployment workers. Never a project sandbox.",
+        holders="Operator machine, Factory Host deployment workers and factory-repository sandboxes. Never a project sandbox.",
         problem_when_missing=True,
     ),
     Credential(
@@ -90,7 +90,7 @@ CREDENTIALS: tuple[Credential, ...] = (
         purpose="Public host key checked strictly on every SSH command; pin it once.",
         location="Central Config Store at `factory-host/known_hosts`; copied to "
         "`~/.config/software-factory/known_hosts`.",
-        holders="Public key only; every machine that runs SSH commands to the Factory Host.",
+        holders="Public key only; every machine and factory-repository sandbox that runs SSH commands to the Factory Host.",
         check="host-key",
     ),
     Credential(
