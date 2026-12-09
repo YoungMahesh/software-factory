@@ -3,15 +3,18 @@
 from __future__ import annotations
 
 import subprocess
-from types import SimpleNamespace
 
 import pytest
 
+from sandbox.app_scaffolder import AppScaffoldResult, CloudWiringOptions
 from sandbox.app_scaffolder._cloud import (
     GitHubPushResult,
     ensure_github_repo_and_push_details,
     wire_cloud_resources,
 )
+from sandbox.app_scaffolder._features import AdoptedFeature
+from sandbox.app_scaffolder._release import TemplateRelease
+from sandbox.app_scaffolder._verification import AppTemplateVerification
 from sandbox.config_store import ConfigStoreError, StoredCommit, StoredFile
 from sandbox.projects import InventoryReceipt, ProjectManifestStore, parse_manifest
 from sandbox.projects._cli import main as projects_main
@@ -41,13 +44,42 @@ ENTRIES = {
 }
 
 
-def test_new_github_repository_enrollment_writes_one_verified_entry_per_adopted_feature(tmp_path):
+def _scaffold_result(tmp_path, *features, release=True):
+    return AppScaffoldResult(
+        project_name="demo",
+        project_dir=tmp_path / "demo",
+        mobile_app=False,
+        db=True,
+        auth=False,
+        skills=False,
+        installed_deps=True,
+        git_initialized=True,
+        git_committed=True,
+        reused_existing_git=False,
+        template_dir=tmp_path,
+        template_release=TemplateRelease("2.0.0", "app-template/v2.0.0", "c" * 40, "d" * 64) if release else None,
+        template_release_error=None,
+        git_commit="a" * 40,
+        git_branch="main",
+        features=tuple(AdoptedFeature(feature, "1.0.0") for feature in features),
+    )
+
+
+def test_new_github_repository_enrollment_writes_one_verified_entry_per_adopted_feature(
+    tmp_path,
+):
     remote = MemoryStore()
     result = record_scaffold_project(
-        owner="factory-org", config_owner="factory-org", token="token", repo="new-app", created=True,
+        owner="factory-org",
+        config_owner="factory-org",
+        token="token",
+        repo="new-app",
+        created=True,
         feature_entries=ENTRIES,
-        project_commit="a" * 40, default_branch="main",
-        manifest_store=ProjectManifestStore(remote), receipt_store=InventoryReceiptStore(tmp_path),
+        project_commit="a" * 40,
+        default_branch="main",
+        manifest_store=ProjectManifestStore(remote),
+        receipt_store=InventoryReceiptStore(tmp_path),
     )
     assert result.registered and result.recorded_features == ("web", "database")
     features = parse_manifest(remote.file.content).features
@@ -57,9 +89,16 @@ def test_new_github_repository_enrollment_writes_one_verified_entry_per_adopted_
 def test_created_repo_is_connected_empty_if_release_verification_did_not_pass(tmp_path):
     remote = MemoryStore()
     result = record_scaffold_project(
-        owner="factory-org", config_owner="factory-org", token="token", repo="new-app", created=True,
-        feature_entries=None, project_commit=None, default_branch="main",
-        manifest_store=ProjectManifestStore(remote), receipt_store=InventoryReceiptStore(tmp_path),
+        owner="factory-org",
+        config_owner="factory-org",
+        token="token",
+        repo="new-app",
+        created=True,
+        feature_entries=None,
+        project_commit=None,
+        default_branch="main",
+        manifest_store=ProjectManifestStore(remote),
+        receipt_store=InventoryReceiptStore(tmp_path),
     )
     assert result.registered and result.recorded_features == ()
     assert parse_manifest(remote.file.content).features == {}
@@ -68,10 +107,16 @@ def test_created_repo_is_connected_empty_if_release_verification_did_not_pass(tm
 def test_existing_unconnected_repository_is_not_enrolled_implicitly(tmp_path):
     remote = MemoryStore()
     result = record_scaffold_project(
-        owner="factory-org", config_owner="factory-org", token="token", repo="existing", created=False,
+        owner="factory-org",
+        config_owner="factory-org",
+        token="token",
+        repo="existing",
+        created=False,
         feature_entries=ENTRIES,
-        project_commit="a" * 40, default_branch="main",
-        manifest_store=ProjectManifestStore(remote), receipt_store=InventoryReceiptStore(tmp_path),
+        project_commit="a" * 40,
+        default_branch="main",
+        manifest_store=ProjectManifestStore(remote),
+        receipt_store=InventoryReceiptStore(tmp_path),
     )
     assert result.registered is False
     assert "connect first" in result.skipped_reason
@@ -104,9 +149,13 @@ def test_retry_checks_remote_revision_then_applies_and_removes_receipt(tmp_path,
     manifests.register("sample")
     receipts = InventoryReceiptStore(tmp_path / "retry")
     receipt = InventoryReceipt.create(
-        owner="factory-org", repo="sample", feature_id="app-template",
-        entry={"version": "1.0.0", "verified_commit": "a" * 40}, expected_feature=None,
-        project_commit="a" * 40, default_branch="main",
+        owner="factory-org",
+        repo="sample",
+        feature_id="app-template",
+        entry={"version": "1.0.0", "verified_commit": "a" * 40},
+        expected_feature=None,
+        project_commit="a" * 40,
+        default_branch="main",
     )
     receipts.save(receipt)
     monkeypatch.setattr(
@@ -127,9 +176,13 @@ def test_retry_refuses_a_changed_default_branch(tmp_path, monkeypatch):
     monkeypatch.setenv("GH_ORG_NAME", "factory-org")
     receipts = InventoryReceiptStore(tmp_path / "retry")
     receipt = InventoryReceipt.create(
-        owner="factory-org", repo="sample", feature_id="app-template",
-        entry={"version": "1.0.0", "verified_commit": "a" * 40}, expected_feature=None,
-        project_commit="a" * 40, default_branch="main",
+        owner="factory-org",
+        repo="sample",
+        feature_id="app-template",
+        entry={"version": "1.0.0", "verified_commit": "a" * 40},
+        expected_feature=None,
+        project_commit="a" * 40,
+        default_branch="main",
     )
     receipts.save(receipt)
     monkeypatch.setattr(
@@ -163,14 +216,11 @@ def test_scaffolder_records_local_features_but_defers_database_and_auth_to_stagi
     project_dir.mkdir()
     pushed = GitHubPushResult("factory-org/demo", True, "main", "main", "a" * 40, "a" * 40)
     result = wire_cloud_resources(
-        "demo", project_dir,
-        SimpleNamespace(
-            github=True, repo_name=None, org_name=None, public_repo=False, app_template_verified=True,
-            app_template_release={"version": "2.0.0"},
-            adopted_features={"web": "1.0.0", "database": "1.0.0", "auth": "1.0.0"},
-            provision_db=False, provision_s3=False,
-            launch=False, deploy=False,
-        ),
+        "demo",
+        project_dir,
+        CloudWiringOptions(github=True),
+        scaffold_result=_scaffold_result(tmp_path, "web", "database", "auth"),
+        verification=AppTemplateVerification(True, ("passed",)),
         repo_root=tmp_path,
         github_fn=lambda *a, **k: pushed,
         manifest_store=ProjectManifestStore(remote),
@@ -192,13 +242,11 @@ def test_scaffolder_connects_new_repo_but_leaves_unverified_template_unrecorded(
     project_dir.mkdir()
     pushed = GitHubPushResult("factory-org/demo", True, "main", "main", "a" * 40, "b" * 40)
     result = wire_cloud_resources(
-        "demo", project_dir,
-        SimpleNamespace(
-            github=True, repo_name=None, org_name=None, public_repo=False, app_template_verified=True,
-            app_template_release={"version": "2.0.0"}, adopted_features={"web": "1.0.0", "database": "1.0.0"},
-            provision_db=False, provision_s3=False,
-            launch=False, deploy=False,
-        ),
+        "demo",
+        project_dir,
+        CloudWiringOptions(github=True),
+        scaffold_result=_scaffold_result(tmp_path, "web", "database"),
+        verification=AppTemplateVerification(True, ("passed",)),
         repo_root=tmp_path,
         github_fn=lambda *a, **k: pushed,
         manifest_store=ProjectManifestStore(remote),
@@ -211,13 +259,29 @@ def test_scaffolder_connects_new_repo_but_leaves_unverified_template_unrecorded(
 def test_new_repository_push_targets_github_default_branch(tmp_path, monkeypatch):
     project = tmp_path / "repo"
     project.mkdir()
-    subprocess.run(["git", "-C", str(project), "init", "-b", "main"], check=True, capture_output=True)
+    subprocess.run(
+        ["git", "-C", str(project), "init", "-b", "main"],
+        check=True,
+        capture_output=True,
+    )
     subprocess.run(["git", "-C", str(project), "config", "user.name", "Test"], check=True)
-    subprocess.run(["git", "-C", str(project), "config", "user.email", "test@example.com"], check=True)
+    subprocess.run(
+        ["git", "-C", str(project), "config", "user.email", "test@example.com"],
+        check=True,
+    )
     (project / "README.md").write_text("repo\n")
     subprocess.run(["git", "-C", str(project), "add", "README.md"], check=True)
-    subprocess.run(["git", "-C", str(project), "commit", "-m", "initial"], check=True, capture_output=True)
-    head = subprocess.run(["git", "-C", str(project), "rev-parse", "HEAD"], capture_output=True, text=True, check=True).stdout.strip()
+    subprocess.run(
+        ["git", "-C", str(project), "commit", "-m", "initial"],
+        check=True,
+        capture_output=True,
+    )
+    head = subprocess.run(
+        ["git", "-C", str(project), "rev-parse", "HEAD"],
+        capture_output=True,
+        text=True,
+        check=True,
+    ).stdout.strip()
     api_calls = []
 
     def api(method, path, token, payload):
@@ -226,14 +290,22 @@ def test_new_repository_push_targets_github_default_branch(tmp_path, monkeypatch
             return 404, {"message": "Not Found"}
         if method == "POST":
             return 201, {
-                "full_name": "factory-org/new-app", "clone_url": "https://github.com/factory-org/new-app.git",
+                "full_name": "factory-org/new-app",
+                "clone_url": "https://github.com/factory-org/new-app.git",
                 "default_branch": "develop",
             }
         return 200, {"sha": head}
 
-    monkeypatch.setattr("sandbox.app_scaffolder._cloud._push_git_branch", lambda *a, **k: api_calls.append(("PUSH", k.get("target_branch"))))
+    monkeypatch.setattr(
+        "sandbox.app_scaffolder._github.push_git_branch",
+        lambda *a, **k: api_calls.append(("PUSH", k.get("target_branch"))),
+    )
     pushed = ensure_github_repo_and_push_details(
-        project, "factory-org", "new-app", gh_token="token", api_fn=api,
+        project,
+        "factory-org",
+        "new-app",
+        gh_token="token",
+        api_fn=api,
     )
     assert pushed.created and pushed.branch == pushed.default_branch == "develop"
     assert pushed.project_commit == pushed.default_branch_commit == head
@@ -252,10 +324,16 @@ def test_failed_manifest_write_saves_receipt_for_inventory_only_retry(tmp_path):
     manifests = ProjectManifestStore(remote)
     receipts = InventoryReceiptStore(tmp_path / "retry")
     result = record_scaffold_project(
-        owner="factory-org", config_owner="factory-org", token="token", repo="new-app", created=True,
+        owner="factory-org",
+        config_owner="factory-org",
+        token="token",
+        repo="new-app",
+        created=True,
         feature_entries=ENTRIES,
-        project_commit="a" * 40, default_branch="main",
-        manifest_store=manifests, receipt_store=receipts,
+        project_commit="a" * 40,
+        default_branch="main",
+        manifest_store=manifests,
+        receipt_store=receipts,
     )
     assert result.receipt_id
     receipt = receipts.load(result.receipt_id)
@@ -265,16 +343,25 @@ def test_failed_manifest_write_saves_receipt_for_inventory_only_retry(tmp_path):
     assert remote.calls == 3  # the failed registration, the registration, the one write for all features
 
 
-def test_features_are_recorded_in_one_write_and_a_legacy_entry_is_left_for_migration(tmp_path):
+def test_features_are_recorded_in_one_write_and_a_legacy_entry_is_left_for_migration(
+    tmp_path,
+):
     remote = MemoryStore()
     manifests = ProjectManifestStore(remote)
     legacy = {"version": "1.0.0", "verified_commit": "c" * 40}
     manifests.register("old-app", initial_feature=("app-template", legacy))
     writes_before = remote.calls
     result = record_scaffold_project(
-        owner="factory-org", config_owner="factory-org", token="token", repo="old-app", created=False,
-        feature_entries=ENTRIES, project_commit="a" * 40, default_branch="main",
-        manifest_store=manifests, receipt_store=InventoryReceiptStore(tmp_path),
+        owner="factory-org",
+        config_owner="factory-org",
+        token="token",
+        repo="old-app",
+        created=False,
+        feature_entries=ENTRIES,
+        project_commit="a" * 40,
+        default_branch="main",
+        manifest_store=manifests,
+        receipt_store=InventoryReceiptStore(tmp_path),
     )
     assert result.recorded_features == ("web", "database")
     assert remote.calls == writes_before + 1
@@ -286,7 +373,10 @@ def test_features_are_recorded_in_one_write_and_a_legacy_entry_is_left_for_migra
 def test_a_feature_changed_after_the_operation_began_is_a_conflict_and_nothing_is_written():
     remote = MemoryStore()
     manifests = ProjectManifestStore(remote)
-    manifests.register("old-app", initial_feature=("web", {"version": "1.0.0", "verified_commit": "d" * 40}))
+    manifests.register(
+        "old-app",
+        initial_feature=("web", {"version": "1.0.0", "verified_commit": "d" * 40}),
+    )
     writes_before = remote.calls
     with pytest.raises(FeatureConflictError, match="web"):
         manifests.set_features("old-app", ENTRIES, expected={"web": None, "database": None})

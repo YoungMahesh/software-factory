@@ -230,7 +230,7 @@ export function DecisionCard({
           )}
           {answerEmails.length > 0 && (
             <div>
-              Auth allowlist: <span className="font-mono text-ink">{answerEmails.join(", ")}</span>
+              Sign-up allowlist: <span className="font-mono text-ink">{answerEmails.join(", ")}</span>
             </div>
           )}
           {answerNote && <div>Note: {answerNote}</div>}

@@ -20,7 +20,7 @@ Each service package implements a contract, and Feature Version `1.0.0` is its f
 
 ## Authentication
 
-`auth` requires `web` and `database`, because Better Auth's Drizzle adapter persists to the database. Sign-up is restricted to the emails in `SIGNUP_ALLOWLIST`, a comma-separated list. An empty list means no sign-ups, and the connect flow sets it in `staging.env`. The public URL comes from `NEXT_PUBLIC_APP_URL`, which `deploy-app` sets per host, and the signing secret from `BETTER_AUTH_SECRET`.
+`auth` requires `web` and `database`, because Better Auth's Drizzle adapter persists to the database. Sign-up is restricted to the emails in `SIGNUP_ALLOWLIST`, a comma-separated list, **unless `SIGNUP_OPEN=true`**, which lets any email sign up and ignores the allowlist. An empty list with `SIGNUP_OPEN` unset or false means no sign-ups, and the connect flow sets it in `staging.env`. The public URL comes from `NEXT_PUBLIC_APP_URL`, which `deploy-app` sets per host, and the signing secret from `BETTER_AUTH_SECRET`. (Amended by [ADR 0178](0178-staging-sign-up-is-open-by-default.md) on 2026-12-09: `create-app --auth` and `projects provision auth` now write `SIGNUP_OPEN=true` by default locally and in staging; `--no-signup-open` restores the allowlist-only behaviour.)
 
 ## Object storage
 

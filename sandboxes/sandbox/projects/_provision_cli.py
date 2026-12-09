@@ -30,20 +30,54 @@ def add_provision_parser(commands: Any) -> None:
         ),
     )
     parser.add_argument("repo", help="Bare GitHub repository name in GH_ORG_NAME.")
-    parser.add_argument("features", nargs="*", metavar="feature",
-                        help=f"Features to provision: {', '.join(PROVISIONABLE_FEATURES)}.")
-    parser.add_argument("--decision", default=None, metavar="DECISION_ID",
-                        help="Approved decision record ID in decisions/<id>.yml authorizing provisioning.")
-    parser.add_argument("--confirm", default=None, metavar="SHA256",
-                        help="Optional sha256 digest that must match the decision's exact text.")
-    parser.add_argument("--signup-email", action="append", default=[], dest="signup_emails", metavar="EMAIL",
-                        help="Email allowed to sign up (repeatable). Required for auth; written to SIGNUP_ALLOWLIST.")
-    parser.add_argument("--overwrite", action="store_true",
-                        help=f"Replace existing {STAGING_ENV_NAME} values for the keys this run provisions "
-                             "(not BETTER_AUTH_SECRET).")
-    parser.add_argument("--rotate-auth-secret", action="store_true",
-                        help="Generate a new BETTER_AUTH_SECRET, replacing the existing one (signs everyone out).")
-    parser.add_argument("--org", default=None, help="GitHub organization hosting the repository and config store.")
+    parser.add_argument(
+        "features",
+        nargs="*",
+        metavar="feature",
+        help=f"Features to provision: {', '.join(PROVISIONABLE_FEATURES)}.",
+    )
+    parser.add_argument(
+        "--decision",
+        default=None,
+        metavar="DECISION_ID",
+        help="Approved decision record ID in decisions/<id>.yml authorizing provisioning.",
+    )
+    parser.add_argument(
+        "--confirm",
+        default=None,
+        metavar="SHA256",
+        help="Optional sha256 digest that must match the decision's exact text.",
+    )
+    parser.add_argument(
+        "--signup-email",
+        action="append",
+        default=[],
+        dest="signup_emails",
+        metavar="EMAIL",
+        help="Email allowed to sign up when sign-up is closed (repeatable); written to SIGNUP_ALLOWLIST.",
+    )
+    parser.add_argument(
+        "--signup-open",
+        action=argparse.BooleanOptionalAction,
+        default=None,
+        help="Open sign-up for any email in staging (default for new auth: open; an existing "
+        "setting is preserved). Use --no-signup-open with --signup-email to restrict it.",
+    )
+    parser.add_argument(
+        "--overwrite",
+        action="store_true",
+        help=f"Replace existing {STAGING_ENV_NAME} values for the keys this run provisions (not BETTER_AUTH_SECRET).",
+    )
+    parser.add_argument(
+        "--rotate-auth-secret",
+        action="store_true",
+        help="Generate a new BETTER_AUTH_SECRET, replacing the existing one (signs everyone out).",
+    )
+    parser.add_argument(
+        "--org",
+        default=None,
+        help="GitHub organization hosting the repository and config store.",
+    )
     parser.add_argument("--token", default=None, help="GitHub token (defaults to GH_TOKEN).")
     parser.set_defaults(provision_parser=parser)
 
@@ -56,9 +90,14 @@ def format_report(report: ProvisionReport) -> list[str]:
         if keys:
             lines.append(f"{STAGING_ENV_NAME} {label}: {', '.join(keys)}")
     if merge.kept:
-        lines.append(f"{STAGING_ENV_NAME} kept existing values for: {', '.join(merge.kept)} (pass --overwrite to replace)")
-    lines.append(f"Wrote {STAGING_ENV_NAME} to the Central Config Store." if report.wrote_staging_env
-                 else f"{STAGING_ENV_NAME} already up to date; nothing written.")
+        lines.append(
+            f"{STAGING_ENV_NAME} kept existing values for: {', '.join(merge.kept)} (pass --overwrite to replace)"
+        )
+    lines.append(
+        f"Wrote {STAGING_ENV_NAME} to the Central Config Store."
+        if report.wrote_staging_env
+        else f"{STAGING_ENV_NAME} already up to date; nothing written."
+    )
     return lines
 
 
@@ -107,7 +146,9 @@ def run_provision(args: argparse.Namespace, owner: str, token: str, **overrides:
         if decision_id:
             resolved = _resolve_from_decision(args, owner=owner, token=token, decision_store=decision_store)
             if resolved is None:
-                print(f"Approved decision {decision_id} has no Resource Plane features to provision; {STAGING_ENV_NAME} unchanged.")
+                print(
+                    f"Approved decision {decision_id} has no Resource Plane features to provision; {STAGING_ENV_NAME} unchanged."
+                )
                 return 0
             features, signup_emails = resolved
         else:
@@ -115,10 +156,23 @@ def run_provision(args: argparse.Namespace, owner: str, token: str, **overrides:
                 raise ProvisionError("--confirm requires --decision.")
             features, signup_emails = list(args.features), list(args.signup_emails)
         report = provision_project(
-            args.repo, features, owner=owner, token=token, signup_emails=signup_emails,
-            overwrite=args.overwrite, rotate_auth_secret=args.rotate_auth_secret, **overrides,
+            args.repo,
+            features,
+            owner=owner,
+            token=token,
+            signup_emails=signup_emails,
+            signup_open=getattr(args, "signup_open", None),
+            overwrite=args.overwrite,
+            rotate_auth_secret=args.rotate_auth_secret,
+            **overrides,
         )
-    except (ProvisionError, DecisionError, ConfigStoreError, ValueError, RuntimeError) as exc:
+    except (
+        ProvisionError,
+        DecisionError,
+        ConfigStoreError,
+        ValueError,
+        RuntimeError,
+    ) as exc:
         print(f"Error: {exc}", file=sys.stderr)
         return 1
     print("\n".join(format_report(report)))

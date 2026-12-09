@@ -186,7 +186,8 @@ modal-sandbox projects compare file my-app auth-revoke-sessions-on-password-chan
 | `--token` | `connect`, `retry`, `detect`, `migrate-manifests`, `provision`, `verify`, `compare save`, `compare show`, `compare decide`, `compare check`, `compare file` | GitHub token (defaults to `GH_TOKEN`). |
 | `--json` | `detect`, `compare areas`, `compare show` | Print the report as JSON. |
 | `--dry-run` | `migrate-manifests` | Show the translation without writing. |
-| `--signup-email` | `provision` | Email allowed to sign up; repeatable. Required for `auth` and written to `SIGNUP_ALLOWLIST`. |
+| `--signup-email` | `provision` | Email allowed to sign up when sign-up is closed; repeatable and written to `SIGNUP_ALLOWLIST`. |
+| `--signup-open / --no-signup-open` | `provision` | Open sign-up to any email in staging (default for new auth: open; an existing setting is preserved). `--no-signup-open` uses `SIGNUP_ALLOWLIST`. |
 | `--decision <id>` | `provision`, `compare file` | Approved decision record ID in `decisions/<id>.yml` authorizing provisioning or filing after exact-text SHA-256 verification. |
 | `--overwrite` | `provision` | Replace existing `staging.env` values for the keys this run provisions (never `BETTER_AUTH_SECRET`). |
 | `--rotate-auth-secret` | `provision` | Generate a new `BETTER_AUTH_SECRET`, replacing the existing one and ending every session. |
@@ -205,7 +206,7 @@ modal-sandbox projects compare file my-app auth-revoke-sessions-on-password-chan
 
 Run this command on the Factory Host or in a sandbox launched for the `software-factory` repository. Other project sandboxes do not receive the Resource Plane admin token.
 
-Credentials go only to `env/<repo>/staging.env` in the Central Config Store, SOPS-encrypted to the Staging Key and written conditionally (create-only, or replacing the exact version it read), and never to a local `.env`. Host Configuration supplies `staging_age_private_key` on the Factory Host; factory-repository sandboxes receive it as `STAGING_AGE_PRIVATE_KEY`. The recipient is derived from that key; `AGE_RECIPIENT` and `SOPS_AGE_RECIPIENT` do not apply. A missing Staging Key fails closed. The variable names are those of [ADR 0139](../adr/0139-service-contracts-health-database-and-object-storage.md): `DATABASE_URL` for `database` (its certificate path is the Resource Plane's relative `ca.crt`; `deploy-app` supplies the container path and `RESOURCE_PLANE_CA_CERT`); `AWS_ACCESS_KEY_ID`, `AWS_SECRET_ACCESS_KEY`, `AWS_ENDPOINT_URL_S3`, `AWS_REGION` and `S3_BUCKET_NAME` for `object-storage`; and `SIGNUP_ALLOWLIST` plus a generated `BETTER_AUTH_SECRET` for `auth`. `auth` is refused without at least one `--signup-email` (an empty allowlist closes sign-up), and needs `database` provisioned in the same run or already present in `staging.env`.
+Credentials go only to `env/<repo>/staging.env` in the Central Config Store, SOPS-encrypted to the Staging Key and written conditionally (create-only, or replacing the exact version it read), and never to a local `.env`. Host Configuration supplies `staging_age_private_key` on the Factory Host; factory-repository sandboxes receive it as `STAGING_AGE_PRIVATE_KEY`. The recipient is derived from that key; `AGE_RECIPIENT` and `SOPS_AGE_RECIPIENT` do not apply. A missing Staging Key fails closed. The variable names are those of [ADR 0139](../adr/0139-service-contracts-health-database-and-object-storage.md): `DATABASE_URL` for `database` (its certificate path is the Resource Plane's relative `ca.crt`; `deploy-app` supplies the container path and `RESOURCE_PLANE_CA_CERT`); `AWS_ACCESS_KEY_ID`, `AWS_SECRET_ACCESS_KEY`, `AWS_ENDPOINT_URL_S3`, `AWS_REGION` and `S3_BUCKET_NAME` for `object-storage`; and `SIGNUP_OPEN`, `SIGNUP_ALLOWLIST` plus a generated `BETTER_AUTH_SECRET` for `auth`. Under [ADR 0178](../adr/0178-staging-sign-up-is-open-by-default.md), new auth provisioning writes `SIGNUP_OPEN=true` and ignores the allowlist; an existing setting is preserved until `--signup-open` or `--no-signup-open` changes it, and `--no-signup-open` restricts sign-up to `SIGNUP_ALLOWLIST`. `--signup-email` is optional, and `auth` still needs `database` provisioned in the same run or already present in `staging.env`.
 
 It is idempotent. A second run reports the existing resources and writes nothing. Existing `staging.env` values, including entries an operator added, are never changed unless `--overwrite` names them, and an existing `BETTER_AUTH_SECRET` is replaced only by `--rotate-auth-secret`. Output lists resource names and variable names only; no value, token or connection string is printed, and errors from the services it calls are scrubbed. If the write fails after resources were created, run it again.
 
@@ -771,14 +772,14 @@ create-app . -y
 # Full-stack web + mobile app with local defaults
 create-app my-app --mobile-app -y
 
-# One-shot cloud creation: GitHub repo + Resource Plane DB in staging.env + T3 sandbox launch
-create-app my-app --cloud
+# GitHub repo + Resource Plane DB in staging.env
+create-app my-app --github --provision-db
 
-# Full cloud flow including an S3 bucket and mobile client
-create-app my-app --mobile-app --cloud --provision-s3
+# Add an S3 bucket and mobile client
+create-app my-app --mobile-app --github --provision-db --provision-s3
 
 # Equivalent subcommand alias via modal-sandbox
-modal-sandbox create-app my-app --cloud
+modal-sandbox create-app my-app --github --provision-db
 ```
 
 #### `create-app` Options
@@ -788,27 +789,23 @@ modal-sandbox create-app my-app --cloud
 | `dir` | string | `my-base-app` | Target directory or application name (supports `.` inside empty/standalone sandbox workspaces). |
 | `--mobile-app / --no-mobile-app` | flag | `False` | Include React Native / Expo mobile client (`apps/mobile`) with parameterized identifiers. |
 | `--db / --no-db` | flag | `True` | Adopt the `database` feature: `@repo/db`, the Drizzle config, the migrate script and the local PostgreSQL 16 compose file. |
-| `--auth / --no-auth` | flag | `True` with `--db` | Adopt the `auth` feature: `@repo/auth` on Better Auth, a freshly generated `BETTER_AUTH_SECRET` and an empty `SIGNUP_ALLOWLIST`. Requires `--db`; `--auth --no-db` is an error. |
+| `--auth / --no-auth` | flag | `True` with `--db` | Adopt the `auth` feature: `@repo/auth` on Better Auth, a freshly generated `BETTER_AUTH_SECRET`, `SIGNUP_OPEN=true` and an empty `SIGNUP_ALLOWLIST`. Requires `--db`; `--auth --no-db` is an error. |
 | `--skills / --no-skills` | flag | `True` | Include allowlisted agent skills from `app-template/skills.json` and `docs/agents/`. |
 | `--install / --no-install` | flag | `True` | Run `pnpm install` after scaffolding, which downloads the factory packages from GitHub Releases, then sync their payload files. Without it, or when github.com cannot be reached, the scaffold is still complete and a message says how to finish. |
 | `--git / --no-git` | flag | `True` | Initialize Git repository (or reuse existing `.git` in standalone sandboxes) and create initial commit. |
 | `--force` | flag | `False` | Allow scaffolding into a non-empty existing directory. |
 | `-y, --default` | flag | `False` | Skip interactive prompts and apply default template options. |
-| `--cloud` | flag | `False` | Enable `--github`, `--provision-db` (when `--db` is active), and `--launch` (`--provision-s3` stays opt-in). |
 | `--github` | flag | `False` | Create repository in `GH_ORG_NAME` (private by default) and push initial commit. |
 | `--public` | flag | `False` | Create public GitHub repository when `--github` is enabled. |
 | `--repo-name` | string | Application name | Override GitHub target repository (`<repo>` or `<owner>/<repo>`). |
-| `--provision-db` | flag | `False` | Provision a Resource Plane PostgreSQL database through `projects provision` into the connected project's `staging.env`. Requires `--github` or `--cloud`. |
-| `--provision-s3` | flag | `False` | Provision a Resource Plane S3 bucket through `projects provision` into the connected project's `staging.env`. Requires `--github` or `--cloud`. |
-| `--launch` | flag | `False` | Launch a Modal Sandbox after scaffolding (plus `--react-native` if `--mobile-app`). |
-| `--vm` | flag | `False` | Launch the sandbox as a full Linux VM (used with `--launch`). |
-| `--profile` | string | `None` | Modal Profile for `--launch`. |
-| `--deploy` | flag | `False` | Deploy the pushed GitHub repository to `/root/<repo-name>` on the VPS with wildcard HTTPS; requires `--github` or `--cloud`. |
+| `--provision-db` | flag | `False` | Provision a Resource Plane PostgreSQL database through `projects provision` into the connected project's `staging.env`. Requires `--github`. |
+| `--provision-s3` | flag | `False` | Provision a Resource Plane S3 bucket through `projects provision` into the connected project's `staging.env`. Requires `--github`. |
+| `--deploy` | flag | `False` | Deploy the pushed GitHub repository to `/root/<repo-name>` on the VPS with wildcard HTTPS; requires `--github`. |
 | `--subdomain` | string | Repo slug | Override subdomain label under `APPS_BASE_DOMAIN` when used with `--deploy`. |
 | `--base-domain` | string | `APPS_BASE_DOMAIN` | Override `APPS_BASE_DOMAIN` when used with `--deploy`. |
 | `--skip-migrate` | flag | `False` | Skip the compose `migrate` service when used with `--deploy`; the deploy prints that it skipped. |
 
-`create-app` adopts Factory Features as release-tarball dependencies under `@repo/*` aliases (`web` and `styling` always, `database`, `auth`, `mobile` and `agent-skills` per the options above) and, with `--github`, records locally verified `web`, `styling`, `mobile` and `agent-skills` entries with their Feature Version and the pushed commit after install, package version/URL, payload, typecheck, build and project-test checks. Database and authentication remain pending until the printed `projects verify` command passes deployment and staging health from the operator machine, Factory Host, or a sandbox launched for the factory repository; project sandboxes are refused. Verification does not run project tests, the Clean-Room Run is frozen by [ADR 0144](../adr/0144-a-factory-project-carries-a-portable-core-and-runs-without-the-factory.md), and Docker is no longer required. `--deploy` alone does not record them. See [Application creation](applications.md#factory-packages).
+`create-app` adopts Factory Features as release-tarball dependencies under `@repo/*` aliases (`web` and `styling` always, `database`, `auth`, `mobile` and `agent-skills` per the options above) and, with `--github`, records locally verified `web`, `styling`, `mobile` and `agent-skills` entries with their Feature Version and the pushed commit after install, package version/URL, payload, typecheck and build checks. Database and authentication remain pending until the printed `projects verify` command passes deployment and staging health from the operator machine, Factory Host, or a sandbox launched for the factory repository; project sandboxes are refused. Verification does not run project tests, the Clean-Room Run is frozen by [ADR 0144](../adr/0144-a-factory-project-carries-a-portable-core-and-runs-without-the-factory.md), and Docker is no longer required. `--deploy` alone does not record them. See [Application creation](applications.md#factory-packages).
 
 ---
 

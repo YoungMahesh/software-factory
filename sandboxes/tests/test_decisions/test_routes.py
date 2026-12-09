@@ -10,7 +10,12 @@ from fastapi.testclient import TestClient
 
 from sandbox import web as sandbox_web
 from sandbox.config_store import StoredFile
-from sandbox.decisions import DecisionEvidence, DecisionLeakCheck, DecisionStore, _routes as decision_routes
+from sandbox.decisions import (
+    DecisionEvidence,
+    DecisionLeakCheck,
+    DecisionStore,
+    _routes as decision_routes,
+)
 from sandbox.deployments import _admission
 from sandbox.apps._store import get_default_store
 from sandbox.projects._comparison import AreaFinding, ComparisonReport, Proposal
@@ -32,7 +37,14 @@ class MemoryConfig:
         item = self.files.get(path)
         return StoredFile(path=path, sha=item[0], content=item[1]) if item else None
 
-    def write(self, path: str, content: bytes, message: str, *, expected_sha: str | None = None) -> StoredFile:
+    def write(
+        self,
+        path: str,
+        content: bytes,
+        message: str,
+        *,
+        expected_sha: str | None = None,
+    ) -> StoredFile:
         del message, expected_sha
         self.seq += 1
         sha = f"v{self.seq}"
@@ -46,7 +58,7 @@ class MemoryConfig:
         for full in sorted(self.files):
             if not full.startswith(prefix):
                 continue
-            rest = full[len(prefix):]
+            rest = full[len(prefix) :]
             name = rest.split("/", 1)[0]
             if name in seen:
                 continue
@@ -94,7 +106,7 @@ def test_create_list_get_and_answer_feature_adoption_decision(monkeypatch) -> No
     assert body["state"] == "pending"
     assert body["sha256_valid"] is True
     assert set(body["details"]["features"]) == {"web", "database", "auth"}
-    assert "Auth allowlist (operator@example.com)" in body["exact_text"]
+    assert "Auth sign-up (operator@example.com)" in body["exact_text"]
     assert "gh-token" not in created.text
 
     listed = client.get("/api/decisions?state=pending&repo=example-service", auth=("admin", "test-pass"))
@@ -115,7 +127,11 @@ def test_create_list_get_and_answer_feature_adoption_decision(monkeypatch) -> No
     approved = client.post(
         f"/api/decisions/{body['id']}/answer",
         auth=("admin", "test-pass"),
-        json={"decision": "approved", "expected_sha256": body["sha256"], "note": "Ship it"},
+        json={
+            "decision": "approved",
+            "expected_sha256": body["sha256"],
+            "note": "Ship it",
+        },
     )
     assert approved.status_code == 200
     ans = approved.json()
@@ -207,7 +223,9 @@ def test_blocked_leak_check_cannot_be_approved_via_api(monkeypatch) -> None:
     assert resp.status_code == 409
 
 
-def test_maintenance_allows_read_only_decisions_and_project_detail_only(monkeypatch) -> None:
+def test_maintenance_allows_read_only_decisions_and_project_detail_only(
+    monkeypatch,
+) -> None:
     get_default_store().close_maintenance_gate("upgrade")
     _admission.local_tracker.reset()
     monkeypatch.setenv("FACTORY_MAINTENANCE_TRACKING", "1")

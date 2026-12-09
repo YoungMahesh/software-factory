@@ -10,7 +10,11 @@ import subprocess
 import tempfile
 import unittest
 
-from sandbox.app_scaffolder import AppScaffoldRequest, sanitize_identifiers, scaffold_app
+from sandbox.app_scaffolder import (
+    AppScaffoldRequest,
+    sanitize_identifiers,
+    scaffold_app,
+)
 
 
 def _repo_root() -> Path:
@@ -28,7 +32,10 @@ class TestAppScaffolderTemplate(unittest.TestCase):
         self.temp_dir.cleanup()
 
     def test_sanitize_identifiers(self):
-        self.assertEqual(sanitize_identifiers("My Cool App!"), ("my-cool-app", "mycoolapp", "com.app.mycoolapp"))
+        self.assertEqual(
+            sanitize_identifiers("My Cool App!"),
+            ("my-cool-app", "mycoolapp", "com.app.mycoolapp"),
+        )
         self.assertEqual(sanitize_identifiers("123app"), ("123app", "app123app", "com.app.app123app"))
 
     def test_minimal_web_only_scaffold(self):
@@ -70,10 +77,18 @@ class TestAppScaffolderTemplate(unittest.TestCase):
         self.assertFalse((target / "docker-compose.db.yml").exists())
         compose_text = (target / "docker-compose.yml").read_text(encoding="utf-8")
         # The scaffolded compose file is the portable one; the Factory Host's network, mount and CA path are the Host Overlay's (ADR 0144).
-        for host_only in ("dbhost-network", ".certs", "RESOURCE_PLANE_CA_CERT", "container_name"):
+        for host_only in (
+            "dbhost-network",
+            ".certs",
+            "RESOURCE_PLANE_CA_CERT",
+            "container_name",
+        ):
             self.assertNotIn(host_only, compose_text.split("services:", 1)[1])
         dockerfile_text = (target / "Dockerfile").read_text(encoding="utf-8")
-        self.assertLess(dockerfile_text.index("pnpm install"), dockerfile_text.index("NODE_ENV=production"))
+        self.assertLess(
+            dockerfile_text.index("pnpm install"),
+            dockerfile_text.index("NODE_ENV=production"),
+        )
         self.assertFalse((target / "apps" / "mobile").exists())
         self.assertFalse((target / "apps" / "web" / "db").exists())
         self.assertFalse((target / "apps" / "web" / "lib" / "auth.ts").exists())
@@ -82,7 +97,10 @@ class TestAppScaffolderTemplate(unittest.TestCase):
         web_pkg = json.loads((target / "apps" / "web" / "package.json").read_text(encoding="utf-8"))
         self.assertNotIn("drizzle-orm", web_pkg["dependencies"])
         self.assertNotIn("better-auth", web_pkg["dependencies"])
-        self.assertEqual(sorted(a for a in web_pkg["dependencies"] if a.startswith("@repo/")), ["@repo/styling", "@repo/web"])
+        self.assertEqual(
+            sorted(a for a in web_pkg["dependencies"] if a.startswith("@repo/")),
+            ["@repo/styling", "@repo/web"],
+        )
         self.assertEqual([item.feature_id for item in res.features], ["web", "styling"])
         self.assertNotIn("DATABASE_URL", (target / ".env").read_text(encoding="utf-8"))
 
@@ -118,9 +136,15 @@ class TestAppScaffolderTemplate(unittest.TestCase):
             ["web", "styling", "auth", "database", "mobile", "agent-skills"],
         )
 
-        # Local Environment database of the database feature's compose file; sign-up is closed until emails are set.
-        self.assertIn("resolveDatabaseConfig", (target / "apps" / "web" / "drizzle.config.ts").read_text(encoding="utf-8"))
-        self.assertIn("createDb(schema)", (target / "apps" / "web" / "db" / "index.ts").read_text(encoding="utf-8"))
+        # Local Environment database of the database feature's compose file; local sign-up is open by default.
+        self.assertIn(
+            "resolveDatabaseConfig",
+            (target / "apps" / "web" / "drizzle.config.ts").read_text(encoding="utf-8"),
+        )
+        self.assertIn(
+            "createDb(schema)",
+            (target / "apps" / "web" / "db" / "index.ts").read_text(encoding="utf-8"),
+        )
         self.assertTrue((target / "docker-compose.db.yml").is_file())
 
         # Random auth secret generated rather than static placeholder
@@ -129,11 +153,21 @@ class TestAppScaffolderTemplate(unittest.TestCase):
         # The guidance for running the portable compose file with the local database: the service name replaces localhost.
         for text in (env_text, (target / ".env.example").read_text(encoding="utf-8")):
             self.assertIn("postgres://postgres:postgres@database:5432/app", text)
-            self.assertIn("docker compose -f docker-compose.yml -f docker-compose.db.yml up -d --build --wait", text)
+            self.assertIn(
+                "docker compose -f docker-compose.yml -f docker-compose.db.yml up -d --build --wait",
+                text,
+            )
             self.assertIn("http://127.0.0.1:3000", text)
             self.assertIn("WEB_PORT=<port>", text)
         self.assertIn("BETTER_AUTH_SECRET=", env_text)
+        self.assertIn("\nSIGNUP_OPEN=true\n", env_text)
         self.assertIn("\nSIGNUP_ALLOWLIST=\n", env_text)
+        for env_file in (
+            env_text,
+            (target / ".env.example").read_text(encoding="utf-8"),
+        ):
+            self.assertIn("\nSIGNUP_OPEN=true\n", env_file)
+            self.assertIn("\nSIGNUP_ALLOWLIST=\n", env_file)
         self.assertNotIn("development-insecure-secret-key-32chars!!", env_text)
         self.assertNotIn("replace-with-32-char-random-secret", env_text)
         self.assertEqual((target / ".env").stat().st_mode & 0o777, 0o600)
@@ -170,7 +204,9 @@ class TestAppScaffolderTemplate(unittest.TestCase):
             self.assertEqual(meta["slug"], "full-stack-app")
             self.assertEqual(meta["basePackageId"], "com.app.fullstackapp")
 
-    def test_existing_standalone_sandbox_workspace_merges_gitignore_and_preserves_git(self):
+    def test_existing_standalone_sandbox_workspace_merges_gitignore_and_preserves_git(
+        self,
+    ):
         target = self.tmp_path / "sandbox-app"
         target.mkdir()
         subprocess.run(["git", "init", "-b", "main", str(target)], capture_output=True, check=True)
@@ -183,7 +219,11 @@ class TestAppScaffolderTemplate(unittest.TestCase):
             "GIT_COMMITTER_EMAIL": "tester@example.com",
         }
         subprocess.run(["git", "-C", str(target), "add", ".gitignore"], check=True, env=git_env)
-        subprocess.run(["git", "-C", str(target), "commit", "-m", "initial commit"], check=True, env=git_env)
+        subprocess.run(
+            ["git", "-C", str(target), "commit", "-m", "initial commit"],
+            check=True,
+            env=git_env,
+        )
 
         with unittest.mock.patch.dict(os.environ, git_env):
             res = scaffold_app(
@@ -206,7 +246,12 @@ class TestAppScaffolderTemplate(unittest.TestCase):
         gitignore = (target / ".gitignore").read_text(encoding="utf-8")
         self.assertIn("my-custom-ignore/", gitignore)
         self.assertIn("node_modules/", gitignore)
-        log = subprocess.run(["git", "-C", str(target), "log", "--oneline"], capture_output=True, text=True, check=True)
+        log = subprocess.run(
+            ["git", "-C", str(target), "log", "--oneline"],
+            capture_output=True,
+            text=True,
+            check=True,
+        )
         self.assertEqual(len(log.stdout.strip().splitlines()), 2)
 
     def test_non_empty_directory_refused_without_force_and_allowed_with_force(self):

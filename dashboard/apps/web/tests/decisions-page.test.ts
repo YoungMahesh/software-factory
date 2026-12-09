@@ -39,7 +39,7 @@ const pendingAdoption: Decision = {
   repo: "example-service",
   title: "Confirm feature adoption for example-service",
   exact_text:
-    "Adopt features for example-service:\n- auth (dependencies: database, web)\n- database\n- web\nSIGNUP_ALLOWLIST: operator@example.com",
+    "Adopt features for example-service:\n- auth (dependencies: database, web)\n- database\n- web\nSIGNUP_OPEN: true\nSIGNUP_ALLOWLIST: operator@example.com",
   sha256: SHA_A,
   sha256_valid: true,
   who_may_answer: "operator",

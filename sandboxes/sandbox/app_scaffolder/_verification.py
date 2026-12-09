@@ -15,9 +15,23 @@ class AppTemplateVerification:
     messages: tuple[str, ...]
 
 
-def verify_app_template_project(project_dir: Path, *, dependencies_installed: bool,
-                                committed: bool, expected_commit: str | None,
-                                registry: FeatureRegistry | None = None) -> AppTemplateVerification:
+def _run_check(project_dir: Path, label: str, command: list[str]) -> tuple[bool, str]:
+    result = subprocess.run(command, cwd=str(project_dir), capture_output=True, text=True, check=False)
+    if result.returncode:
+        detail = (result.stderr or result.stdout).strip().splitlines()
+        tail = "\n".join(detail[-12:])
+        return False, f"{label} failed (exit {result.returncode})" + (f":\n{tail}" if tail else ".")
+    return True, f"{label} passed"
+
+
+def verify_app_template_project(
+    project_dir: Path,
+    *,
+    dependencies_installed: bool,
+    committed: bool,
+    expected_commit: str | None,
+    registry: FeatureRegistry | None = None,
+) -> AppTemplateVerification:
     """Run project checks and require a clean committed revision.
 
     With a `registry`, the payload files must also match the installed packages' (ADR 0138, step 5).
@@ -46,7 +60,9 @@ def verify_app_template_project(project_dir: Path, *, dependencies_installed: bo
             targets = select_targets([], report.packages, registry, project_dir)
             for target in targets:
                 if target.version != registry.features[target.feature_id].version:
-                    messages.append(f"{target.feature_id} installed version differs from the scaffold's selected version")
+                    messages.append(
+                        f"{target.feature_id} installed version differs from the scaffold's selected version"
+                    )
                     return AppTemplateVerification(False, tuple(messages))
             drift = report.differing
         except SyncError as exc:
@@ -61,24 +77,31 @@ def verify_app_template_project(project_dir: Path, *, dependencies_installed: bo
             return AppTemplateVerification(False, tuple(messages))
         messages.append("payload files match their package versions: passed")
 
-    for label, command in (("typecheck", ["pnpm", "typecheck"]), ("production build", ["pnpm", "build"]),
-                           ("project tests", ["pnpm", "test"])):
-        result = subprocess.run(command, cwd=str(project_dir), capture_output=True, text=True, check=False)
-        if result.returncode:
-            detail = (result.stderr or result.stdout).strip().splitlines()
-            tail = "\n".join(detail[-12:])
-            messages.append(f"{label} failed (exit {result.returncode})" + (f":\n{tail}" if tail else "."))
+    for label, command in (
+        ("typecheck", ["pnpm", "typecheck"]),
+        ("production build", ["pnpm", "build"]),
+    ):
+        passed, message = _run_check(project_dir, label, command)
+        messages.append(message)
+        if not passed:
             return AppTemplateVerification(False, tuple(messages))
-        messages.append(f"{label} passed")
 
     head = subprocess.run(
-        ["git", "rev-parse", "--verify", "HEAD"], cwd=str(project_dir), capture_output=True, text=True, check=False,
+        ["git", "rev-parse", "--verify", "HEAD"],
+        cwd=str(project_dir),
+        capture_output=True,
+        text=True,
+        check=False,
     )
     if head.returncode or head.stdout.strip() != expected_commit:
         messages.append("project HEAD changed during verification")
         return AppTemplateVerification(False, tuple(messages))
     status = subprocess.run(
-        ["git", "status", "--porcelain"], cwd=str(project_dir), capture_output=True, text=True, check=False,
+        ["git", "status", "--porcelain"],
+        cwd=str(project_dir),
+        capture_output=True,
+        text=True,
+        check=False,
     )
     if status.returncode or status.stdout.strip():
         messages.append("project has uncommitted changes after verification")

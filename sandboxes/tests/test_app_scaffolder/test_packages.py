@@ -21,9 +21,14 @@ REGISTRY = load_registry(TEMPLATE)
 
 def scaffold(tmp_path: Path, name: str = "my-app", **options):
     options = {"install": False, "git": False, "skills": False, **options}
-    return scaffold_app(AppScaffoldRequest(
-        project_name=name, project_dir=tmp_path / name, template_dir=TEMPLATE, **options,
-    ))
+    return scaffold_app(
+        AppScaffoldRequest(
+            project_name=name,
+            project_dir=tmp_path / name,
+            template_dir=TEMPLATE,
+            **options,
+        )
+    )
 
 
 def web_manifest(project: Path) -> dict:
@@ -33,9 +38,16 @@ def web_manifest(project: Path) -> dict:
 def test_dependencies_are_the_release_urls_the_registry_computes(tmp_path):
     result = scaffold(tmp_path, mobile_app=True)
     dependencies = web_manifest(result.project_dir)["dependencies"]
-    for feature_id, alias in (("web", "@repo/web"), ("styling", "@repo/styling"), ("database", "@repo/db"), ("auth", "@repo/auth")):
+    for feature_id, alias in (
+        ("web", "@repo/web"),
+        ("styling", "@repo/styling"),
+        ("database", "@repo/db"),
+        ("auth", "@repo/auth"),
+    ):
         assert dependencies[alias] == REGISTRY.tarball_url(feature_id, REGISTRY.features[feature_id].version)
-        assert dependencies[alias].startswith("https://github.com/sFactory0/software-factory/releases/download/app-template/")
+        assert dependencies[alias].startswith(
+            "https://github.com/sFactory0/software-factory/releases/download/app-template/"
+        )
     assert "@repo/storage" not in dependencies, "create-app has no option that adopts object storage"
     # Nothing hard-coded: a version bump in the registry moves the URL.
     assert REGISTRY.features["database"].version in dependencies["@repo/db"]
@@ -93,7 +105,8 @@ def test_payload_files_are_the_packages_files_and_nothing_else_is_copied(tmp_pat
     project = scaffold(tmp_path, db=True, auth=True).project_dir
     expected = {
         path: TEMPLATE / feature.source / "payload" / path
-        for feature in REGISTRY.features.values() for path in feature.payload
+        for feature in REGISTRY.features.values()
+        for path in feature.payload
         if feature.feature_id in {"web", "database"}
     }
     assert expected
@@ -109,11 +122,26 @@ def test_auth_requires_the_database_feature(tmp_path):
 
 
 def test_selection_follows_the_options():
-    ids = lambda **kw: [f.feature_id for f in select_features(REGISTRY, **{"db": False, "auth": False, "mobile_app": False, "skills": False, **kw})]  # noqa: E731
+    ids = lambda **kw: [
+        f.feature_id
+        for f in select_features(
+            REGISTRY,
+            **{"db": False, "auth": False, "mobile_app": False, "skills": False, **kw},
+        )
+    ]  # noqa: E731
     assert ids() == ["web", "styling"]
     assert ids(db=True) == ["web", "styling", "database"]
-    assert ids(db=True, auth=True, mobile_app=True, skills=True) == ["web", "styling", "auth", "database", "mobile", "agent-skills"]
-    assert {f.feature_id: f.version for f in select_features(REGISTRY, db=True, auth=False, mobile_app=False, skills=False)}["database"] == "1.2.0"
+    assert ids(db=True, auth=True, mobile_app=True, skills=True) == [
+        "web",
+        "styling",
+        "auth",
+        "database",
+        "mobile",
+        "agent-skills",
+    ]
+    assert {
+        f.feature_id: f.version for f in select_features(REGISTRY, db=True, auth=False, mobile_app=False, skills=False)
+    }["database"] == "1.2.0"
 
 
 def test_install_runs_the_payload_sync_against_the_installed_packages(tmp_path, monkeypatch):
@@ -124,13 +152,18 @@ def test_install_runs_the_payload_sync_against_the_installed_packages(tmp_path, 
         if command[0] != "pnpm":
             return REAL_RUN(command, **kwargs)
         commands.append(command)
-        install_scaffold_packages(project, REGISTRY, TEMPLATE, payload_overrides={"Dockerfile": "# released\n"})
+        install_scaffold_packages(
+            project,
+            REGISTRY,
+            TEMPLATE,
+            payload_overrides={"Dockerfile": "# released\n"},
+        )
         return subprocess.CompletedProcess(command, 0)
 
     monkeypatch.setattr("sandbox.app_scaffolder._install.shutil.which", lambda name: "/usr/bin/pnpm")
     monkeypatch.setattr("sandbox.app_scaffolder._install.subprocess.run", run)
     result = scaffold(tmp_path, db=True, auth=True, install=True)
-    assert commands == [["pnpm", "install"]]
+    assert commands == [["pnpm", "install", "--prefer-offline"]]
     assert result.installed_deps and result.install_message is None
     # The installed package decides: its Dockerfile replaced the local template's copy.
     assert (project / "Dockerfile").read_text(encoding="utf-8") == "# released\n"
@@ -151,7 +184,13 @@ def test_github_unreachable_leaves_a_complete_local_scaffold_and_says_why(tmp_pa
     assert "no registry and no token" in result.install_message
     assert "pnpm install" in result.install_message and "projects sync" in result.install_message
     project = result.project_dir
-    for path in ("Dockerfile", "docker-compose.yml", "docker-compose.db.yml", "apps/web/drizzle.config.ts", "pnpm-workspace.yaml"):
+    for path in (
+        "Dockerfile",
+        "docker-compose.yml",
+        "docker-compose.db.yml",
+        "apps/web/drizzle.config.ts",
+        "pnpm-workspace.yaml",
+    ):
         assert (project / path).is_file(), path
     assert not (project / "pnpm-lock.yaml").exists()
 

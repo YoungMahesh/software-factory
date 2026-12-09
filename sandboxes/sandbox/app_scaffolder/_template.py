@@ -6,89 +6,30 @@ import json
 import os
 import re
 import subprocess
-from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
 
+from sandbox.app_scaffolder._contracts import AppScaffoldRequest, AppScaffoldResult
 from sandbox.app_scaffolder._features import (
-    AdoptedFeature,
     package_dependencies,
     select_features,
     write_local_payload,
 )
 from sandbox.app_scaffolder._install import InstallOutcome, install_and_sync
-from sandbox.app_scaffolder._release import TemplateRelease, inspect_template_release
-from sandbox.app_scaffolder._web import apply_mobile_packages, apply_root_package_tokens, apply_web_app
-from sandbox.app_scaffolder._workspace import copy_tree, initialize_git_repo, validate_target_dir
+from sandbox.app_scaffolder._release import inspect_template_release
+from sandbox.app_scaffolder._web import (
+    apply_mobile_packages,
+    apply_root_package_tokens,
+    apply_web_app,
+)
+from sandbox.app_scaffolder._workspace import (
+    copy_tree,
+    initialize_git_repo,
+    validate_target_dir,
+)
 from sandbox.config import resolve_factory_root
 
 DEFAULT_SANDBOX_TEMPLATE_DIR = Path("/opt/app-template")
-
-
-@dataclass
-class CloudWiringOptions:
-    """Opt-in cloud automation options executed after local template scaffolding."""
-
-    github: bool = False
-    public_repo: bool = False
-    repo_name: str | None = None
-    org_name: str | None = None
-    provision_db: bool = False
-    provision_s3: bool = False
-    launch: bool = False
-    vm: bool = False
-    profile: str | None = None
-    mobile_app: bool = False
-    deploy: bool = False
-    subdomain: str | None = None
-    base_domain: str | None = None
-    skip_migrate: bool = False
-    app_template_release: dict[str, str] | None = None
-    app_template_verified: bool = False
-    # Feature id -> Feature Version of every feature the scaffold adopted (ADR 0135); set by the caller from the result.
-    adopted_features: dict[str, str] = field(default_factory=dict)
-
-
-@dataclass
-class AppScaffoldRequest:
-    """Configuration options controlling App Template materialization."""
-
-    project_name: str
-    project_dir: Path
-    mobile_app: bool = False
-    db: bool = True
-    auth: bool = True
-    skills: bool = True
-    install: bool = True
-    git: bool = True
-    force: bool = False
-    template_dir: Path | None = None
-    skills_source_dir: Path | None = None
-
-
-@dataclass
-class AppScaffoldResult:
-    """Result summary emitted after materializing an application workspace."""
-
-    project_name: str
-    project_dir: Path
-    mobile_app: bool
-    db: bool
-    auth: bool
-    skills: bool
-    installed_deps: bool
-    git_initialized: bool
-    git_committed: bool
-    reused_existing_git: bool
-    template_dir: Path
-    template_release: TemplateRelease | None
-    template_release_error: str | None
-    git_commit: str | None
-    git_branch: str | None
-    features: tuple[AdoptedFeature, ...] = ()
-    install_message: str | None = None
-    install_notes: tuple[str, ...] = ()
-    payload_resynced: tuple[str, ...] = ()
 
 
 def sanitize_identifiers(project_name: str) -> tuple[str, str, str]:
@@ -155,12 +96,16 @@ def load_skills_manifest(template_dir: Path) -> dict[str, Any]:
 
 
 def _apply_mobile_app(
-    template_dir: Path, project_dir: Path, project_name: str, auth: bool, packages: dict[str, str],
+    template_dir: Path,
+    project_dir: Path,
+    project_name: str,
+    auth: bool,
+    packages: dict[str, str],
 ) -> None:
     """Copies apps/mobile, parameterizes app.json identifiers, and applies optional auth overlay."""
     mobile_dir = project_dir / "apps" / "mobile"
     copy_tree(template_dir / "apps" / "mobile" / "base", mobile_dir)
-    apply_mobile_packages(project_dir, packages)
+    apply_mobile_packages(project_dir, packages, auth=auth)
 
     app_json_path = mobile_dir / "app.json"
     if app_json_path.is_file():
@@ -176,10 +121,6 @@ def _apply_mobile_app(
 
     if auth:
         copy_tree(template_dir / "apps" / "mobile" / "overlay-auth", mobile_dir)
-        mobile_pkg_path = mobile_dir / "package.json"
-        mobile_pkg = json.loads(mobile_pkg_path.read_text(encoding="utf-8"))
-        mobile_pkg["dependencies"]["expo-secure-store"] = "~58.0.2"
-        mobile_pkg_path.write_text(json.dumps(mobile_pkg, indent=2) + "\n", encoding="utf-8")
 
 
 def _apply_skills_bundle(template_dir: Path, project_dir: Path, skills_source_dir: Path) -> None:
@@ -207,7 +148,10 @@ def _apply_skills_bundle(template_dir: Path, project_dir: Path, skills_source_di
             filtered_locks[skill_name] = lock_entry
         copy_tree(src_skill, dest_skills_root / skill_name)
 
-    filtered_lock_payload = {"version": lock_data.get("version", 2), "skills": filtered_locks}
+    filtered_lock_payload = {
+        "version": lock_data.get("version", 2),
+        "skills": filtered_locks,
+    }
     (project_dir / "skills-lock.json").write_text(
         json.dumps(filtered_lock_payload, indent=2) + "\n",
         encoding="utf-8",
@@ -235,7 +179,8 @@ def scaffold_app(req: AppScaffoldRequest) -> AppScaffoldResult:
     template_dir = resolve_app_template_dir(req.template_dir)
     staged_template = template_dir.resolve() == DEFAULT_SANDBOX_TEMPLATE_DIR.resolve()
     template_release, template_release_error = inspect_template_release(
-        template_dir, allow_staged_attestation=staged_template,
+        template_dir,
+        allow_staged_attestation=staged_template,
     )
     registry = load_registry(template_dir)
     adopted = select_features(registry, db=req.db, auth=req.auth, mobile_app=req.mobile_app, skills=req.skills)
@@ -252,12 +197,22 @@ def scaffold_app(req: AppScaffoldRequest) -> AppScaffoldResult:
 
     copy_tree(template_dir / "apps" / "web" / "base", project_dir / "apps" / "web")
     apply_web_app(
-        template_dir, project_dir, app_name=sanitize_identifiers(req.project_name)[0],
-        packages=packages, db=req.db, auth=req.auth,
+        template_dir,
+        project_dir,
+        app_name=sanitize_identifiers(req.project_name)[0],
+        packages=packages,
+        db=req.db,
+        auth=req.auth,
     )
 
     if req.mobile_app:
-        _apply_mobile_app(template_dir, project_dir, req.project_name, auth=req.auth, packages=packages)
+        _apply_mobile_app(
+            template_dir,
+            project_dir,
+            req.project_name,
+            auth=req.auth,
+            packages=packages,
+        )
 
     if req.skills and skills_source_dir is not None:
         _apply_skills_bundle(template_dir, project_dir, skills_source_dir)
@@ -273,11 +228,15 @@ def scaffold_app(req: AppScaffoldRequest) -> AppScaffoldResult:
 
     head = subprocess.run(
         ["git", "-C", str(project_dir), "rev-parse", "--verify", "HEAD"],
-        capture_output=True, text=True, check=False,
+        capture_output=True,
+        text=True,
+        check=False,
     )
     branch = subprocess.run(
         ["git", "-C", str(project_dir), "branch", "--show-current"],
-        capture_output=True, text=True, check=False,
+        capture_output=True,
+        text=True,
+        check=False,
     )
     return AppScaffoldResult(
         project_name=req.project_name,

@@ -4,10 +4,12 @@ from __future__ import annotations
 
 from typing import Any
 
-from sandbox.app_scaffolder._template import (
+from sandbox.app_scaffolder._contracts import (
     AppScaffoldRequest,
     AppScaffoldResult,
     CloudWiringOptions,
+)
+from sandbox.app_scaffolder._template import (
     load_skills_manifest,
     resolve_app_template_dir,
     resolve_skills_source_dir,
@@ -15,11 +17,12 @@ from sandbox.app_scaffolder._template import (
     scaffold_app,
 )
 
-_CLOUD_EXPORTS = frozenset({
-    "CloudWiringResult",
-    "ensure_github_repo_and_push",
-    "wire_cloud_resources",
-})
+_CLOUD_EXPORTS = frozenset(
+    {
+        "CloudWiringResult",
+        "wire_cloud_resources",
+    }
+)
 
 
 def __getattr__(name: str) -> Any:
@@ -35,7 +38,6 @@ __all__ = [
     "AppScaffoldResult",
     "CloudWiringOptions",
     "CloudWiringResult",
-    "ensure_github_repo_and_push",
     "load_skills_manifest",
     "resolve_app_template_dir",
     "resolve_skills_source_dir",

@@ -80,10 +80,6 @@ def resolve_adoption_plan(
     except ProvisionError as exc:
         raise ValueError(str(exc)) from None
 
-    if "auth" in ordered and not emails:
-        raise ValueError(
-            "Adopting auth requires at least one allowlisted sign-up email (SIGNUP_ALLOWLIST)."
-        )
     if "auth" not in ordered and emails:
         raise ValueError("Sign-up allowlist emails apply only when the auth feature is selected.")
 
@@ -178,23 +174,29 @@ def compose_adoption_text(
     if plan.provisionable_features:
         lines.append(f"Resource Plane provisioning (Resource Plane Project: {plan.repo}):")
         if "database" in plan.provisionable_features and plan.database_name:
-            lines.append(f"  - PostgreSQL database '{plan.database_name}' -> env/{plan.repo}/staging.env [DATABASE_URL]")
+            lines.append(
+                f"  - PostgreSQL database '{plan.database_name}' -> env/{plan.repo}/staging.env [DATABASE_URL]"
+            )
         if "object-storage" in plan.provisionable_features and plan.bucket_name:
             lines.append(
                 f"  - S3 bucket '{plan.bucket_name}' -> env/{plan.repo}/staging.env "
                 "[AWS_ACCESS_KEY_ID, AWS_SECRET_ACCESS_KEY, AWS_ENDPOINT_URL_S3, AWS_REGION, S3_BUCKET_NAME]"
             )
         if "auth" in plan.provisionable_features:
+            emails = ", ".join(plan.signup_emails) or "none; open sign-up"
             lines.append(
-                f"  - Auth allowlist ({', '.join(plan.signup_emails)}) -> env/{plan.repo}/staging.env "
-                "[SIGNUP_ALLOWLIST, BETTER_AUTH_SECRET]"
+                f"  - Auth sign-up ({emails}) -> env/{plan.repo}/staging.env "
+                "[SIGNUP_OPEN, SIGNUP_ALLOWLIST, BETTER_AUTH_SECRET]"
             )
     else:
         lines.append("Resource Plane provisioning: none (no resource-backed features selected).")
 
     lines.append("")
     if "auth" in plan.all_features:
-        lines.append("Staging access: Sign-up restricted to SIGNUP_ALLOWLIST (auth enabled).")
+        lines.append(
+            "Staging access: Sign-up is open to any email (SIGNUP_OPEN=true); "
+            "`--no-signup-open` restricts it to SIGNUP_ALLOWLIST."
+        )
     else:
         lines.append("Staging access: No auth feature selected; the Staging Environment will be publicly reachable.")
     if plan.unverified_features:
@@ -209,21 +211,32 @@ def compose_adoption_text(
 def planned_resources_summary(plan: AdoptionPlan) -> list[dict[str, str]]:
     resources: list[dict[str, str]] = []
     if "database" in plan.provisionable_features and plan.database_name:
-        resources.append({"feature": "database", "kind": "database", "name": plan.database_name, "env_keys": "DATABASE_URL"})
+        resources.append(
+            {
+                "feature": "database",
+                "kind": "database",
+                "name": plan.database_name,
+                "env_keys": "DATABASE_URL",
+            }
+        )
     if "object-storage" in plan.provisionable_features and plan.bucket_name:
-        resources.append({
-            "feature": "object-storage",
-            "kind": "bucket",
-            "name": plan.bucket_name,
-            "env_keys": "AWS_ACCESS_KEY_ID, AWS_SECRET_ACCESS_KEY, AWS_ENDPOINT_URL_S3, AWS_REGION, S3_BUCKET_NAME",
-        })
+        resources.append(
+            {
+                "feature": "object-storage",
+                "kind": "bucket",
+                "name": plan.bucket_name,
+                "env_keys": "AWS_ACCESS_KEY_ID, AWS_SECRET_ACCESS_KEY, AWS_ENDPOINT_URL_S3, AWS_REGION, S3_BUCKET_NAME",
+            }
+        )
     if "auth" in plan.provisionable_features:
-        resources.append({
-            "feature": "auth",
-            "kind": "auth",
-            "name": f"{len(plan.signup_emails)} allowlisted email(s)",
-            "env_keys": "SIGNUP_ALLOWLIST, BETTER_AUTH_SECRET",
-        })
+        resources.append(
+            {
+                "feature": "auth",
+                "kind": "auth",
+                "name": "sign-up open by default",
+                "env_keys": "SIGNUP_OPEN, SIGNUP_ALLOWLIST, BETTER_AUTH_SECRET",
+            }
+        )
     return resources
 
 
@@ -253,9 +266,7 @@ def build_integration_prompt(
             unverified.append(fid)
             package_lines.append(f"- {fid}: operator-chosen non-package feature ({entry.version})")
 
-    verify_cmd = f"modal-sandbox projects verify {repo}" + (
-        f" {' '.join(verifiable)}" if verifiable else ""
-    )
+    verify_cmd = f"modal-sandbox projects verify {repo}" + (f" {' '.join(verifiable)}" if verifiable else "")
     parts = [
         f"$connect-project Integrate the operator-approved Factory Features into {owner}/{repo} on a new branch.",
         "",
@@ -268,17 +279,23 @@ def build_integration_prompt(
         *package_lines,
     ]
     if unverified:
-        parts.extend([
+        parts.extend(
+            [
+                "",
+                f"Note: {', '.join(unverified)} have no package and cannot be passed to `projects verify`.",
+            ]
+        )
+    parts.extend(
+        [
             "",
-            f"Note: {', '.join(unverified)} have no package and cannot be passed to `projects verify`.",
-        ])
-    parts.extend([
-        "",
-        "Tasks:",
-        "1. Run the Comparison check (`modal-sandbox projects compare areas` / `save` / `check`) if this is the project's first adoption of these features and no Comparison is stored yet, without blocking integration.",
-        "2. Add only the approved `@repo/*` release tarball dependencies above using `app-template/features.json`, install with pnpm 12+ or npm 11+ to commit the lockfile, and run `modal-sandbox projects sync " + repo + " --dir .`.",
-        "3. Write project-owned glue matching the versioned references in `connect-project`, replace the project's own implementation of each approved service while preserving product domain logic, and merge checks into `/api/health`.",
-        "4. Run the project's typecheck, production build, and tests, review the diff for cleanliness and absence of credentials, open a pull request, and end by giving the operator the PR URL and the post-merge verification command:",
-        f"   `{verify_cmd}`",
-    ])
+            "Tasks:",
+            "1. Run the Comparison check (`modal-sandbox projects compare areas` / `save` / `check`) if this is the project's first adoption of these features and no Comparison is stored yet, without blocking integration.",
+            "2. Add only the approved `@repo/*` release tarball dependencies above using `app-template/features.json`, install with pnpm 12+ or npm 11+ to commit the lockfile, and run `modal-sandbox projects sync "
+            + repo
+            + " --dir .`.",
+            "3. Write project-owned glue matching the versioned references in `connect-project`, replace the project's own implementation of each approved service while preserving product domain logic, and merge checks into `/api/health`.",
+            "4. Run the project's typecheck, production build, and tests, review the diff for cleanliness and absence of credentials, open a pull request, and end by giving the operator the PR URL and the post-merge verification command:",
+            f"   `{verify_cmd}`",
+        ]
+    )
     return "\n".join(parts)
