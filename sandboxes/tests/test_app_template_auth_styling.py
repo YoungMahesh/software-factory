@@ -34,7 +34,7 @@ def test_registry_entries_match_the_packages_and_keep_the_scope():
     assert FEATURES["styling"]["package"] == "@software-factory/styling" == _package("styling")["name"]
     assert FEATURES["auth"]["source"] == "packages/auth"
     assert FEATURES["styling"]["source"] == "packages/styling"
-    assert FEATURES["auth"]["version"] == _package("auth")["version"] == "1.0.0"
+    assert FEATURES["auth"]["version"] == _package("auth")["version"] == "1.1.0"
     assert FEATURES["styling"]["version"] == _package("styling")["version"] == "1.0.0"
 
 

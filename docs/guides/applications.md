@@ -4,7 +4,7 @@
 
 ## Local scaffolding
 
-Install the factory CLI, Git, Node.js, and pnpm. The generated package manifest declares Node.js 20+ and pnpm 12.25.1; ensure your Node version also meets the generated Next.js package's requirements. Sandbox base images include Node.js 24 and pnpm.
+Install the factory CLI, Git, Node.js, and pnpm. The generated package manifest permits Node.js 20.9+ and pins pnpm 12.25.1; ensure your Node version also meets the generated Next.js package's requirements. Sandbox base images and the App Template's web payload Dockerfiles use Node.js 24, with the Dockerfile major derived from `sandboxes/shared/image/manifest.yaml`.
 
 ```bash
 # A web demo without database or authentication setup.

@@ -149,7 +149,7 @@ class TestAppScaffolderTemplate(unittest.TestCase):
         mobile_pkg = json.loads((target / "apps" / "mobile" / "package.json").read_text(encoding="utf-8"))
         self.assertIn("expo-secure-store", mobile_pkg["dependencies"])
         self.assertTrue(mobile_pkg["dependencies"]["@repo/styling"].endswith("/styling-1.0.0.tgz"))
-        self.assertTrue(mobile_pkg["dependencies"]["@repo/web"].endswith("/web-1.1.1.tgz"))
+        self.assertTrue(mobile_pkg["dependencies"]["@repo/web"].endswith("/web-1.2.0.tgz"))
         self.assertNotIn("@repo/theme", mobile_pkg["dependencies"])
         self.assertNotIn("@repo/types", mobile_pkg["dependencies"])
 
