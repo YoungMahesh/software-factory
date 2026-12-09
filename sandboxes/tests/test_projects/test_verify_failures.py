@@ -220,6 +220,29 @@ def test_missing_deploy_credentials_fail_early_with_a_clear_message(tmp_path, mo
     assert harness.manifest_unchanged()
 
 
+def test_staging_key_error_fails_verify_preflight_before_checkout(tmp_path):
+    from sandbox.staging_env import StagingEnvError
+
+    harness = Harness(tmp_path, preflight=lambda: check_deploy_environment(
+        {}, tmp_path, owner=OWNER, repo=REPO, token=TOKEN,
+        staging_reader=lambda *_args: (_ for _ in ()).throw(StagingEnvError("staging.env could not be read with this Staging Key")),
+    ))
+    report = run(harness)
+    assert report.failed_stage == "preflight" and "could not be read with this Staging Key" in report.message
+    assert harness.project.fetched == [] and harness.head.calls == 0 and harness.deploy.requests == []
+
+
+def test_missing_staging_file_passes_verify_preflight(tmp_path):
+    from sandbox.staging_env import StagingEnv
+
+    harness = Harness(tmp_path, preflight=lambda: check_deploy_environment(
+        {}, tmp_path, owner=OWNER, repo=REPO, token=TOKEN,
+        staging_reader=lambda *_args: StagingEnv({}, None),
+    ))
+    assert run(harness).exit_code == 0
+    assert harness.project.fetched and harness.deploy.requests
+
+
 def test_a_manifest_that_keeps_changing_saves_receipts_and_changes_nothing(tmp_path):
     harness = Harness(tmp_path)
     harness.store.fail_writes = ConfigStoreHTTPError(409, {"message": "sha mismatch"}, MANIFEST_PATH)

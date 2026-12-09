@@ -25,6 +25,7 @@ from sandbox.projects._registry import load_registry
 from sandbox.projects._sandbox_guard import inside_sandbox
 from sandbox.projects._verify import VerifyDeps, verify_project
 from sandbox.projects._verify_report import VerifyFailure, render_report
+from sandbox.staging_env import read_staging_env
 
 
 def add_verify_parser(commands: Any) -> None:
@@ -49,7 +50,10 @@ def add_verify_parser(commands: Any) -> None:
     parser.add_argument("--token", default=None, help="GitHub token (defaults to GH_TOKEN).")
 
 
-def check_deploy_environment(environ: Mapping[str, str] | None = None, factory_root: Path | None = None) -> None:
+def check_deploy_environment(
+    environ: Mapping[str, str] | None = None, factory_root: Path | None = None, *,
+    owner: str | None = None, repo: str | None = None, token: str | None = None, staging_reader=read_staging_env,
+) -> None:
     """Require deploy access and refuse project sandboxes while permitting factory-repository sandboxes."""
     environ = os.environ if environ is None else environ
     if inside_sandbox(environ) and environ.get(FACTORY_REPOSITORY_SANDBOX_ENV) != "1":
@@ -65,11 +69,16 @@ def check_deploy_environment(environ: Mapping[str, str] | None = None, factory_r
         host_key.ensure_known_hosts(ssh_config)  # stop now, not after the gate, when the Factory Host key is not pinned
     except (ValueError, OSError, HostKeyError) as exc:
         raise VerifyFailure("preflight", f"verify deploys, so it needs the Factory Host's deploy credentials: {exc}") from None
+    if owner and repo and token:
+        try:
+            staging_reader(CentralConfigStore(owner, token), repo)
+        except Exception as exc:  # noqa: BLE001 - preserve the reader's value-free diagnosis
+            raise VerifyFailure("preflight", str(exc)) from None
 
 
 def build_deps(owner: str, repo: str, token: str) -> VerifyDeps:
     return VerifyDeps(
-        preflight=check_deploy_environment,
+        preflight=lambda: check_deploy_environment(owner=owner, repo=repo, token=token),
         head=lambda: get_default_branch_revision(owner, repo, token),
         fetch=lambda commit, dest: fetch_full_checkout(owner, repo, commit, token, dest),
         run=run_command, registry=load_registry(),

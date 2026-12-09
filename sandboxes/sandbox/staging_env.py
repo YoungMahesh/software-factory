@@ -161,6 +161,27 @@ def _sops_encrypt(recipient: str | None, *, age_key: str | None = None) -> Encry
     return encrypt
 
 
+_SOPS_RECIPIENT = re.compile(r"^\s*sops_age__list_\d+__map_recipient\s*=\s*(age1[0-9a-z]+)\s*$", re.MULTILINE)
+
+
+def _staging_decrypt_error(name: str, repo: str, ciphertext: str, exc: Exception, recipient: str) -> StagingEnvError:
+    """Explain a staging decryption failure from SOPS's cleartext age recipient metadata."""
+    recipients = _SOPS_RECIPIENT.findall(ciphertext)
+    if not recipients:
+        return StagingEnvError(f"Could not decrypt {name} for {repo} ({type(exc).__name__}).")
+    if recipient in recipients:
+        return StagingEnvError(
+            f"{name} for {repo} could not be read with this Staging Key (the file may be damaged; "
+            f"{type(exc).__name__})."
+        )
+    return StagingEnvError(
+        f"{name} for {repo} is encrypted to {recipients[0][:12]}..., but this Staging Key is "
+        f"{recipient[:12]}...; they differ. The Staging Key's public half is shown in the Factory Dashboard "
+        "under Settings (Host Configuration). A factory-repository sandbox launched before the key was set or "
+        "rotated keeps its old environment until it is relaunched."
+    )
+
+
 def read_staging_env(
     store: CentralConfigStore, repo: str, *, age_key: str | None = None, decrypt: Decrypt | None = None,
 ) -> StagingEnv:
@@ -170,20 +191,24 @@ def read_staging_env(
     stored = store.read(staging_env_path(repo))
     if stored is None:
         return StagingEnv({}, None)
+    ciphertext = ""
     try:
         ciphertext = stored.content.decode("utf-8")
+        recipient = None
         if decrypt is not None:
             plaintext = decrypt(ciphertext)
         else:
-            key, _recipient = resolve_staging_age_key(age_key)
+            key, recipient = resolve_staging_age_key(age_key)
             plaintext = _sops_decrypt(key)(ciphertext)
     except Exception as exc:  # noqa: BLE001 - sops stderr and decoder errors may echo content
         if isinstance(exc, StagingEnvError):
             raise
-        raise StagingEnvError(
-            f"{STAGING_ENV_NAME} for {repo} has not been migrated yet; run the staging key migration "
-            f"on the Factory Host. ({type(exc).__name__})"
-        ) from None
+        if recipient is None:
+            try:
+                recipient = resolve_staging_age_key(age_key)[1]
+            except StagingEnvError:
+                raise
+        raise _staging_decrypt_error(STAGING_ENV_NAME, repo, ciphertext, exc, recipient) from None
     return StagingEnv(parse_env_text(plaintext), stored.sha)
 
 
@@ -241,20 +266,27 @@ def read_env_file_text(
     stored = (store or CentralConfigStore(owner, token, config_repo)).read(f"{_ENV_PREFIX}/{_checked_repo(repo)}/{name}")
     if stored is None:
         return None
+    text = ""
     try:
         text = stored.content.decode("utf-8")
         if decrypt is not None:
             return decrypt(text)
-        key = resolve_staging_age_key(age_key)[0] if is_staging_env_name(name) else resolve_age_key(age_key)
+        recipient = None
+        if is_staging_env_name(name):
+            key, recipient = resolve_staging_age_key(age_key)
+        else:
+            key = resolve_age_key(age_key)
         return decrypt_sops_payload(text, age_private_key=key, target_filename=name)
     except Exception as exc:  # noqa: BLE001 - sops stderr may echo content
         if isinstance(exc, StagingEnvError):
             raise
         if is_staging_env_name(name):
-            raise StagingEnvError(
-                f"{name} for {repo} has not been migrated yet; run the staging key migration "
-                f"on the Factory Host. ({type(exc).__name__})"
-            ) from None
+            if recipient is None:
+                try:
+                    recipient = resolve_staging_age_key(age_key)[1]
+                except StagingEnvError:
+                    raise
+            raise _staging_decrypt_error(name, repo, text, exc, recipient) from None
         raise StagingEnvError(f"Could not decrypt {name} for {repo} ({type(exc).__name__}).") from None
 
 
