@@ -1,0 +1,54 @@
+# Factory-owned (ADR 0137, ADR 0177): installed by `modal-sandbox projects sync`.
+name: Factory Hosted App image
+
+on:
+  push:
+
+permissions:
+  contents: read
+
+jobs:
+  image:
+    if: github.ref == format('refs/heads/{0}', github.event.repository.default_branch)
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      packages: write
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+      - uses: docker/setup-buildx-action@e468171a9de216ec08956ac3ada2f0791b6bd435
+      - uses: docker/login-action@9780b0c442fbb1117ed29e0efdff1e18412f7567
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+      - name: Set lowercase image reference
+        run: echo "IMAGE=ghcr.io/${GITHUB_REPOSITORY,,}:${GITHUB_SHA}" >> "$GITHUB_ENV"
+      - uses: docker/build-push-action@16ebe778df0e7752d2cfcbd924afdbbd89c1a755
+        with:
+          context: .
+          file: Dockerfile
+          target: runner
+          push: true
+          tags: ${{ env.IMAGE }}
+          labels: org.opencontainers.image.source=https://github.com/${{ github.repository }}
+          provenance: false
+          cache-from: type=gha
+          cache-to: type=gha,mode=max
+      - name: Keep newest 10 images
+        continue-on-error: true
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          OWNER: ${{ github.repository_owner }}
+          OWNER_TYPE: ${{ github.event.repository.owner.type }}
+          PACKAGE: ${{ github.event.repository.name }}
+        run: |
+          OWNER="${OWNER,,}"
+          PACKAGE="${PACKAGE,,}"
+          SCOPE=orgs
+          if [ "$OWNER_TYPE" = User ]; then SCOPE=users; fi
+          gh api --paginate --slurp "/${SCOPE}/${OWNER}/packages/container/${PACKAGE}/versions?per_page=100" |
+            jq 'add | sort_by(.created_at) | reverse | .[10:]' > versions.json
+          jq -r '.[].id' versions.json | while read -r version; do
+            gh api --method DELETE "/${SCOPE}/${OWNER}/packages/container/${PACKAGE}/versions/${version}"
+          done

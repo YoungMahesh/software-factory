@@ -42,7 +42,7 @@ def text(feature_id: str, path: str) -> str:
 
 def test_the_features_with_payload_files_are_the_ones_adr_0137_names():
     assert set(WITH_PAYLOAD) == {"web", "database", "object-storage"}
-    assert set(FEATURES["web"]["payload"]) == {"Dockerfile", ".dockerignore", "docker-compose.yml", "pnpm-workspace.yaml"}
+    assert set(FEATURES["web"]["payload"]) == {"Dockerfile", ".dockerignore", "docker-compose.yml", "pnpm-workspace.yaml", ".github/workflows/factory-image.yml"}
     assert set(FEATURES["database"]["payload"]) == {"apps/web/drizzle.config.ts", "docker-compose.db.yml"}
 
 
@@ -83,8 +83,18 @@ def test_the_web_compose_file_has_the_web_service_and_the_migrate_profile_servic
     assert re.search(r"^  web:", compose, flags=re.MULTILINE)
     migrate = compose[compose.index("  migrate:"):]
     assert "profiles:\n      - migrate" in migrate, "deploy-app runs it with --profile migrate"
-    assert '"db:migrate"' in migrate and "./apps/web" in migrate
-    assert "target: builder" in migrate
+    assert '"node", "scripts/migrate.mjs"' in migrate
+    assert "working_dir: /app/apps/web" in migrate
+    assert "target: runner" in migrate
+    dockerfile = text("web", "Dockerfile")
+    assert "next/dist/compiled/@vercel/nft" in dockerfile
+    assert "nodeFileTrace([entry]" in dockerfile
+    assert "path.join(path.dirname(dbPackage), 'migrations')" in dockerfile, "factory SQL is loaded relative to @repo/db at runtime"
+    assert "tar -cf /tmp/migrate-files.tar" in dockerfile
+    assert "COPY --from=builder /tmp/migrate-files.tar /tmp/migrate-files.tar" in dockerfile
+    assert "COPY --from=builder /app/node_modules ./node_modules" not in dockerfile
+    assert "COPY --from=builder /app/apps/web/node_modules ./apps/web/node_modules" not in dockerfile
+    assert "COPY --from=builder /app/apps/web/drizzle ./apps/web/drizzle" in dockerfile
     assert "@repo/web" not in compose
     assert not re.search(r"(PASSWORD|SECRET|TOKEN)\s*[:=]\s*[^\s$]", compose), "no literal credential in a synced file"
 

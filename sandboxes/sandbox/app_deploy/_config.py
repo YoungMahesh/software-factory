@@ -28,6 +28,7 @@ class AppDeployRequest:
     base_domain: str | None = None
     cf_dns_token: str | None = None
     skip_migrate: bool = False
+    build_on_host: bool = False
     sync_caddy_store: bool = False
     profile: str | None = None
     host: str | None = None
@@ -49,6 +50,7 @@ class AppDeployResult:
     container_name: str
     source_mode: str
     migrated: bool
+    image_digest: str | None = None
 
 
 @dataclass

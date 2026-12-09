@@ -35,6 +35,9 @@ from sandbox.infra_deploy import (
 from ._caddy import ensure_app_caddy_route, remove_app_caddy_route
 from ._compose import HOST_OVERLAY_NAME, compose_command, install_overlay_script
 from ._ownership import HostedAppOwnership, claim_hosted_app
+from ._image import resolve_hosted_image
+from ._image_cleanup import cleanup_hosted_images, current_container_image_id
+from sandbox.deployments._ghcr import ghcr_registry_env
 from ._config import (
     AppDeployRequest,
     AppDeployResult,
@@ -77,6 +80,7 @@ def sync_github_app_on_vps(
     timeout: int = 180,
     *,
     ownership: HostedAppOwnership | None = None,
+    revision: str | None = None,
 ) -> None:
     """Clones or pulls github.com/<owner>/<bare_repo> at remote_dir using ephemeral auth."""
     basic_b64 = base64.b64encode(f"x-access-token:{gh_token}".encode("utf-8")).decode("ascii")
@@ -134,6 +138,10 @@ elif [ -e {directory} ] && [ -n "$(ls -A {directory} 2>/dev/null)" ]; then
 else
     rm -rf {directory}
     git -c credential.helper= -c {auth_arg} clone --depth 50 --branch {branch_arg} --single-branch {url_arg} {directory}
+fi
+if [ -n {shlex.quote(revision or '')} ]; then
+    git -C {directory} -c credential.helper= -c {auth_arg} fetch origin {shlex.quote(revision or '')} --depth 1
+    git -C {directory} checkout -B {branch_arg} {shlex.quote(revision or '')}
 fi
 """
     res = _ssh_run(vps_config, script, timeout=timeout)
@@ -237,8 +245,15 @@ def deploy_app(
         raise ValueError("Remote --repo deploy requires GH_ORG_NAME and GH_TOKEN configured.")
 
     _, fqdn = resolve_app_domain(target.app_slug, base_domain, req.subdomain)
+    registry_env = ghcr_registry_env(dotenv, os.environ)
     remote_dir = target.remote_directory(req.remote_base_dir)
     container_name = f"{target.app_slug}-web"
+    image_ref = image_sha = None
+    if not req.build_on_host:
+        image_ref, image_sha = resolve_hosted_image(
+            target.org_name, target.bare_repo, req.branch, gh_token,
+            registry_token=registry_env.get("GHCR_TOKEN"),
+        )
 
     if not check_ssh_connection(vps_config):
         raise RuntimeError(f"Cannot connect via SSH to {vps_config.user}@{vps_config.host}:{vps_config.port}.")
@@ -256,6 +271,10 @@ def deploy_app(
             raise RuntimeError(existing_remote_env)
         base_env = _resolve_base_env(target.bare_repo, target.org_name, gh_token, existing_remote_env)
         remote_env = build_remote_app_env(base_env, fqdn=fqdn, container_name=container_name)
+        if image_ref:
+            remote_env["APP_IMAGE"] = image_ref
+        else:
+            remote_env.pop("APP_IMAGE", None)
 
         ownership.ensure_locked()
         assert target.org_name is not None and gh_token is not None
@@ -263,6 +282,7 @@ def deploy_app(
         sync_github_app_on_vps(
             vps_config, target.org_name, target.bare_repo, req.branch, remote_dir, gh_token,
             ownership=ownership,
+            revision=image_sha,
         )
 
         compose_check = _ssh_run(vps_config, f"test -f '{remote_dir}/docker-compose.yml' && echo ok || echo missing", timeout=15)
@@ -286,18 +306,49 @@ def deploy_app(
         )
         stage_remote_ca_cert(vps_config, remote_dir, rp_domain)
 
+        if image_ref:
+            if not registry_env.get("GHCR_TOKEN"):
+                registry_env["GHCR_TOKEN"] = gh_token
+            registry_env.setdefault("GHCR_USERNAME", target.org_name)
+            registry_contents = "\n".join(
+                f"{key}={shlex.quote(value)}" for key, value in registry_env.items()
+            ) + "\n"
+            ok_registry, msg_registry = _write_remote_b64(
+                vps_config, f"{remote_dir}/.ghcr.env", registry_contents, mode="0600",
+            )
+            if not ok_registry:
+                raise RuntimeError(msg_registry)
+
         net_ok, net_msg = ensure_docker_network(vps_config, DEFAULT_CADDY_NETWORK)
         if not net_ok:
             raise RuntimeError(net_msg)
 
         ownership.ensure_locked()
-        print("==> Building Hosted App container...")
-        build_res = subprocess.run(
-            build_ssh_cmd(vps_config, compose_command(remote_dir, target.app_slug, "build")),
-            timeout=600, capture_output=False, check=False,
-        )
-        if build_res.returncode != 0:
-            raise RuntimeError(f"Docker build failed in '{remote_dir}' (exit code {build_res.returncode}).")
+        if image_ref:
+            print(f"==> Pulling Hosted App image {image_ref}...")
+            login_script = (
+                f"cd {shlex.quote(remote_dir)} && trap 'rm -f .ghcr.env' EXIT && "
+                "set -a && . ./.ghcr.env && set +a && "
+                "printf '%s' \"$GHCR_TOKEN\" | docker login ghcr.io --username \"$GHCR_USERNAME\" --password-stdin "
+                ">/dev/null"
+            )
+            login = _ssh_run(vps_config, login_script, timeout=30)
+            if login.returncode != 0:
+                raise RuntimeError("Could not authenticate to GHCR on the Factory Host.")
+            pull_res = subprocess.run(
+                build_ssh_cmd(vps_config, compose_command(remote_dir, target.app_slug, "pull", "web")),
+                timeout=300, capture_output=False, check=False,
+            )
+            if pull_res.returncode != 0:
+                raise RuntimeError(f"Could not pull Hosted App image {image_ref} (exit code {pull_res.returncode}).")
+        else:
+            print("==> Building Hosted App container...")
+            build_res = subprocess.run(
+                build_ssh_cmd(vps_config, compose_command(remote_dir, target.app_slug, "build")),
+                timeout=600, capture_output=False, check=False,
+            )
+            if build_res.returncode != 0:
+                raise RuntimeError(f"Docker build failed in '{remote_dir}' (exit code {build_res.returncode}).")
 
         migrated = False
         if req.skip_migrate:
@@ -315,9 +366,13 @@ def deploy_app(
             print("==> No migrate service in docker-compose.yml and no SQL migrations in apps/web/drizzle; skipping database migrations.")
 
         ownership.ensure_locked()
+        previous_image_id = current_container_image_id(vps_config, container_name)
         print("==> Starting Hosted App container...")
+        up_args = ["up", "-d", "--remove-orphans"]
+        if image_ref:
+            up_args.append("--no-build")
         up_res = subprocess.run(
-            build_ssh_cmd(vps_config, compose_command(remote_dir, target.app_slug, "up", "-d", "--remove-orphans")),
+            build_ssh_cmd(vps_config, compose_command(remote_dir, target.app_slug, *up_args)),
             timeout=180, capture_output=False, check=False,
         )
         if up_res.returncode != 0:
@@ -335,6 +390,13 @@ def deploy_app(
         if h_res.returncode != 0 or "ok" not in h_res.stdout:
             raise RuntimeError(f"Container '{container_name}' failed readiness check:\n{h_res.stderr.strip()}")
 
+        image_digest = None
+        if image_ref:
+            digest = _ssh_run(vps_config, f"docker image inspect --format '{{{{index .RepoDigests 0}}}}' {shlex.quote(image_ref)}", timeout=15)
+            if digest.returncode != 0 or "@sha256:" not in digest.stdout:
+                raise RuntimeError(f"Could not read the pulled image digest for {image_ref}.")
+            image_digest = digest.stdout.strip()
+
         ownership.ensure_locked()
         print(f"==> Wiring Caddy wildcard route https://{fqdn} -> {container_name}:3000...")
         route_ok, route_msg = ensure_app_caddy_route(
@@ -350,6 +412,15 @@ def deploy_app(
             raise RuntimeError(route_msg)
         print(f"   ✓ {route_msg}")
 
+        repository = f"ghcr.io/{target.org_name.lower()}/{target.bare_repo.lower()}"
+        cleanup_hosted_images(
+            vps_config,
+            repository,
+            f"{container_name}:local",
+            container_name,
+            previous_image_id,
+        )
+
         if req.sync_caddy_store:
             from sandbox.caddy_store import maybe_sync_after_deploy
             if maybe_sync_after_deploy(vps_config, req.profile) != 0:
@@ -364,6 +435,7 @@ def deploy_app(
             container_name=container_name,
             source_mode="github",
             migrated=migrated,
+            image_digest=image_digest,
         )
 
 

@@ -27,6 +27,7 @@ Software Factory combines development environments, persistent application resou
 These skills guide common operator and development workflows:
 
 - [`connect-project`](https://github.com/YoungMahesh/software-factory/blob/main/sandboxes/shared/skills/connect-project/SKILL.md): connect an existing repository, compare it with the factory, and adopt confirmed Factory Features.
+- [`deploy-project`](https://github.com/YoungMahesh/software-factory/blob/main/sandboxes/shared/skills/deploy-project/SKILL.md): put a Factory Project live on the Factory Host, from the push to `projects verify`, with the operator's approvals and the known failures.
 - [`run-app`](https://github.com/YoungMahesh/software-factory/blob/main/sandboxes/shared/skills/run-app/SKILL.md): run and preview a project locally.
 - [`create-pr`](https://github.com/YoungMahesh/software-factory/blob/main/sandboxes/shared/skills/create-pr/SKILL.md): prepare and open a pull request.
 

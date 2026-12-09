@@ -79,10 +79,10 @@ For a local database major-version change, the operator first dumps the old data
 
 ## Integrate on a branch
 
-Create a branch in the project repository and install only the confirmed packaged features. Feature package names and versions come from `app-template/features.json`. Compute each GitHub Release URL from its `distribution.repository`, `distribution.tagTemplate`, and `distribution.assetTemplate`. In both templates `{name}` is the package directory under `packages/` (`web`, `db`, `auth`), not the feature id: the `database` feature uses the `db` directory. The web 1.2.0 dependency shape is:
+Create a branch in the project repository and install only the confirmed packaged features. Feature package names and versions come from `app-template/features.json`. Compute each GitHub Release URL from its `distribution.repository`, `distribution.tagTemplate`, and `distribution.assetTemplate`. In both templates `{name}` is the package directory under `packages/` (`web`, `db`, `auth`), not the feature id: the `database` feature uses the `db` directory. The web 1.3.0 dependency shape is:
 
 ```json
-"@repo/web": "https://github.com/<distribution.repository>/releases/download/app-template/web/v1.2.0/web-1.2.0.tgz"
+"@repo/web": "https://github.com/<distribution.repository>/releases/download/app-template/web/v1.3.0/web-1.3.0.tgz"
 ```
 
 Replace `<distribution.repository>` with the config value. Use each selected feature's `package` and `version` fields, and derive its tag and asset from the templates. Packages are prebuilt and installed anonymously from GitHub Release tarballs. No registry credentials or `.npmrc` are needed. Use pnpm 12 or newer or npm 11 or newer so the lockfile records both the tarball URL and its integrity hash. A project on pnpm 10 must regenerate its lockfile with pnpm 12. With pnpm 12.25.1, undecided build scripts are listed under "Packages awaiting approval" and install exits 0, skipping those scripts (for example, `skills` if it is undecided). Approve needed scripts in the project's own `allowBuilds`, or accept that pnpm skips them. pnpm 12 resolves a `^` range to the lowest satisfying version; when a shared dependency (for example, the auth library) has one range in the project and a pinned range in a factory package, the install can contain two copies. Run `pnpm why <lib>` to inspect the dependency tree, then align the ranges by raising the project's range or adding an `overrides` entry in `pnpm-workspace.yaml`.

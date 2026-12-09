@@ -95,7 +95,7 @@ def test_the_shipped_portable_core_builds_migrates_starts_and_answers_health_the
 
 @pytest.mark.parametrize("edit, stage, evidence", [
     ("target: runner", "build", "nonexistent"),
-    ('command: ["pnpm", "--filter", "./apps/web", "db:migrate"]', "migrate", "migrate-broke"),
+    ('command: ["node", "scripts/migrate.mjs"]', "migrate", "migrate-broke"),
     ("restart: unless-stopped", "start", "exited"),
     ("NODE_ENV: production", "health", "database=unavailable"),
 ])

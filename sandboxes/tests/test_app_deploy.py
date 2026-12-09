@@ -5,6 +5,7 @@ from __future__ import annotations
 from pathlib import Path
 from contextlib import redirect_stderr
 from io import StringIO
+import os
 import subprocess
 import tempfile
 import unittest
@@ -19,6 +20,7 @@ from sandbox.app_deploy import (
     serialize_dotenv,
 )
 from sandbox.app_deploy._cli import main as deploy_app_main
+from sandbox.app_deploy._image_cleanup import cleanup_hosted_images, image_cleanup_script
 from sandbox.infra_deploy import VpsSshConfig
 from sandbox.main import main as sandbox_main
 
@@ -98,6 +100,54 @@ class TestAppDeployConfigAndCaddy(unittest.TestCase):
         ok_other, msg = check_app_route_collision(self.vps_config, "new-app", "api.apps.example.com")
         self.assertFalse(ok_other)
         self.assertIn("already assigned", msg)
+
+    def test_image_cleanup_removes_only_unused_images_for_this_app_and_warns_on_failure(self):
+        fake_bin = self.tmp_path / "bin"
+        fake_bin.mkdir()
+        removed = self.tmp_path / "removed"
+        fake_docker = fake_bin / "docker"
+        fake_docker.write_text(
+            "#!/usr/bin/env python3\n"
+            "import os, sys\n"
+            "args=sys.argv[1:]\n"
+            "if args[:2] == ['inspect', '--format']:\n"
+            " print('sha256:current' if args[-1] == 'my-app-web' else 'sha256:used'); sys.exit(0)\n"
+            "if args[:2] == ['ps', '-aq']:\n print('running-other'); sys.exit(0)\n"
+            "if args[:3] == ['image', 'ls', '--no-trunc']:\n"
+            " print('ghcr.io/acme/my-app:old sha256:old')\n"
+            " print('ghcr.io/acme/my-app:current sha256:current')\n"
+            " print('ghcr.io/acme/my-app:previous sha256:previous')\n"
+            " print('ghcr.io/acme/my-app:used sha256:used')\n"
+            " print('ghcr.io/acme/other-app:old sha256:other')\n"
+            " print('my-app-web:local sha256:local')\n"
+            " print('ghcr.io/acme/my-app:cannot-remove sha256:bad'); sys.exit(0)\n"
+            "if args[:2] == ['image', 'rm']:\n"
+            " open(os.environ['REMOVED_IMAGES'], 'a').write(args[2]+'\\n')\n"
+            " sys.exit(1 if args[2].endswith(':cannot-remove') else 0)\n"
+            "sys.exit(2)\n",
+            encoding="utf-8",
+        )
+        fake_docker.chmod(0o755)
+        script = image_cleanup_script(
+            "ghcr.io/acme/my-app", "my-app-web:local", "my-app-web", "sha256:previous"
+        )
+        env = {**os.environ, "PATH": f"{fake_bin}:{os.environ['PATH']}", "REMOVED_IMAGES": str(removed)}
+        result = subprocess.run(["sh", "-c", script], env=env, capture_output=True, text=True, check=False)
+
+        self.assertEqual(result.returncode, 0)
+        removed_refs = set(removed.read_text(encoding="utf-8").splitlines())
+        self.assertEqual(
+            removed_refs,
+            {"ghcr.io/acme/my-app:old", "ghcr.io/acme/my-app:cannot-remove", "my-app-web:local"},
+        )
+        self.assertIn("Warning: could not remove unused Hosted App image ghcr.io/acme/my-app:cannot-remove", result.stderr)
+
+    @patch("sandbox.app_deploy._image_cleanup._ssh_run")
+    def test_cleanup_ssh_failure_warns_and_does_not_raise(self, mock_ssh):
+        mock_ssh.return_value = subprocess.CompletedProcess([], 1, "", "remote unavailable")
+        with redirect_stderr(StringIO()) as stderr:
+            cleanup_hosted_images(self.vps_config, "ghcr.io/acme/my-app", "my-app-web:local", "my-app-web", "")
+        self.assertIn("Warning: Hosted App image cleanup failed: remote unavailable", stderr.getvalue())
 
 
 class TestAppDeployCli(unittest.TestCase):
