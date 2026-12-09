@@ -1,6 +1,6 @@
 # Wildcard Host Ingress and Hosted App Deployment
 
-**Status**: Accepted (Amends [ADR 0085](0085-host-ingress-proxy-in-opt-caddy.md) and [ADR 0087](0087-app-template-and-scaffolder-integration.md)).
+**Status**: Accepted (Amends [ADR 0085](0085-host-ingress-proxy-in-opt-caddy.md) and [ADR 0087](0087-app-template-and-scaffolder-integration.md)). The local-folder mode of decision 5 is removed from 2026-12-09; see the Amendment at the end.
 
 ## Context
 
@@ -46,3 +46,13 @@ Deploying scaffolded applications live to the internet on the Resource Plane VPS
 
 - Fresh VPS setups obtain a single wildcard certificate once via `modal-sandbox infra caddy --bootstrap`, and subsequent `deploy-app` or `create-app --deploy` runs publish apps at `https://<repo-name>.<APPS_BASE_DOMAIN>` without Let's Encrypt round-trips.
 - Existing `/opt/caddy` deployments upgrade in place without losing `caddy_data` certificates or existing `sites/*.caddy` routes, and `caddy-store` retains zero plaintext secrets.
+
+## Amendment (2026-12-09): the local-folder mode is removed
+
+The operator removed the local-folder mode of `deploy-app` (decision 5), the mode that tars a directory and uses its own `.env`, because it wasted time and does not fit a Factory Project. It never read `staging.env` ([ADR 0136](0136-staging-credentials-are-delivered-only-to-the-staging-environment.md)), and since [ADR 0153](0153-provisioning-has-one-path-and-staging-credentials-have-one-home.md) a project's `.env` holds only Local Environment values, so a deploy of a Factory Project from a folder built the image and then failed at the database migration.
+
+- `deploy-app` deploys from GitHub only (`--repo` and `--branch`) and no longer accepts a directory.
+- `create-app --deploy` deploys only a repository that was pushed (`--github` or `--cloud`) and fails with a clear message otherwise.
+- Rolling back means deploying an earlier branch; there is no local checkout to redeploy.
+
+The code change is still to do. The documents that describe the mode change with it: `docs/guides/applications.md` (the two modes and the rollback sentence), `docs/guides/cli.md`, `docs/reference/environment.md` and `readme.md`.

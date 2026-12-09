@@ -1,6 +1,6 @@
 # Connecting an Existing Repository to the Factory
 
-**Status**: Accepted and implemented. Extends [ADR 0102](0102-factory-project-inventory-and-app-template-releases.md), which left capability integrations as later work; builds on [ADR 0134](0134-factory-state-lives-only-in-the-central-config-store.md), [ADR 0135](0135-app-template-as-separately-versioned-factory-features.md), [ADR 0136](0136-staging-credentials-are-delivered-only-to-the-staging-environment.md) and [ADR 0137](0137-factory-services-are-delivered-as-prebuilt-packages.md). The flow gains a Comparison step ([ADR 0142](0142-the-factory-absorbs-better-practices-from-the-projects-it-connects.md)).
+**Status**: Accepted and implemented. Step 5 no longer runs the project's own tests from 2026-12-09; see the Amendment at the end. Extends [ADR 0102](0102-factory-project-inventory-and-app-template-releases.md), which left capability integrations as later work; builds on [ADR 0134](0134-factory-state-lives-only-in-the-central-config-store.md), [ADR 0135](0135-app-template-as-separately-versioned-factory-features.md), [ADR 0136](0136-staging-credentials-are-delivered-only-to-the-staging-environment.md) and [ADR 0137](0137-factory-services-are-delivered-as-prebuilt-packages.md). The flow gains a Comparison step ([ADR 0142](0142-the-factory-absorbs-better-practices-from-the-projects-it-connects.md)).
 
 Bringing an existing repository onto the factory's services is a sequence of separate steps run by `modal-sandbox projects`, not a single action. Project Connection stays exactly what ADR 0102 defines: registration, with no change to application code. Everything after it integrates Factory Features, and each feature is recorded only after it verifies.
 
@@ -39,3 +39,12 @@ The hostname is public. For a project with the `auth` feature, sign-up is restri
 - **Record from the working branch in one sitting.** Rejected: ADR 0102 records only commits on the default branch.
 - **An agent-only skill with no CLI.** Rejected: an agent's say-so cannot be the record of what a project has received.
 - **Declare the needed features inside the repository.** Rejected by ADR 0134.
+
+## Amendment (2026-12-09): `verify` no longer runs the project's own tests
+
+Step 5 ran "install, typecheck, production build and the project's own tests". The operator removed the tests from the gate. The Development Sandbox that wrote the code already runs them, and the gate gives project commands no database and no credential on purpose, so a project whose tests use a database failed there by construction, which blocked the deploy and the record.
+
+- The gate is install, typecheck and production build. `--acknowledge-test-failures` goes with the tests.
+- A recorded `verified_commit` now means: the commit installs from its lockfile, type-checks, builds, deploys to the Staging Environment, and answers a health route that shows its resources working. It does not mean the factory re-ran the project's tests. Principle 3 of `VISION.md` still holds: the factory's own tool writes the record, for work that tool checked.
+
+The code change is still to do (`sandboxes/sandbox/projects/_gate.py`, `_verify.py` and `_verify_cli.py`). The documents that describe the gate change with it: `docs/guides/cli.md`, `docs/guides/connecting-projects.md` and `readme.md`.
