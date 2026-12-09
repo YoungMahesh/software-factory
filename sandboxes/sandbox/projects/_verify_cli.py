@@ -13,6 +13,7 @@ from sandbox.caddy_wildcard import resolve_apps_base_domain
 from sandbox.config import parse_env_file, resolve_factory_credentials, resolve_factory_root
 from sandbox.config_store import CentralConfigStore
 from sandbox import host_key
+from sandbox.host_config._registry import FACTORY_REPOSITORY_SANDBOX_ENV
 from sandbox.host_key import HostKeyError
 from sandbox.infra_deploy import resolve_vps_ssh_config
 from sandbox.projects._checkout import fetch_full_checkout
@@ -51,7 +52,7 @@ def add_verify_parser(commands: Any) -> None:
 def check_deploy_environment(environ: Mapping[str, str] | None = None, factory_root: Path | None = None) -> None:
     """Require deploy access and refuse project sandboxes while permitting factory-repository sandboxes."""
     environ = os.environ if environ is None else environ
-    if inside_sandbox(environ) and environ.get("FACTORY_REPOSITORY_SANDBOX") != "1":
+    if inside_sandbox(environ) and environ.get(FACTORY_REPOSITORY_SANDBOX_ENV) != "1":
         raise VerifyFailure("preflight", "verify deploys with the Factory Host's credentials. Project sandboxes are "
                                          "refused; run verify on your operator machine or Factory Host. A sandbox "
                                          "launched for the factory repository may run verify.")

@@ -110,6 +110,8 @@ def _gate(checkout: Path, home: Path, deps: VerifyDeps, state: _State, requested
         run_checks(checkout, manager, deps.run, env, step)
     except GateError as exc:
         raise VerifyFailure("gate", scrub(str(exc), deps.secrets)) from None
+
+
 def _clean_room(state: _State, deps: VerifyDeps) -> None:
     """Report the ADR 0144 Clean-Room Run as frozen without running it."""
     result = StepResult("clean-room", "skipped", "frozen (ADR 0144 amendment)")
