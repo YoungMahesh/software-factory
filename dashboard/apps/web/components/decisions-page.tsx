@@ -84,7 +84,7 @@ export function DecisionsView({
             <span>Decisions</span>
           </h2>
           <p className="mt-1 text-xs text-muted">
-            Pending and answered operator decisions from the Central Config Store. Exact text and SHA-256 digests are checked before recording an answer.
+            Pending and answered operator decisions from the Factory State Store. Exact text and SHA-256 digests are checked before recording an answer.
           </p>
         </div>
 

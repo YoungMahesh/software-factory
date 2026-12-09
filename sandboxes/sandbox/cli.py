@@ -73,7 +73,7 @@ def _build_parser(*, suppress_defaults: bool = False) -> argparse.ArgumentParser
         "  modal-sandbox host migrate-staging-key         Re-encrypt existing staging.env files to the Staging Key (dry run by default)\n"
         "  modal-sandbox doctor credentials               Check each Factory Host and Resource Plane credential (never shows a value)\n"
         "  modal-sandbox doctor credential-locations      Report Resource Plane credentials outside staging.env (names only)\n"
-        "  modal-sandbox state <migrate|backup|restore>   Migrate JSON state and backup/restore SQLite\n"
+        "  modal-sandbox state <migrate|import-decisions|backup|restore>   Migrate state, import Decisions, and backup/restore SQLite\n"
         "  modal-sandbox t3-usage <import|verify|status|compact|prune|backup|restore>   Manage Factory Host T3 usage store\n"
         "  modal-sandbox projects <connect|detect|provision|sync|verify|retry|migrate-manifests> Register projects, detect services, sync payload files, verify and record features\n"
         "  modal-sandbox automations <register|check>     Register or check a Factory Automation Task\n"

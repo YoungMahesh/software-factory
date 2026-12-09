@@ -15,7 +15,7 @@ import sys
 from collections.abc import Callable, Mapping
 from typing import Any
 
-from sandbox.decisions import DecisionError, DecisionStore
+from sandbox.decisions import DecisionError, default_decision_reader
 from sandbox.projects._comparison import ComparisonError, DecisionRefusedError, Proposal
 from sandbox.projects._comparison_store import ComparisonStore, StoredComparison
 from sandbox.projects._filing import FilingDeps, build_deps
@@ -41,7 +41,7 @@ def add_check_and_file_parsers(sub: Any) -> tuple[Any, Any]:
                       help="The sha256 that a previous run printed for the exact text. The issue is filed only if it "
                            "equals the sha256 of the text as it is now.")
     file.add_argument("--decision", metavar="DECISION_ID", default=None,
-                      help="Approved decision record ID in decisions/<id>.yml authorizing filing.")
+                      help="Approved Decision ID from the Factory Dashboard authorizing filing.")
     file.add_argument("--record-filed", metavar="ISSUE_URL", default=None,
                       help="Only record an issue that was already created (after a run that filed it but could not "
                            "record it). Checks nothing and calls no GitHub API.")
@@ -90,7 +90,7 @@ def _refuse(proposal_id: str, result: GuardResult) -> int:
 
 def run_proposal_command(
     args: argparse.Namespace, *, store: ComparisonStore, registry: FeatureRegistry | None, filing: FilingDeps | None,
-    environ: Mapping[str, str] | None, owner: str, token: str, repo: str,
+    environ: Mapping[str, str] | None, owner: str, token: str, repo: str, decisions: Any = None,
 ) -> int:
     registry = registry or load_registry()
     repository = filing_repository(registry)
@@ -121,7 +121,8 @@ def run_proposal_command(
     decision_id = getattr(args, "decision", None)
     if decision_id is not None:
         try:
-            DecisionStore(store.store).require_approved(
+            reader = decisions or default_decision_reader()
+            reader.require_approved(
                 decision_id,
                 expected_kind="absorption-proposal",
                 expected_repo=repo,

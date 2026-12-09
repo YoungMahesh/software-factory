@@ -10,6 +10,7 @@ from fastapi import APIRouter, HTTPException, status
 from sandbox.apps import _routes as apps_routes
 from sandbox.apps._hosting import SandboxChoiceError
 from sandbox.apps._models import CreateAppPayload
+from sandbox.apps._store import get_default_store
 from sandbox.config_store import ConfigStoreError
 from sandbox.decisions import DecisionError, DecisionStore, to_decision_view
 from sandbox.launch_options import factory_tooling_defaults
@@ -58,7 +59,12 @@ def _store() -> ProjectManifestStore:
 
 def _contexts() -> tuple[str, str, ProjectManifestStore, DecisionStore]:
     owner, token, config = resolve_github_context()
-    return owner, token, ProjectManifestStore(config), DecisionStore(config)
+    return (
+        owner,
+        token,
+        ProjectManifestStore(config),
+        DecisionStore(get_default_store().database),
+    )
 
 
 def _detect_revision(owner: str, repo: str, token: str):

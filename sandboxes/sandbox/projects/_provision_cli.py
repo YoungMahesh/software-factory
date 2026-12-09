@@ -6,8 +6,8 @@ import argparse
 import sys
 from typing import Any
 
-from sandbox.config_store import CentralConfigStore, ConfigStoreError
-from sandbox.decisions import DecisionError, DecisionStore
+from sandbox.config_store import ConfigStoreError
+from sandbox.decisions import DecisionError, default_decision_reader
 from sandbox.projects._manifest import validate_repo_name
 from sandbox.projects._provision import (
     PROVISIONABLE_FEATURES,
@@ -40,7 +40,7 @@ def add_provision_parser(commands: Any) -> None:
         "--decision",
         default=None,
         metavar="DECISION_ID",
-        help="Approved decision record ID in decisions/<id>.yml authorizing provisioning.",
+        help="Approved Decision ID from the Factory Dashboard authorizing provisioning.",
     )
     parser.add_argument(
         "--confirm",
@@ -104,13 +104,11 @@ def format_report(report: ProvisionReport) -> list[str]:
 def _resolve_from_decision(
     args: argparse.Namespace,
     *,
-    owner: str,
-    token: str,
-    decision_store: DecisionStore | None,
+    decision_store: Any | None,
 ) -> tuple[list[str], list[str]] | None:
     repo = validate_repo_name(args.repo)
-    ds = decision_store or DecisionStore(CentralConfigStore(owner, token))
-    decision = ds.require_approved(
+    reader = decision_store or default_decision_reader()
+    decision = reader.require_approved(
         args.decision,
         expected_kind="project-feature-adoption",
         expected_repo=repo,
@@ -144,7 +142,7 @@ def run_provision(args: argparse.Namespace, owner: str, token: str, **overrides:
         raise SystemExit(2)
     try:
         if decision_id:
-            resolved = _resolve_from_decision(args, owner=owner, token=token, decision_store=decision_store)
+            resolved = _resolve_from_decision(args, decision_store=decision_store)
             if resolved is None:
                 print(
                     f"Approved decision {decision_id} has no Resource Plane features to provision; {STAGING_ENV_NAME} unchanged."
