@@ -5,7 +5,6 @@ from __future__ import annotations
 from dataclasses import dataclass
 from pathlib import Path, PurePosixPath
 import re
-import subprocess
 import urllib.parse
 
 from sandbox.caddy_wildcard import (
@@ -14,15 +13,15 @@ from sandbox.caddy_wildcard import (
     validate_subdomain_label,
 )
 
-GITHUB_REMOTE_RE = re.compile(r"github\.com[:/]([^/]+)/([^/\s]+?)(?:\.git)?$")
 RESERVED_APP_SUBDOMAINS: frozenset[str] = frozenset({"deploy", "docs", "resources"})
+GITHUB_REMOTE_RE = re.compile(r"github\.com[:/]([^/]+)/([^/\s]+?)(?:\.git)?$")
 
 
 @dataclass
 class AppDeployRequest:
     """Options controlling host-only deployment of a Hosted App to the VPS."""
 
-    target: str | None = None
+    target: str | None = None  # Used only as the app name by teardown.
     repo: str | None = None
     branch: str = "main"
     subdomain: str | None = None
@@ -65,13 +64,11 @@ class AppTeardownResult:
 
 @dataclass
 class DeployTarget:
-    """Resolved local or GitHub repository deployment target."""
+    """Resolved GitHub repository deployment target."""
 
-    source_mode: str  # "local" or "github"
     bare_repo: str
     app_slug: str
     org_name: str | None = None
-    local_dir: Path | None = None
 
     def __post_init__(self) -> None:
         for label, value in (("repository", self.bare_repo), ("owner", self.org_name)):
@@ -85,28 +82,6 @@ class DeployTarget:
         if not base.is_absolute() or ".." in base.parts or any(char in base_dir for char in ("'", "\n", "\r", "\0")):
             raise ValueError("Hosted App remote base directory must be an absolute, unambiguous path.")
         return (base / self.bare_repo).as_posix()
-
-
-def parse_git_github_repo(project_dir: Path) -> tuple[str, str] | None:
-    """Extracts (owner, repo_name) from git remote origin if it points to GitHub."""
-    if not (project_dir / ".git").exists():
-        return None
-    res = subprocess.run(
-        ["git", "-C", str(project_dir), "remote", "get-url", "origin"],
-        capture_output=True,
-        text=True,
-        check=False,
-    )
-    if res.returncode != 0:
-        return None
-    match = GITHUB_REMOTE_RE.search(res.stdout.strip())
-    if not match:
-        return None
-    return match.group(1), match.group(2)
-
-
-def _is_factory_checkout(path: Path) -> bool:
-    return (path / "GLOSSARY.md").is_file() and (path / "sandboxes").is_dir() and (path / "app-template").is_dir()
 
 
 def _parse_repo_spec(repo: str, default_org: str | None) -> tuple[str | None, str]:
@@ -124,7 +99,7 @@ def resolve_deploy_target(
     cwd: Path | None = None,
     default_org: str | None = None,
 ) -> DeployTarget:
-    """Resolves whether deployment reads a local directory or clones/pulls a GitHub repo."""
+    """Resolves a GitHub repository, retaining a name-only target for teardown."""
     work_dir = (cwd or Path.cwd()).resolve()
 
     if target and target.strip():
@@ -132,30 +107,11 @@ def resolve_deploy_target(
         cand = Path(raw_target).expanduser()
         if not cand.is_absolute():
             cand = (work_dir / cand).resolve()
-        if cand.is_dir():
-            if _is_factory_checkout(cand):
-                raise ValueError("Refusing to deploy the software-factory monorepo itself as a Hosted App.")
-            git_pair = parse_git_github_repo(cand)
-            if repo:
-                org, bare = _parse_repo_spec(repo, default_org or (git_pair[0] if git_pair else None))
-            elif git_pair:
-                org, bare = git_pair
-            else:
-                org, bare = default_org, cand.name
-            return DeployTarget(
-                source_mode="local",
-                bare_repo=bare,
-                app_slug=sanitize_app_slug(bare),
-                org_name=org,
-                local_dir=cand,
-            )
-
-        if raw_target.startswith((".", "/", "~")):
-            raise FileNotFoundError(f"Target project directory not found: {cand}")
+        if cand.is_dir() or raw_target.startswith((".", "/", "~")):
+            raise ValueError("deploy-app deploys from GitHub only; pass --repo <name> [--branch <branch>].")
 
         org, bare = _parse_repo_spec(repo or raw_target, default_org)
         return DeployTarget(
-            source_mode="github",
             bare_repo=bare,
             app_slug=sanitize_app_slug(bare),
             org_name=org,
@@ -164,30 +120,12 @@ def resolve_deploy_target(
     if repo and repo.strip():
         org, bare = _parse_repo_spec(repo, default_org)
         return DeployTarget(
-            source_mode="github",
             bare_repo=bare,
             app_slug=sanitize_app_slug(bare),
             org_name=org,
         )
 
-    if _is_factory_checkout(work_dir):
-        raise ValueError(
-            "Pass a project directory or --repo <name> when running deploy-app from the software-factory root."
-        )
-    if not (work_dir / "docker-compose.yml").is_file() and not (work_dir / "package.json").is_file():
-        raise ValueError(
-            f"Current directory '{work_dir}' does not look like a scaffolded app. "
-            "Pass a project path or --repo <name>."
-        )
-    git_pair = parse_git_github_repo(work_dir)
-    org, bare = git_pair if git_pair else (default_org, work_dir.name)
-    return DeployTarget(
-        source_mode="local",
-        bare_repo=bare,
-        app_slug=sanitize_app_slug(bare),
-        org_name=org,
-        local_dir=work_dir,
-    )
+    raise ValueError("Pass --repo <name> [--branch <branch>] to deploy a GitHub repository.")
 
 
 def resolve_app_domain(

@@ -7,15 +7,13 @@ import sys
 
 import pytest
 
-from sandbox.app_deploy._deploy import sync_local_app_to_vps
 from sandbox.infra_deploy import VpsSshConfig, sync_resource_plane_to_vps
 from sandbox.source_transfer import stream_source_archive
 
 
-@pytest.mark.parametrize("mode", ["resource-plane", "hosted-app"])
 @pytest.mark.parametrize("producer_fails", [False, True])
 def test_transfer_callers_check_both_processes_and_preserve_exclusions(
-    tmp_path, monkeypatch, mode, producer_fails, capsys,
+    tmp_path, monkeypatch, producer_fails, capsys,
 ):
     source = tmp_path / "source"
     source.mkdir()
@@ -30,10 +28,8 @@ def test_transfer_callers_check_both_processes_and_preserve_exclusions(
     tar = shutil.which("tar")
     assert tar
     extract = [tar, "-xzf", "-", "-C", str(destination)]
-    if mode == "resource-plane":
-        extract.append("--strip-components=1")
-    module = "sandbox.infra_deploy" if mode == "resource-plane" else "sandbox.app_deploy._deploy"
-    monkeypatch.setattr(f"{module}.build_ssh_cmd", lambda _config, _cmd: extract)
+    extract.append("--strip-components=1")
+    monkeypatch.setattr("sandbox.infra_deploy.build_ssh_cmd", lambda _config, _cmd: extract)
     if producer_fails:
         bin_dir = tmp_path / "bin"
         bin_dir.mkdir()
@@ -45,17 +41,11 @@ def test_transfer_callers_check_both_processes_and_preserve_exclusions(
         wrapper.chmod(0o755)
         monkeypatch.setenv("PATH", f"{bin_dir}:/usr/bin:/bin")
     config = VpsSshConfig(host="unused.invalid", key_path=tmp_path / "unused-key")
-    if mode == "resource-plane":
-        assert sync_resource_plane_to_vps(config, source_dir=source) is not producer_fails
-        if producer_fails:
-            assert "Source archive failed (exit 2)" in capsys.readouterr().err
-        assert not (destination / ".data").exists()
-        assert not (destination / "caddy").exists()
-    elif producer_fails:
-        with pytest.raises(RuntimeError, match="Source archive failed \\(exit 2\\)"):
-            sync_local_app_to_vps(config, source, str(destination))
-    else:
-        sync_local_app_to_vps(config, source, str(destination))
+    assert sync_resource_plane_to_vps(config, source_dir=source) is not producer_fails
+    if producer_fails:
+        assert "Source archive failed (exit 2)" in capsys.readouterr().err
+    assert not (destination / ".data").exists()
+    assert not (destination / "caddy").exists()
     assert (destination / "present").read_text() == "source data"
     assert not (destination / ".env").exists()
 

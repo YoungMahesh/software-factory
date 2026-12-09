@@ -105,8 +105,8 @@ def test_the_default_pull_is_unchanged_and_still_excludes_staging(staged, tmp_pa
     assert (tmp_path / ".env").read_text() == "FROM_DEFAULT=1\nSHARED=default\n"
 
 
-def base_env(mode="github", local_dir=None):
-    return _deploy._resolve_base_env(mode, local_dir, REPO, OWNER, "token", "")
+def base_env():
+    return _deploy._resolve_base_env(REPO, OWNER, "token", "")
 
 
 def test_deploy_reads_staging_on_top_of_the_default_environment(staged):
@@ -138,9 +138,3 @@ def test_deploy_fails_closed_without_staging_key_even_when_default_key_exists(st
     monkeypatch.setenv("AGE_PRIVATE_KEY", "not-the-staging-key")
     with pytest.raises(RuntimeError, match="staging_age_private_key.*STAGING_AGE_PRIVATE_KEY"):
         base_env()
-
-
-def test_local_deploys_never_read_the_config_store_staging_file(staged, tmp_path):
-    (tmp_path / ".env").write_text("LOCAL=1\n")
-    staged.reads.clear()
-    assert base_env("local", tmp_path) == {"LOCAL": "1"} and staged.reads == []

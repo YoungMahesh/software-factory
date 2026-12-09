@@ -7,6 +7,8 @@ from __future__ import annotations
 
 import json
 import re
+import shutil
+import tempfile
 from pathlib import Path
 
 import pytest
@@ -37,9 +39,9 @@ def test_entry_schema(feature_id):
     assert SEMVER.match(entry["version"])
     # Every feature started at 1.0.0 (ADR 0139). `db` is at 1.2.0: 1.1.0 added the migration check (#246) and 1.2.0 derives the local compose name (#266); `object-storage` is at 1.1.0 for the same fix.
     # `web` is at 1.1.0: its compose file is portable and the Host Overlay carries what only the Factory Host needs (ADR 0144).
-    # `web` is at 1.1.1: a patch release that lowers the health handler's default check timeout below the container's (#263).
+    # `web` is at 1.2.0: the payload uses the shared Node major and has no environment-specific public URL build args.
     # `auth` is at 1.1.0: an opt-in `SIGNUP_OPEN=true` lets any email sign up; the default stays closed.
-    assert entry["version"] == {"database": "1.2.0", "object-storage": "1.1.0", "web": "1.1.1", "auth": "1.1.0"}.get(feature_id, "1.0.0")
+    assert entry["version"] == {"database": "1.2.0", "object-storage": "1.1.0", "web": "1.2.0", "auth": "1.1.0"}.get(feature_id, "1.0.0")
 
     if entry["package"] is None:
         assert entry["source"] is None, "a feature without a package has no source directory"
@@ -194,7 +196,7 @@ def test_no_registry_is_configured_for_the_packages():
 def test_every_package_feature_has_a_computed_tarball_url():
     urls = {fid: tarball_url(fid) for fid, e in FEATURES.items() if e["package"]}
     assert set(urls) == {"web", "styling", "auth", "database", "object-storage"}
-    assert urls["web"] == "https://github.com/sFactory0/software-factory/releases/download/app-template/web/v1.1.1/web-1.1.1.tgz"
+    assert urls["web"] == "https://github.com/sFactory0/software-factory/releases/download/app-template/web/v1.2.0/web-1.2.0.tgz"
     # The asset and the tag are named after the package directory, not the feature id.
     assert urls["database"].endswith("/app-template/db/v1.2.0/db-1.2.0.tgz")
     assert urls["object-storage"].endswith("/app-template/storage/v1.1.0/storage-1.1.0.tgz")
@@ -235,6 +237,52 @@ def test_the_template_pins_one_pnpm_version_everywhere():
     for path in TEMPLATE.rglob("*"):
         if path.is_file() and "node_modules" not in path.parts and path.suffix in {".json", ".yml", ".yaml", ".md", ".ts", ".mjs", ""}:
             assert "10.31.0" not in path.read_text(encoding="utf-8", errors="ignore"), path.relative_to(REPO)
+
+
+def test_template_dockerfiles_use_the_sandbox_node_major():
+    """The sandbox manifest is the single Node major pin for template images too."""
+    image_manifest = yaml.safe_load((REPO / "sandboxes/shared/image/manifest.yaml").read_text(encoding="utf-8"))
+    node_major = image_manifest["versions"]["node_major"]
+    dockerfiles = [TEMPLATE / "packages/web/payload/Dockerfile", TEMPLATE / "integration/fixtures/consumer/Dockerfile"]
+    for dockerfile in dockerfiles:
+        text = dockerfile.read_text(encoding="utf-8")
+        majors = re.findall(r"^FROM node:(\d+)-alpine(?:\s|$)", text, re.MULTILINE)
+        assert majors and set(majors) == {str(node_major)}, f"{dockerfile.relative_to(REPO)}: Node majors {majors}, expected {node_major}"
+
+
+def test_template_node_sync_rewrites_only_the_two_template_dockerfiles():
+    """Changing the manifest pin is applied by the documented sync command."""
+    from sandbox.template_node import DOCKERFILES, sync_template_node
+
+    with tempfile.TemporaryDirectory() as temporary:
+        root = Path(temporary)
+        manifest = (REPO / "sandboxes/shared/image/manifest.yaml").read_text(encoding="utf-8")
+        (root / "sandboxes/shared/image").mkdir(parents=True)
+        modified_manifest, replacements = re.subn(r"(?m)^  node_major: \d+$", "  node_major: 26", manifest)
+        assert replacements == 1
+        (root / "sandboxes/shared/image/manifest.yaml").write_text(modified_manifest, encoding="utf-8")
+        for relative in DOCKERFILES:
+            destination = root / relative
+            destination.parent.mkdir(parents=True, exist_ok=True)
+            shutil.copyfile(REPO / relative, destination)
+
+        changed = sync_template_node(root)
+        assert set(path.relative_to(root) for path in changed) == set(DOCKERFILES)
+        for relative in DOCKERFILES:
+            text = (root / relative).read_text(encoding="utf-8")
+            assert re.findall(r"^FROM node:(\d+)-alpine(?:\s|$)", text, re.MULTILINE) == ["26"] * text.count("FROM node:")
+
+
+def test_web_auth_client_uses_same_origin_and_image_build_has_no_public_urls():
+    """The browser client must not bake an environment hostname into the web image."""
+    auth_client = (TEMPLATE / "apps/web/glue-auth/lib/auth-client.ts").read_text(encoding="utf-8")
+    assert "NEXT_PUBLIC_APP_URL" not in auth_client
+    assert not re.search(r"https?://", auth_client), "browser auth client must use the page origin"
+    dockerfile = (TEMPLATE / "packages/web/payload/Dockerfile").read_text(encoding="utf-8")
+    compose = (TEMPLATE / "packages/web/payload/docker-compose.yml").read_text(encoding="utf-8")
+    for value in ("NEXT_PUBLIC_APP_URL", "EXPO_PUBLIC_API_URL"):
+        assert value not in dockerfile, f"web Dockerfile still accepts {value} at build time"
+        assert value not in compose, f"web Compose still passes {value} as a build argument"
 
 
 def test_template_projects_decide_dependency_build_scripts_in_pnpm_workspace_yaml():

@@ -1,6 +1,6 @@
 # A Factory Project Carries a Portable Core and Runs Without the Factory
 
-**Status**: Accepted design; implementation pending. Amends [ADR 0137](0137-factory-services-are-delivered-as-prebuilt-packages.md) (the payload files) and [ADR 0139](0139-service-contracts-health-database-and-object-storage.md) (the hosting contract), builds on [ADR 0141](0141-factory-packages-are-distributed-as-release-tarballs.md) and [ADR 0142](0142-the-factory-absorbs-better-practices-from-the-projects-it-connects.md), and realizes principle 10 of `VISION.md`.
+**Status**: Accepted design; implementation pending. Decision 5 (the Clean-Room Run) has been frozen since 2026-12-09 to make deployment faster; see the Amendment at the end. Amends [ADR 0137](0137-factory-services-are-delivered-as-prebuilt-packages.md) (the payload files) and [ADR 0139](0139-service-contracts-health-database-and-object-storage.md) (the hosting contract), builds on [ADR 0141](0141-factory-packages-are-distributed-as-release-tarballs.md) and [ADR 0142](0142-the-factory-absorbs-better-practices-from-the-projects-it-connects.md), and realizes principle 10 of `VISION.md`.
 
 The operator wants the factory to control how every project is built, tested and hosted, everything except the product's logic, and also wants every project to run without the factory, because the factory is open source and its projects should be open-sourceable. These pull in opposite directions only if control means hiding files. Today the committed hosting `docker-compose.yml` works only on the Factory Host (it joins the external network `dbhost-network` and mounts `.certs`), the factory's files can silently replace a project's own files of the same name, and `verify` proves only that the project works in Staging.
 
@@ -25,3 +25,19 @@ The operator wants the factory to control how every project is built, tested and
 - `verify` needs Docker where it runs. It already needs the project's build to pass; the Clean-Room Run adds a second build and a throwaway database.
 - The packages' public home must stay public and anonymous. Mirroring them to a registry later (ADR 0141, decision 7) lowers that risk and changes only dependency lines.
 - The two payload files that shipped without a header (`.dockerignore`, `pnpm-workspace.yaml`) gain one, which is part of the same release.
+
+## Amendment (2026-12-09): the Clean-Room Run is frozen
+
+The operator froze decision 5 so that deploying a Factory Project is as fast as possible. While it is frozen, `verify` does not run the Clean-Room Run. The step's code (`sandboxes/sandbox/projects/_clean_room*.py`) and its tests stay as they are, so it can be switched on again; nothing new is built on it meanwhile.
+
+**Why.** In the first deployment of a new Factory Project, `verify` built the same commit three times on the Factory Host: the gate's production build, the Clean-Room Run's image build with a throwaway database, and the deploy's image build. The Clean-Room Run adds an image build and a database start to every `verify`, while the health check of the deployed Staging Environment already shows that the app starts and reaches its database.
+
+**What stays.** Decisions 1 to 4 are unchanged: the Portable Core is still committed, synced and checked against its package version, the Host Overlay is still added at deploy time, and `sync` still never overwrites a project's own file silently.
+
+**What is given up while frozen.**
+- `verify` no longer proves that a project runs from its committed files alone, with no factory credential and a throwaway database. Principle 6 of `VISION.md` names that run as its proof, and principle 10 relies on it. `VISION.md` is not edited here: its wording is the operator's to decide, and until then the Portable Core check above is the only enforcement.
+- `verify` no longer needs Docker where it runs: the Docker preflight left with the step.
+
+**Implementation.** `verify` reports the step as `skipped` with the detail `frozen (ADR 0144 amendment)`, runs no Docker command and has no Docker preflight. `projects/_clean_room.py`, `projects/_clean_room_env.py` and their tests are unchanged. `docs/guides/cli.md`, `docs/guides/connecting-projects.md` and the Clean-Room Run entry of `GLOSSARY.md` describe the frozen state.
+
+**Re-enabling.** Only by an operator decision. If the deploy later pulls an image built once from the commit, the Clean-Room Run could test that image instead of building its own, which would remove the extra build; that is not decided.

@@ -25,7 +25,7 @@ PORTABLE = WEB / "payload" / "docker-compose.yml"
 LOCAL_DB = DB / "payload" / "docker-compose.db.yml"
 # The `web` 1.0.0 compose file, byte for byte: the network, the mount and the CA path were inline.
 WEB_1_0_0 = Path(__file__).parent / "fixtures" / "web-1.0.0-docker-compose.yml"
-HOST_ENV = "APP_CONTAINER_NAME=my-app-web\nNEXT_PUBLIC_APP_URL=https://my-app.apps.example.test\nDATABASE_URL=postgres://u:p@db.invalid:5432/app\n"
+HOST_ENV = "APP_CONTAINER_NAME=my-app-web\nNEXT_PUBLIC_APP_URL=https://my-app.apps.example.test\nEXPO_PUBLIC_API_URL=https://my-app.apps.example.test\nDATABASE_URL=postgres://u:p@db.invalid:5432/app\n"
 
 
 class _TolerantLoader(yaml.SafeLoader):
@@ -82,11 +82,12 @@ def test_the_portable_file_names_nothing_that_only_the_factory_host_has():
         assert "RESOURCE_PLANE_CA_CERT" not in (service.get("environment") or {})
     for host_only in ("dbhost-network", ".certs", "RESOURCE_PLANE_CA_CERT", "container_name", "APP_CONTAINER_NAME"):
         assert host_only not in body["services"].__repr__()
-    # What the old file had that is not host-specific stays: the health check, the build args and the migrate command.
+    # The health check and migrate command stay; environment-specific public URLs are runtime-only now.
     web, migrate = body["services"]["web"], body["services"]["migrate"]
     assert "ports" not in migrate and web["ports"] == ["127.0.0.1:${WEB_PORT:-3000}:3000"], "loopback only, never 0.0.0.0"
     assert web["healthcheck"]["test"][-1] == "http://127.0.0.1:3000/api/health"
-    assert set(web["build"]["args"]) == {"NEXT_PUBLIC_APP_URL", "EXPO_PUBLIC_API_URL"}
+    assert "args" not in web["build"]
+    assert web["env_file"] == [".env"], "runtime configuration still comes from the project's environment file"
     assert migrate["command"] == ["pnpm", "--filter", "./apps/web", "db:migrate"] and migrate["profiles"] == ["migrate"]
 
 
@@ -120,7 +121,9 @@ def test_the_portable_file_alone_resolves_without_the_hosts_network_mount_or_cer
         assert "RESOURCE_PLANE_CA_CERT" not in service["environment"]
         assert service["networks"] == {"default": None}
     assert "container_name" not in config["services"]["web"]
-    assert config["services"]["web"]["build"]["args"]["NEXT_PUBLIC_APP_URL"] == "https://my-app.apps.example.test"
+    assert "args" not in config["services"]["web"]["build"], "the image build is independent of the project hostname"
+    assert config["services"]["web"]["environment"]["NEXT_PUBLIC_APP_URL"] == "https://my-app.apps.example.test"
+    assert config["services"]["web"]["environment"]["EXPO_PUBLIC_API_URL"] == "https://my-app.apps.example.test"
 
 
 @needs_compose
@@ -183,6 +186,8 @@ def test_a_project_on_the_1_0_0_compose_file_resolves_the_same_with_the_overlay_
 def test_the_portable_file_with_the_overlay_has_the_runtime_shape_the_1_0_0_file_had(project):
     old = merged(project, "docker-compose.1.0.0.yml")
     new = merged(project, PROJECT_COMPOSE_NAME, HOST_OVERLAY_NAME)
+    # 1.2.0 removes the public URL build args; deploy-app continues to set those values in .env at runtime.
+    old["services"]["web"]["build"].pop("args")
     assert new == old
     # The two files differ only in where the host's parts are declared, so the shapes are compared service by service too.
     for name in ("web", "migrate"):
@@ -193,7 +198,9 @@ def test_the_portable_file_with_the_overlay_has_the_runtime_shape_the_1_0_0_file
 def test_the_overlay_does_not_depend_on_the_environment_it_is_resolved_in(project):
     # Without APP_CONTAINER_NAME the old file named the container `app-web`; the overlay keeps that default.
     bare = "NEXT_PUBLIC_APP_URL=https://my-app.apps.example.test\n"
-    assert merged(project, PROJECT_COMPOSE_NAME, HOST_OVERLAY_NAME, env=bare) == merged(project, "docker-compose.1.0.0.yml", env=bare)
+    old = merged(project, "docker-compose.1.0.0.yml", env=bare)
+    old["services"]["web"]["build"].pop("args")
+    assert merged(project, PROJECT_COMPOSE_NAME, HOST_OVERLAY_NAME, env=bare) == old
     assert merged(project, PROJECT_COMPOSE_NAME, HOST_OVERLAY_NAME, env=bare)["services"]["web"]["container_name"] == "app-web"
 
 

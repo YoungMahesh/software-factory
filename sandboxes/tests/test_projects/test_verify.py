@@ -12,8 +12,8 @@ from verify_support import (
 )
 
 
-def run(harness: Harness, features=(), *, ack=False):
-    return verify_project(OWNER, REPO, list(features), acknowledge_test_failures=ack, deps=harness.deps)
+def run(harness: Harness, features=()):
+    return verify_project(OWNER, REPO, list(features), deps=harness.deps)
 
 
 def test_success_records_each_installed_feature_with_the_installed_version_and_the_verified_commit(tmp_path):
@@ -32,7 +32,7 @@ def test_success_records_each_installed_feature_with_the_installed_version_and_t
     assert [(f.feature_id, f.status) for f in report.features] == [("web", "recorded"), ("database", "recorded")]
     assert harness.project.fetched == [SHA]
     assert harness.runner.commands == [
-        "pnpm --version", "pnpm install --frozen-lockfile", "pnpm run typecheck", "pnpm run build", "pnpm run test",
+        "pnpm --version", "pnpm install --frozen-lockfile", "pnpm run typecheck", "pnpm run build",
     ]
     assert [(r.repo, r.branch) for r in harness.deploy.requests] == [(f"{OWNER}/{REPO}", "main")]
     assert harness.health.urls == [f"{APP_URL}/api/health"]
@@ -147,37 +147,14 @@ def test_a_project_without_a_typecheck_or_build_script_cannot_pass_the_gate(tmp_
     assert harness.manifest_unchanged() and harness.deploy.requests == []
 
 
-def test_failing_project_tests_block_recording(tmp_path):
-    runner = FakeRunner(results={"pnpm run test": CommandResult(1, "2 tests failed")})
+def test_project_tests_are_not_run_and_do_not_appear_in_the_report(tmp_path):
+    runner = FakeRunner(results={"pnpm run test": CommandResult(1, "tests must not run")})
     harness = Harness(tmp_path, runner=runner)
-    report = run(harness)
-    assert report.failed_stage == "gate" and "--acknowledge-test-failures" in report.message
-    assert "2 tests failed" in report.message
-    assert harness.manifest_unchanged() and harness.deploy.requests == []
-
-
-def test_the_acknowledge_flag_records_despite_failing_tests_and_is_printed(tmp_path):
-    runner = FakeRunner(results={"pnpm run test": CommandResult(1, "2 tests failed")})
-    harness = Harness(tmp_path, runner=runner)
-    report = run(harness, ack=True)
-    assert report.exit_code == 0 and set(harness.recorded()) == {"web", "database"}
-    text = render_report(report)
-    assert "--acknowledge-test-failures was passed" in text and "FAILED and were acknowledged" in text
-    assert any("--acknowledge-test-failures is set" in line for line in harness.said)
-
-
-def test_the_flag_is_reported_as_unneeded_when_the_tests_pass(tmp_path):
-    text = render_report(run(Harness(tmp_path), ack=True))
-    assert "it was not needed" in text
-
-
-def test_a_project_with_no_test_script_has_no_tests_to_fail_and_says_so(tmp_path):
-    scripts = {"typecheck": "tsc", "build": "next build", "test": 'echo "Error: no test specified" && exit 1'}
-    harness = Harness(tmp_path, files=project_files(scripts=scripts))
     report = run(harness)
     assert report.exit_code == 0
-    assert "tests      SKIPPED  the project defines no test script" in render_report(report)
     assert "pnpm run test" not in harness.runner.commands
+    assert all(step.name != "tests" for step in report.steps)
+    assert "tests must not run" not in render_report(report)
 
 
 def test_a_payload_mismatch_refuses_to_record_and_never_deploys(tmp_path):

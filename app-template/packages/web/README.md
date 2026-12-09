@@ -21,7 +21,7 @@ The package ships the files a project cannot import, in `payload/`. A file `payl
 | `docker-compose.yml` | The portable compose file (since 1.1.0): the `web` service and the `migrate` profile service that runs the web workspace's `db:migrate` script. It runs on any Docker host and has no external network, no certificate mount and no container name, and it publishes `web` on `127.0.0.1:${WEB_PORT:-3000}` (loopback only, so open `http://127.0.0.1:3000`); its header says how to run it with the `database` feature's `docker-compose.db.yml` and which `DATABASE_URL` reaches that database. |
 | `pnpm-workspace.yaml` | Workspace globs and the pnpm 12 build policy (`allowBuilds`) |
 
-They assume the workspace layout of the App Template: the web app in `apps/web` (selected by path, so its package name is the project's own), a committed `pnpm-lock.yaml`, `output: "standalone"` in its Next config, and a `db:migrate` script when the project uses a database. Per-project values come from environment variables only: `NEXT_PUBLIC_APP_URL`, `EXPO_PUBLIC_API_URL` and the project's `.env`. Every file starts with a "Factory-owned" header comment.
+They assume the workspace layout of the App Template: the web app in `apps/web` (selected by path, so its package name is the project's own), a committed `pnpm-lock.yaml`, `output: "standalone"` in its Next config, and a `db:migrate` script when the project uses a database. The web image needs no public URL at build time: the browser auth client uses the page's own origin, while server runtime configuration comes from `.env`. The optional mobile app reads `EXPO_PUBLIC_API_URL` in its own Expo build. Every file starts with a "Factory-owned" header comment.
 
 ## The Host Overlay is not in this package
 
@@ -34,3 +34,7 @@ What only the Factory Host needs is the factory's own **Host Overlay**, `docker-
 ## Version 1.1.1
 
 `1.1.1` lowers the health handler's default per-check timeout from 5000 to 3000 ms (`HealthHandlerOptions.timeoutMs` still overrides it). In `1.0.0` and `1.1.0` a dependency check that took the full 5 s (a database host that cannot be reached, say) made the handler answer after 5 s, the same time as the container health check's `timeout`, so the probe failed and five failed probes marked the container `unhealthy` (issue #263). Now the answer, still HTTP 200, `degraded`, with that check `unavailable`, arrives about 2 s before the probe gives up. It is a patch release: no export, contract name or payload file changes (the compose `timeout` stays `5s`). To adopt it, change the dependency URL to the `1.1.1` tarball, run `pnpm install` and deploy; `sync` has nothing new to copy.
+
+## Version 1.2.0
+
+`1.2.0` moves the web payload and integration consumer Dockerfiles to Node 24, matching the single Node major in `sandboxes/shared/image/manifest.yaml`, and removes `NEXT_PUBLIC_APP_URL` and `EXPO_PUBLIC_API_URL` from the web image build. The browser auth client uses Better Auth's same-origin default; the server still reads `NEXT_PUBLIC_APP_URL` at runtime. This is a minor release because the synced Dockerfile and Compose build contract changed. To adopt it, change the dependency URL to the `1.2.0` tarball, run `pnpm install`, `modal-sandbox projects sync <repo> --dir .`, then rebuild and deploy.

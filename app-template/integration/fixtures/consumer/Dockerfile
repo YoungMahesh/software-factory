@@ -1,4 +1,4 @@
-FROM node:20-alpine AS base
+FROM node:24-alpine AS base
 RUN apk add --no-cache libc6-compat openssl
 RUN corepack enable && corepack prepare pnpm@12.25.1 --activate
 WORKDIR /app
@@ -12,7 +12,7 @@ ENV NODE_ENV=production
 RUN pnpm build
 RUN mkdir -p /app/public
 
-FROM node:20-alpine AS runner
+FROM node:24-alpine AS runner
 RUN apk add --no-cache libc6-compat openssl curl
 WORKDIR /app
 ENV NODE_ENV=production

@@ -37,11 +37,11 @@ The Factory Host's SSH settings still use the `RESOURCE_PLANE_SSH_*` prefix: the
 
 | Credential | Purpose | Lives in | Who may hold it |
 | :--- | :--- | :--- | :--- |
-| `RESOURCE_PLANE_SSH_HOST` (fallback `DEPLOYMENT_HOST_SSH_HOST`) | Hostname or IP that `modal-sandbox infra`, `deploy-app` and `projects verify` SSH to. | Factory-root `.env`; copied into the Deployment Backend's protected configuration snapshot. | Operator machine and Factory Host. Never a project sandbox. |
-| `RESOURCE_PLANE_SSH_USER` (fallback `DEPLOYMENT_HOST_SSH_USER`) | SSH user for Factory Host commands. | Factory-root `.env`; defaults to `root`. | Operator machine and Factory Host. Never a project sandbox. |
-| `RESOURCE_PLANE_SSH_PORT` (fallback `DEPLOYMENT_HOST_SSH_PORT`) | SSH port for Factory Host commands. | Factory-root `.env`; defaults to `22`. | Operator machine and Factory Host. Never a project sandbox. |
-| `RESOURCE_PLANE_SSH_KEY` (fallback `RESOURCE_PLANE_SSH_PRIVATE_KEY`, `DEPLOYMENT_HOST_SSH_KEY`) | Path to the Factory Host SSH private key; `RESOURCE_PLANE_SSH_PRIVATE_KEY` is the resolved key material a Deployment Backend worker reads. | Factory-root `.env` for the path, normally `.secrets/resource_plane_ssh`; key material only in the Deployment Backend's protected configuration snapshot. | Operator machine and Factory Host deployment workers. Never a project sandbox. |
-| Factory Host SSH host key | Public host key checked strictly on every SSH command; pin it once. | Central Config Store at `factory-host/known_hosts`; copied to `~/.config/software-factory/known_hosts`. | Public key only; every machine that runs SSH commands to the Factory Host. |
+| `RESOURCE_PLANE_SSH_HOST` (fallback `DEPLOYMENT_HOST_SSH_HOST`) | Hostname or IP that `modal-sandbox infra`, `deploy-app` and `projects verify` SSH to. | Factory-root `.env`; copied into the Deployment Backend's protected configuration snapshot. | Operator machine, Factory Host and factory-repository sandboxes. Never a project sandbox. |
+| `RESOURCE_PLANE_SSH_USER` (fallback `DEPLOYMENT_HOST_SSH_USER`) | SSH user for Factory Host commands. | Factory-root `.env`; defaults to `root`. | Operator machine, Factory Host and factory-repository sandboxes. Never a project sandbox. |
+| `RESOURCE_PLANE_SSH_PORT` (fallback `DEPLOYMENT_HOST_SSH_PORT`) | SSH port for Factory Host commands. | Factory-root `.env`; defaults to `22`. | Operator machine, Factory Host and factory-repository sandboxes. Never a project sandbox. |
+| `RESOURCE_PLANE_SSH_KEY` (fallback `RESOURCE_PLANE_SSH_PRIVATE_KEY`, `DEPLOYMENT_HOST_SSH_KEY`) | Path to the Factory Host SSH private key; `RESOURCE_PLANE_SSH_PRIVATE_KEY` is the resolved key material a Deployment Backend worker reads. | Factory-root `.env` for the path, normally `.secrets/resource_plane_ssh`; key material only in the Deployment Backend's protected configuration snapshot. | Operator machine, Factory Host deployment workers and factory-repository sandboxes. Never a project sandbox. |
+| Factory Host SSH host key | Public host key checked strictly on every SSH command; pin it once. | Central Config Store at `factory-host/known_hosts`; copied to `~/.config/software-factory/known_hosts`. | Public key only; every machine and factory-repository sandbox that runs SSH commands to the Factory Host. |
 
 ### Dashboard and deployment
 
@@ -77,7 +77,7 @@ The Factory Host's SSH settings still use the `RESOURCE_PLANE_SSH_*` prefix: the
 | `CLOUDFLARE_TUNNEL_TOKEN` | Token for the preconfigured sandbox application tunnel. | Host Configuration key `tunnel_token`; an existing `.env` value seeds it once. | Operator machine, Factory Host and Development Sandboxes that start an application tunnel. |
 <!-- /generated:factory-host-credentials -->
 
-Never copy a Factory Host credential into a project's sandbox, repository or deployed runtime. `modal-sandbox projects verify` and staged deploys run only from the operator machine or the Factory Host.
+Never copy a Factory Host credential into a project's sandbox, repository or deployed runtime. `modal-sandbox projects verify` may run on the operator machine, the Factory Host, or a sandbox launched for the factory repository; project sandboxes remain refused. Staged deploys run only from the operator machine or the Factory Host.
 
 ## Delegation
 

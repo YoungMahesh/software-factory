@@ -1,0 +1,43 @@
+# Hosted Apps Are Deployed From an Image Built Once in CI
+
+**Status**: Accepted design; implementation pending. Amends [ADR 0088](0088-wildcard-host-ingress-and-hosted-app-deployment.md) (decision 4: the app is built on the Factory Host) and [ADR 0139](0139-service-contracts-health-database-and-object-storage.md) (the compose `migrate` service), extends [ADR 0144](0144-a-factory-project-carries-a-portable-core-and-runs-without-the-factory.md) (the Host Overlay) and [ADR 0137](0137-factory-services-are-delivered-as-prebuilt-packages.md) (the payload files), uses [ADR 0162](0162-the-sandbox-image-is-declared-in-one-manifest.md) for the Node version, and applies principles 5, 10 and 12 of `VISION.md`.
+
+A Factory Project's image is built once, in GitHub Actions, from the commit on its default branch, and pushed to GHCR tagged with that commit. `deploy-app` pulls that image and starts it; the Factory Host no longer builds it. The image holds no per-environment value: the host supplies the public URL, the database URL and the secrets when it starts the container.
+
+## Context
+
+- `verify` built the same commit up to three times on the Factory Host: the gate's production build, the Clean-Room Run's image (frozen by the amendment to ADR 0144) and the deploy's image. A cold deploy build took about two to three minutes in the first deployment of a new Factory Project, and a failed attempt repeated it.
+- The image could not be reused as it stands. The web payload's Dockerfile bakes `NEXT_PUBLIC_APP_URL` into the browser bundle through a build argument declared before `pnpm install`, so a different URL also re-runs the dependency install. The `migrate` service builds the Dockerfile's `builder` stage.
+- A Development Sandbox is not a builder: a Standard Sandbox cannot run Docker, and an image built by an agent is not proven to contain the verified commit.
+- The factory already builds its own services in GitHub Actions and pulls them from GHCR (`docs/guides/deployment-backend.md`, `.github/workflows/images.yml`), and the Deployment Backend workers already hold `GHCR_TOKEN` with `read:packages`.
+- Limits as read on 2026-12-09, which this ADR depends on and which may change: GitHub's billing documentation lists $12 of included Actions usage a month on the Free plan for private repositories (about 2,000 Linux minutes at $0.006 a minute); container registry storage and transfer are "currently free", with at least a month's notice before that changes; the Actions cache is 10 GB per repository; a job may run 6 hours; the Free plan allows 20 concurrent jobs. The factory's own repository is public and costs nothing; each Factory Project repository is private and draws on the organization's allowance.
+
+## Decisions
+
+1. **One build per commit, in CI.** A factory-owned workflow file in the `web` package payload (under the Factory-owned header, written by `sync` and checked by `verify`) builds on each push to the default branch, not on pull requests. It uses the Buildx layer cache in the Actions cache and pushes `ghcr.io/<owner>/<repo>:<full commit SHA>`. There is no `latest` tag.
+2. **The image holds no per-environment value.** The browser auth client uses the page's own origin. The `NEXT_PUBLIC_APP_URL` and `EXPO_PUBLIC_API_URL` build arguments leave the web payload's Dockerfile and compose file. The server reads the public URL, the database URL and the secrets from its run-time environment, which `deploy-app` writes.
+3. **The Node major comes from the sandbox image manifest.** The Dockerfile's `FROM node:<major>-alpine` lines are written from `versions.node_major` in `sandboxes/shared/image/manifest.yaml`, and a test fails when they differ (ADR 0162, principle 12).
+4. **The deploy pulls; it does not build.** The portable `docker-compose.yml` keeps `build:` so a clone still runs locally (ADR 0144). The Host Overlay that `deploy-app` writes adds `image:` for the commit's tag, and the deploy runs `compose pull` and then `up --no-build`. It deploys the head commit of the default branch, or the branch named by `--branch`.
+5. **Migrations run from the same image.** The migration script and its SQL files are copied into the runner image, and the `migrate` service runs that image with a different command. The `builder` stage is no longer a deploy target.
+6. **If the image is not there yet, the deploy waits** up to about 15 minutes and shows progress. If the CI run failed, it stops and prints the run's URL. There is no automatic fallback to a host build. `--build-on-host` is an explicit escape hatch that keeps the present build path for when CI is blocked or unavailable.
+7. **Rollback is deploying an earlier commit's image.** The deploy records the image digest it started.
+8. **Retention.** The workflow keeps the newest 10 images of each project and the image of the last deployment, and deletes older ones. The implementation decides how the cleanup learns the last deployment (for example a GitHub deployment record) and states it.
+9. **Only the included allowance, for now.** No spending budget is set. Until the allowance is used up, CI builds are free; at about five minutes a build that is roughly 400 builds a month across all private projects on the Free plan, an estimate until a real build is timed. When it is used up, CI builds stop until it resets, and `--build-on-host` is how to deploy. The operator reads usage in GitHub's billing settings, and this decision is revisited at half the allowance. If the container registry starts to be metered, decision 8 keeps storage small.
+
+## Alternatives
+
+- **Build in the Development Sandbox and push** (the operator's first idea). Rejected: no Docker in a Standard Sandbox, and an agent-built image is not proven to match the verified commit yet would run on the host's network beside the Resource Plane.
+- **Build once on the Factory Host and reuse the image.** No registry, but the build stays on the production server. Kept only as `--build-on-host`.
+- **A self-hosted runner, a paid build service or a registry on the Factory Host.** Not needed now; they are the options if the included allowance runs out. A self-hosted runner must never run on the Factory Host, because project code is untrusted. GitHub announced a $0.002 a minute platform charge for self-hosted runners and then postponed it without a new date.
+- **Keep building at every deploy.** Rejected: slow, and every deploy repeats the dependency install.
+
+## Consequences
+
+- A new project needs one CI run before its first deploy. That run is also the first proof that the project builds in a clean environment, so the host gate's install, typecheck and build now overlap it; whether to remove the host gate is a separate decision.
+- The Clean-Room Run, if re-enabled, could test this image instead of building its own (ADR 0144 amendment).
+- The deploy webhook (a later ADR) requests a deploy of this image.
+- Documents that change with the implementation: `docs/guides/applications.md`, `docs/guides/cli.md`, `readme.md` and the `web` package README.
+
+## Verification
+
+Partly implemented. Decisions 2 and 3 ship in the `web` 1.2.0 payload (slice S4): the browser auth client uses the page's own origin, the public URL build arguments are gone from the Dockerfile and compose file, and `sandbox.template_node` writes the Dockerfile Node lines from the manifest with a test that fails on drift. Decisions 1 and 4 to 9 are pending. The slice that implements them carries its tests, and the first live run is the operator's.

@@ -74,7 +74,8 @@ def test_the_web_dockerfile_uses_pnpm_12_with_a_frozen_lockfile_and_no_per_proje
     assert "--filter ./apps/web" in dockerfile, "select the web workspace by path: its package name belongs to the project"
     assert "@repo/web" not in dockerfile
     assert "NPM_TOKEN" not in dockerfile and "NODE_AUTH_TOKEN" not in dockerfile and ".npmrc" not in dockerfile
-    assert re.findall(r"^ARG (\w+)", dockerfile, flags=re.MULTILINE) == ["NEXT_PUBLIC_APP_URL", "EXPO_PUBLIC_API_URL"]
+    assert not re.findall(r"^ARG (\w+)", dockerfile, flags=re.MULTILINE), "web image builds need no per-environment arguments"
+    assert "NEXT_PUBLIC_APP_URL" not in dockerfile and "EXPO_PUBLIC_API_URL" not in dockerfile
 
 
 def test_the_web_compose_file_has_the_web_service_and_the_migrate_profile_service():
