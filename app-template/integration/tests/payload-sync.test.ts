@@ -49,7 +49,7 @@ const DB_CONTAINER = `sf-it-localdb-${SUFFIX}`;
 const PROJECT = `sf-it-synced-${SUFFIX}`;
 const HOST_CONTAINER = `sf-it-synced-host-${SUFFIX}`;
 const HOST_NETWORK = "dbhost-network";
-const WEB_PAYLOAD = ["Dockerfile", ".dockerignore", "docker-compose.yml", "pnpm-workspace.yaml"];
+const WEB_PAYLOAD = ["Dockerfile", ".dockerignore", "docker-compose.yml", "pnpm-workspace.yaml", ".github/workflows/factory-image.yml"];
 const DATABASE_PAYLOAD = ["apps/web/drizzle.config.ts", "docker-compose.db.yml"];
 
 describe.skipIf(!hasDocker || !hasPython)(
@@ -132,7 +132,7 @@ describe.skipIf(!hasDocker || !hasPython)(
     it("sync --check lists what differs, sync copies it, and a second sync changes nothing", () => {
       const before = sync("--check");
       expect(before.status).toBe(1);
-      for (const file of ["Dockerfile", ".dockerignore", "docker-compose.yml", "apps/web/drizzle.config.ts", "docker-compose.db.yml"]) {
+      for (const file of ["Dockerfile", ".dockerignore", "docker-compose.yml", ".github/workflows/factory-image.yml", "apps/web/drizzle.config.ts", "docker-compose.db.yml"]) {
         expect(before.output).toMatch(new RegExp(`missing\\s+${file.replace(".", "\\.")} `));
       }
       // The project's own workspace file has no Factory-owned header: it is not the factory's, so sync stops at it (ADR 0144).
@@ -146,7 +146,7 @@ describe.skipIf(!hasDocker || !hasPython)(
 
       const first = sync("--overwrite", "pnpm-workspace.yaml");
       expect(first.status, first.output).toBe(0);
-      expect(first.output).toContain("Synced 6 of 6 payload files.");
+      expect(first.output).toContain("Synced 7 of 7 payload files.");
       expect(first.output).toMatch(/overwritten\s+pnpm-workspace\.yaml \(web\)/);
       // Every web payload file now opens with the header that makes the next sync recognize it as the factory's.
       for (const file of WEB_PAYLOAD) expect(fs.readFileSync(path.join(project, file), "utf8"), file).toContain("Factory-owned");
@@ -159,7 +159,7 @@ describe.skipIf(!hasDocker || !hasPython)(
 
       const after = sync("--check");
       expect(after.status).toBe(0);
-      expect(after.output).toContain("All 6 payload files match their package versions.");
+      expect(after.output).toContain("All 7 payload files match their package versions.");
       // Every copied file is byte-identical to the package's.
       for (const [feature, files] of [["web", WEB_PAYLOAD], ["db", DATABASE_PAYLOAD]] as const) {
         for (const file of files) {
@@ -280,7 +280,7 @@ describe.skipIf(!hasDocker || !hasPython)(
       expect(drifted.status).toBe(1);
       expect(drifted.output).toMatch(/differs\s+Dockerfile \(web\)/);
       expect(drifted.output).toMatch(/missing\s+apps\/web\/drizzle\.config\.ts \(database\)/);
-      expect(drifted.output).toContain("2 of 6 payload files differ");
+      expect(drifted.output).toContain("2 of 7 payload files differ");
 
       const restored = sync();
       expect(restored.status, restored.output).toBe(0);
