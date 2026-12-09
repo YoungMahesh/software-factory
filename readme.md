@@ -166,6 +166,9 @@ modal-sandbox state restore --input ./factory-backup.db --yes
 
 # Import existing Modal usage volumes across one or more profiles into the host store
 modal-sandbox t3-usage import --volume t3code-usage-v2 --profile default --profile work
+
+# Merge a preserved baseline and recovered directories into a verified archive
+modal-sandbox t3-usage merge --baseline-dir /tmp/host-t3-usage --from-dir /tmp/recovered --output /tmp/recovered-usage.tar.gz
 ```
 
 Deployment Dashboard shows the live Factory Dashboard commit beside the latest `main` commit (hash, message, IST time, and commits behind). Page loads never contact GitHub; only its **Refresh from GitHub** button does, and the last successful lookup time is always shown. The Deployment Backend upgrade writes `GH_ORG_NAME` into the host `.env` for this and refuses to run without it; upgrade Deployment Backend before Deployment Dashboard.

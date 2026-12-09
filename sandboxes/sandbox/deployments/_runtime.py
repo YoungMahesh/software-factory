@@ -35,6 +35,7 @@ from sandbox.infra_deploy import VpsSshConfig, build_ssh_cmd, resolve_vps_ssh_co
 from ._configuration import configuration, snapshot_id, write_snapshot, load_snapshot
 from ._ghcr import build_stack_images, ensure_stack_images, ghcr_registry_env
 from ._source import checkout, validate_commit
+from ._usage_canary import verify_public_usage
 
 
 class DeploymentRuntime:
@@ -310,4 +311,5 @@ class DeploymentRuntime:
         response.raise_for_status()
         if response.json().get("dashboard_commit") != commit:
             raise RuntimeError("Live dashboard does not report the pinned deployment revision.")
+        verify_public_usage(origin, self.auth)
         return origin

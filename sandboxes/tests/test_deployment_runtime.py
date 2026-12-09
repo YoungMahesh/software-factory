@@ -156,6 +156,7 @@ def test_deploy_backend_restores_previous_config_snapshot_and_verifies_commit(tm
 
     runtime = object.__new__(DeploymentRuntime)
     runtime.domain = "apps.example.com"
+    runtime.auth = ("old_user", "old_password")
     runtime.log = lambda _msg: None
     runtime.values = {**prev_values, "WEB_UI_USERNAME": "new_user", "DEFAULT_TIMEZONE": "Asia/Kolkata"}
     runtime._previous_values = None
@@ -184,10 +185,12 @@ def test_deploy_backend_restores_previous_config_snapshot_and_verifies_commit(tm
             "sandbox.deployments._runtime.httpx.get",
             return_value=Mock(raise_for_status=Mock(), json=lambda: {"dashboard_commit": OLD_COMMIT}),
         ),
+        patch("sandbox.deployments._runtime.verify_public_usage") as usage_check,
     ):
         origin = runtime.deploy_dashboard(checkout_dir, OLD_COMMIT)
     assert origin == "https://apps.example.com"
     assert mock_dash.call_args.kwargs["dashboard_commit"] == OLD_COMMIT
+    usage_check.assert_called_once_with("https://apps.example.com", runtime.auth)
 
 
 def test_dashboard_retry_refuses_configuration_drift():

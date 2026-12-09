@@ -8,6 +8,7 @@ from ._migrate import (
     resolve_profile_volume_specs,
     verify_combined_usage,
 )
+from ._merge import merge_usage_dirs
 from ._report import T3UsageReportService
 from ._routes import create_router
 from ._store import PayloadTooLargeError, T3UsageStore, UsageStoreBusy
@@ -35,6 +36,7 @@ __all__ = [
     "import_modal_volumes",
     "import_usage_dirs",
     "make_writer_id",
+    "merge_usage_dirs",
     "resolve_profile_volume_specs",
     "t3_usage_secret",
     "usage_token",

@@ -14,9 +14,12 @@ import tempfile
 from typing import Any
 
 try:
-    from shared import t3_usage_roots
+    from shared import t3_usage_layout_strict, t3_usage_roots
 except ImportError:  # Installed as a standalone script beside its helper.
+    import t3_usage_layout_strict
     import t3_usage_roots
+
+MergeConflict = t3_usage_layout_strict.MergeConflict
 
 MARKER = ".usage-layout"
 LAYOUT_NAME = "records-1"
@@ -152,8 +155,11 @@ def _merge_sources(caches: list[dict[str, Any]]) -> Any:
     return list_sources
 
 
-def _merge(caches: list[dict[str, Any]], covered: Any = None) -> dict[str, Any]:
+def _merge(
+    caches: list[dict[str, Any]], covered: Any = None, *, strict: bool = False
+) -> dict[str, Any]:
     winners: dict[str, tuple[Any, list[Any], list[Any]]] = {}
+    candidates: dict[str, list[tuple[Any, list[Any], list[Any]]]] = {}
     version: Any = None
     for cache in caches:
         src_models = cache.get("models") if isinstance(cache.get("models"), list) else []
@@ -161,7 +167,10 @@ def _merge(caches: list[dict[str, Any]], covered: Any = None) -> dict[str, Any]:
         files = cache.get("files")
         if isinstance(files, dict):
             for path, entry in files.items():
-                winners[path] = (entry, src_models, src_sessions)
+                candidate = (entry, src_models, src_sessions)
+                winners[path] = candidate
+                if strict:
+                    candidates.setdefault(path, []).append(candidate)
         if "version" in cache:
             version = cache["version"]
 
@@ -172,7 +181,14 @@ def _merge(caches: list[dict[str, Any]], covered: Any = None) -> dict[str, Any]:
     merged_files: dict[str, Any] = {}
     saw_rows = False
 
-    for path, (entry, src_models, src_sessions) in winners.items():
+    for path, winner in winners.items():
+        if strict:
+            normalized = [
+                _normalize_entry(entry, model_list, session_list)
+                for entry, model_list, session_list in candidates[path]
+            ]
+            winner = candidates[path][t3_usage_layout_strict.resolve_candidate(path, normalized)]
+        entry, src_models, src_sessions = winner
         remapped, has_rows = _remap_entry(
             entry, src_models, src_sessions, models, model_idx, sessions, session_idx
         )
