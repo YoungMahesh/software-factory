@@ -89,21 +89,18 @@ The token must permit DNS changes for the relevant Cloudflare zone. Caddy stores
 ## Deploy or redeploy
 
 ```bash
-# Transfer a local generated app.
-deploy-app ./my-app
-
-# Pull committed source and vault configuration from GitHub on the deployment host.
+# Pull committed source and environment configuration from GitHub on the deployment host.
 deploy-app --repo my-org/my-app --branch main
 
 # Choose another hostname and back up the resulting proxy configuration.
-deploy-app ./my-app --subdomain preview --sync
+deploy-app --repo my-org/my-app --branch main --subdomain preview --sync
 ```
 
-Both modes deploy to `/root/<repo-name>` by default, build the app's `docker-compose.yml`, and run `<app-slug>-web` on `dbhost-network`. The project's compose file is portable and names none of that: the command writes the **Host Overlay**, `docker-compose.factory-host.yml`, beside the project's files on the host on every deploy and passes `-f docker-compose.yml -f docker-compose.factory-host.yml` to every compose command it runs (build, the `migrate` run, start, the readiness and log commands, and `down`). The overlay is the factory's own template (`sandboxes/sandbox/app_deploy/_compose.py`), is never committed to the project, holds no secret, and joins the external `dbhost-network`, mounts `./.certs` and sets `RESOURCE_PLANE_CA_CERT`, names the container `APP_CONTAINER_NAME`, and removes the loopback port the portable file publishes (`ports: !reset []`: Hosted Apps share the machine, and the ingress proxy reaches the container by name). A project still on the `web` 1.0.0 compose file, which declares the same names itself, deploys unchanged because Compose merges them. The command stages the Resource Plane CA when available, rewrites container CA paths, sets the public web/mobile URLs, runs the compose `migrate` service when `docker-compose.yml` defines it (otherwise only when `apps/web/drizzle` holds top-level `.sql` files), starts the container, checks readiness, and activates a Caddy snippet at `/opt/caddy/conf/apps/<app-slug>.caddy`.
+Deploys use GitHub only. The repo owner defaults to `GH_ORG_NAME`; `--repo` accepts `<name>` or `<owner>/<name>`, and `--branch` selects the branch. A positional directory is refused; push the source and deploy it with `--repo`. Deployments go to `/root/<repo-name>` by default, build the app's `docker-compose.yml`, and run `<app-slug>-web` on `dbhost-network`. The project's compose file is portable and names none of that: the command writes the **Host Overlay**, `docker-compose.factory-host.yml`, beside the project's files on the host on every deploy and passes `-f docker-compose.yml -f docker-compose.factory-host.yml` to every compose command it runs (build, the `migrate` run, start, the readiness and log commands, and `down`). The overlay is the factory's own template (`sandboxes/sandbox/app_deploy/_compose.py`), is never committed to the project, holds no secret, and joins the external `dbhost-network`, mounts `./.certs` and sets `RESOURCE_PLANE_CA_CERT`, names the container `APP_CONTAINER_NAME`, and removes the loopback port the portable file publishes (`ports: !reset []`: Hosted Apps share the machine, and the ingress proxy reaches the container by name). The command stages the Resource Plane CA when available, rewrites container CA paths, sets the public web/mobile URLs, runs the compose `migrate` service when `docker-compose.yml` defines it (otherwise only when `apps/web/drizzle` holds top-level `.sql` files), starts the container, checks readiness, and activates a Caddy snippet at `/opt/caddy/conf/apps/<app-slug>.caddy.
 
 Local mode starts with the remote `.env` and overlays the local `.env`; a local `.env.example` is only a fallback when no other environment is available. GitHub mode overlays resolved vault values onto the existing remote environment. Review credentials before deployment: example placeholders are not production configuration. Every skipped migration step prints one line saying why. `--skip-migrate` skips the migration step; it does not make source or database changes reversible.
 
-Use the same command to redeploy. To roll source back, check out the desired source locally and redeploy that directory, or point GitHub mode at a branch containing the desired version. Database schema/data rollback must be handled separately.
+Use the same command to redeploy. To roll source back, deploy an earlier branch. Database schema/data rollback must be handled separately.
 
 ## Ownership and recovery
 

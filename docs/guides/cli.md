@@ -807,7 +807,7 @@ modal-sandbox create-app my-app --cloud
 | `--launch` | flag | `False` | Launch a Modal Sandbox after scaffolding (plus `--react-native` if `--mobile-app`). |
 | `--vm` | flag | `False` | Launch the sandbox as a full Linux VM (used with `--launch`). |
 | `--profile` | string | `None` | Modal Profile for `--launch`. |
-| `--deploy` | flag | `False` | Deploy the scaffolded Hosted App to `/root/<repo-name>` on the VPS with wildcard HTTPS. |
+| `--deploy` | flag | `False` | Deploy the pushed GitHub repository to `/root/<repo-name>` on the VPS with wildcard HTTPS; requires `--github` or `--cloud`. |
 | `--subdomain` | string | Repo slug | Override subdomain label under `APPS_BASE_DOMAIN` when used with `--deploy`. |
 | `--base-domain` | string | `APPS_BASE_DOMAIN` | Override `APPS_BASE_DOMAIN` when used with `--deploy`. |
 | `--skip-migrate` | flag | `False` | Skip the compose `migrate` service when used with `--deploy`; the deploy prints that it skipped. |
@@ -819,17 +819,14 @@ modal-sandbox create-app my-app --cloud
 ## Deploying Hosted Apps (`deploy-app`)
 
 ### `deploy-app` / `modal-sandbox deploy-app`
-Deploys a scaffolded app from the host workstation over SSH (`RESOURCE_PLANE_SSH_KEY`) to `/root/<repo-name>` on the Resource Plane VPS, runs its container on `dbhost-network` (through the Host Overlay `docker-compose.factory-host.yml`, which it writes beside the project's portable `docker-compose.yml` and passes with `-f` to every compose command), and exposes `https://<repo-name>.<APPS_BASE_DOMAIN>` through Caddy's wildcard TLS block without per-app Let's Encrypt calls.
+Deploys a GitHub repository from the host workstation over SSH (`RESOURCE_PLANE_SSH_KEY`) to `/root/<repo-name>` on the Resource Plane VPS, runs its container on `dbhost-network` (through the Host Overlay `docker-compose.factory-host.yml`, which it writes beside the project's portable `docker-compose.yml` and passes with `-f` to every compose command), and exposes `https://<repo-name>.<APPS_BASE_DOMAIN>` through Caddy's wildcard TLS block without per-app Let's Encrypt calls. The owner defaults to `GH_ORG_NAME`; a directory argument is refused and deployments require `--repo`.
 
 ```bash
-# Deploy current local app directory to /root/<repo-name>
-deploy-app
+# Deploy a pushed repository and its selected branch
+deploy-app --repo my-app --branch main
 
-# Deploy an explicit local directory with a custom subdomain
-deploy-app ./my-app --subdomain preview
-
-# Deploy an app pushed from a Modal Sandbox (clones/pulls GitHub + config/env/)
-deploy-app --repo my-app
+# Deploy an owner-qualified repository with a custom subdomain
+deploy-app --repo my-org/my-app --branch main --subdomain preview
 
 # Stop containers and remove Caddy route (--purge also removes /root/<repo-name>)
 deploy-app down my-app
@@ -842,9 +839,9 @@ deploy-app down my-app --purge
 
 | Option | Default | Description |
 | :--- | :--- | :--- |
-| `target` | Current directory | Local app directory, repository name, or `down` subcommand. |
-| `--repo` | Inferred from local Git when possible | Repository identity; without a local target, use GitHub + `config/env/` source mode. |
-| `-b, --branch` | `main` | Git branch in GitHub source mode. |
+| `target` | None | Used only for teardown: `down <app-name>` or `--down <app-name>`. |
+| `--repo` | Required for deployment | GitHub repository (`<name>` or `<owner>/<name>`); owner defaults to `GH_ORG_NAME`. |
+| `-b, --branch` | `main` | Git branch to deploy. |
 | `--subdomain` | Repository slug | Hosted App label under the base domain. |
 | `--base-domain` | `APPS_BASE_DOMAIN` | Override wildcard base domain. |
 | `--cf-dns-token` | Factory DNS token variables | Token used if wildcard setup is needed. |
