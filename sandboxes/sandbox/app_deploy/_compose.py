@@ -32,7 +32,7 @@ HOST_OVERLAY = f"""\
 # Compose 2.24 or newer; it is read only on the Factory Host, because only `deploy-app` writes this file.
 services:
   web:
-    image: ${{APP_IMAGE:-app-web:local}}
+    image: ${{APP_IMAGE:-${{APP_CONTAINER_NAME:-app-web}}:local}}
     container_name: ${{APP_CONTAINER_NAME:-app-web}}
     ports: !reset []
     environment:
@@ -43,7 +43,7 @@ services:
       - {HOST_NETWORK}
 
   migrate:
-    image: ${{APP_IMAGE:-app-web:local}}
+    image: ${{APP_IMAGE:-${{APP_CONTAINER_NAME:-app-web}}:local}}
     environment:
       RESOURCE_PLANE_CA_CERT: /app/.certs/ca.crt
     volumes:

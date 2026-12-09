@@ -80,5 +80,5 @@ def test_a_teardown_of_an_app_deployed_before_the_overlay_existed_writes_it_befo
 
 
 def test_overlay_selects_the_same_commit_image_for_web_and_migrate(apps):
-    assert "image: ${APP_IMAGE:-app-web:local}" in HOST_OVERLAY
-    assert HOST_OVERLAY.count("image: ${APP_IMAGE:-app-web:local}") == 2
+    assert "image: ${APP_IMAGE:-${APP_CONTAINER_NAME:-app-web}:local}" in HOST_OVERLAY
+    assert HOST_OVERLAY.count("image: ${APP_IMAGE:-${APP_CONTAINER_NAME:-app-web}:local}") == 2

@@ -32,13 +32,23 @@ def test_image_resolver_waits_when_image_appears_later(monkeypatch):
 def test_image_resolver_reports_failed_ci_run_url(monkeypatch):
     monkeypatch.setattr(_image, "_resolve_commit", lambda *args: "c" * 40)
     monkeypatch.setattr(_image, "_workflow_run", lambda *args: {"status": "completed", "conclusion": "failure", "html_url": "https://github.com/owner/repo/actions/runs/1"})
+    monkeypatch.setattr(_image, "_image_exists", lambda *args: False)
     with pytest.raises(RuntimeError, match="https://github.com/owner/repo/actions/runs/1"):
         _image.resolve_hosted_image("owner", "repo", "main", "token")
+
+
+def test_image_resolver_uses_an_existing_image_even_when_the_run_failed_later(monkeypatch):
+    """The retention step runs after the push, so a failed run can still leave a good image."""
+    monkeypatch.setattr(_image, "_resolve_commit", lambda *args: "e" * 40)
+    monkeypatch.setattr(_image, "_workflow_run", lambda *args: {"status": "completed", "conclusion": "failure", "html_url": "https://github.com/owner/repo/actions/runs/2"})
+    monkeypatch.setattr(_image, "_image_exists", lambda *args: True)
+    assert _image.resolve_hosted_image("owner", "repo", "main", "token") == ("ghcr.io/owner/repo:" + "e" * 40, "e" * 40)
 
 
 def test_image_resolver_explains_missing_workflow(monkeypatch):
     monkeypatch.setattr(_image, "_resolve_commit", lambda *args: "d" * 40)
     monkeypatch.setattr(_image, "_workflow_run", lambda *args: None)
+    monkeypatch.setattr(_image, "_image_exists", lambda *args: False)
     with pytest.raises(RuntimeError, match="projects sync.*--build-on-host"):
         _image.resolve_hosted_image("owner", "repo", "main", "token")
 

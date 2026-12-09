@@ -63,6 +63,12 @@ def resolve_hosted_image(
 ) -> tuple[str, str]:
     """Returns the GHCR reference and SHA after the workflow succeeds and package tag appears."""
     sha = _resolve_commit(owner, repo, branch, token)
+    image = f"ghcr.io/{owner.lower()}/{repo.lower()}:{sha}"
+    # An image that exists is the answer, whatever the run says: only the workflow pushes this tag, and a later
+    # step of the run (the retention cleanup) may fail after the push.
+    if _image_exists(owner, repo, sha, registry_token or token):
+        log(f"✓ Hosted App image is ready: {image}")
+        return image, sha
     run = _workflow_run(owner, repo, sha, token)
     if run is None:
         raise RuntimeError(
@@ -72,7 +78,6 @@ def resolve_hosted_image(
     url = run.get("html_url") or f"https://github.com/{owner}/{repo}/actions"
     _check_workflow_outcome(run, url)
 
-    image = f"ghcr.io/{owner.lower()}/{repo.lower()}:{sha}"
     deadline = time.monotonic() + timeout_secs
     while True:
         if _image_exists(owner, repo, sha, registry_token or token):

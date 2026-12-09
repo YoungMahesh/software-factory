@@ -106,7 +106,7 @@ def test_the_overlay_is_the_factorys_own_and_not_in_the_web_payload():
     assert not (WEB / "payload" / HOST_OVERLAY_NAME).exists()
     assert not list((REPO / "app-template").rglob(HOST_OVERLAY_NAME)), "no project and no template carries the overlay"
     # It holds no secret: its variables name the selected image and container, and the certificate path is not a credential.
-    assert [token for token in re.findall(r"\$\{(\w+)", HOST_OVERLAY)] == ["APP_IMAGE", "APP_CONTAINER_NAME", "APP_IMAGE"]
+    assert [token for token in re.findall(r"\$\{(\w+)", HOST_OVERLAY)] == ["APP_IMAGE", "APP_CONTAINER_NAME", "APP_CONTAINER_NAME", "APP_IMAGE", "APP_CONTAINER_NAME"]
     parsed = yaml.load(HOST_OVERLAY, Loader=_TolerantLoader)
     assert not re.search(r"(PASSWORD|SECRET|TOKEN|KEY)\w*\s*:", yaml.dump(parsed), flags=re.IGNORECASE)
     assert "ports: !reset []" in HOST_OVERLAY, "the overlay removes the portable file's published port on the Factory Host"
@@ -179,7 +179,7 @@ def test_a_project_on_the_1_0_0_compose_file_resolves_the_same_with_the_overlay_
     alone = merged(project, "docker-compose.1.0.0.yml")
     with_overlay = merged(project, "docker-compose.1.0.0.yml", HOST_OVERLAY_NAME)
     for service in ("web", "migrate"):
-        alone["services"][service]["image"] = "app-web:local"
+        alone["services"][service]["image"] = "my-app-web:local"
     assert with_overlay == alone
     assert set(alone["networks"]) == {HOST_NETWORK} and alone["networks"][HOST_NETWORK]["external"] is True
     assert alone["services"]["web"]["container_name"] == "my-app-web"
@@ -195,11 +195,22 @@ def test_the_portable_file_with_the_overlay_has_the_runtime_shape_the_1_0_0_file
     old["services"]["migrate"]["command"] = ["node", "scripts/migrate.mjs"]
     old["services"]["migrate"]["working_dir"] = "/app/apps/web"
     for service in ("web", "migrate"):
-        old["services"][service]["image"] = "app-web:local"
+        old["services"][service]["image"] = "my-app-web:local"
     assert new == old
     # The two files differ only in where the host's parts are declared, so the shapes are compared service by service too.
     for name in ("web", "migrate"):
         assert new["services"][name] == old["services"][name]
+
+
+@needs_compose
+def test_the_fallback_image_tag_differs_per_app_so_host_builds_never_share_a_tag(project):
+    """Without APP_IMAGE (a --build-on-host deploy) two apps must not build into one image name."""
+    first = merged(project, PROJECT_COMPOSE_NAME, HOST_OVERLAY_NAME, env="APP_CONTAINER_NAME=first-web\n")
+    second = merged(project, PROJECT_COMPOSE_NAME, HOST_OVERLAY_NAME, env="APP_CONTAINER_NAME=second-web\n")
+    assert first["services"]["web"]["image"] == "first-web:local"
+    assert second["services"]["web"]["image"] == "second-web:local"
+    pinned = merged(project, PROJECT_COMPOSE_NAME, HOST_OVERLAY_NAME, env="APP_CONTAINER_NAME=first-web\nAPP_IMAGE=ghcr.io/o/r:abc\n")
+    assert {pinned["services"]["web"]["image"], pinned["services"]["migrate"]["image"]} == {"ghcr.io/o/r:abc"}
 
 
 @needs_compose

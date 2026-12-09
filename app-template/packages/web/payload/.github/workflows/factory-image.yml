@@ -31,9 +31,12 @@ jobs:
           target: runner
           push: true
           tags: ${{ env.IMAGE }}
+          labels: org.opencontainers.image.source=https://github.com/${{ github.repository }}
+          provenance: false
           cache-from: type=gha
           cache-to: type=gha,mode=max
       - name: Keep newest 10 images
+        continue-on-error: true
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           OWNER: ${{ github.repository_owner }}
