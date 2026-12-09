@@ -36,6 +36,7 @@ from ._caddy import ensure_app_caddy_route, remove_app_caddy_route
 from ._compose import HOST_OVERLAY_NAME, compose_command, install_overlay_script
 from ._ownership import HostedAppOwnership, claim_hosted_app
 from ._image import resolve_hosted_image
+from ._image_cleanup import cleanup_hosted_images, current_container_image_id
 from sandbox.deployments._ghcr import ghcr_registry_env
 from ._config import (
     AppDeployRequest,
@@ -365,6 +366,7 @@ def deploy_app(
             print("==> No migrate service in docker-compose.yml and no SQL migrations in apps/web/drizzle; skipping database migrations.")
 
         ownership.ensure_locked()
+        previous_image_id = current_container_image_id(vps_config, container_name)
         print("==> Starting Hosted App container...")
         up_args = ["up", "-d", "--remove-orphans"]
         if image_ref:
@@ -409,6 +411,15 @@ def deploy_app(
         if not route_ok:
             raise RuntimeError(route_msg)
         print(f"   ✓ {route_msg}")
+
+        repository = f"ghcr.io/{target.org_name.lower()}/{target.bare_repo.lower()}"
+        cleanup_hosted_images(
+            vps_config,
+            repository,
+            f"{container_name}:local",
+            container_name,
+            previous_image_id,
+        )
 
         if req.sync_caddy_store:
             from sandbox.caddy_store import maybe_sync_after_deploy

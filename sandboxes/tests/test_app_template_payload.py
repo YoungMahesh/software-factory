@@ -87,9 +87,13 @@ def test_the_web_compose_file_has_the_web_service_and_the_migrate_profile_servic
     assert "working_dir: /app/apps/web" in migrate
     assert "target: runner" in migrate
     dockerfile = text("web", "Dockerfile")
-    assert "COPY --from=builder /app/node_modules ./node_modules" in dockerfile
-    assert "COPY --from=builder /app/apps/web/node_modules ./apps/web/node_modules" in dockerfile
-    assert "COPY --from=builder /app/apps/web/scripts ./apps/web/scripts" in dockerfile
+    assert "next/dist/compiled/@vercel/nft" in dockerfile
+    assert "nodeFileTrace([entry]" in dockerfile
+    assert "path.join(path.dirname(dbPackage), 'migrations')" in dockerfile, "factory SQL is loaded relative to @repo/db at runtime"
+    assert "tar -cf /tmp/migrate-files.tar" in dockerfile
+    assert "COPY --from=builder /tmp/migrate-files.tar /tmp/migrate-files.tar" in dockerfile
+    assert "COPY --from=builder /app/node_modules ./node_modules" not in dockerfile
+    assert "COPY --from=builder /app/apps/web/node_modules ./apps/web/node_modules" not in dockerfile
     assert "COPY --from=builder /app/apps/web/drizzle ./apps/web/drizzle" in dockerfile
     assert "@repo/web" not in compose
     assert not re.search(r"(PASSWORD|SECRET|TOKEN)\s*[:=]\s*[^\s$]", compose), "no literal credential in a synced file"
