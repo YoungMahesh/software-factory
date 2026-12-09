@@ -42,6 +42,10 @@ if args[0] == "inspect":
         finish(output="sha256:previous-image")
     if ".Id" in " ".join(args):
         finish(output=f"container-{state.get('generation', 0)} start-time")
+if args[0] == "login":
+    finish()
+if args[0] == "image" and args[1] == "inspect":
+    finish(output="ghcr.io/test-org/demo@sha256:" + "a" * 64)
 if args[0] == "ps":
     if "-a" in args:
         finish(output="\n".join(["caddy", *state.get("apps", {})]))
@@ -89,6 +93,8 @@ if args[0] == "compose" and "-p" in args:
         if state.get("fail_app_builds", 0):
             state["fail_app_builds"] -= 1
             finish(1, "simulated app build failure")
+        finish()
+    if "pull" in args:
         finish()
     if "config" in args and "--services" in args:
         compose_file = Path("docker-compose.yml")

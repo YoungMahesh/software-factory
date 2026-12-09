@@ -34,6 +34,7 @@ def build_deploy_app_parser() -> argparse.ArgumentParser:
     parser.add_argument("--base-domain", default=None, help="Override APPS_BASE_DOMAIN (e.g. apps.example.com).")
     parser.add_argument("--cf-dns-token", default=None, help="Cloudflare DNS-01 token if wildcard Caddy setup is needed.")
     parser.add_argument("--skip-migrate", action="store_true", help="Skip automatic Drizzle database migration on deploy.")
+    parser.add_argument("--build-on-host", action="store_true", help="Build on the Factory Host when CI/GHCR is unavailable.")
     parser.add_argument("--down", action="store_true", help="Stop containers and remove the Caddy route for the app.")
     parser.add_argument("--purge", action="store_true", help="With down/--down, also remove /root/<repo-name> on the VPS.")
     parser.add_argument("--sync", action="store_true", help="Back up /opt/caddy to Central Config Store (config/caddy/<profile>/) after updating routes.")
@@ -73,6 +74,7 @@ def main(argv: Sequence[str] | None = None) -> int:
         base_domain=args.base_domain,
         cf_dns_token=args.cf_dns_token,
         skip_migrate=args.skip_migrate,
+        build_on_host=args.build_on_host,
         sync_caddy_store=args.sync,
         profile=args.profile,
         host=args.host,
@@ -92,6 +94,8 @@ def main(argv: Sequence[str] | None = None) -> int:
         print(f"   URL:       {res.url}")
         print(f"   VPS Path:  {res.remote_dir}")
         print(f"   Container: {res.container_name}")
+        if res.image_digest:
+            print(f"   Image:     {res.image_digest}")
         if res.migrated:
             print("   Database:  Migrations applied")
         return 0

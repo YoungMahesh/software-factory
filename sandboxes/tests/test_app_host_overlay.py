@@ -88,7 +88,8 @@ def test_the_portable_file_names_nothing_that_only_the_factory_host_has():
     assert web["healthcheck"]["test"][-1] == "http://127.0.0.1:3000/api/health"
     assert "args" not in web["build"]
     assert web["env_file"] == [".env"], "runtime configuration still comes from the project's environment file"
-    assert migrate["command"] == ["pnpm", "--filter", "./apps/web", "db:migrate"] and migrate["profiles"] == ["migrate"]
+    assert migrate["command"] == ["node", "scripts/migrate.mjs"] and migrate["profiles"] == ["migrate"]
+    assert migrate["working_dir"] == "/app/apps/web" and migrate["build"]["target"] == "runner"
 
 
 def test_the_header_documents_the_one_line_run_with_the_local_database_and_its_database_url():
@@ -104,8 +105,8 @@ def test_the_overlay_is_the_factorys_own_and_not_in_the_web_payload():
     assert HOST_OVERLAY_NAME not in registry["web"]["payload"]
     assert not (WEB / "payload" / HOST_OVERLAY_NAME).exists()
     assert not list((REPO / "app-template").rglob(HOST_OVERLAY_NAME)), "no project and no template carries the overlay"
-    # It holds no secret: its only variable is the container name, and the certificate path is not a credential.
-    assert [token for token in re.findall(r"\$\{(\w+)", HOST_OVERLAY)] == ["APP_CONTAINER_NAME"]
+    # It holds no secret: its variables name the selected image and container, and the certificate path is not a credential.
+    assert [token for token in re.findall(r"\$\{(\w+)", HOST_OVERLAY)] == ["APP_IMAGE", "APP_CONTAINER_NAME", "APP_IMAGE"]
     parsed = yaml.load(HOST_OVERLAY, Loader=_TolerantLoader)
     assert not re.search(r"(PASSWORD|SECRET|TOKEN|KEY)\w*\s*:", yaml.dump(parsed), flags=re.IGNORECASE)
     assert "ports: !reset []" in HOST_OVERLAY, "the overlay removes the portable file's published port on the Factory Host"
@@ -177,6 +178,8 @@ def test_the_overlay_adds_the_host_network_mount_certificate_path_and_container_
 def test_a_project_on_the_1_0_0_compose_file_resolves_the_same_with_the_overlay_as_without(project):
     alone = merged(project, "docker-compose.1.0.0.yml")
     with_overlay = merged(project, "docker-compose.1.0.0.yml", HOST_OVERLAY_NAME)
+    for service in ("web", "migrate"):
+        alone["services"][service]["image"] = "app-web:local"
     assert with_overlay == alone
     assert set(alone["networks"]) == {HOST_NETWORK} and alone["networks"][HOST_NETWORK]["external"] is True
     assert alone["services"]["web"]["container_name"] == "my-app-web"
@@ -188,6 +191,11 @@ def test_the_portable_file_with_the_overlay_has_the_runtime_shape_the_1_0_0_file
     new = merged(project, PROJECT_COMPOSE_NAME, HOST_OVERLAY_NAME)
     # 1.2.0 removes the public URL build args; deploy-app continues to set those values in .env at runtime.
     old["services"]["web"]["build"].pop("args")
+    old["services"]["migrate"]["build"]["target"] = "runner"
+    old["services"]["migrate"]["command"] = ["node", "scripts/migrate.mjs"]
+    old["services"]["migrate"]["working_dir"] = "/app/apps/web"
+    for service in ("web", "migrate"):
+        old["services"][service]["image"] = "app-web:local"
     assert new == old
     # The two files differ only in where the host's parts are declared, so the shapes are compared service by service too.
     for name in ("web", "migrate"):
@@ -200,6 +208,11 @@ def test_the_overlay_does_not_depend_on_the_environment_it_is_resolved_in(projec
     bare = "NEXT_PUBLIC_APP_URL=https://my-app.apps.example.test\n"
     old = merged(project, "docker-compose.1.0.0.yml", env=bare)
     old["services"]["web"]["build"].pop("args")
+    old["services"]["migrate"]["build"]["target"] = "runner"
+    old["services"]["migrate"]["command"] = ["node", "scripts/migrate.mjs"]
+    old["services"]["migrate"]["working_dir"] = "/app/apps/web"
+    for service in ("web", "migrate"):
+        old["services"][service]["image"] = "app-web:local"
     assert merged(project, PROJECT_COMPOSE_NAME, HOST_OVERLAY_NAME, env=bare) == old
     assert merged(project, PROJECT_COMPOSE_NAME, HOST_OVERLAY_NAME, env=bare)["services"]["web"]["container_name"] == "app-web"
 

@@ -6,6 +6,41 @@ import json
 import pytest
 
 from sandbox.app_deploy import deploy_app, teardown_app
+from sandbox.app_deploy import _image
+
+
+def test_image_resolver_accepts_image_that_is_ready_immediately(monkeypatch):
+    monkeypatch.setattr(_image, "_resolve_commit", lambda *args: "a" * 40)
+    monkeypatch.setattr(_image, "_workflow_run", lambda *args: {"status": "completed", "conclusion": "success"})
+    monkeypatch.setattr(_image, "_image_exists", lambda *args: True)
+    assert _image.resolve_hosted_image("owner", "repo", "main", "token", poll_interval=0, sleep_fn=lambda _: None) == (
+        "ghcr.io/owner/repo:" + "a" * 40, "a" * 40
+    )
+
+
+def test_image_resolver_waits_when_image_appears_later(monkeypatch):
+    monkeypatch.setattr(_image, "_resolve_commit", lambda *args: "b" * 40)
+    monkeypatch.setattr(_image, "_workflow_run", lambda *args: {"status": "completed", "conclusion": "success"})
+    checks = iter([False, False, True])
+    monkeypatch.setattr(_image, "_image_exists", lambda *args: next(checks))
+    logs = []
+    image, _ = _image.resolve_hosted_image("owner", "repo", "main", "token", poll_interval=0, sleep_fn=lambda _: None, log=logs.append)
+    assert image == "ghcr.io/owner/repo:" + "b" * 40
+    assert any("Waiting" in line for line in logs)
+
+
+def test_image_resolver_reports_failed_ci_run_url(monkeypatch):
+    monkeypatch.setattr(_image, "_resolve_commit", lambda *args: "c" * 40)
+    monkeypatch.setattr(_image, "_workflow_run", lambda *args: {"status": "completed", "conclusion": "failure", "html_url": "https://github.com/owner/repo/actions/runs/1"})
+    with pytest.raises(RuntimeError, match="https://github.com/owner/repo/actions/runs/1"):
+        _image.resolve_hosted_image("owner", "repo", "main", "token")
+
+
+def test_image_resolver_explains_missing_workflow(monkeypatch):
+    monkeypatch.setattr(_image, "_resolve_commit", lambda *args: "d" * 40)
+    monkeypatch.setattr(_image, "_workflow_run", lambda *args: None)
+    with pytest.raises(RuntimeError, match="projects sync.*--build-on-host"):
+        _image.resolve_hosted_image("owner", "repo", "main", "token")
 
 
 def test_deploy_redeploy_and_purge_share_the_same_claim(apps):
@@ -59,12 +94,35 @@ def test_partial_deployment_retains_claim_for_safe_retry(apps):
     second = apps.project("notes-api")
     apps.ingress.state(fail_app_builds=1)
     with pytest.raises(RuntimeError, match="Docker build failed"):
-        deploy_app(apps.request(first), repo_root=apps.factory)
+        deploy_app(apps.request(first, build_on_host=True), repo_root=apps.factory)
     assert (apps.registry / "notes-api.json").is_file()
     with pytest.raises(ValueError, match="already owned"):
         deploy_app(apps.request(second), repo_root=apps.factory)
-    result = deploy_app(apps.request(first), repo_root=apps.factory)
+    result = deploy_app(apps.request(first, build_on_host=True), repo_root=apps.factory)
     assert result.repo_name == "notes_api"
+
+
+def test_image_deploy_keeps_registry_token_out_of_commands_logs_and_runtime_env(apps, capsys):
+    local = apps.project("demo")
+    deploy_app(apps.request(local), repo_root=apps.factory)
+    output = capsys.readouterr().out
+    assert "unused-test-token" not in output
+    state = apps.ingress.state()
+    assert "unused-test-token" not in json.dumps(state["commands"])
+    remote = apps.remote_base / "demo"
+    assert "APP_IMAGE=ghcr.io/test-org/demo:" in (remote / ".env").read_text()
+    assert not (remote / ".ghcr.env").exists()
+    compose = state["commands"]
+    assert any(args[-2:] == ["pull", "web"] for args in compose if args[0] == "compose")
+    assert any("--no-build" in args for args in compose if args[0] == "compose")
+
+
+def test_build_on_host_retains_build_without_pull_or_no_build(apps):
+    local = apps.project("demo")
+    deploy_app(apps.request(local, build_on_host=True), repo_root=apps.factory)
+    commands = [args for args in apps.ingress.state()["commands"] if args[0] == "compose"]
+    assert any("build" in args for args in commands)
+    assert not any("pull" in args or "--no-build" in args for args in commands)
 
 
 def test_failed_down_cannot_purge_files_or_release_ownership(apps):

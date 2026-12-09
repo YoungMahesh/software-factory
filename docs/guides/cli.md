@@ -219,7 +219,7 @@ A package's `payload/<path>` file is copied to `<path>` in the project. The pack
 
 | Feature | Files |
 | :--- | :--- |
-| `web` | `Dockerfile`, `.dockerignore`, `docker-compose.yml` (portable: the `web` service and the `migrate` profile service that runs the web workspace's `db:migrate`; the Factory Host's network, mount and container name are the Host Overlay of `deploy-app`), `pnpm-workspace.yaml` |
+| `web` | `Dockerfile`, `.dockerignore`, `docker-compose.yml` (portable web and migrate services), `pnpm-workspace.yaml`, `.github/workflows/factory-image.yml` (builds the commit image in CI) |
 | `database` | `apps/web/drizzle.config.ts`, `docker-compose.db.yml` (local PostgreSQL 16, the Resource Plane's major version) |
 | `object-storage` | `docker-compose.storage.yml` (local SeaweedFS) |
 
@@ -815,7 +815,7 @@ modal-sandbox create-app my-app --cloud
 ## Deploying Hosted Apps (`deploy-app`)
 
 ### `deploy-app` / `modal-sandbox deploy-app`
-Deploys a GitHub repository from the host workstation over SSH (`RESOURCE_PLANE_SSH_KEY`) to `/root/<repo-name>` on the Resource Plane VPS, runs its container on `dbhost-network` (through the Host Overlay `docker-compose.factory-host.yml`, which it writes beside the project's portable `docker-compose.yml` and passes with `-f` to every compose command), and exposes `https://<repo-name>.<APPS_BASE_DOMAIN>` through Caddy's wildcard TLS block without per-app Let's Encrypt calls. The owner defaults to `GH_ORG_NAME`; a directory argument is refused and deployments require `--repo`.
+Deploys a GitHub repository from the host workstation over SSH (`RESOURCE_PLANE_SSH_KEY`) to `/root/<repo-name>` on the Resource Plane VPS, runs its container on `dbhost-network` through the Host Overlay, and exposes `https://<repo-name>.<APPS_BASE_DOMAIN>` through Caddy. By default it pulls the GHCR image for the selected branch's head commit; `--build-on-host` selects the explicit host-build fallback. Run `modal-sandbox projects sync` to install the factory-owned image workflow. The owner defaults to `GH_ORG_NAME`; deployments require `--repo`.
 
 ```bash
 # Deploy a pushed repository and its selected branch
@@ -823,6 +823,9 @@ deploy-app --repo my-app --branch main
 
 # Deploy an owner-qualified repository with a custom subdomain
 deploy-app --repo my-org/my-app --branch main --subdomain preview
+
+# Build on the Factory Host when CI/GHCR is unavailable
+deploy-app --repo my-org/my-app --branch main --build-on-host
 
 # Stop containers and remove Caddy route (--purge also removes /root/<repo-name>)
 deploy-app down my-app
@@ -842,6 +845,7 @@ deploy-app down my-app --purge
 | `--base-domain` | `APPS_BASE_DOMAIN` | Override wildcard base domain. |
 | `--cf-dns-token` | Factory DNS token variables | Token used if wildcard setup is needed. |
 | `--skip-migrate` | `False` | Skip the compose `migrate` service; the deploy prints that it skipped. |
+| `--build-on-host` | `False` | Build on the Factory Host instead of waiting for and pulling the commit's GHCR image. |
 | `--down` | `False` | Stop the app and remove its Caddy route; alias for `down <target>`. |
 | `--purge` | `False` | With teardown, also remove the remote app directory and ownership record. |
 | `--sync` | `False` | Back up Caddy configuration to Central Config Store (`config/caddy/<profile>/`) after route updates. |

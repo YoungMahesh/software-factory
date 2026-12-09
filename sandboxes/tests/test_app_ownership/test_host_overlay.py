@@ -19,7 +19,7 @@ def compose_calls(apps):
 
 def verb(args):
     after = args[args.index(FILES[-1]) + 1:]
-    return next(word for word in after if word in ("build", "config", "run", "up", "down", "logs"))
+    return next(word for word in after if word in ("build", "pull", "config", "run", "up", "down", "logs"))
 
 
 @pytest.mark.parametrize("compose", [PORTABLE, WEB_1_0_0], ids=["portable", "1.0.0"])
@@ -30,7 +30,7 @@ def test_every_compose_command_of_a_deploy_and_a_teardown_carries_the_overlay(ap
     assert result.migrated, "the compose file's migrate service runs"
     teardown_app(apps.request(local), repo_root=apps.factory)
     calls = compose_calls(apps)
-    assert [verb(args) for args in calls] == ["build", "config", "run", "up", "down"]
+    assert [verb(args) for args in calls] == ["pull", "config", "run", "up", "down"]
     for args in calls:
         assert args[args.index("-p") + 2:args.index("-p") + 2 + len(FILES)] == FILES, args
     migrate = next(args for args in calls if verb(args) == "run")
@@ -77,3 +77,8 @@ def test_a_teardown_of_an_app_deployed_before_the_overlay_existed_writes_it_befo
     assert "Stopped Hosted App" in result.message
     assert overlay.read_text(encoding="utf-8") == HOST_OVERLAY
     assert verb(compose_calls(apps)[-1]) == "down"
+
+
+def test_overlay_selects_the_same_commit_image_for_web_and_migrate(apps):
+    assert "image: ${APP_IMAGE:-app-web:local}" in HOST_OVERLAY
+    assert HOST_OVERLAY.count("image: ${APP_IMAGE:-app-web:local}") == 2

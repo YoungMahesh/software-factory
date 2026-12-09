@@ -17,7 +17,7 @@ ENV NEXT_TELEMETRY_DISABLED=1
 RUN pnpm install --frozen-lockfile
 ENV NODE_ENV=production
 RUN pnpm --filter ./apps/web build
-RUN mkdir -p /app/apps/web/public
+RUN mkdir -p /app/apps/web/public /app/apps/web/scripts /app/apps/web/drizzle
 
 FROM node:24-alpine AS runner
 RUN apk add --no-cache libc6-compat openssl curl
@@ -31,6 +31,13 @@ ENV HOSTNAME="0.0.0.0"
 COPY --from=builder /app/apps/web/.next/standalone ./
 COPY --from=builder /app/apps/web/.next/static ./apps/web/.next/static
 COPY --from=builder /app/apps/web/public ./apps/web/public
+# Next's standalone trace follows the web server, not the separately invoked
+# migration command. Keep the installed workspace modules, migration script,
+# and project SQL folder so both package and project migrations resolve.
+COPY --from=builder /app/node_modules ./node_modules
+COPY --from=builder /app/apps/web/node_modules ./apps/web/node_modules
+COPY --from=builder /app/apps/web/scripts ./apps/web/scripts
+COPY --from=builder /app/apps/web/drizzle ./apps/web/drizzle
 
 EXPOSE 3000
 CMD ["node", "apps/web/server.js"]
