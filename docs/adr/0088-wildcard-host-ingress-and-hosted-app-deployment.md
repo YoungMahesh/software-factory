@@ -55,4 +55,4 @@ The operator removed the local-folder mode of `deploy-app` (decision 5), the mod
 - `create-app --deploy` deploys only a repository that was pushed (`--github` or `--cloud`) and fails with a clear message otherwise.
 - Rolling back means deploying an earlier branch; there is no local checkout to redeploy.
 
-The code change is still to do. The documents that describe the mode change with it: `docs/guides/applications.md` (the two modes and the rollback sentence), `docs/guides/cli.md`, `docs/reference/environment.md` and `readme.md`.
+The code change and the documents that describe the removal (`docs/guides/applications.md`, `docs/guides/cli.md`, `docs/reference/environment.md` and `readme.md`) are complete.
