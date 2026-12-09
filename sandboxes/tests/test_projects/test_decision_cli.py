@@ -23,7 +23,7 @@ from sandbox.staging_env import MergeResult
 
 
 class MemoryConfig:
-    """In-memory Central Config Store stub supporting decision records and comparison reports."""
+    """In-memory Central Config Store stub supporting manifests and comparison reports."""
 
     def __init__(self) -> None:
         self.files: dict[str, tuple[str, bytes]] = {}
@@ -65,9 +65,11 @@ def test_provision_cli_requires_features_or_decision_before_credentials(capsys) 
     assert "provide at least one feature or --decision" in capsys.readouterr().err
 
 
-def test_provision_cli_uses_approved_decision_and_refuses_unapproved(monkeypatch, capsys) -> None:
+def test_provision_cli_uses_approved_decision_and_refuses_unapproved(
+    monkeypatch, capsys, tmp_path
+) -> None:
     cfg = MemoryConfig()
-    decisions = DecisionStore(cfg)
+    decisions = DecisionStore(tmp_path / "factory.db")
     dec = decisions.create(
         kind="project-feature-adoption",
         subject="example-service",
@@ -110,7 +112,7 @@ def test_provision_cli_uses_approved_decision_and_refuses_unapproved(monkeypatch
     assert "Resource Plane Project: example-service" in capsys.readouterr().out
 
 
-def test_compare_file_consumes_approved_decision_record(capsys) -> None:
+def test_compare_file_consumes_approved_decision_record(capsys, tmp_path) -> None:
     cfg = MemoryConfig()
     ProjectManifestStore(cfg).register("example-service")
     comparisons = ComparisonStore(cfg)
@@ -140,7 +142,7 @@ def test_compare_file_consumes_approved_decision_record(capsys) -> None:
     proposal = comparisons.read("example-service")[1].view().proposals[0]
     issue = compose_issue(proposal, repository)
 
-    decisions = DecisionStore(cfg)
+    decisions = DecisionStore(tmp_path / "factory.db")
     dec = decisions.create(
         kind="absorption-proposal",
         subject="example-service/auth-revoke-active-sessions-on-password-change",
@@ -176,7 +178,8 @@ def test_compare_file_consumes_approved_decision_record(capsys) -> None:
         ["compare", "file", "example-service", "auth-revoke-active-sessions-on-password-change", "--decision", dec.id]
     )
     assert run_compare(
-        unapproved_args, lambda: ("example-org", "tok"), store=comparisons, filing=deps, environ={}
+        unapproved_args, lambda: ("example-org", "tok"), store=comparisons, filing=deps, environ={},
+        decisions=decisions,
     ) == 1
     assert "operator approval is required" in capsys.readouterr().err
     assert filed_links == []
@@ -186,7 +189,8 @@ def test_compare_file_consumes_approved_decision_record(capsys) -> None:
         ["compare", "file", "example-service", "auth-revoke-active-sessions-on-password-change", "--decision", dec.id]
     )
     assert run_compare(
-        approved_args, lambda: ("example-org", "tok"), store=comparisons, filing=deps, environ={}
+        approved_args, lambda: ("example-org", "tok"), store=comparisons, filing=deps, environ={},
+        decisions=decisions,
     ) == 0
     assert filed_links == [f"https://github.com/{repository}/issues/999"]
     assert (

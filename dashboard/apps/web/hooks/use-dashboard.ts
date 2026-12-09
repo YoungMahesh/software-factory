@@ -74,5 +74,5 @@ export const useHostSignIns = () => useModule(useDashboardModules().hostSignIns)
 /** Saved fallback rules and enrolled conversation recovery. */
 export const useModelFallback = () => useModule(useDashboardModules().modelFallback);
 
-/** Durable operator decisions in the Central Config Store (`decisions/<id>.yml`). */
+/** Durable operator decisions in the Factory State Store (`factory.db`). */
 export const useDecisions = () => useModule(useDashboardModules().decisions);

@@ -1,4 +1,4 @@
-"""Host-owned Factory Project records in `factory.db` (ADR 0179).
+"""Host-owned Factory Project records in `factory.db` (ADR 0180).
 
 Project Feature Manifests, Comparison Reports, and Pending Decisions used to be files in the Central
 Config Store. This module keeps the same file paths and compare-and-swap contract over one SQLite
@@ -30,7 +30,7 @@ CREATE TABLE IF NOT EXISTS factory_project_records (
     updated_at TEXT NOT NULL
 );
 """
-_ALLOWED_ROOTS = ("projects", "decisions")
+_ALLOWED_ROOTS = ("projects",)
 _PROJECT_FILES = ("features.yml", "comparison.yml")
 
 
@@ -46,7 +46,7 @@ def _validated(path: str, *, allow_root: bool = False) -> str:
         raise ValueError(f"Invalid Factory Project record path: {path!r}")
     if not parts or parts[0] not in _ALLOWED_ROOTS:
         raise ValueError(
-            "Factory Project records are limited to projects/ and decisions/."
+            "Factory Project records are limited to projects/."
         )
     if len(parts) == 1 and not allow_root:
         raise ValueError("A record path must name a file.")
@@ -172,10 +172,6 @@ class ProjectRecordStore:
                 continue
             repo = str(entry["name"])
             paths.extend(f"projects/{repo}/{name}" for name in _PROJECT_FILES)
-        for entry in config.list_directory("decisions"):
-            name = str(entry.get("name") or "")
-            if entry.get("type", "file") == "file" and name.endswith(".yml"):
-                paths.append(f"decisions/{name}")
 
         imported = skipped = 0
         conflicts: list[str] = []

@@ -10,11 +10,7 @@ from typing import Any
 
 from sandbox.app_deploy import deploy_app
 from sandbox.caddy_wildcard import resolve_apps_base_domain
-from sandbox.config import (
-    parse_env_file,
-    resolve_factory_credentials,
-    resolve_factory_root,
-)
+from sandbox.config import parse_env_file, resolve_factory_credentials, resolve_factory_root
 from sandbox.config_store import CentralConfigStore
 from sandbox import host_key
 from sandbox.host_config._registry import FACTORY_REPOSITORY_SANDBOX_ENV
@@ -25,8 +21,8 @@ from sandbox.projects._gate import run_command
 from sandbox.projects._github import get_default_branch_revision
 from sandbox.projects._manifest import ProjectManifestStore, validate_repo_name
 from sandbox.projects._receipts import InventoryReceiptStore
-from sandbox.projects._redact import scrub
 from sandbox.projects._remote_store import open_project_record_store
+from sandbox.projects._redact import scrub
 from sandbox.projects._registry import load_registry
 from sandbox.projects._sandbox_guard import inside_sandbox
 from sandbox.projects._verify import VerifyDeps, verify_project
@@ -50,38 +46,22 @@ def add_verify_parser(commands: Any) -> None:
         ),
     )
     parser.add_argument("repo", help="Bare GitHub repository name in GH_ORG_NAME.")
-    parser.add_argument(
-        "features",
-        nargs="*",
-        metavar="feature",
-        help="Features to verify and record (default: every factory package the project has installed).",
-    )
-    parser.add_argument(
-        "--org",
-        default=None,
-        help="GitHub organization hosting the repository and config store.",
-    )
+    parser.add_argument("features", nargs="*", metavar="feature",
+                        help="Features to verify and record (default: every factory package the project has installed).")
+    parser.add_argument("--org", default=None, help="GitHub organization hosting the repository and config store.")
     parser.add_argument("--token", default=None, help="GitHub token (defaults to GH_TOKEN).")
 
 
 def check_deploy_environment(
-    environ: Mapping[str, str] | None = None,
-    factory_root: Path | None = None,
-    *,
-    owner: str | None = None,
-    repo: str | None = None,
-    token: str | None = None,
-    staging_reader=read_staging_env,
+    environ: Mapping[str, str] | None = None, factory_root: Path | None = None, *,
+    owner: str | None = None, repo: str | None = None, token: str | None = None, staging_reader=read_staging_env,
 ) -> None:
     """Require deploy access and refuse project sandboxes while permitting factory-repository sandboxes."""
     environ = os.environ if environ is None else environ
     if inside_sandbox(environ) and environ.get(FACTORY_REPOSITORY_SANDBOX_ENV) != "1":
-        raise VerifyFailure(
-            "preflight",
-            "verify deploys with the Factory Host's credentials. Project sandboxes are "
-            "refused; run verify on your operator machine or Factory Host. A sandbox "
-            "launched for the factory repository may run verify.",
-        )
+        raise VerifyFailure("preflight", "verify deploys with the Factory Host's credentials. Project sandboxes are "
+                                         "refused; run verify on your operator machine or Factory Host. A sandbox "
+                                         "launched for the factory repository may run verify.")
     root = factory_root or resolve_factory_root()
     dotenv = parse_env_file(root / ".env") if (root / ".env").is_file() else {}
     try:
@@ -90,10 +70,7 @@ def check_deploy_environment(
         resolve_apps_base_domain(dotenv=dotenv)
         host_key.ensure_known_hosts(ssh_config)  # stop now, not after the gate, when the Factory Host key is not pinned
     except (ValueError, OSError, HostKeyError) as exc:
-        raise VerifyFailure(
-            "preflight",
-            f"verify deploys, so it needs the Factory Host's deploy credentials: {exc}",
-        ) from None
+        raise VerifyFailure("preflight", f"verify deploys, so it needs the Factory Host's deploy credentials: {exc}") from None
     if owner and repo and token:
         try:
             staging_reader(CentralConfigStore(owner, token), repo)
@@ -106,21 +83,14 @@ def build_deps(owner: str, repo: str, token: str) -> VerifyDeps:
         preflight=lambda: check_deploy_environment(owner=owner, repo=repo, token=token),
         head=lambda: get_default_branch_revision(owner, repo, token),
         fetch=lambda commit, dest: fetch_full_checkout(owner, repo, commit, token, dest),
-        run=run_command,
-        registry=load_registry(),
+        run=run_command, registry=load_registry(),
         manifests=ProjectManifestStore(open_project_record_store()),
-        deploy=deploy_app,
-        receipts=InventoryReceiptStore(),
-        secrets=(token,),
+        deploy=deploy_app, receipts=InventoryReceiptStore(), secrets=(token,),
     )
 
 
-def run_verify(
-    args: argparse.Namespace,
-    credentials: Callable[[], tuple[str, str]],
-    *,
-    deps: VerifyDeps | None = None,
-) -> int:
+def run_verify(args: argparse.Namespace, credentials: Callable[[], tuple[str, str]], *,
+               deps: VerifyDeps | None = None) -> int:
     repo = validate_repo_name(args.repo)
     owner, token = credentials()
     deps = deps or build_deps(owner, repo, token)

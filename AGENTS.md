@@ -89,6 +89,10 @@ All work on this repository runs in T3 Code threads. Delegated children use the 
 
 ## Code & Verification standards
 
+### Python edits and formatting
+
+This repository does not run a formatter over Python files, so existing modules keep long lines and their original layout. An editor or agent tool that auto-formats on save with the globally installed `ruff` rewrites whole files and turns a focused change into a review-wide diff. When editing an existing Python file, apply the change as a targeted patch (`git apply`, or a small string-replacement script) and check `git diff --stat`. If a tool rewrote the file, restore it with `git checkout -- <file>` and reapply only the focused edit. New files may be written whole.
+
 ### Testing policy
 
 Before creating, changing, reviewing, or removing tests, changing test configuration, or choosing verification, read and follow [`testing.md`](testing.md). It defines test-value criteria, methods, isolation, performance, and completion requirements for every subsystem.
@@ -105,6 +109,7 @@ For every PR, follow the [PR evidence policy](.agents/skills/pr/SKILL.md#pr-evid
 - **Public Repository**: `YoungMahesh/software-factory` is the public mirror for user-facing links, documentation, and GHCR defaults.
 - **Root README ([`readme.md`](readme.md))**: Whenever changing CLI commands or flags, environment variables, subsystem structure, repository URLs, or setup/verification steps, update [`readme.md`](readme.md) (and [`docs/guides/cli.md`](docs/guides/cli.md) when CLI options change) and re-test any modified commands in `readme.md`.
 - **Sandbox live verification**: Target `${GH_ORG_NAME}/software-factory` with `modal-sandbox --testing --repo software-factory` or `sandboxes/scripts/test_live_sandbox.py`. Terminate test sandboxes immediately after verification.
+- **GitHub workflows are manual**: Every workflow in `.github/workflows/` runs only by `workflow_dispatch` (ADR 0179). When a change touches the package workflow inputs, run `gh workflow run app-template-packages.yml --ref <branch>` before handing off and name the run in the PR evidence. Release with `gh workflow run app-template-release.yml -f tag=app-template/<name>/vX.Y.Z` after pushing the tag.
 
 ### Universal file line budget and ratchet
 

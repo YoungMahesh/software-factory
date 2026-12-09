@@ -31,15 +31,8 @@ class ScaffoldInventoryResult:
 
 
 def record_scaffold_project(
-    *,
-    owner: str,
-    config_owner: str,
-    token: str,
-    repo: str,
-    created: bool,
-    feature_entries: dict[str, dict[str, Any]] | None,
-    project_commit: str | None,
-    default_branch: str | None,
+    *, owner: str, config_owner: str, token: str, repo: str, created: bool,
+    feature_entries: dict[str, dict[str, Any]] | None, project_commit: str | None, default_branch: str | None,
     manifest_store: ProjectManifestStore | None = None,
     receipt_store: InventoryReceiptStore | None = None,
 ) -> ScaffoldInventoryResult:
@@ -81,23 +74,11 @@ def record_scaffold_project(
     except FeatureConflictError as exc:
         return ScaffoldInventoryResult(registered=bool(existing_file), skipped_reason=str(exc), notice=notice)
     except (ConfigStoreError, ProjectManifestError, OSError) as exc:
-        receipt = (
-            InventoryReceipt.create_many(
-                owner=config_owner,
-                repo=repo,
-                entries=entries,
-                expected=expected,
-                project_commit=project_commit if entries else None,
-                default_branch=default_branch if entries else None,
-            )
-            if entries
-            else InventoryReceipt.create(
-                owner=config_owner,
-                repo=repo,
-                feature_id=None,
-                entry=None,
-                expected_feature=None,
-            )
+        receipt = InventoryReceipt.create_many(
+            owner=config_owner, repo=repo, entries=entries, expected=expected,
+            project_commit=project_commit if entries else None, default_branch=default_branch if entries else None,
+        ) if entries else InventoryReceipt.create(
+            owner=config_owner, repo=repo, feature_id=None, entry=None, expected_feature=None,
         )
         receipts.save(receipt)
         return ScaffoldInventoryResult(

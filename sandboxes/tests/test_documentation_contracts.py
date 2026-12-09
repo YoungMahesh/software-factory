@@ -35,16 +35,8 @@ COMPARISON_REPORT_REFERENCE = ROOT / "sandboxes/shared/skills/connect-project/co
     ("parser_factory", "start", "end"),
     [
         (infra_parser, "## Resource Plane & VPS", "## Database & Storage"),
-        (
-            build_dashboard_deploy_parser,
-            "### `modal-sandbox infra dashboard`",
-            "### `modal-sandbox infra deployer`",
-        ),
-        (
-            build_deployer_deploy_parser,
-            "### `modal-sandbox infra deployer`",
-            "## Database & Storage",
-        ),
+        (build_dashboard_deploy_parser, "### `modal-sandbox infra dashboard`", "### `modal-sandbox infra deployer`"),
+        (build_deployer_deploy_parser, "### `modal-sandbox infra deployer`", "## Database & Storage"),
         (scaffold_parser, "## Application Scaffolding", "## Deploying Hosted Apps"),
         (build_deploy_app_parser, "## Deploying Hosted Apps", "## Host Ingress"),
         (build_caddy_parser, "## Host Ingress", None),
@@ -81,9 +73,7 @@ def test_connecting_projects_commands_match_projects_cli_parser(source):
     commands = set()
     examples = re.findall(r"`(modal-sandbox projects [^`\n]+)`", document)
     for block in re.findall(r"```bash\n(.*?)\n```", document, re.DOTALL):
-        examples.extend(
-            line.strip() for line in block.splitlines() if line.strip().startswith("modal-sandbox projects ")
-        )
+        examples.extend(line.strip() for line in block.splitlines() if line.strip().startswith("modal-sandbox projects "))
     for example in examples:
         example = re.sub(r"<[^>]+>", "my-app", example)
         argv = shlex.split(example)[2:]
@@ -110,23 +100,11 @@ def _compare_commands_and_flags():
     return set(subparsers.choices), flags
 
 
-@pytest.mark.parametrize(
-    "source",
-    [CONNECTING_PROJECTS_GUIDE, CONNECT_PROJECT_SKILL, COMPARISON_REPORT_REFERENCE],
-)
-def test_comparison_docs_mention_only_compare_commands_and_flags_the_parser_accepts(
-    source,
-):
+@pytest.mark.parametrize("source", [CONNECTING_PROJECTS_GUIDE, CONNECT_PROJECT_SKILL, COMPARISON_REPORT_REFERENCE])
+def test_comparison_docs_mention_only_compare_commands_and_flags_the_parser_accepts(source):
     commands, flags = _compare_commands_and_flags()
     assert commands == {"areas", "save", "show", "decide", "check", "file"}
-    assert flags == {
-        "--json",
-        "--org",
-        "--token",
-        "--confirm",
-        "--decision",
-        "--record-filed",
-    }
+    assert flags == {"--json", "--org", "--token", "--confirm", "--decision", "--record-filed"}
     document = source.read_text()
     mentioned = re.findall(r"projects compare\s+([^\s`]+)", document)
     unknown = sorted({word for word in mentioned if word not in commands})
@@ -136,10 +114,7 @@ def test_comparison_docs_mention_only_compare_commands_and_flags_the_parser_acce
     unknown_flags = sorted({flag for line in lines for flag in re.findall(r"--[a-z][a-z0-9-]*", line)} - flags)
     assert not unknown_flags, f"{source.name} mentions unknown `projects compare` flags: {unknown_flags}"
     # The guide walks the operator through every command; the skill needs only the ones its path touches.
-    required = {
-        CONNECTING_PROJECTS_GUIDE: commands,
-        CONNECT_PROJECT_SKILL: commands - {"show"},
-    }.get(source, set())
+    required = {CONNECTING_PROJECTS_GUIDE: commands, CONNECT_PROJECT_SKILL: commands - {"show"}}.get(source, set())
     assert required <= set(mentioned), f"{source.name} never mentions {sorted(required - set(mentioned))}"
     if source is CONNECTING_PROJECTS_GUIDE:
         assert {"--confirm", "--record-filed"} <= set(re.findall(r"--[a-z][a-z0-9-]*", "\n".join(lines)))
@@ -150,12 +125,7 @@ def test_comparison_report_example_validates_with_the_real_parser():
     blocks = re.findall(r"```yaml\n(.*?)\n```", reference, re.DOTALL)
     assert len(blocks) == 1, "The reference holds exactly one complete example report."
     report = parse_report(yaml.safe_load(blocks[0]))
-    assert {finding.verdict for finding in report.areas} == {
-        "same",
-        "factory-better",
-        "project-better",
-        "differs-equal",
-    }
+    assert {finding.verdict for finding in report.areas} == {"same", "factory-better", "project-better", "differs-equal"}
     assert report.proposals, "The example shows a proposal."
     assert {proposal.id for proposal in report.proposals} >= {"auth-revoke-sessions-on-password-change"}
 
@@ -181,7 +151,7 @@ def test_connect_project_skill_follows_the_declared_workflow():
     skill = CONNECT_PROJECT_SKILL.read_text()
     positions = []
     for step in WORKFLOW_STEPS:
-        marker = f"{step['number']}. **{step['title']}**"
+        marker = f'{step["number"]}. **{step["title"]}**'
         assert marker in skill, f"connect-project skill lost workflow step {marker}"
         positions.append(skill.index(marker))
     assert positions == sorted(positions), "connect-project skill steps are out of order"
@@ -197,8 +167,10 @@ def test_connect_project_skill_follows_the_declared_workflow():
 
 def test_shared_agent_skills_listing_matches_skill_files():
     listing = (ROOT / "docs/index.md").read_text()
-    skill_dirs = ROOT / "sandboxes/shared/skills"
-    skill_names = {path.parent.name for path in skill_dirs.glob("*/SKILL.md")}
+    skill_dirs = (ROOT / "sandboxes/shared/skills")
+    skill_names = {
+        path.parent.name for path in skill_dirs.glob("*/SKILL.md")
+    }
     missing = sorted(name for name in skill_names if f"`{name}`" not in listing)
     assert not missing, f"Shared Agent Skills missing from docs/index.md: {missing}"
 
@@ -240,9 +212,14 @@ def test_public_docs_do_not_reference_private_org_repo():
     public_files.extend(
         path
         for path in (ROOT / "docs").rglob("*.md")
-        if not path.is_symlink() and path.relative_to(ROOT / "docs").parts[0] not in ("adr", "research")
+        if not path.is_symlink()
+        and path.relative_to(ROOT / "docs").parts[0] not in ("adr", "research")
     )
-    stale = [str(path.relative_to(ROOT)) for path in public_files if "sFactory0/software-factory" in path.read_text()]
+    stale = [
+        str(path.relative_to(ROOT))
+        for path in public_files
+        if "sFactory0/software-factory" in path.read_text()
+    ]
     assert not stale, f"Public docs still reference private sFactory0/software-factory: {stale}"
 
 
@@ -262,20 +239,12 @@ def test_current_documentation_local_links_resolve():
     sources = [
         ROOT / name
         for name in (
-            "AGENTS.md",
-            "readme.md",
-            "CONTRIBUTING.md",
-            "SECURITY.md",
-            "GLOSSARY.md",
-            "app-template/README.md",
-            "dashboard/README.md",
-            "resource-plane/README.md",
-            "resource-plane/GLOSSARY.md",
+            "AGENTS.md", "readme.md", "CONTRIBUTING.md", "SECURITY.md", "GLOSSARY.md",
+            "app-template/README.md", "dashboard/README.md", "resource-plane/README.md", "resource-plane/GLOSSARY.md",
         )
     ]
     sources.extend(
-        path
-        for path in (ROOT / "docs").rglob("*.md")
+        path for path in (ROOT / "docs").rglob("*.md")
         if "adr" not in path.relative_to(ROOT / "docs").parts and not path.is_symlink()
     )
     broken = []
@@ -292,7 +261,11 @@ def test_current_documentation_local_links_resolve():
 
 
 def test_all_adrs_are_indexed_and_in_nav():
-    adrs = sorted(path.name for path in (ROOT / "docs/adr").glob("*.md") if path.name != "index.md")
+    adrs = sorted(
+        path.name
+        for path in (ROOT / "docs/adr").glob("*.md")
+        if path.name != "index.md"
+    )
     adr_index = (ROOT / "docs/adr/index.md").read_text()
     mkdocs_nav = (ROOT / "mkdocs.yml").read_text()
     missing_from_index = [name for name in adrs if name not in adr_index]
@@ -302,7 +275,11 @@ def test_all_adrs_are_indexed_and_in_nav():
 
 
 def test_control_plane_api_routes_match_openapi():
-    openapi_routes = {(method.upper(), path) for path, item in web_app.openapi()["paths"].items() for method in item}
+    openapi_routes = {
+        (method.upper(), path)
+        for path, item in web_app.openapi()["paths"].items()
+        for method in item
+    }
     section = CONTROL_PLANE_GUIDE.read_text().split("## API routes", 1)[1]
     documented = {
         (method.upper(), path)

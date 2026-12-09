@@ -54,7 +54,6 @@ def test_directory_listing_matches_the_old_store_shape(tmp_path):
     records.write("projects/my-app/features.yml", b"f", "create")
     records.write("projects/my-app/comparison.yml", b"c", "create")
     records.write("projects/other-app/features.yml", b"f", "create")
-    records.write("decisions/adopt-1.yml", b"d", "create")
 
     assert records.list_directory("projects") == [
         {"name": "my-app", "type": "dir"},
@@ -63,9 +62,6 @@ def test_directory_listing_matches_the_old_store_shape(tmp_path):
     assert records.list_directory("projects/my-app") == [
         {"name": "comparison.yml", "type": "file"},
         {"name": "features.yml", "type": "file"},
-    ]
-    assert records.list_directory("decisions") == [
-        {"name": "adopt-1.yml", "type": "file"}
     ]
 
 
@@ -94,7 +90,6 @@ class FakeConfigStore:
                 {"name": "my-app", "type": "dir"},
                 {"name": "other-app", "type": "dir"},
             ],
-            "decisions": [{"name": "adopt-1.yml", "type": "file"}],
         }
 
     def read(self, path):
@@ -111,14 +106,13 @@ def test_import_is_idempotent_and_reports_conflicts(tmp_path):
             "projects/my-app/features.yml": b"features",
             "projects/my-app/comparison.yml": b"comparison",
             "projects/other-app/features.yml": b"other",
-            "decisions/adopt-1.yml": b"decision",
         }
     )
 
     first = records.import_from(config)
-    assert first.imported == 4 and first.skipped == 0 and first.conflicts == ()
+    assert first.imported == 3 and first.skipped == 0 and first.conflicts == ()
     second = records.import_from(config)
-    assert second.imported == 0 and second.skipped == 4 and second.conflicts == ()
+    assert second.imported == 0 and second.skipped == 3 and second.conflicts == ()
 
     config.files["projects/my-app/features.yml"] = StoredFile(
         "projects/my-app/features.yml", b"changed", "sha-changed"

@@ -5,7 +5,7 @@ from __future__ import annotations
 import io
 import tarfile
 
-from fastapi import FastAPI
+from fastapi import FastAPI, HTTPException
 from fastapi.testclient import TestClient
 
 from sandbox import web as sandbox_web
@@ -19,7 +19,9 @@ from sandbox.decisions import (
 from sandbox.deployments import _admission
 from sandbox.apps._store import get_default_store
 from sandbox.projects._comparison import AreaFinding, ComparisonReport, Proposal
+from sandbox.factory_db import FactoryDatabase
 from sandbox.projects._comparison_store import ComparisonStore
+from sandbox.projects._record_store import ProjectRecordStore
 from sandbox.projects._filing import FilingDeps
 from sandbox.projects._leak_guard import GuardSources
 from sandbox.projects._leak_secrets import SecretValues
@@ -67,26 +69,67 @@ class MemoryConfig:
         return out
 
 
-def _client(monkeypatch) -> tuple[TestClient, MemoryConfig, DecisionStore]:
+def _client(monkeypatch, tmp_path) -> tuple[TestClient, ProjectRecordStore, DecisionStore]:
     cfg = MemoryConfig()
-    store = DecisionStore(cfg)
+    records = ProjectRecordStore(FactoryDatabase(tmp_path / "records.db"))
+    store = DecisionStore(tmp_path / "factory.db")
     monkeypatch.setenv("WEB_UI_USERNAME", "admin")
     monkeypatch.setenv("WEB_UI_PASSWORD", "test-pass")
-    monkeypatch.setattr(decision_routes, "_stores", lambda: ("example-org", "gh-token", cfg, store))
-    return TestClient(sandbox_web.app), cfg, store
+    monkeypatch.setattr(decision_routes, "_decision_store", lambda: store)
+    monkeypatch.setattr(decision_routes, "default_project_record_store", lambda: records)
+    monkeypatch.setattr(
+        decision_routes,
+        "_config_context",
+        lambda: ("example-org", "gh-token", cfg),
+    )
+    return TestClient(sandbox_web.app), records, store
 
 
-def test_decisions_endpoints_require_basic_auth(monkeypatch) -> None:
-    client, _, _ = _client(monkeypatch)
+def test_decisions_endpoints_require_basic_auth(monkeypatch, tmp_path) -> None:
+    client, _, _ = _client(monkeypatch, tmp_path)
     assert client.get("/api/decisions").status_code == 401
     resp = client.get("/api/decisions", auth=("admin", "test-pass"))
     assert resp.status_code == 200
     assert resp.json() == []
 
 
-def test_create_list_get_and_answer_feature_adoption_decision(monkeypatch) -> None:
-    client, cfg, _ = _client(monkeypatch)
-    ProjectManifestStore(cfg).register("example-service")
+def test_general_decisions_need_no_central_config_store(monkeypatch, tmp_path) -> None:
+    store = DecisionStore(tmp_path / "factory.db")
+    monkeypatch.setenv("WEB_UI_USERNAME", "admin")
+    monkeypatch.setenv("WEB_UI_PASSWORD", "test-pass")
+    monkeypatch.setattr(decision_routes, "_decision_store", lambda: store)
+
+    def unavailable():
+        raise HTTPException(
+            status_code=503, detail="The Central Config Store is not configured."
+        )
+
+    monkeypatch.setattr(decision_routes, "_config_context", unavailable)
+    client = TestClient(sandbox_web.app)
+
+    created = client.post(
+        "/api/decisions",
+        auth=("admin", "test-pass"),
+        json={
+            "kind": "deploy-approval",
+            "subject": "web",
+            "title": "Deploy v1",
+            "exact_text": "Deploy v1",
+        },
+    )
+    assert created.status_code == 201
+    assert created.json()["kind"] == "deploy-approval"
+
+    listed = client.get("/api/decisions", auth=("admin", "test-pass"))
+    assert listed.status_code == 200
+    assert [item["id"] for item in listed.json()] == [created.json()["id"]]
+
+
+def test_create_list_get_and_answer_feature_adoption_decision(
+    monkeypatch, tmp_path
+) -> None:
+    client, records, _ = _client(monkeypatch, tmp_path)
+    ProjectManifestStore(records).register("example-service")
 
     created = client.post(
         "/api/decisions",
@@ -109,7 +152,9 @@ def test_create_list_get_and_answer_feature_adoption_decision(monkeypatch) -> No
     assert "Auth sign-up (operator@example.com)" in body["exact_text"]
     assert "gh-token" not in created.text
 
-    listed = client.get("/api/decisions?state=pending&repo=example-service", auth=("admin", "test-pass"))
+    listed = client.get(
+        "/api/decisions?state=pending&repo=example-service", auth=("admin", "test-pass")
+    )
     assert listed.status_code == 200
     assert [item["id"] for item in listed.json()] == [body["id"]]
 
@@ -147,14 +192,18 @@ def test_create_list_get_and_answer_feature_adoption_decision(monkeypatch) -> No
     assert repeat.status_code == 409
 
 
-def test_absorption_proposal_decision_runs_leak_guard(monkeypatch) -> None:
-    client, cfg, _ = _client(monkeypatch)
-    ProjectManifestStore(cfg).register("example-service")
-    ComparisonStore(cfg).save(
+def test_absorption_proposal_decision_runs_leak_guard(monkeypatch, tmp_path) -> None:
+    client, records, _ = _client(monkeypatch, tmp_path)
+    ProjectManifestStore(records).register("example-service")
+    ComparisonStore(records).save(
         "example-service",
         ComparisonReport(
             compared_commit="a" * 40,
-            areas=(AreaFinding(area="auth", verdict="project-better", reason="sessions ok"),),
+            areas=(
+                AreaFinding(
+                    area="auth", verdict="project-better", reason="sessions ok"
+                ),
+            ),
             proposals=(
                 Proposal(
                     id="auth-revoke-active-sessions-on-password-change",
@@ -204,8 +253,8 @@ def test_absorption_proposal_decision_runs_leak_guard(monkeypatch) -> None:
     assert "example-service" not in data["exact_text"]
 
 
-def test_blocked_leak_check_cannot_be_approved_via_api(monkeypatch) -> None:
-    client, _, store = _client(monkeypatch)
+def test_blocked_leak_check_cannot_be_approved_via_api(monkeypatch, tmp_path) -> None:
+    client, _, store = _client(monkeypatch, tmp_path)
     blocked = store.create(
         kind="absorption-proposal",
         subject="example-service/bad",

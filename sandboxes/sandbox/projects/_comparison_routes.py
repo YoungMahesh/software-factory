@@ -8,6 +8,7 @@ from fastapi import APIRouter, HTTPException, status
 from pydantic import BaseModel
 
 from sandbox.config_store import CentralConfigStore, ConfigStoreError
+from sandbox.apps._store import get_default_store
 from sandbox.decisions import DecisionError, DecisionStore
 from sandbox.projects._comparison import (
     ComparisonError,
@@ -122,7 +123,7 @@ def file_comparison_proposal(
 
         issue = compose_issue(proposal, repository)
         if payload.decision_id is not None:
-            DecisionStore(records).require_approved(
+            DecisionStore(get_default_store().database).require_approved(
                 payload.decision_id,
                 expected_kind="absorption-proposal",
                 expected_repo=clean,

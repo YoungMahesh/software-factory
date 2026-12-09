@@ -140,6 +140,8 @@ Saving changes the defaults used by future launches. **Apply to running sandboxe
 | **OpenCode** (`opencode`) | `settings` | Non-secret OpenCode MCP and formatter settings. |
 <!-- /generated:orchestration-sections -->
 
+The Built-in Default disables the `ruff` and `uv` formatters, so an OpenCode write or edit does not reformat Python. Prettier remains enabled for `.ts`, `.tsx`, `.js`, `.jsx`, `.json`, `.css` and `.md`.
+
 ### Delegated tasks in T3 Code
 
 Native subagents (Codex `spawn_agent`, Claude Code `Agent`) follow the compiled settings above. T3's `delegate_task` is a separate path that starts a new T3 thread. Its provider, model, effort, fallback and native-role policy comes from the Orchestration Spec's `subagents` section; it does not inherit a native subagent default merely because the caller uses that provider.

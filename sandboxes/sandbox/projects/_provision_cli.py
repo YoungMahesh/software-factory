@@ -7,18 +7,15 @@ import sys
 from typing import Any
 
 from sandbox.config_store import CentralConfigStore, ConfigStoreError
-from sandbox.decisions import DecisionError, DecisionStore
+from sandbox.decisions import DecisionError, default_decision_reader
 from sandbox.projects._manifest import ProjectManifestStore, validate_repo_name
+from sandbox.projects._remote_store import RemoteProjectRecordStore, open_project_record_store
 from sandbox.projects._provision import (
     PROVISIONABLE_FEATURES,
     ProvisionError,
     ProvisionReport,
     normalize_signup_emails,
     provision_project,
-)
-from sandbox.projects._remote_store import (
-    RemoteProjectRecordStore,
-    open_project_record_store,
 )
 from sandbox.staging_env import STAGING_ENV_NAME
 
@@ -44,7 +41,7 @@ def add_provision_parser(commands: Any) -> None:
         "--decision",
         default=None,
         metavar="DECISION_ID",
-        help="Approved decision record ID in decisions/<id>.yml authorizing provisioning.",
+        help="Approved Decision ID from the Factory Dashboard authorizing provisioning.",
     )
     parser.add_argument(
         "--confirm",
@@ -108,14 +105,11 @@ def format_report(report: ProvisionReport) -> list[str]:
 def _resolve_from_decision(
     args: argparse.Namespace,
     *,
-    owner: str,
-    token: str,
-    decision_store: DecisionStore | None,
-    record_store: Any | None = None,
+    decision_store: Any | None,
 ) -> tuple[list[str], list[str]] | None:
     repo = validate_repo_name(args.repo)
-    ds = decision_store or DecisionStore(record_store or CentralConfigStore(owner, token))
-    decision = ds.require_approved(
+    reader = decision_store or default_decision_reader()
+    decision = reader.require_approved(
         args.decision,
         expected_kind="project-feature-adoption",
         expected_repo=repo,
@@ -206,13 +200,7 @@ def run_provision(args: argparse.Namespace, owner: str, token: str, **overrides:
         if isinstance(record_store, RemoteProjectRecordStore) and decision_store is None:
             return _remote_provision(record_store, args, repo=validate_repo_name(args.repo))
         if decision_id:
-            resolved = _resolve_from_decision(
-                args,
-                owner=owner,
-                token=token,
-                decision_store=decision_store,
-                record_store=record_store,
-            )
+            resolved = _resolve_from_decision(args, decision_store=decision_store)
             if resolved is None:
                 print(
                     f"Approved decision {decision_id} has no Resource Plane features to provision; {STAGING_ENV_NAME} unchanged."

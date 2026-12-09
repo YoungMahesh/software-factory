@@ -8,11 +8,13 @@ import binascii
 from fastapi import APIRouter, HTTPException, Query, status
 from pydantic import BaseModel
 
+from sandbox.apps._store import get_default_store
 from sandbox.config_store import (
     CentralConfigStore,
     ConfigStoreError,
     ConfigStoreHTTPError,
 )
+from sandbox.decisions import DecisionStore, parse_decision
 from sandbox.env_store import resolve_gh_org, resolve_gh_token
 from sandbox.projects._record_store import default_project_record_store
 
@@ -115,12 +117,27 @@ def import_records() -> dict:
             status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
             detail="The Central Config Store is not configured.",
         )
+    config = CentralConfigStore(owner, token)
     try:
-        report = _store().import_from(CentralConfigStore(owner, token))
+        report = _store().import_from(config)
+        decisions = DecisionStore(get_default_store().database)
+        imported = report.imported
+        skipped = report.skipped
+        conflicts = list(report.conflicts)
+        for entry in config.list_directory("decisions"):
+            name = str(entry.get("name") or "")
+            if entry.get("type", "file") != "file" or not name.endswith(".yml"):
+                continue
+            stored = config.read(f"decisions/{name}")
+            if stored is None:
+                continue
+            try:
+                if decisions.import_record(parse_decision(stored.content)):
+                    imported += 1
+                else:
+                    skipped += 1
+            except Exception:  # noqa: BLE001 - report the conflicting record without stopping the import
+                conflicts.append(f"decisions/{name}")
     except Exception as exc:  # noqa: BLE001 - map every store failure to one API error
         raise _error(exc) from None
-    return {
-        "imported": report.imported,
-        "skipped": report.skipped,
-        "conflicts": list(report.conflicts),
-    }
+    return {"imported": imported, "skipped": skipped, "conflicts": conflicts}

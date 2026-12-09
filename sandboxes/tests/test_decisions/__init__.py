@@ -1,1 +1,1 @@
-"""Tests for durable operator decisions (`decisions/<id>.yml`, ADR 0158)."""
+"""Tests for durable operator decisions in `factory.db` and the legacy import (ADR 0158)."""

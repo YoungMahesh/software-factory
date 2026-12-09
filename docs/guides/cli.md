@@ -167,8 +167,7 @@ modal-sandbox projects compare show my-app --json
 # The operator's decision on a proposal (never inside a sandbox)
 modal-sandbox projects compare decide my-app auth-revoke-sessions-on-password-change declined
 
-# Check a proposal's public text for leaks, then file it as a public issue
-# (the guided skill and the Factory Backend may call file from a sandbox after exact-text confirmation)
+# Check a proposal's public text for leaks, then file it as a public issue (file never runs in a sandbox)
 modal-sandbox projects compare check my-app auth-revoke-sessions-on-password-change
 modal-sandbox projects compare file my-app auth-revoke-sessions-on-password-change
 modal-sandbox projects compare file my-app auth-revoke-sessions-on-password-change --confirm <sha256>
@@ -180,7 +179,7 @@ modal-sandbox projects approve my-app --feature database --sha <sha256>
 # Save the decision without approving it; approve later from the Factory Dashboard
 modal-sandbox projects approve my-app --feature database --sha <sha256> --pending
 
-# One-time: copy the old projects/ and decisions/ records from the Central Config Store into the host Project Store
+# One-time: copy the old projects/ records and decisions/ files into the host stores
 modal-sandbox projects import
 ```
 
@@ -188,7 +187,7 @@ modal-sandbox projects import
 
 `migrate-manifests` replaces each `app-template` entry with one entry for every feature that template release contained (`web`, `styling`, `auth`, `database`, `mobile` and `agent-skills` for `1.0.0`), derived from the release's immutable `app-template/v<version>` tag tree in the factory repository, so the tag must be present locally (`git fetch --tags`). Each new entry keeps the old entry's `verified_commit` and takes the release version. It writes one conditional update per project, leaves every other entry and every project without an `app-template` entry untouched, never overwrites an existing entry of the same id, and is a no-op when repeated. `--dry-run` shows what would change.
 
-`connect` requires `GH_ORG_NAME` and a GitHub repository-write token (`GH_TOKEN` or `--token`). Existing project names are bare repository names in that organization. The Project Feature Manifest and every other project record live in the Factory Host's Project Store (`factory.db`); the CLI reaches it through the Factory Backend on a host or the local database on a Local Factory. Retry receipts live under `$XDG_STATE_HOME/software-factory/project-retries/` (default `~/.local/state/software-factory/project-retries/`) and contain no GitHub token. App Template retry verifies that the default branch still points to the checked commit; rerun verification if it changed.
+`connect` requires `GH_ORG_NAME` and a GitHub repository-write token (`GH_TOKEN` or `--token`). Existing project names are bare repository names in that organization. Retry receipts live under `$XDG_STATE_HOME/software-factory/project-retries/` (default `~/.local/state/software-factory/project-retries/`) and contain no GitHub token. App Template retry verifies that the default branch still points to the checked commit; rerun verification if it changed.
 
 | Option | Command | Description |
 | :--- | :--- | :--- |
@@ -201,7 +200,7 @@ modal-sandbox projects import
 | `--signup-open / --no-signup-open` | `provision`, `preview`, `approve` | Open sign-up to any email in staging (default for new auth: open; an existing setting is preserved). `--no-signup-open` uses `SIGNUP_ALLOWLIST`. |
 | `--sha <sha256>` | `approve` | The exact adoption-text digest printed by `projects preview`; approval is refused if the text changed. |
 | `--pending` | `approve` | Save the Pending Decision without approving it. |
-| `--decision <id>` | `provision`, `compare file` | Approved decision record ID in `decisions/<id>.yml` authorizing provisioning or filing after exact-text SHA-256 verification. |
+| `--decision <id>` | `provision`, `compare file` | Approved Decision ID from the Factory Dashboard, read through the Factory Backend API, authorizing provisioning or filing after exact-text SHA-256 verification. |
 | `--overwrite` | `provision` | Replace existing `staging.env` values for the keys this run provisions (never `BETTER_AUTH_SECRET`). |
 | `--rotate-auth-secret` | `provision` | Generate a new `BETTER_AUTH_SECRET`, replacing the existing one and ending every session. |
 | `--dir` | `sync` | The project checkout (default: `./<repo>` if that directory exists, otherwise the current directory). |
@@ -217,7 +216,7 @@ modal-sandbox projects import
 
 `provision <repo> <feature>...` supports `database`, `object-storage` and `auth` ([ADR 0138](../adr/0138-connecting-an-existing-repository-to-the-factory.md) step 3). The repository must already be connected. It ensures a Resource Plane Project named after the repository, then creates, or returns if they already exist, the database (repository name with hyphens changed to underscores) and the bucket (repository name) through the same internals as `create-db` and `create-s3`. A repository name that cannot be a database or bucket name is refused rather than changed. It creates empty resources and moves no data. It needs the Resource Plane domain and admin token that `create-db` uses.
 
-The guided skill may run this command from any Development Sandbox: the CLI sends it to the Factory Backend, which performs the work with the Resource Plane admin token. The token never enters the sandbox. Running it on the Factory Host or in a sandbox launched for the `software-factory` repository uses the same backend path; project sandboxes no longer need the admin token themselves.
+The guided skill may run this command from any Development Sandbox: the CLI sends it to the Factory Backend, which performs the work with the Resource Plane admin token. The token never enters the sandbox.
 
 Credentials go only to `env/<repo>/staging.env` in the Central Config Store, SOPS-encrypted to the Staging Key and written conditionally (create-only, or replacing the exact version it read), and never to a local `.env`. Host Configuration supplies `staging_age_private_key` on the Factory Host; factory-repository sandboxes receive it as `STAGING_AGE_PRIVATE_KEY`. The recipient is derived from that key; `AGE_RECIPIENT` and `SOPS_AGE_RECIPIENT` do not apply. A missing Staging Key fails closed. The variable names are those of [ADR 0139](../adr/0139-service-contracts-health-database-and-object-storage.md): `DATABASE_URL` for `database` (its certificate path is the Resource Plane's relative `ca.crt`; `deploy-app` supplies the container path and `RESOURCE_PLANE_CA_CERT`); `AWS_ACCESS_KEY_ID`, `AWS_SECRET_ACCESS_KEY`, `AWS_ENDPOINT_URL_S3`, `AWS_REGION` and `S3_BUCKET_NAME` for `object-storage`; and `SIGNUP_OPEN`, `SIGNUP_ALLOWLIST` plus a generated `BETTER_AUTH_SECRET` for `auth`. Under [ADR 0178](../adr/0178-staging-sign-up-is-open-by-default.md), new auth provisioning writes `SIGNUP_OPEN=true` and ignores the allowlist; an existing setting is preserved until `--signup-open` or `--no-signup-open` changes it, and `--no-signup-open` restricts sign-up to `SIGNUP_ALLOWLIST`. `--signup-email` is optional, and `auth` still needs `database` provisioned in the same run or already present in `staging.env`.
 
@@ -311,7 +310,7 @@ Exit codes: 0 when every selected feature is recorded (or already was), 1 when a
 
 #### `projects compare`
 
-The Comparison step of an Adoption ([ADR 0142](../adr/0142-the-factory-absorbs-better-practices-from-the-projects-it-connects.md)): before the operator confirms which features to adopt, the agent compares the project's own implementation of what the factory owns with the factory's and writes a **Comparison Report**. These commands list the checklist, validate and store the report, read it back and record the operator's decisions. The agent does the comparing; the commands own the format and the record. The report is private factory knowledge about a project: it is stored only in the Factory Host's Project Store at `projects/<repo>/comparison.yml`, next to the project's manifest, and never in the project's repository or the public one. A project must be connected before its first report is saved.
+The Comparison step of an Adoption ([ADR 0142](../adr/0142-the-factory-absorbs-better-practices-from-the-projects-it-connects.md)): before the operator confirms which features to adopt, the agent compares the project's own implementation of what the factory owns with the factory's and writes a **Comparison Report**. These commands list the checklist, validate and store the report, read it back and record the operator's decisions. The agent does the comparing; the commands own the format and the record. The report is private factory knowledge about a project: it is stored only in the Factory Host Project Store at `projects/<repo>/comparison.yml`, next to the project's manifest, and never in the project's repository or the public one. A project must be connected before its first report is saved.
 
 `areas [--json]` prints the checklist: ten fixed area ids, what each covers, and for a package area the registry's package and version. The package areas are `web`, `db`, `auth`, `storage` and `styling` (the packages in `app-template/features.json`); the others are `template` (the starter template), `payload` (Dockerfile, compose files, workspace file), `skills`, `docs` and `tooling` (package manager, scripts, linting, typechecking, testing, CI). It reads only the local registry, so it needs no credentials.
 
@@ -477,6 +476,9 @@ Manages the host-local SQLite state database (`factory.db`, defaulting to `/opt/
 modal-sandbox state migrate --volume factory-state-v1 --db-path /opt/sandbox-dashboard/.data/factory.db
 modal-sandbox state migrate --from-dir ./exported-state --db-path ./factory.db
 
+# One-time, idempotent import of legacy Central Config Store decisions/*.yml into factory.db:
+modal-sandbox state import-decisions --db-path /opt/sandbox-dashboard/.data/factory.db
+
 # Integrity-checked online SQLite hot backup via sqlite3.Connection.backup():
 modal-sandbox state backup --output ./factory-backup.db
 
@@ -487,6 +489,8 @@ modal-sandbox state backup --output ./factory-backup.age --encrypt
 modal-sandbox state restore --input ./factory-backup.db --yes
 modal-sandbox state restore --input ./factory-backup.age --yes
 ```
+
+`state import-decisions` is the one-time migration from the retired Central Config Store path. It reads `GH_ORG_NAME` and `GH_TOKEN`, preserves each record's ID, state, timestamps, answer and digest, skips a row that is already present with the same content, and reports a conflict without overwriting a row whose content differs.
 
 Backups are written with mode `0600`. When `t3-usage/` exists beside `factory.db`, `state backup` and `state restore` also include a companion mode-`0600` archive (`<output>.t3-usage.tar.gz` or `.t3-usage.tar.gz.age`, skipped with `--no-t3-usage`). A plain backup contains all credentials and prints a warning. `--encrypt` uses passphrase-based age encryption, also readable by `age -d`. Both backup and restore accept `--passphrase-file`; for backup it implies encryption. Otherwise the passphrase comes from `FACTORY_BACKUP_PASSPHRASE` or a hidden prompt. Never share the file together with its passphrase.
 

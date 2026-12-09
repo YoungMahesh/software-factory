@@ -30,13 +30,7 @@ def credentials():
 
 def run(argv, store, tmp_path=None, *, environ=None, creds=credentials):
     args = create_parser().parse_args(["compare", *argv])
-    return run_compare(
-        args,
-        creds,
-        store=store,
-        registry=load_registry(ROOT / "app-template"),
-        environ=environ or {},
-    )
+    return run_compare(args, creds, store=store, registry=load_registry(ROOT / "app-template"), environ=environ or {})
 
 
 def write_report(tmp_path, data=None, name="report.yml"):
@@ -48,18 +42,7 @@ def write_report(tmp_path, data=None, name="report.yml"):
 def test_areas_prints_the_checklist_with_registry_packages(capsys):
     assert run(["areas"], None) == 0
     out = capsys.readouterr().out
-    for name in (
-        "web",
-        "db",
-        "auth",
-        "storage",
-        "styling",
-        "template",
-        "payload",
-        "skills",
-        "docs",
-        "tooling",
-    ):
+    for name in ("web", "db", "auth", "storage", "styling", "template", "payload", "skills", "docs", "tooling"):
         assert f"\n  {name} " in out
     assert "[@software-factory/db 1.2.0]" in out
 
@@ -70,28 +53,15 @@ def test_areas_json_needs_no_credentials_and_no_store(capsys):
 
     assert run(["areas", "--json"], None, creds=no_credentials) == 0
     rows = json.loads(capsys.readouterr().out)
-    assert [row["area"] for row in rows][:5] == [
-        "web",
-        "db",
-        "auth",
-        "storage",
-        "styling",
-    ]
-    assert rows[1] == {
-        "area": "db",
-        "covers": rows[1]["covers"],
-        "package": "@software-factory/db",
-        "version": "1.2.0",
-    }
+    assert [row["area"] for row in rows][:5] == ["web", "db", "auth", "storage", "styling"]
+    assert rows[1] == {"area": "db", "covers": rows[1]["covers"], "package": "@software-factory/db", "version": "1.2.0"}
 
 
 def test_save_validates_stores_and_prints_the_proposal_ids(tmp_path, capsys):
     memory, store = connected_store()
     assert run(["save", REPO, write_report(tmp_path)], store) == 0
     out = capsys.readouterr().out
-    assert (
-        "Saved the Comparison of example-org/my-app: 3 areas, 2 proposals." in out and AUTH_ID in out and WEB_ID in out
-    )
+    assert "Saved the Comparison of example-org/my-app: 3 areas, 2 proposals." in out and AUTH_ID in out and WEB_ID in out
     assert memory.writes == [COMPARISON_PATH]
 
 
@@ -104,14 +74,11 @@ def test_save_reads_a_json_report_too(tmp_path, capsys):
     assert "Already saved" in capsys.readouterr().out and memory.writes == [COMPARISON_PATH]
 
 
-@pytest.mark.parametrize(
-    "data",
-    [
-        make_report(compared_commit="main"),
-        make_report(proposals=[proposal(generality=None)]),
-        make_report(proposals=[proposal(title=f"Practice {n}") for n in range(6)]),
-    ],
-)
+@pytest.mark.parametrize("data", [
+    make_report(compared_commit="main"),
+    make_report(proposals=[proposal(generality=None)]),
+    make_report(proposals=[proposal(title=f"Practice {n}") for n in range(6)]),
+])
 def test_an_invalid_report_is_refused_and_nothing_is_written(tmp_path, data):
     memory, store = connected_store()
     with pytest.raises(ComparisonInvalidError):
@@ -143,14 +110,7 @@ def test_show_json_has_the_report_and_the_decisions(tmp_path, capsys):
     _, store = connected_store()
     run(["save", REPO, write_report(tmp_path)], store)
     run(["decide", REPO, AUTH_ID, "declined"], store)
-    run(
-        [
-            "save",
-            REPO,
-            write_report(tmp_path, make_report(proposals=[proposal(title="Other idea")]), "b.yml"),
-        ],
-        store,
-    )
+    run(["save", REPO, write_report(tmp_path, make_report(proposals=[proposal(title="Other idea")]), "b.yml")], store)
     capsys.readouterr()
     assert run(["show", REPO, "--json"], store) == 0
     data = json.loads(capsys.readouterr().out)
@@ -163,10 +123,7 @@ def test_show_text_lists_earlier_decisions_that_the_latest_comparison_left_out(t
     _, store = connected_store()
     run(["save", REPO, write_report(tmp_path)], store)
     run(["decide", REPO, AUTH_ID, "declined"], store)
-    run(
-        ["save", REPO, write_report(tmp_path, make_report(proposals=[]), "b.yml")],
-        store,
-    )
+    run(["save", REPO, write_report(tmp_path, make_report(proposals=[]), "b.yml")], store)
     capsys.readouterr()
     run(["show", REPO], store)
     assert f"Earlier decisions:\n  {AUTH_ID}  [declined]" in capsys.readouterr().out
@@ -202,22 +159,13 @@ def test_decide_refuses_inside_a_sandbox_before_credentials_or_writes(tmp_path):
         raise AssertionError("decide must refuse before it reads credentials")
 
     with pytest.raises(ComparisonError, match="never runs inside a project's sandbox"):
-        run(
-            ["decide", REPO, AUTH_ID, "declined"],
-            store,
-            environ={"SANDBOX_NAME": "my-app-sandbox"},
-            creds=no_credentials,
-        )
+        run(["decide", REPO, AUTH_ID, "declined"], store, environ={"SANDBOX_NAME": "my-app-sandbox"}, creds=no_credentials)
     assert memory.files[COMPARISON_PATH] == before
 
 
 def test_main_reports_the_sandbox_refusal_as_an_error_with_exit_code_1(monkeypatch, capsys):
     monkeypatch.setenv("SANDBOX_NAME", "my-app-sandbox")
-    monkeypatch.setattr(
-        _cli,
-        "_credentials",
-        lambda *a, **k: pytest.fail("decide must refuse before credentials"),
-    )
+    monkeypatch.setattr(_cli, "_credentials", lambda *a, **k: pytest.fail("decide must refuse before credentials"))
     monkeypatch.setattr("sandbox.projects._compare_cli.open_project_record_store", lambda: object())
     assert main(["compare", "decide", REPO, AUTH_ID, "declined"]) == 1
     assert "never runs inside a project's sandbox" in capsys.readouterr().err

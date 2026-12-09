@@ -10,33 +10,26 @@ from fastapi import APIRouter, HTTPException, status
 from sandbox.apps import _routes as apps_routes
 from sandbox.apps._hosting import SandboxChoiceError
 from sandbox.apps._models import CreateAppPayload
+from sandbox.apps._store import get_default_store
 from sandbox.config_store import CentralConfigStore, ConfigStoreError
 from sandbox.decisions import DecisionError, DecisionStore, to_decision_view
 from sandbox.launch_options import factory_tooling_defaults
 from sandbox.projects._adoption import build_integration_prompt
 from sandbox.projects._checkout import fetch_default_branch_checkout
-from sandbox.projects._comparison import ComparisonError
-from sandbox.projects._comparison_store import ComparisonStore
 from sandbox.projects._commands import detect_project
 from sandbox.projects._detect import report_as_dict
 from sandbox.projects._github import ProjectGitHubError, get_default_branch_revision
-from sandbox.projects._manifest import (
-    ProjectManifestError,
-    ProjectManifestStore,
-    validate_repo_name,
-)
-from sandbox.projects._provision import (
-    PROVISIONABLE_FEATURES,
-    ProvisionError,
-    provision_project,
-)
+from sandbox.projects._manifest import ProjectManifestError, ProjectManifestStore, validate_repo_name
+from sandbox.projects._provision import PROVISIONABLE_FEATURES, ProvisionError, provision_project
 from sandbox.projects._record_store import default_project_record_store
+from sandbox.projects._comparison_store import ComparisonStore
+from sandbox.projects._comparison import ComparisonError
 from sandbox.projects._registry import load_registry
 from sandbox.projects._route_helpers import (
-    AdoptionPreviewView,
     ComparisonAreaView,
     ComparisonProposalView,
     ComparisonView,
+    AdoptionPreviewView,
     ConnectProjectPayload,
     DetectedServiceView,
     PlannedResourceView,
@@ -70,8 +63,13 @@ def _store() -> ProjectManifestStore:
 
 
 def _contexts() -> tuple[str, str, ProjectManifestStore, DecisionStore]:
-    owner, token, records = resolve_github_context()
-    return owner, token, ProjectManifestStore(records), DecisionStore(records)
+    owner, token, _ = resolve_github_context()
+    return (
+        owner,
+        token,
+        ProjectManifestStore(default_project_record_store()),
+        DecisionStore(get_default_store().database),
+    )
 
 
 def _detect_revision(owner: str, repo: str, token: str):
@@ -145,7 +143,7 @@ def get_project(repo: str) -> ProjectView:
 def get_project_detail(repo: str) -> ProjectDetailView:
     clean = _clean_repo(repo)
     manifests = _store()
-    decisions = DecisionStore(manifests.store)
+    decisions = DecisionStore(get_default_store().database)
     token = ""
     project = build_project_view(clean, manifests)
     try:
@@ -162,12 +160,8 @@ def get_project_detail(repo: str) -> ProjectDetailView:
                 areas=[ComparisonAreaView(area=a.area, verdict=a.verdict, reason=a.reason) for a in report.areas],
                 proposals=[
                     ComparisonProposalView(
-                        id=p.id,
-                        area=p.area,
-                        title=p.title,
-                        criterion=p.criterion,
-                        status=p.status,
-                        issue_url=p.issue_url,
+                        id=p.id, area=p.area, title=p.title, criterion=p.criterion,
+                        status=p.status, issue_url=p.issue_url,
                     )
                     for p in report.proposals
                 ],
@@ -223,21 +217,14 @@ def preview_project_adoption_decision(repo: str, payload: ProjectAdoptionPayload
     try:
         stored, manifest = manifests.read(clean)
         if stored is None or manifest is None:
-            raise HTTPException(
-                status_code=status.HTTP_404_NOT_FOUND,
-                detail=f"Project '{clean}' is not connected.",
-            )
+            raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=f"Project '{clean}' is not connected.")
         plan, exact_text, sha, resources = build_adoption_preview(
-            owner=owner,
-            repo=clean,
-            manifest_features=manifest.features,
-            payload=payload,
+            owner=owner, repo=clean, manifest_features=manifest.features, payload=payload,
         )
     except HTTPException:
         raise
     except (ConfigStoreError, ProjectManifestError, ValueError) as exc:
         raise http_for_project_error(exc, secret_values=(token,)) from None
-    signup_closed = payload.signup_open is False or (payload.signup_open is None and bool(payload.signup_emails))
     return AdoptionPreviewView(
         repo=clean,
         requested_features=list(plan.requested_features),
@@ -246,7 +233,6 @@ def preview_project_adoption_decision(repo: str, payload: ProjectAdoptionPayload
         provisionable_features=list(plan.provisionable_features),
         unverified_features=list(plan.unverified_features),
         signup_emails=list(plan.signup_emails),
-        signup_open=not signup_closed,
         resources=[PlannedResourceView(**item) for item in resources],
         exact_text=exact_text,
         sha256=sha,
@@ -260,24 +246,20 @@ def create_project_adoption_decision(repo: str, payload: ProjectAdoptionPayload)
     try:
         stored, manifest = manifests.read(clean)
         if stored is None or manifest is None:
-            raise HTTPException(
-                status_code=status.HTTP_404_NOT_FOUND,
-                detail=f"Project '{clean}' is not connected.",
-            )
+            raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=f"Project '{clean}' is not connected.")
         plan, exact_text, _, resources = build_adoption_preview(
-            owner=owner,
-            repo=clean,
-            manifest_features=manifest.features,
-            payload=payload,
+            owner=owner, repo=clean, manifest_features=manifest.features, payload=payload,
         )
-        signup_open = payload.signup_open is False or (payload.signup_open is None and bool(payload.signup_emails))
+        signup_closed = payload.signup_open is False or (
+            payload.signup_open is None and bool(payload.signup_emails)
+        )
         details: dict[str, Any] = {
             "features": list(plan.all_features),
             "requested_features": list(plan.requested_features),
             "dependencies": list(plan.dependencies),
             "provisionable_features": list(plan.provisionable_features),
             "signup_emails": list(plan.signup_emails),
-            "signup_open": not signup_open,
+            "signup_open": not signup_closed,
             "resources": resources,
         }
         if isinstance(payload.detection, dict):
@@ -309,10 +291,7 @@ def provision_project_from_decision(repo: str, payload: ProjectProvisionPayload)
     try:
         stored, manifest = manifests.read(clean)
         if stored is None or manifest is None:
-            raise HTTPException(
-                status_code=status.HTTP_404_NOT_FOUND,
-                detail=f"Project '{clean}' is not connected.",
-            )
+            raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=f"Project '{clean}' is not connected.")
         decision = decisions.require_approved(
             payload.decision_id,
             expected_kind="project-feature-adoption",
@@ -362,14 +341,7 @@ def provision_project_from_decision(repo: str, payload: ProjectProvisionPayload)
         )
     except HTTPException:
         raise
-    except (
-        ConfigStoreError,
-        DecisionError,
-        ProjectManifestError,
-        ProvisionError,
-        StagingEnvError,
-        ValueError,
-    ) as exc:
+    except (ConfigStoreError, DecisionError, ProjectManifestError, ProvisionError, StagingEnvError, ValueError) as exc:
         raise http_for_project_error(exc, secret_values=(token,)) from None
 
 
@@ -380,10 +352,7 @@ def launch_project_integration(repo: str, payload: ProjectIntegrationLaunchPaylo
     try:
         stored, manifest = manifests.read(clean)
         if stored is None or manifest is None:
-            raise HTTPException(
-                status_code=status.HTTP_404_NOT_FOUND,
-                detail=f"Project '{clean}' is not connected.",
-            )
+            raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=f"Project '{clean}' is not connected.")
         decision = decisions.require_approved(
             payload.decision_id,
             expected_kind="project-feature-adoption",

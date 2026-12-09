@@ -7,6 +7,7 @@ import json
 import sys
 from typing import Any
 
+from sandbox.apps._store import get_default_store
 from sandbox.config_store import CentralConfigStore, ConfigStoreError
 from sandbox.decisions import DecisionStore
 from sandbox.projects._manifest import ProjectManifestStore, validate_repo_name
@@ -179,7 +180,7 @@ def run_approve(args: argparse.Namespace, owner: str, token: str) -> int:
             raise ValueError(
                 "The preview text changed; run `projects preview` again and review the new sha256."
             )
-        decisions = DecisionStore(records)
+        decisions = DecisionStore(get_default_store().database)
         created_record = decisions.create(
             kind="project-feature-adoption",
             subject=repo,

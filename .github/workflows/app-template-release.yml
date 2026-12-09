@@ -1,9 +1,10 @@
 name: App Template Package Release
 
-# Releases one Factory Feature package (ADR 0141) when its tag is pushed:
+# Releases one Factory Feature package (ADR 0141) for an existing tag:
 #   app-template/<name>/vX.Y.Z   for example  app-template/web/v1.0.0
-# The existing template tag app-template/vX.Y.Z has no package name in it and
-# does not match.
+# The workflow is manual-dispatch only (ADR 0179). Push the tag first, then
+# dispatch this workflow with that tag. The existing template tag
+# app-template/vX.Y.Z has no package name in it and does not match.
 #
 # A release is the `npm pack` tarball attached to a GitHub Release of this
 # repository; projects depend on its URL, which app-template/features.json
@@ -19,15 +20,18 @@ name: App Template Package Release
 # (tracking issue #200, slice S10a).
 
 on:
-  push:
-    tags:
-      - "app-template/*/v[0-9]+.[0-9]+.[0-9]+"
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: Existing tag to release, for example app-template/web/v1.0.0
+        required: true
+        type: string
 
 permissions:
   contents: read
 
 concurrency:
-  group: app-template-release-${{ github.ref_name }}
+  group: app-template-release-${{ inputs.tag }}
   cancel-in-progress: false
 
 jobs:
@@ -44,12 +48,13 @@ jobs:
     steps:
       - uses: actions/checkout@v4
         with:
+          ref: ${{ inputs.tag }}
           persist-credentials: false
 
       - name: Resolve package from tag
         id: tag
         env:
-          TAG: ${{ github.ref_name }}
+          TAG: ${{ inputs.tag }}
           REPOSITORY: ${{ github.repository }}
           APP_TEMPLATE_DISTRIBUTION_REPOSITORY: ${{ vars.APP_TEMPLATE_DISTRIBUTION_REPOSITORY }}
         run: |
@@ -76,7 +81,7 @@ jobs:
             exit 1
           fi
           # The tag and the asset name are computed from features.json, the
-          # record every project URL is derived from, and must match the pushed tag.
+          # record every project URL is derived from, and must match the dispatched tag.
           expected="$(NAME="$name" VERSION="$version" node -e "
             const d = require('./app-template/features.json').distribution;
             const fill = (t) => t.replaceAll('{name}', process.env.NAME).replaceAll('{version}', process.env.VERSION);

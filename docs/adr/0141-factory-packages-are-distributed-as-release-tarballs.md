@@ -42,3 +42,7 @@ Not tested: yarn and bun; a Docker build that downloads the real release URLs (t
 - **JSR.** Rejected: it rejects `db` and `auth` for inferred types, and likely drops the SQL, YAML and CSS files the packages ship.
 - **Installing from the Git repository.** Rejected: it builds at install time, cannot select a subfolder under npm, and ties each install to the whole repository.
 - **Hosting the same tarballs on the Factory Host.** Deferred: it makes every install depend on one machine being up, needs a public path past the dashboard's authentication and a stored upload credential, and moving it rewrites every lockfile. GitHub Releases give the same files without a server.
+
+## Amendment (2026-12-09): the release is manually dispatched
+
+[ADR 0179](0179-github-workflows-run-only-by-manual-dispatch.md) makes every workflow in this repository manual-dispatch only. The tag `app-template/<name>/vX.Y.Z` is still the release identity, and the build job still checks it, but pushing the tag no longer starts the workflow. The operator pushes the tag, then dispatches `app-template-release.yml` with `tag` set to it. The build, attestation, no-replace and `APP_TEMPLATE_PUBLISH` rules are unchanged.
