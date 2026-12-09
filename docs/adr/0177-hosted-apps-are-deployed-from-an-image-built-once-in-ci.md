@@ -40,4 +40,4 @@ A Factory Project's image is built once, in GitHub Actions, from the commit on i
 
 ## Verification
 
-Pending. The slice that implements this ADR carries its tests, and the first live run is the operator's.
+Partly implemented. Decisions 2 and 3 ship in the `web` 1.2.0 payload (slice S4): the browser auth client uses the page's own origin, the public URL build arguments are gone from the Dockerfile and compose file, and `sandbox.template_node` writes the Dockerfile Node lines from the manifest with a test that fails on drift. Decisions 1 and 4 to 9 are pending. The slice that implements them carries its tests, and the first live run is the operator's.
