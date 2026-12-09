@@ -333,16 +333,17 @@ def _uses(job: dict) -> list[str]:
     return [step["uses"] for step in job["steps"] if "uses" in step]
 
 
-def test_release_workflow_triggers_only_on_package_tags():
-    workflow, _ = _release()
+def test_release_workflow_is_manual_dispatch_only_with_a_tag_input():
+    workflow, text = _release()
     triggers = workflow.get(True) or workflow.get("on")
-    assert set(triggers) == {"push"}, "tags only: no manual or branch trigger can release"
-    assert set(triggers["push"]) == {"tags"}
-    (pattern,) = triggers["push"]["tags"]
-    assert pattern.startswith("app-template/*/v")
-    # A tag the distribution block computes is a tag the workflow reacts to.
+    assert set(triggers) == {"workflow_dispatch"}, "manual dispatch only: no tag, branch, or PR trigger can release"
+    inputs = triggers["workflow_dispatch"]["inputs"]
+    assert set(inputs) == {"tag"}
+    assert inputs["tag"]["required"] is True
+    assert "inputs.tag" in text and "github.ref_name" not in text
+    # The distribution block still computes the tag the operator must supply.
     tag = _fill(DISTRIBUTION["tagTemplate"], "web", "1.2.3")
-    assert re.fullmatch(pattern.replace("*", "[a-z][a-z0-9-]*").replace("[0-9]+", "[0-9]+"), tag)
+    assert tag.startswith("app-template/web/v")
 
 
 def test_release_workflow_has_a_build_job_and_a_release_job_only():

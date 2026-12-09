@@ -131,7 +131,7 @@ def test_the_template_no_longer_copies_theme_or_types_packages_into_projects():
 # --- CI ------------------------------------------------------------------------------------
 
 
-def test_ci_runs_the_auth_and_styling_tests_and_watches_the_web_base():
+def test_ci_runs_the_auth_and_styling_tests_and_is_manual_only():
     text = WORKFLOW.read_text(encoding="utf-8")
     workflow = yaml.safe_load(text)
     steps = workflow["jobs"]["packages"]["steps"]
@@ -141,8 +141,5 @@ def test_ci_runs_the_auth_and_styling_tests_and_watches_the_web_base():
     auth_step = next(step for step in steps if "auth" in step.get("run", "") and "styling" in step.get("run", ""))
     assert auth_step["env"]["REQUIRE_DOCKER_INTEGRATION"] == "1", "the auth tests must not skip in CI"
     triggers = workflow.get(True) or workflow.get("on")
-    for event in ("pull_request", "push"):
-        paths = triggers[event]["paths"]
-        assert "app-template/apps/web/**" in paths and "app-template/base/**" in paths
-        assert "sandboxes/sandbox/app_scaffolder/**" in paths, "create-app is exercised by the integration test"
+    assert set(triggers) == {"workflow_dispatch"}, "workflows are manual-dispatch only (ADR 0179)"
     assert "npm publish" not in text, "nothing is published from the test workflow"
