@@ -91,6 +91,7 @@ def _refuse(proposal_id: str, result: GuardResult) -> int:
 def run_proposal_command(
     args: argparse.Namespace, *, store: ComparisonStore, registry: FeatureRegistry | None, filing: FilingDeps | None,
     environ: Mapping[str, str] | None, owner: str, token: str, repo: str, decisions: Any = None,
+    config_store: Any = None,
 ) -> int:
     registry = registry or load_registry()
     repository = filing_repository(registry)
@@ -108,7 +109,7 @@ def run_proposal_command(
             if args.confirm or getattr(args, "decision", None):
                 raise ComparisonError("--record-filed records an issue that already exists; do not combine it with --confirm or --decision.")
             return _record_filed(store, repo, proposal.id, args.record_filed, repository)
-    filing = filing or build_deps(owner, repo, token, repository, store.store, environ)
+    filing = filing or build_deps(owner, repo, token, repository, config_store or store.store, environ)
     issue, result = _guard(proposal, repo, owner, repository, filing)
     if not result.passed:
         return _refuse(proposal.id, result)

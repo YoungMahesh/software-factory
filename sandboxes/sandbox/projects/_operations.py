@@ -5,7 +5,7 @@ from __future__ import annotations
 from dataclasses import dataclass
 from typing import Any
 
-from sandbox.config_store import CentralConfigStore, ConfigStoreError
+from sandbox.config_store import ConfigStoreError
 from sandbox.projects._legacy import LEGACY_FEATURE_ID
 from sandbox.projects._manifest import (
     FeatureConflictError,
@@ -13,6 +13,7 @@ from sandbox.projects._manifest import (
     ProjectManifestStore,
 )
 from sandbox.projects._receipts import InventoryReceipt, InventoryReceiptStore
+from sandbox.projects._remote_store import open_project_record_store
 
 LEGACY_NOTICE = (
     "The manifest still has a legacy `app-template` entry; run `modal-sandbox projects migrate-manifests` "
@@ -51,7 +52,7 @@ def record_scaffold_project(
             ),
         )
 
-    manifests = manifest_store or ProjectManifestStore(CentralConfigStore(config_owner, token))
+    manifests = manifest_store or ProjectManifestStore(open_project_record_store())
     receipts = receipt_store or InventoryReceiptStore()
     entries = feature_entries or {}
     existing_file = None

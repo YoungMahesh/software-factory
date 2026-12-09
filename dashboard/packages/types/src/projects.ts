@@ -90,6 +90,7 @@ export const AdoptionPreviewSchema = z.object({
   provisionable_features: z.array(z.string()),
   unverified_features: z.array(z.string()),
   signup_emails: z.array(z.string()),
+  signup_open: z.boolean().optional().default(true),
   resources: z.array(PlannedResourceSchema),
   exact_text: z.string(),
   sha256: z.string(),
@@ -119,6 +120,27 @@ export const ProvisionReadinessSchema = z.object({
   missing: z.array(z.string()).optional().default([]),
 });
 
+export const ComparisonAreaSchema = z.object({
+  area: z.string(),
+  verdict: z.string(),
+  reason: z.string(),
+});
+
+export const ComparisonProposalSchema = z.object({
+  id: z.string(),
+  area: z.string(),
+  title: z.string(),
+  criterion: z.string(),
+  status: z.string(),
+  issue_url: z.string().nullable().optional(),
+});
+
+export const ProjectComparisonSchema = z.object({
+  compared_commit: z.string(),
+  areas: z.array(ComparisonAreaSchema).optional().default([]),
+  proposals: z.array(ComparisonProposalSchema).optional().default([]),
+});
+
 export const ProjectDetailSchema = z.object({
   repo: z.string(),
   features: z.array(ProjectFeatureSchema),
@@ -126,7 +148,32 @@ export const ProjectDetailSchema = z.object({
   decisions: z.array(DecisionSchema).optional().default([]),
   integration_apps: z.array(FactoryAppViewSchema).optional().default([]),
   provision_readiness: ProvisionReadinessSchema,
+  comparison: ProjectComparisonSchema.nullable().optional(),
 });
+
+export const WorkflowStepSchema = z.object({
+  id: z.string(),
+  number: z.number(),
+  title: z.string(),
+  summary: z.string(),
+  writes: z.string(),
+  runs_in: z.string(),
+});
+
+export const ProjectWorkflowSchema = z.object({
+  steps: z.array(WorkflowStepSchema),
+  diagram: z.string(),
+});
+
+export const ConnectProjectSkillSchema = z.object({
+  markdown: z.string(),
+  sha256: z.string(),
+  source_url: z.string(),
+});
+
+export type WorkflowStep = z.infer<typeof WorkflowStepSchema>;
+export type ProjectWorkflow = z.infer<typeof ProjectWorkflowSchema>;
+export type ConnectProjectSkill = z.infer<typeof ConnectProjectSkillSchema>;
 
 export type ProjectFeature = z.infer<typeof ProjectFeatureSchema>;
 export type Project = z.infer<typeof ProjectSchema>;
@@ -139,4 +186,7 @@ export type AdoptionPreview = z.infer<typeof AdoptionPreviewSchema>;
 export type ProjectResourceOutcome = z.infer<typeof ProjectResourceOutcomeSchema>;
 export type ProjectProvisionResult = z.infer<typeof ProjectProvisionResultSchema>;
 export type ProvisionReadiness = z.infer<typeof ProvisionReadinessSchema>;
+export type ComparisonArea = z.infer<typeof ComparisonAreaSchema>;
+export type ComparisonProposal = z.infer<typeof ComparisonProposalSchema>;
+export type ProjectComparison = z.infer<typeof ProjectComparisonSchema>;
 export type ProjectDetail = z.infer<typeof ProjectDetailSchema>;

@@ -11,7 +11,7 @@ from sandbox.apps import _routes as apps_routes
 from sandbox.apps._hosting import SandboxChoiceError
 from sandbox.apps._models import CreateAppPayload
 from sandbox.apps._store import get_default_store
-from sandbox.config_store import ConfigStoreError
+from sandbox.config_store import CentralConfigStore, ConfigStoreError
 from sandbox.decisions import DecisionError, DecisionStore, to_decision_view
 from sandbox.launch_options import factory_tooling_defaults
 from sandbox.projects._adoption import build_integration_prompt
@@ -21,8 +21,14 @@ from sandbox.projects._detect import report_as_dict
 from sandbox.projects._github import ProjectGitHubError, get_default_branch_revision
 from sandbox.projects._manifest import ProjectManifestError, ProjectManifestStore, validate_repo_name
 from sandbox.projects._provision import PROVISIONABLE_FEATURES, ProvisionError, provision_project
+from sandbox.projects._record_store import default_project_record_store
+from sandbox.projects._comparison_store import ComparisonStore
+from sandbox.projects._comparison import ComparisonError
 from sandbox.projects._registry import load_registry
 from sandbox.projects._route_helpers import (
+    ComparisonAreaView,
+    ComparisonProposalView,
+    ComparisonView,
     AdoptionPreviewView,
     ConnectProjectPayload,
     DetectedServiceView,
@@ -53,16 +59,15 @@ router = APIRouter(tags=["projects"])
 
 
 def _store() -> ProjectManifestStore:
-    _, _, config = resolve_github_context()
-    return ProjectManifestStore(config)
+    return ProjectManifestStore(default_project_record_store())
 
 
 def _contexts() -> tuple[str, str, ProjectManifestStore, DecisionStore]:
-    owner, token, config = resolve_github_context()
+    owner, token, _ = resolve_github_context()
     return (
         owner,
         token,
-        ProjectManifestStore(config),
+        ProjectManifestStore(default_project_record_store()),
         DecisionStore(get_default_store().database),
     )
 
@@ -137,12 +142,32 @@ def get_project(repo: str) -> ProjectView:
 @router.get("/api/projects/{repo}/detail", response_model=ProjectDetailView)
 def get_project_detail(repo: str) -> ProjectDetailView:
     clean = _clean_repo(repo)
-    _, token, manifests, decisions = _contexts()
+    manifests = _store()
+    decisions = DecisionStore(get_default_store().database)
+    token = ""
     project = build_project_view(clean, manifests)
     try:
         project_decisions = decision_views_for_repo(decisions, clean)
     except (ConfigStoreError, DecisionError) as exc:
         raise http_for_project_error(exc, secret_values=(token,)) from None
+    comparison = None
+    try:
+        _, stored = ComparisonStore(manifests.store).read(clean)
+        if stored is not None:
+            report = stored.view()
+            comparison = ComparisonView(
+                compared_commit=report.compared_commit,
+                areas=[ComparisonAreaView(area=a.area, verdict=a.verdict, reason=a.reason) for a in report.areas],
+                proposals=[
+                    ComparisonProposalView(
+                        id=p.id, area=p.area, title=p.title, criterion=p.criterion,
+                        status=p.status, issue_url=p.issue_url,
+                    )
+                    for p in report.proposals
+                ],
+            )
+    except (ConfigStoreError, ComparisonError):
+        comparison = None
     coordinator = apps_routes.get_coordinator()
     return ProjectDetailView(
         repo=project.repo,
@@ -151,6 +176,7 @@ def get_project_detail(repo: str) -> ProjectDetailView:
         decisions=project_decisions,
         integration_apps=matching_integration_apps(coordinator, clean),
         provision_readiness=probe_provision_readiness(),
+        comparison=comparison,
     )
 
 
@@ -224,12 +250,16 @@ def create_project_adoption_decision(repo: str, payload: ProjectAdoptionPayload)
         plan, exact_text, _, resources = build_adoption_preview(
             owner=owner, repo=clean, manifest_features=manifest.features, payload=payload,
         )
+        signup_closed = payload.signup_open is False or (
+            payload.signup_open is None and bool(payload.signup_emails)
+        )
         details: dict[str, Any] = {
             "features": list(plan.all_features),
             "requested_features": list(plan.requested_features),
             "dependencies": list(plan.dependencies),
             "provisionable_features": list(plan.provisionable_features),
             "signup_emails": list(plan.signup_emails),
+            "signup_open": not signup_closed,
             "resources": resources,
         }
         if isinstance(payload.detection, dict):
@@ -271,6 +301,9 @@ def provision_project_from_decision(repo: str, payload: ProjectProvisionPayload)
         data = decision.answer or decision.details or {}
         confirmed = [str(f).strip() for f in (data.get("features") or ()) if str(f).strip()]
         emails = [str(e).strip() for e in (data.get("signup_emails") or ()) if str(e).strip()]
+        signup_open = data.get("signup_open")
+        if signup_open is None:
+            signup_open = not bool(emails)
         plan_features = [f for f in confirmed if f in PROVISIONABLE_FEATURES]
         if not plan_features:
             return ProjectProvisionView(
@@ -286,9 +319,10 @@ def provision_project_from_decision(repo: str, payload: ProjectProvisionPayload)
             owner=owner,
             token=token,
             signup_emails=emails,
+            signup_open=signup_open,
             overwrite=payload.overwrite,
             rotate_auth_secret=payload.rotate_auth_secret,
-            store=manifests.store,
+            store=CentralConfigStore(owner, token),
             manifests=manifests,
         )
         return ProjectProvisionView(

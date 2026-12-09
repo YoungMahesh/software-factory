@@ -127,6 +127,7 @@ def compose_adoption_text(
     plan: AdoptionPlan,
     registry: FeatureRegistry,
     detection: DetectionReport | dict[str, Any] | None = None,
+    signup_open: bool | None = None,
 ) -> str:
     """Build deterministic operator-facing confirmation text (never includes secrets)."""
     det_branch: str | None = None
@@ -183,7 +184,10 @@ def compose_adoption_text(
                 "[AWS_ACCESS_KEY_ID, AWS_SECRET_ACCESS_KEY, AWS_ENDPOINT_URL_S3, AWS_REGION, S3_BUCKET_NAME]"
             )
         if "auth" in plan.provisionable_features:
-            emails = ", ".join(plan.signup_emails) or "none; open sign-up"
+            closed = signup_open is False or (signup_open is None and bool(plan.signup_emails))
+            if closed and not plan.signup_emails:
+                raise ValueError("Closed sign-up needs at least one allowlist email.")
+            emails = ", ".join(plan.signup_emails) if closed else "open to any email"
             lines.append(
                 f"  - Auth sign-up ({emails}) -> env/{plan.repo}/staging.env "
                 "[SIGNUP_OPEN, SIGNUP_ALLOWLIST, BETTER_AUTH_SECRET]"
@@ -193,9 +197,11 @@ def compose_adoption_text(
 
     lines.append("")
     if "auth" in plan.all_features:
+        closed = signup_open is False or (signup_open is None and bool(plan.signup_emails))
         lines.append(
-            "Staging access: Sign-up is open to any email (SIGNUP_OPEN=true); "
-            "`--no-signup-open` restricts it to SIGNUP_ALLOWLIST."
+            "Staging access: Sign-up is closed to SIGNUP_ALLOWLIST."
+            if closed
+            else "Staging access: Sign-up is open to any email (SIGNUP_OPEN=true)."
         )
     else:
         lines.append("Staging access: No auth feature selected; the Staging Environment will be publicly reachable.")
@@ -270,8 +276,9 @@ def build_integration_prompt(
     parts = [
         f"$connect-project Integrate the operator-approved Factory Features into {owner}/{repo} on a new branch.",
         "",
+        "Mode: integration-only.",
         f"Dashboard prerequisites complete (decision `{decision_id}`):",
-        f"- `projects connect {repo}` is already recorded in the Central Config Store.",
+        f"- `projects connect {repo}` is already recorded in the Factory Host Project Store.",
         "- Feature selection was confirmed by the operator in the Factory Dashboard, and any required Resource Plane resources are already provisioned in `staging.env` on the Factory Host.",
         "- Do NOT re-run `connect`, do NOT re-ask for feature approval, and do NOT run `provision`, `verify`, or `pull-repo-env --name staging.env` inside this sandbox.",
         "",

@@ -7,8 +7,9 @@ import os
 import sys
 
 from sandbox.config import resolve_factory_credentials, resolve_factory_root
-from sandbox.config_store import CentralConfigStore, ConfigStoreError
+from sandbox.config_store import ConfigStoreError
 from sandbox.env_store import resolve_gh_token
+from sandbox.projects._adopt_cli import add_adopt_parsers, run_approve, run_import, run_preview
 from sandbox.projects._checkout import fetch_default_branch_checkout
 from sandbox.projects._compare_cli import add_compare_parser, run_compare
 from sandbox.projects._commands import run_detect, run_migrate
@@ -21,6 +22,7 @@ from sandbox.projects._manifest import (
 from sandbox.projects._provision_cli import add_provision_parser, run_provision
 from sandbox.projects._receipts import InventoryReceipt, InventoryReceiptStore
 from sandbox.projects._registry import load_registry
+from sandbox.projects._remote_store import open_project_record_store
 from sandbox.projects._sync_cli import add_sync_parser, run_sync
 from sandbox.projects._verify_cli import add_verify_parser, run_verify
 
@@ -53,6 +55,7 @@ def create_parser() -> argparse.ArgumentParser:
     add_sync_parser(commands)
     add_verify_parser(commands)
     add_compare_parser(commands)
+    add_adopt_parsers(commands)
     return parser
 
 
@@ -72,7 +75,7 @@ def _connect(repo: str, owner_arg: str | None, token_arg: str | None,
     owner, token = _credentials(token_arg, owner_arg)
     repo = validate_repo_name(repo)
     get_default_branch_revision(owner, repo, token)
-    store = ProjectManifestStore(CentralConfigStore(owner, token))
+    store = ProjectManifestStore(open_project_record_store())
     try:
         existing, _ = store.read(repo)
         store.register(repo)
@@ -93,7 +96,7 @@ def _detect(args: argparse.Namespace) -> int:
     repo = validate_repo_name(args.repo)
     return run_detect(
         owner=owner, repo=repo, as_json=args.json, revision=get_default_branch_revision(owner, repo, token),
-        manifests=ProjectManifestStore(CentralConfigStore(owner, token)), registry=load_registry(),
+        manifests=ProjectManifestStore(open_project_record_store()), registry=load_registry(),
         fetch=lambda commit, dest: fetch_default_branch_checkout(owner, repo, commit, token, dest),
     )
 
@@ -101,7 +104,7 @@ def _detect(args: argparse.Namespace) -> int:
 def _migrate(args: argparse.Namespace) -> int:
     owner, token = _credentials(args.token, args.org)
     return run_migrate(
-        manifests=ProjectManifestStore(CentralConfigStore(owner, token)), registry=load_registry(),
+        manifests=ProjectManifestStore(open_project_record_store()), registry=load_registry(),
         repos=args.repos, dry_run=args.dry_run,
     )
 
@@ -118,7 +121,7 @@ def _retry(receipt_id: str, token_arg: str | None, receipt_store: InventoryRecei
                 f"{receipt.owner}/{receipt.repo}'s default branch changed after verification. "
                 "Run the required checks again before recording these features."
             )
-    manifests = ProjectManifestStore(CentralConfigStore(owner, token))
+    manifests = ProjectManifestStore(open_project_record_store())
     if receipt.entries is not None:
         manifests.apply_receipt_entries(receipt.repo, receipt.entries, receipt.expected_entries or {})
     else:
@@ -152,6 +155,12 @@ def main(argv: list[str] | None = None, *, receipt_store: InventoryReceiptStore 
             return _detect(args)
         if args.command == "migrate-manifests":
             return _migrate(args)
+        if args.command == "preview":
+            return run_preview(args, *_credentials(args.token, args.org))
+        if args.command == "approve":
+            return run_approve(args, *_credentials(args.token, args.org))
+        if args.command == "import":
+            return run_import(*_credentials(args.token, args.org))
         return _retry(args.receipt, args.token, receipts)
     except (ProjectGitHubError, FileNotFoundError, ValueError, RuntimeError) as exc:
         print(f"Error: {exc}", file=sys.stderr)

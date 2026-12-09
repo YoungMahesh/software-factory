@@ -117,7 +117,7 @@ export function ProjectIntegrationPanel({
   return (
     <section className="rounded-2xl border border-hairline bg-surface-soft p-4 sm:p-5 space-y-4">
       <div>
-        <h3 className="text-sm font-semibold text-ink">Step 4 — Launch integration sandbox ($connect-project)</h3>
+        <h3 className="text-sm font-semibold text-ink">Step 6 — Launch integration sandbox ($connect-project)</h3>
         <p className="text-xs text-muted">
           Launches a VM Development Sandbox with the <code className="font-mono">$connect-project</code> skill to install the approved packages, sync payload files, write glue, run checks, and open a pull request.
         </p>

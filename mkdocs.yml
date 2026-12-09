@@ -266,6 +266,8 @@ nav:
     - '0176: One Issues Browser, Shared Repository Settings, and OpenCode Execution': adr/0176-one-issues-browser-and-shared-repository-settings.md
     - '0177: Hosted Apps Are Deployed From an Image Built Once in CI': adr/0177-hosted-apps-are-deployed-from-an-image-built-once-in-ci.md
     - '0178: Staging Sign-up Is Open by Default': adr/0178-staging-sign-up-is-open-by-default.md
+    - '0179: GitHub Workflows Run Only by Manual Dispatch': adr/0179-github-workflows-run-only-by-manual-dispatch.md
+    - '0180: Factory Project Records Live in the Host Project Store': adr/0180-factory-project-records-live-in-the-host-project-store.md
 - Agent Guidelines:
   - Domain Documentation: agents/domain.md
   - Issue Tracker: agents/issue-tracker.md

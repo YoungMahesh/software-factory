@@ -49,7 +49,7 @@ export function ConnectRepoPanel({
     >
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
         <div>
-          <h3 className="text-sm font-semibold text-ink">Connect an existing repository</h3>
+          <h3 className="text-sm font-semibold text-ink">Step 1 — Connect an existing repository</h3>
           <p className="text-xs text-muted">
             Registers the repository in the Central Config Store (<code className="font-mono">projects/&lt;repo&gt;/features.yml</code>) without editing its code.
           </p>

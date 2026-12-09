@@ -19,7 +19,9 @@ from sandbox.decisions import (
 from sandbox.deployments import _admission
 from sandbox.apps._store import get_default_store
 from sandbox.projects._comparison import AreaFinding, ComparisonReport, Proposal
+from sandbox.factory_db import FactoryDatabase
 from sandbox.projects._comparison_store import ComparisonStore
+from sandbox.projects._record_store import ProjectRecordStore
 from sandbox.projects._filing import FilingDeps
 from sandbox.projects._leak_guard import GuardSources
 from sandbox.projects._leak_secrets import SecretValues
@@ -67,18 +69,20 @@ class MemoryConfig:
         return out
 
 
-def _client(monkeypatch, tmp_path) -> tuple[TestClient, MemoryConfig, DecisionStore]:
+def _client(monkeypatch, tmp_path) -> tuple[TestClient, ProjectRecordStore, DecisionStore]:
     cfg = MemoryConfig()
+    records = ProjectRecordStore(FactoryDatabase(tmp_path / "records.db"))
     store = DecisionStore(tmp_path / "factory.db")
     monkeypatch.setenv("WEB_UI_USERNAME", "admin")
     monkeypatch.setenv("WEB_UI_PASSWORD", "test-pass")
     monkeypatch.setattr(decision_routes, "_decision_store", lambda: store)
+    monkeypatch.setattr(decision_routes, "default_project_record_store", lambda: records)
     monkeypatch.setattr(
         decision_routes,
         "_config_context",
         lambda: ("example-org", "gh-token", cfg),
     )
-    return TestClient(sandbox_web.app), cfg, store
+    return TestClient(sandbox_web.app), records, store
 
 
 def test_decisions_endpoints_require_basic_auth(monkeypatch, tmp_path) -> None:
@@ -124,8 +128,8 @@ def test_general_decisions_need_no_central_config_store(monkeypatch, tmp_path) -
 def test_create_list_get_and_answer_feature_adoption_decision(
     monkeypatch, tmp_path
 ) -> None:
-    client, cfg, _ = _client(monkeypatch, tmp_path)
-    ProjectManifestStore(cfg).register("example-service")
+    client, records, _ = _client(monkeypatch, tmp_path)
+    ProjectManifestStore(records).register("example-service")
 
     created = client.post(
         "/api/decisions",
@@ -189,9 +193,9 @@ def test_create_list_get_and_answer_feature_adoption_decision(
 
 
 def test_absorption_proposal_decision_runs_leak_guard(monkeypatch, tmp_path) -> None:
-    client, cfg, _ = _client(monkeypatch, tmp_path)
-    ProjectManifestStore(cfg).register("example-service")
-    ComparisonStore(cfg).save(
+    client, records, _ = _client(monkeypatch, tmp_path)
+    ProjectManifestStore(records).register("example-service")
+    ComparisonStore(records).save(
         "example-service",
         ComparisonReport(
             compared_commit="a" * 40,

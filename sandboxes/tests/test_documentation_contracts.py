@@ -145,6 +145,26 @@ def test_comparison_skill_states_the_rules_the_operator_relies_on():
         assert phrase in skill, f"connect-project skill lost the Comparison rule: {phrase}"
 
 
+def test_connect_project_skill_follows_the_declared_workflow():
+    from sandbox.projects._method import WORKFLOW_STEPS
+
+    skill = CONNECT_PROJECT_SKILL.read_text()
+    positions = []
+    for step in WORKFLOW_STEPS:
+        marker = f'{step["number"]}. **{step["title"]}**'
+        assert marker in skill, f"connect-project skill lost workflow step {marker}"
+        positions.append(skill.index(marker))
+    assert positions == sorted(positions), "connect-project skill steps are out of order"
+
+    for phrase in (
+        "Mode: integration-only",
+        "projects preview",
+        "projects approve",
+        "Never approve a decision the operator has not seen",
+    ):
+        assert phrase in skill, f"connect-project skill lost the guided-mode rule: {phrase}"
+
+
 def test_shared_agent_skills_listing_matches_skill_files():
     listing = (ROOT / "docs/index.md").read_text()
     skill_dirs = (ROOT / "sandboxes/shared/skills")

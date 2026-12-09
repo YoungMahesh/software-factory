@@ -74,7 +74,8 @@ def test_the_issue_is_composed_from_the_stored_fields_in_a_fixed_template():
 def test_the_public_issue_template_uses_the_same_headings_and_labels():
     template = (ROOT / ".github" / "ISSUE_TEMPLATE" / "absorption-proposal.md").read_text(encoding="utf-8")
     assert re.findall(r"^## (.+)$", template, re.M) == list(HEADINGS)
-    assert f"labels: [{', '.join(f'\"{label}\"' for label in LABELS)}]" in template
+    labels = ", ".join(f'"{label}"' for label in LABELS)
+    assert f"labels: [{labels}]" in template
     assert 'title: "[ABSORB]: "' in template and "No project name, no project code" in template
 
 
@@ -344,5 +345,6 @@ def test_the_command_line_refuses_file_in_a_sandbox_before_any_credential_or_net
 
     monkeypatch.setenv("SANDBOX_NAME", "box")
     monkeypatch.setattr(_cli, "_credentials", lambda *a: pytest.fail("credentials must not be read"))
+    monkeypatch.setattr("sandbox.projects._compare_cli.open_project_record_store", lambda: object())
     assert _cli.main(["compare", "file", REPO, AUTH_ID, "--confirm", "0" * 64]) == 1
     assert "never runs inside a project's sandbox" in capsys.readouterr().err

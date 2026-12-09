@@ -166,6 +166,7 @@ def test_decide_refuses_inside_a_sandbox_before_credentials_or_writes(tmp_path):
 def test_main_reports_the_sandbox_refusal_as_an_error_with_exit_code_1(monkeypatch, capsys):
     monkeypatch.setenv("SANDBOX_NAME", "my-app-sandbox")
     monkeypatch.setattr(_cli, "_credentials", lambda *a, **k: pytest.fail("decide must refuse before credentials"))
+    monkeypatch.setattr("sandbox.projects._compare_cli.open_project_record_store", lambda: object())
     assert main(["compare", "decide", REPO, AUTH_ID, "declined"]) == 1
     assert "never runs inside a project's sandbox" in capsys.readouterr().err
 

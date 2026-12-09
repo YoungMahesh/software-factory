@@ -21,6 +21,7 @@ from sandbox.projects._gate import run_command
 from sandbox.projects._github import get_default_branch_revision
 from sandbox.projects._manifest import ProjectManifestStore, validate_repo_name
 from sandbox.projects._receipts import InventoryReceiptStore
+from sandbox.projects._remote_store import open_project_record_store
 from sandbox.projects._redact import scrub
 from sandbox.projects._registry import load_registry
 from sandbox.projects._sandbox_guard import inside_sandbox
@@ -83,7 +84,7 @@ def build_deps(owner: str, repo: str, token: str) -> VerifyDeps:
         head=lambda: get_default_branch_revision(owner, repo, token),
         fetch=lambda commit, dest: fetch_full_checkout(owner, repo, commit, token, dest),
         run=run_command, registry=load_registry(),
-        manifests=ProjectManifestStore(CentralConfigStore(owner, token)),
+        manifests=ProjectManifestStore(open_project_record_store()),
         deploy=deploy_app, receipts=InventoryReceiptStore(), secrets=(token,),
     )
 

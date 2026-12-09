@@ -36,6 +36,7 @@ from sandbox.projects._filing import build_deps
 from sandbox.projects._leak_guard import check_issue
 from sandbox.projects._manifest import ProjectManifestError, ProjectManifestStore, validate_repo_name
 from sandbox.projects._proposal_issue import compose_issue, filing_repository
+from sandbox.projects._record_store import default_project_record_store
 from sandbox.projects._registry import load_registry
 
 router = APIRouter(tags=["decisions"])
@@ -83,6 +84,7 @@ class CreateDecisionPayload(BaseModel):
     who_may_answer: str = "operator"
     features: list[str] = Field(default_factory=list)
     signup_emails: list[str] = Field(default_factory=list)
+    signup_open: bool | None = None
     proposal_id: str | None = None
     evidence: list[DecisionEvidencePayload] = Field(default_factory=list)
     details: dict[str, Any] = Field(default_factory=dict)
@@ -174,7 +176,7 @@ def _create_proposal_decision(
             detail="Absorption proposal decisions require 'repo' and 'proposal_id'.",
         )
     repo = validate_repo_name(payload.repo)
-    _, stored = ComparisonStore(config).read(repo)
+    _, stored = ComparisonStore(default_project_record_store()).read(repo)
     if stored is None:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=f"No Comparison is saved for '{repo}'.")
     proposal = next((p for p in stored.view().proposals if p.id == payload.proposal_id), None)
@@ -273,7 +275,7 @@ def create_decision(payload: CreateDecisionPayload) -> DecisionView:
             if not payload.repo:
                 raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Feature adoption decisions require 'repo'.")
             repo = validate_repo_name(payload.repo)
-            _, manifest = ProjectManifestStore(config).read(repo)
+            _, manifest = ProjectManifestStore(default_project_record_store()).read(repo)
             if manifest is None:
                 raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=f"Project '{repo}' is not connected.")
             registry = load_registry()
@@ -284,7 +286,12 @@ def create_decision(payload: CreateDecisionPayload) -> DecisionView:
                 already_adopted=manifest.features,
                 signup_emails=payload.signup_emails,
             )
-            exact_text = compose_adoption_text(owner=owner, plan=plan, registry=registry)
+            exact_text = compose_adoption_text(
+                owner=owner, plan=plan, registry=registry, signup_open=payload.signup_open
+            )
+            signup_closed = payload.signup_open is False or (
+                payload.signup_open is None and bool(payload.signup_emails)
+            )
             evidence = [
                 DecisionEvidence(label=e.label, detail=e.detail, url=e.url)
                 for e in payload.evidence
@@ -303,6 +310,7 @@ def create_decision(payload: CreateDecisionPayload) -> DecisionView:
                     "dependencies": list(plan.dependencies),
                     "provisionable_features": list(plan.provisionable_features),
                     "signup_emails": list(plan.signup_emails),
+                    "signup_open": not signup_closed,
                     "resources": planned_resources_summary(plan),
                 },
                 known_secrets=(token,),
@@ -339,7 +347,7 @@ def answer_decision(decision_id: str, payload: AnswerDecisionPayload) -> Decisio
             raise DecisionNotFoundError(f"Decision '{decision_id}' was not found.")
         answer_payload: dict[str, Any] = {}
         if existing.kind == "project-feature-adoption":
-            for key in ("features", "signup_emails", "provisionable_features"):
+            for key in ("features", "signup_emails", "signup_open", "provisionable_features"):
                 if key in existing.details:
                     answer_payload[key] = existing.details[key]
         updated = decisions.answer(

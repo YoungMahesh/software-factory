@@ -10,74 +10,45 @@ from __future__ import annotations
 
 import json
 import logging
-import os
 import queue
 from typing import Any
 
-from fastapi import APIRouter, Depends, FastAPI, HTTPException, Query, Request, Response, status
+from fastapi import (
+    APIRouter,
+    Depends,
+    HTTPException,
+    Query,
+    Request,
+    Response,
+    status,
+)
 from fastapi.responses import HTMLResponse, StreamingResponse
 from pydantic import BaseModel
 
 from sandbox import _outcomes
 from sandbox._auth import check_authentication
-from sandbox._host_routes import host_router
-from sandbox.apps import apps_router
+from sandbox._host_routes import host_router  # noqa: F401 - re-exported for web_app
 from sandbox.apps._sandbox_listing import enrich_sandbox_listing
 from sandbox.apps._store import get_default_store
-from sandbox.costs import costs_router
-from sandbox.billing import billing_router
-from sandbox.deployments._api import router as dashboard_deploy_router
-from sandbox.deployments._admission import MaintenanceMiddleware, enabled as maintenance_tracking, start_background
-from sandbox.docs_deploy import docs_deploy_router
-from sandbox.drive_backup import create_router as create_drive_backup_router
-from sandbox.config import (
-    DEFAULT_METRO_PORT,
-    DEFAULT_SNAPSHOT_TIMEOUT,
-    DEFAULT_XFCE_PORT,
-)
-from sandbox.core import (
-    LaunchRequest,
-    LaunchResponse,
-    SnapshotResponse,
-)
+from sandbox.deployments._admission import enabled as maintenance_tracking, start_background
+from sandbox.config import DEFAULT_METRO_PORT, DEFAULT_SNAPSHOT_TIMEOUT, DEFAULT_XFCE_PORT
+from sandbox.core import LaunchRequest, LaunchResponse, SnapshotResponse
 from sandbox.launch_options import build_snapshot_launch_request, factory_tooling_defaults, launch_values
 from sandbox.profile_pool import SandboxProfilesPreview, Scope
 from sandbox.lifecycle import get_sandboxes, terminate_sandbox
 from sandbox.profiles import get_available_profiles, get_client_for_profile
 from sandbox.provenance import resolve_host_software_factory_provenance
-from sandbox.scratchpad import scratchpad_router
-from sandbox.issues import issue_router
-from sandbox.providers import pool_ids, router as providers_router
-from sandbox.launch_options import launch_options_router
-from sandbox.decisions import decisions_router
-from sandbox.projects._routes import router as projects_router
-from sandbox.quotas import quota_router
-from sandbox.writing_model import settings_router
-from sandbox.codex_login import login_router
-from sandbox.claude_login import login_router as claude_login_router
-from sandbox.antigravity import router as antigravity_router
-from sandbox.opencode import router as opencode_router
-from sandbox.context7_login import router as context7_login_router
-from sandbox.host_config import modal_profiles_router, router as host_config_router
-from sandbox.settings_transfer import router as settings_transfer_router
-from sandbox.credentials_transfer import router as credentials_transfer_router
-from sandbox.t3_pairing import host_t3_router, t3_pairing_router
-from sandbox.t3_connect import create_router as create_t3_connect_router, auto_link_launch
-from sandbox.device_signins import create_router as create_device_signins_router
+from sandbox.providers import pool_ids
+from sandbox.t3_connect import auto_link_launch
+from sandbox.automation_runtime._integration import (  # noqa: F401 - test and web_app seams
+    automation_service as _automation_service,
+    issue_workspace_service as _issue_workspace_service,
+)
 from sandbox.snapshots import (
     delete_snapshot,
     list_snapshots,
-    record_snapshot,
     snapshot_summary_view,
 )
-from sandbox.automation_runtime._integration import (
-    automation_service as _automation_service,
-    host_signin_store,
-    issue_workspace_service as _issue_workspace_service,
-)
-from sandbox.automations import create_router as create_automations_router
-from sandbox.issue_workspace import create_router as create_issue_workspace_router
-from sandbox.host_signins import create_router as create_host_signins_router
 
 logger = logging.getLogger(__name__)
 
@@ -125,7 +96,6 @@ def api_claude_profiles(request: Request) -> list[dict]:
         label="Claude",
         module_name="sandbox.claude_profiles",
     )
-
 
 
 class SnapshotCreatePayload(BaseModel):
@@ -182,8 +152,9 @@ def api_preview_launch_profiles(response: Response, profile: str | None = None):
     try:
         store = get_default_store()
         scope = Scope(profile=profile)
-        return SandboxProfilesPreview(**{provider: store.profile_pool(provider).preview_for_sandbox(scope)
-                                         for provider in pool_ids()})
+        return SandboxProfilesPreview(
+            **{provider: store.profile_pool(provider).preview_for_sandbox(scope) for provider in pool_ids()}
+        )
     except ValueError as exc:
         raise HTTPException(400, str(exc)) from None
     except Exception:
@@ -216,7 +187,10 @@ def api_list_profiles() -> list[dict[str, Any]]:
         return get_available_profiles()
     except Exception as exc:
         logger.error("Failed to list profiles: %s", exc)
-        raise HTTPException(status_code=status.HTTP_500_INTERNAL_SERVER_ERROR, detail=f"Failed to list profiles: {exc}") from exc
+        raise HTTPException(
+            status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
+            detail=f"Failed to list profiles: {exc}",
+        ) from exc
 
 
 @router.get("/api/sandboxes", response_model=list[dict[str, Any]])
@@ -232,7 +206,10 @@ def api_list_sandboxes(
         return enrich_sandbox_listing(get_default_store(), running, profile=profile)
     except Exception as exc:
         logger.error("Failed to list sandboxes: %s", exc)
-        raise HTTPException(status_code=status.HTTP_500_INTERNAL_SERVER_ERROR, detail=f"Failed to list sandboxes: {exc}") from exc
+        raise HTTPException(
+            status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
+            detail=f"Failed to list sandboxes: {exc}",
+        ) from exc
 
 
 def _build_fresh_launch_request(payload: FreshSandboxLaunchPayload) -> LaunchRequest:
@@ -243,18 +220,23 @@ def _build_fresh_launch_request(payload: FreshSandboxLaunchPayload) -> LaunchReq
     """
     if payload.mode == "repo":
         if not payload.repo or not payload.repo.strip():
-            raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Target repository is required when launching a repository sandbox.")
+            raise HTTPException(
+                status_code=status.HTTP_400_BAD_REQUEST,
+                detail="Target repository is required when launching a repository sandbox.",
+            )
     elif payload.mode == "standalone":
         if not payload.name or not payload.name.strip():
-            raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Sandbox App Name is required when launching a standalone sandbox.")
+            raise HTTPException(
+                status_code=status.HTTP_400_BAD_REQUEST,
+                detail="Sandbox App Name is required when launching a standalone sandbox.",
+            )
     else:
-        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=f"Invalid launch mode '{payload.mode}'; expected 'repo' or 'standalone'.")
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail=f"Invalid launch mode '{payload.mode}'; expected 'repo' or 'standalone'.",
+        )
 
-    resolved_memory = (
-        None
-        if (not payload.vm and "memory" not in payload.model_fields_set)
-        else payload.memory
-    )
+    resolved_memory = None if (not payload.vm and "memory" not in payload.model_fields_set) else payload.memory
     values = launch_values(payload)
     repository = payload.repo if payload.mode == "repo" else None
     for name, default in factory_tooling_defaults(repository).items():
@@ -281,18 +263,20 @@ def api_launch_fresh_sandbox(payload: FreshSandboxLaunchPayload) -> LaunchRespon
     """
     req = _build_fresh_launch_request(payload)
     response = _outcomes.launch(req, profile=payload.profile, origin="sandboxes")
-    return auto_link_launch(response, enabled=payload.t3_connect,
-                            profile=payload.profile)
+    return auto_link_launch(response, enabled=payload.t3_connect, profile=payload.profile)
 
 
 @router.post("/api/sandboxes/stream")
-def api_launch_fresh_sandbox_stream(payload: FreshSandboxLaunchPayload) -> StreamingResponse:
+def api_launch_fresh_sandbox_stream(
+    payload: FreshSandboxLaunchPayload,
+) -> StreamingResponse:
     """Launches a fresh sandbox and streams provisioning progress via SSE.
 
     JSON data events contain a `log` message, a `done` response, or an `error`
     detail. Launch request validation and launch failures are sent as error
     events after the stream starts.
     """
+
     def event_stream():
         q: queue.Queue[dict[str, Any] | None] = queue.Queue()
 
@@ -303,8 +287,12 @@ def api_launch_fresh_sandbox_stream(payload: FreshSandboxLaunchPayload) -> Strea
             try:
                 req = _build_fresh_launch_request(payload)
                 response = _outcomes.launch(req, profile=payload.profile, log_cb=log_cb, origin="sandboxes")
-                response = auto_link_launch(response, enabled=payload.t3_connect,
-                                            profile=payload.profile, log_cb=log_cb)
+                response = auto_link_launch(
+                    response,
+                    enabled=payload.t3_connect,
+                    profile=payload.profile,
+                    log_cb=log_cb,
+                )
                 q.put({"type": "done", "response": response.model_dump()})
             except HTTPException as exc:
                 q.put({"type": "error", "detail": exc.detail})
@@ -332,7 +320,10 @@ def api_launch_fresh_sandbox_stream(payload: FreshSandboxLaunchPayload) -> Strea
 
 
 @router.post("/api/sandboxes/{sandbox_id}/terminate")
-def api_terminate_sandbox(sandbox_id: str, profile: str | None = Query(None, description="Owning profile name")) -> dict[str, Any]:
+def api_terminate_sandbox(
+    sandbox_id: str,
+    profile: str | None = Query(None, description="Owning profile name"),
+) -> dict[str, Any]:
     """Terminates an active Modal sandbox by ID under its owning profile."""
     result = terminate_sandbox(sandbox_id, profile=profile)
     if result.get("status") == "error":
@@ -364,13 +355,18 @@ def api_create_snapshot(sandbox_id: str, payload: SnapshotCreatePayload) -> Snap
 
 
 @router.get("/api/snapshots", response_model=list[dict[str, Any]])
-def api_list_snapshots(profile: str | None = Query(None, description="Filter snapshots by profile name")) -> list[dict[str, Any]]:
+def api_list_snapshots(
+    profile: str | None = Query(None, description="Filter snapshots by profile name"),
+) -> list[dict[str, Any]]:
     """Lists all available snapshots in the registry."""
     try:
         return [snapshot_summary_view(item) for item in list_snapshots(profile=profile)]
     except Exception as exc:
         logger.error("Failed to list snapshots: %s", exc)
-        raise HTTPException(status_code=status.HTTP_500_INTERNAL_SERVER_ERROR, detail=f"Failed to list snapshots: {exc}") from exc
+        raise HTTPException(
+            status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
+            detail=f"Failed to list snapshots: {exc}",
+        ) from exc
 
 
 @router.delete("/api/snapshots/{image_id}")
@@ -380,7 +376,10 @@ def api_delete_snapshot(image_id: str) -> dict[str, Any]:
     Raises HTTPException with status 404 if the record is not found.
     """
     if not delete_snapshot(image_id):
-        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=f"Snapshot {image_id} not found in registry")
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail=f"Snapshot {image_id} not found in registry",
+        )
     return {"image_id": image_id, "deleted": True}
 
 
@@ -407,70 +406,16 @@ def index_page() -> HTMLResponse:
         "<!doctype html><html><head><title>Factory Backend</title></head>"
         "<body><h2>Factory Backend API</h2>"
         "<p>The web dashboard is served by the Next.js frontend. "
-        "API health: <a href=\"/health\">/health</a>.</p></body></html>"
+        'API health: <a href="/health">/health</a>.</p></body></html>'
     )
 
 
-from sandbox.model_fallback._routes import router as fallback_router
-from sandbox.agent_config import router as agent_config_router
-
-router.include_router(fallback_router)
-router.include_router(agent_config_router)
-router.include_router(apps_router)
-router.include_router(costs_router)
-router.include_router(billing_router)
-router.include_router(quota_router)
-router.include_router(providers_router)
-router.include_router(launch_options_router)
-router.include_router(decisions_router)
-router.include_router(projects_router)
-router.include_router(settings_router)
-router.include_router(login_router)
-router.include_router(claude_login_router)
-router.include_router(antigravity_router)
-router.include_router(opencode_router)
-router.include_router(context7_login_router)
-router.include_router(modal_profiles_router)
-router.include_router(host_config_router)
-router.include_router(settings_transfer_router)
-router.include_router(credentials_transfer_router)
-router.include_router(scratchpad_router)
-router.include_router(issue_router)
-router.include_router(t3_pairing_router)
-router.include_router(host_t3_router)
-router.include_router(create_t3_connect_router())
-router.include_router(create_device_signins_router())
-router.include_router(dashboard_deploy_router)
-router.include_router(docs_deploy_router)
+from sandbox.web_routers import include_routers
 
 
-router.include_router(create_host_signins_router(host_signin_store))
+include_routers(router)
 
 
-def create_app(*, lifespan: Any | None = None) -> FastAPI:
-    """Constructs the Factory Backend FastAPI application with maintenance middleware and host routes."""
-    app_instance = FastAPI(
-        title="Factory Backend",
-        description="Web UI and REST API for managing Modal sandboxes, snapshots, and Factory Apps.",
-        version="1.0.0",
-        lifespan=lifespan,
-    )
-    app_instance.include_router(host_router)
-    app_instance.include_router(router)
-    # Automation registration owns request-aware dashboard/scoped auth and must
-    # not inherit the global dashboard Basic-auth dependency.
-    app_instance.include_router(create_automations_router(_automation_service, management_permission=check_authentication))
-    app_instance.include_router(create_issue_workspace_router(_issue_workspace_service, management_permission=check_authentication))
-    # T3 usage sync routes accept only writer-scoped Bearer tokens; management endpoints use Basic Auth.
-    from sandbox.t3_usage import create_router as create_t3_usage_router
-
-    app_instance.include_router(create_t3_usage_router(management_permission=check_authentication))
-    # Drive backup and restore: management routes use Basic Auth; Google's callback uses its one-time OAuth state.
-    app_instance.include_router(create_drive_backup_router(management_permission=check_authentication))
-    app_instance.include_router(codex_router)
-    app_instance.include_router(claude_router)
-    app_instance.add_middleware(MaintenanceMiddleware)
-    return app_instance
-
+from sandbox.web_app import create_app
 
 app = create_app()

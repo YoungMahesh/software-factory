@@ -154,6 +154,17 @@ def projects_main_provision(plane, *extra, features=("database", "object-storage
 
 
 @pytest.fixture(autouse=True)
+def host_project_records(monkeypatch, tmp_path):
+    from sandbox.factory_db import FactoryDatabase
+    from sandbox.projects._record_store import ProjectRecordStore
+
+    records = ProjectRecordStore(FactoryDatabase(tmp_path.parent / f"{tmp_path.name}-project-records.db"))
+    ProjectManifestStore(records).register(REPO)
+    monkeypatch.setattr("sandbox.projects._provision_cli.open_project_record_store", lambda: records)
+    return records
+
+
+@pytest.fixture(autouse=True)
 def cli_environment(monkeypatch, plane):
     monkeypatch.setenv("GH_TOKEN", GH_TOKEN)
     monkeypatch.setenv("GH_ORG_NAME", OWNER)

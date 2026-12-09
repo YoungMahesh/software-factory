@@ -132,6 +132,18 @@ _Avoid_: Default Target Repository, Home repository
 A repository explicitly registered as connected to Software Factory. Registration is distinct from availability in the Repository Catalog and independent of any Builder Workspace or Resource Plane Project.
 _Avoid_: Unqualified project
 
+**Project Store**:
+The Factory Host's private record of each Factory Project's registration, Project Feature Manifest, Comparison Reports, and Pending Decisions, kept in `factory.db`. Project environments remain in the Central Config Store.
+_Avoid_: Project cache, project database, config store
+
+**Connection Workflow**:
+The seven steps the Projects page and the guided `connect-project` skill follow to connect a Factory Project: Connect, Detect, Compare, Confirm, Provision, Integrate, and Verify.
+_Avoid_: Onboarding flow, wizard
+
+**Guided Project Connection**:
+The `connect-project` skill's in-sandbox mode that asks the operator for the repository, features, and sign-up choice and executes the same Project API actions as the Projects page. Integration-only mode is its dashboard-launched counterpart.
+_Avoid_: Skill mode, CLI mode, manual connect
+
 **Project Connection**:
 The explicit enrollment of a selected existing repository as a Factory Project. Existing repositories remain outside the factory until individually connected; successful creation of a new GitHub repository through the App Scaffolder also establishes membership.
 
@@ -152,7 +164,7 @@ _Avoid_: Onboarding, connecting (which is registration only)
 The step of Adoption, before the operator confirms which Factory Features to adopt, in which a Factory Project's own implementation of something the factory owns is compared with the factory's. It produces a Comparison Report.
 
 **Comparison Report**:
-The private record of one Comparison: for each area of what the factory owns that has a counterpart in the project, whether the two are the same, one is better, or they differ equally, and why. It is kept in the Central Config Store and never published.
+The private record of one Comparison: for each area of what the factory owns that has a counterpart in the project, whether the two are the same, one is better, or they differ equally, and why. It is kept in the Project Store and never published.
 
 **Absorption**:
 The factory adapting something it owns to a better practice (an idea, architecture or convention) found in a connected Factory Project. The practice is re-implemented in the factory's own code and words, never copied from the project, and then reaches every Factory Project by upgrade.
@@ -549,8 +561,8 @@ A separate, passphrase-encrypted file that moves Connections and the host-held A
 _Avoid_: Credentials export, secrets backup
 
 **Central Config Store**:
-The factory's shared repository for encrypted repository environments, Host Ingress Proxy configuration, Raw Notes, Project Feature Manifests, and the Pinned Host Key.
-_Avoid_: Central secrets repo, env-store, caddy-store
+The factory's shared repository for encrypted repository environments, Host Ingress Proxy configuration, Raw Notes, and the Pinned Host Key.
+_Avoid_: Central secrets repo, env-store, caddy-store, project store
 
 **Pinned Host Key**:
 The Factory Host's public SSH host key, confirmed once by the operator with `modal-sandbox host pin` and kept in the Central Config Store. Every SSH command to the Factory Host checks strictly against it; a changed key is refused and never refreshed automatically.

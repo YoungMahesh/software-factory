@@ -24,6 +24,7 @@ from sandbox.projects._compare_file_cli import add_check_and_file_parsers, refus
 from sandbox.projects._filing import FilingDeps
 from sandbox.projects._manifest import validate_repo_name
 from sandbox.projects._registry import FeatureRegistry, load_registry
+from sandbox.projects._remote_store import RemoteProjectRecordStore, open_project_record_store
 from sandbox.projects._sandbox_guard import inside_sandbox
 
 
@@ -112,18 +113,42 @@ def run_compare(args: argparse.Namespace, credentials: Callable[[], tuple[str, s
         registry = registry or load_registry()
         print(json.dumps(areas_as_dicts(registry), indent=2) if args.json else render_areas(registry))
         return 0
-    if command == "decide" and inside_sandbox(environ):
+    repo = validate_repo_name(args.repo)
+    records = None if store is not None else open_project_record_store()
+    remote = isinstance(records, RemoteProjectRecordStore)
+    if command == "decide" and inside_sandbox(environ) and not remote:
         raise ComparisonError("decide records the operator's decision, so it never runs inside a project's sandbox. "
                               "Run it from your machine or a Factory Host.")
-    if command == "file":
+    if command == "file" and not remote:
         refuse_in_sandbox(environ)
-    repo = validate_repo_name(args.repo)
     owner, token = credentials()
-    store = store or ComparisonStore(CentralConfigStore(owner, token))
+    store = store or ComparisonStore(records)
     repository = f"{owner}/{repo}"
+    if command == "file" and remote:
+        result = records.api(
+            "POST",
+            f"/api/projects/{repo}/comparison/{args.proposal_id}/file",
+            {
+                "confirm": args.confirm,
+                "decision_id": getattr(args, "decision", None),
+                "record_filed": args.record_filed,
+            },
+        )
+        print(f"Filed {result.get('issue_url')} and recorded it in the private Comparison.")
+        return 0
     if command in ("check", "file"):
-        return run_proposal_command(args, store=store, registry=registry, filing=filing, environ=environ,
-                                    owner=owner, token=token, repo=repo, decisions=decisions)
+        return run_proposal_command(
+            args,
+            store=store,
+            registry=registry,
+            filing=filing,
+            environ=environ,
+            owner=owner,
+            token=token,
+            repo=repo,
+            decisions=decisions,
+            config_store=CentralConfigStore(owner, token),
+        )
     if command == "save":
         report = parse_report(load_report_file(args.report_file))
         written = store.save(repo, report)
@@ -133,6 +158,17 @@ def run_compare(args: argparse.Namespace, credentials: Callable[[], tuple[str, s
             print(f"  {proposal.id}")
         return 0
     if command == "decide":
+        if remote:
+            result = records.api(
+                "POST",
+                f"/api/projects/{repo}/comparison/{args.proposal_id}/decision",
+                {"decision": args.decision},
+            )
+            print(
+                f"{'Recorded' if result.get('recorded') else 'Already recorded'}: "
+                f"{args.proposal_id} is {args.decision} for {repository}."
+            )
+            return 0
         written = store.record_decision(repo, args.proposal_id, args.decision)
         print(f"{'Recorded' if written else 'Already recorded'}: {args.proposal_id} is {args.decision} for {repository}.")
         return 0

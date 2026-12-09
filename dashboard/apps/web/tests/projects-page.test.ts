@@ -155,14 +155,75 @@ describe("Projects page", () => {
         },
       }),
     );
-    expect(html).toContain("Connect an existing repository");
-    expect(html).toContain("Step 2 &amp; 3 — Detect features, confirm &amp; provision");
+    expect(html).toContain("Step 1 — Connect an existing repository");
+    expect(html).toContain("Steps 2–5 — Detect, compare, confirm &amp; provision");
     expect(html).toContain("src/db.ts");
     expect(html).toContain("mongoose");
     expect(html).toContain("RESOURCE_PLANE_DOMAIN");
     expect(html).toContain("Host provisioning complete for");
     expect(html).toContain("DATABASE_URL, SIGNUP_ALLOWLIST");
-    expect(html).toContain("Step 4 — Launch integration sandbox ($connect-project)");
+    expect(html).toContain("Step 6 — Launch integration sandbox ($connect-project)");
+  });
+
+  it("renders Comparison proposals with File and Decline actions", () => {
+    const repos = [{ repo: "example-service", features: [] }];
+    const html = renderToStaticMarkup(
+      createElement(ProjectsPage, {
+        projects: repos,
+        error: null,
+        initialRepo: "example-service",
+        initialDetail: {
+          repo: "example-service",
+          features: [],
+          feature_catalog: [],
+          decisions: [],
+          integration_apps: [],
+          provision_readiness: { ready: true, missing: [] },
+          comparison: {
+            compared_commit: "c".repeat(40),
+            areas: [{ area: "web", verdict: "same", reason: "Both use the same health contract." }],
+            proposals: [{
+              id: "auth-rotate-sessions",
+              area: "auth",
+              title: "Rotate sessions after a password change",
+              criterion: "safer-default",
+              status: "draft",
+            }],
+          },
+        },
+      }),
+    );
+    expect(html).toContain("Comparison · example-service");
+    expect(html).toContain("File");
+    expect(html).toContain("Decline");
+  });
+
+  it("shows the seven-step method, diagram, and expandable skill at the bottom", () => {
+    const workflow = {
+      steps: Array.from({ length: 7 }, (_, index) => ({
+        id: `step-${index + 1}`,
+        number: index + 1,
+        title: ["Connect", "Detect", "Compare", "Confirm", "Provision", "Integrate", "Verify"][index],
+        summary: `Summary ${index + 1}`,
+        writes: `Writes ${index + 1}`,
+        runs_in: "Project API",
+      })),
+      diagram: "flowchart TB\n  A --> B",
+    };
+    const skill = {
+      markdown: "# Connect a Factory Project\n\nRead this before connecting.",
+      sha256: "f".repeat(64),
+      source_url: "https://github.com/YoungMahesh/software-factory/blob/main/sandboxes/shared/skills/connect-project/SKILL.md",
+    };
+    const html = renderToStaticMarkup(
+      createElement(ProjectsPage, { projects: [], error: null, initialWorkflow: workflow, initialSkill: skill }),
+    );
+    expect(html).toContain("How connecting works");
+    expect(html).toContain("Connect");
+    expect(html).toContain("Verify");
+    expect(html).toContain("Read the connect-project skill");
+    expect(html).toContain("Connect a Factory Project");
+    expect(html).toContain("sha256 ffffffffffff");
   });
 
   it("shows the empty and error states without a project name", () => {
