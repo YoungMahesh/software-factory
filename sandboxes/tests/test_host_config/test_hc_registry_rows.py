@@ -9,7 +9,7 @@ import pytest
 from sandbox.host_config import REGISTRY, Key, Registry
 from sandbox.host_config import _connections, _pools
 from sandbox.host_config._docs import render_host_config_keys
-from sandbox.host_config._registry import validate_registry
+from sandbox.host_config._registry import factory_repository_launch_signal, validate_registry
 from sandbox.host_config._pool_prefix import DEFAULT_PREFIXES
 from sandbox.host_config import HostConfig, Rejected
 from sandbox._launcher_secrets import build_sandbox_secrets
@@ -26,6 +26,12 @@ def _pool_keys():
 
 def test_the_real_registry_passes_its_own_validation():
     assert validate_registry(REGISTRY) is REGISTRY
+
+
+def test_factory_repository_launch_signal_uses_declared_factory_scope():
+    assert factory_repository_launch_signal("software-factory") == {"FACTORY_REPOSITORY_SANDBOX": "1"}
+    assert factory_repository_launch_signal("my-app") == {}
+    assert factory_repository_launch_signal(None) == {}
 
 
 def test_a_registry_with_a_repeated_key_name_is_refused():

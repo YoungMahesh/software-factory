@@ -6,9 +6,6 @@ from dataclasses import dataclass
 
 from sandbox.projects._gate import StepResult
 
-ACK_FLAG = "--acknowledge-test-failures"
-
-
 class VerifyFailure(Exception):
     """A stage failed, so nothing is recorded. `stage` names it; the message is safe to print."""
 
@@ -38,12 +35,7 @@ class VerifyReport:
     failed_stage: str | None = None
     message: str | None = None
     url: str | None = None
-    acknowledged_test_failures: bool = False
     receipts: tuple[str, ...] = ()
-
-    @property
-    def tests_failed(self) -> bool:
-        return any(step.name == "tests" and step.status == "failed" for step in self.steps)
 
     @property
     def exit_code(self) -> int:
@@ -53,16 +45,12 @@ class VerifyReport:
 
 
 def render_report(report: VerifyReport) -> str:
-    """The closing block of the output: the flag if it was used, the failure if any, then one line per feature."""
+    """The closing block of the output: the failure if any, then one line per feature."""
     where = f"{report.repository} @ {report.commit[:12]} ({report.default_branch})" if report.commit else report.repository
     lines = [f"Verification of {where}"]
     for step in report.steps:
         first = step.detail.splitlines()[0] if step.detail else ""
         lines.append(f"  {step.name:<10} {step.status.upper():<8} {first}".rstrip())
-    if report.acknowledged_test_failures:
-        lines.append(f"  {ACK_FLAG} was passed: "
-                     + ("the project's tests FAILED and were acknowledged as pre-existing failures."
-                        if report.tests_failed else "it was not needed; the project's tests did not fail."))
     if report.failed_stage:
         lines.append(f"FAILED at {report.failed_stage}: {report.message}")
         lines.append("The Project Feature Manifest was not changed." if not report.receipts
