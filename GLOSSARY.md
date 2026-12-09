@@ -193,7 +193,7 @@ _Avoid_: Payload (how the files are delivered, not what they are for)
 The compose file that `deploy-app` adds at deploy time for what only the Factory Host needs, such as its network, the Resource Plane certificate mount and routing. It is never committed to a Factory Project.
 
 **Clean-Room Run**:
-The step of `verify` that runs a Factory Project from a fresh checkout, with no factory credential and a throwaway database, using only its Portable Core. A project that fails it is not recorded as verified.
+A check that runs a Factory Project from a fresh checkout, with no factory credential and a throwaway database, using only its Portable Core. A project that fails it is not recorded as verified. Frozen since 2026-12-09 (the amendment to ADR 0144): `projects verify` does not run it and reports the step as skipped.
 
 **Launch Request**:
 A tracked provisioning attempt to create or relaunch a Builder Workspace. Reconnecting to an already running Builder Workspace does not create a Launch Request.

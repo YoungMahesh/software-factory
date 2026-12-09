@@ -47,4 +47,4 @@ Step 5 ran "install, typecheck, production build and the project's own tests". T
 - The gate is install, typecheck and production build. `--acknowledge-test-failures` goes with the tests.
 - A recorded `verified_commit` now means: the commit installs from its lockfile, type-checks, builds, deploys to the Staging Environment, and answers a health route that shows its resources working. It does not mean the factory re-ran the project's tests. Principle 3 of `VISION.md` still holds: the factory's own tool writes the record, for work that tool checked.
 
-The code change is still to do (`sandboxes/sandbox/projects/_gate.py`, `_verify.py` and `_verify_cli.py`). The documents that describe the gate change with it: `docs/guides/cli.md`, `docs/guides/connecting-projects.md` and `readme.md`.
+The code (`sandboxes/sandbox/projects/_gate.py`, `_verify.py` and `_verify_cli.py`) and the documents that describe the gate (`docs/guides/cli.md`, `docs/guides/connecting-projects.md` and `readme.md`) are complete.

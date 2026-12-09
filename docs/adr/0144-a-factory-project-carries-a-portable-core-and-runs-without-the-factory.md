@@ -36,8 +36,8 @@ The operator froze decision 5 so that deploying a Factory Project is as fast as 
 
 **What is given up while frozen.**
 - `verify` no longer proves that a project runs from its committed files alone, with no factory credential and a throwaway database. Principle 6 of `VISION.md` names that run as its proof, and principle 10 relies on it. `VISION.md` is not edited here: its wording is the operator's to decide, and until then the Portable Core check above is the only enforcement.
-- The consequence that `verify` needs Docker where it runs holds only while the step runs. Whether the Docker preflight goes with it is settled when the freeze is implemented.
+- `verify` no longer needs Docker where it runs: the Docker preflight left with the step.
 
-**Implementation (pending).** How `verify` leaves the step out (reported as skipped with the reason, or removed from the sequence) is decided when the freeze is implemented. The documents that describe the step change in the same piece of work: `docs/guides/cli.md`, `docs/guides/connecting-projects.md` and the Clean-Room Run entry of `GLOSSARY.md`.
+**Implementation.** `verify` reports the step as `skipped` with the detail `frozen (ADR 0144 amendment)`, runs no Docker command and has no Docker preflight. `projects/_clean_room.py`, `projects/_clean_room_env.py` and their tests are unchanged. `docs/guides/cli.md`, `docs/guides/connecting-projects.md` and the Clean-Room Run entry of `GLOSSARY.md` describe the frozen state.
 
 **Re-enabling.** Only by an operator decision. If the deploy later pulls an image built once from the commit, the Clean-Room Run could test that image instead of building its own, which would remove the extra build; that is not decided.
