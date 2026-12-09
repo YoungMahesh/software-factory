@@ -18,7 +18,7 @@ The deploy is `modal-sandbox projects verify <repo> [feature...]`. It installs, 
 1. **Push.** The default branch on GitHub holds the commit to deploy and `modal-sandbox projects sync <repo> --check --dir <checkout>` is clean. A package the project pins must be a released tarball, never a locally packed one: the deploy builds from GitHub.
 2. **Connect and detect.** `modal-sandbox projects connect <repo>`, then `detect <repo>`. A repository that still needs Factory Features follows the `connect-project` skill first. Done when the operator has confirmed the feature list.
 3. **Provision, after the operator approves.** Resources are created only once the operator's approval is recorded. The operator approves on the Decisions page of the Factory Dashboard (the project's page under Projects shows the same decision). Tell them what the decision will create, then continue with everything else while they answer; when the operator says "go ahead" in chat, point them to the page for the one click. Provision as `docs/guides/connecting-projects.md` describes. Done when the provision report says `staging.env` was written.
-4. **Verify and deploy.** Run `modal-sandbox projects verify <repo> <feature...>`. Done when every requested feature shows `recorded` and the report prints the live URL.
+4. **Verify and deploy.** Run `modal-sandbox projects verify <repo> <feature...>`. The deploy pulls the image CI built for the commit and waits for it (up to about 15 minutes); `--build-on-host` builds on the Factory Host when CI is blocked or unavailable. Done when every requested feature shows `recorded` and the report prints the live URL.
 5. **Report** the URL, the recorded features, the sign-up policy (an empty `SIGNUP_ALLOWLIST` closes sign-up; `SIGNUP_OPEN=true` opens it to any email and only on the operator's explicit request), and anything you did not verify.
 
 ## When it fails
@@ -29,6 +29,8 @@ The deploy is `modal-sandbox projects verify <repo> [feature...]`. It installs, 
 | `is encrypted to age1..., but this Staging Key is age1...; they differ` | This sandbox holds an older Staging Key than the Factory Host. | Ask the operator to relaunch the sandbox; the key's public half is in the dashboard under Settings (Host Configuration). |
 | `Staging Key is missing` | This is not a factory-repository sandbox, or the key was never set. | Hand the step to the operator. |
 | The Resource Plane admin token is rejected | The stored token is stale. | Report it; the operator refreshes credentials in the dashboard. Credentials stay on the machine that already holds them. |
+| `No Hosted App image workflow run exists` | The project has no CI workflow for the image yet. | Run `modal-sandbox projects sync <repo>` and push it, or deploy with `--build-on-host`. |
+| `Hosted App CI image build failed: <url>` | CI could not build the commit. | Report the run URL; do not deploy around a failing build. |
 | `Remote directory exists and is not a git clone; ownership could not be verified` or `Cannot verify ownership of the existing Hosted App` | The host directory is not provably this app's. | Report the path and stop; the directory stays untouched. |
 
 ## Boundaries
