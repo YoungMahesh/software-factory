@@ -45,12 +45,12 @@ export function VerificationRoundHistory({
   const visible = rounds.filter((round) => round.state !== "awaiting");
   if (!visible.length) return null;
   return (
-    <section aria-label="Verification round history" className="space-y-3">
-      <h3 className="text-sm font-semibold">Round history</h3>
+    <section aria-label="Question history" className="space-y-3">
+      <h3 className="text-sm font-semibold">Question history</h3>
       {visible.map((round) => (
         <article
           key={round.index}
-          aria-label={`Verification round ${round.index}`}
+          aria-label={`Question round ${round.index}`}
           className="space-y-2 rounded-xl border border-hairline bg-canvas p-3"
         >
           <div className="flex flex-wrap items-center gap-2">
@@ -132,7 +132,7 @@ export function VerificationRoundAnswers({
   };
   return (
     <section
-      aria-label={`Verification round ${round.index} answers`}
+      aria-label={`Question round ${round.index} answers`}
       className="space-y-3"
     >
       <div className="flex flex-wrap items-center gap-2">

@@ -24,12 +24,12 @@ def create_parser() -> argparse.ArgumentParser:
         prog="modal-sandbox automations",
         description="Register or check Factory Automation Tasks from a development sandbox.",
         epilog=(
-            "Dashboard setup: create a repository-scoped credential in Automations, then set\n"
+            "Dashboard setup: create a repository-scoped credential in Automations → Saved tasks, then set\n"
             "FACTORY_AUTOMATIONS_URL=https://<factory-host>/api/automations,\n"
             "FACTORY_AUTOMATION_CREDENTIAL_ID=<credential-id>, and\n"
             "FACTORY_AUTOMATION_CREDENTIAL=<secret>. Keep the secret private.\n"
-            "Registration JSON uses the TaskCreate fields (name, repo, skill, prompt, files, dockerfile,\n"
-            "required_tools, schedule_time, deadline_minutes, models, issue_labels)."
+            "Registration JSON uses the Saved-task fields (name, repo, skill, prompt, files, dockerfile,\n"
+            "required_tools, schedule_time, deadline_minutes, models). Issue labels are retired."
         ),
         formatter_class=argparse.RawDescriptionHelpFormatter,
     )

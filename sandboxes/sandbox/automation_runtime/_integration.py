@@ -1,4 +1,5 @@
 """Composition root for dashboard Automation APIs and the host worker."""
+
 from __future__ import annotations
 
 from pathlib import Path
@@ -13,7 +14,12 @@ from sandbox.providers import pool_ids
 from ._checks import RuntimeCheckQueue
 
 
-def _service(factory_store, store: AutomationStore, signins: HostSignInStore, checks: RuntimeCheckQueue) -> AutomationService:
+def _service(
+    factory_store,
+    store: AutomationStore,
+    signins: HostSignInStore,
+    checks: RuntimeCheckQueue,
+) -> AutomationService:
     catalog = factory_store.get_repo_catalog(reload=False)
     sign_in_service = HostSignIns(signins)
 
@@ -23,9 +29,23 @@ def _service(factory_store, store: AutomationStore, signins: HostSignInStore, ch
             return bool(entry and entry["provider"] == provider and entry["ready"])
         if provider == "antigravity":
             from sandbox.antigravity import host_profiles
+
             try:
                 profiles = host_profiles(factory_store)
-                return any(item.account_id == sign_in_id and item.signed_in for _, item in profiles)
+                return any(
+                    item.account_id == sign_in_id and item.signed_in
+                    for _, item in profiles
+                )
+            except Exception:
+                return False
+        if provider == "opencode":
+            if sign_in_id != "opencode":
+                return False
+            from sandbox.opencode import SignInService
+
+            try:
+                view = SignInService(factory_store).view().get("sign_in") or {}
+                return view.get("status") == "signed_in"
             except Exception:
                 return False
         return False
@@ -58,7 +78,9 @@ class AutomationComposition:
     def verification_service(self) -> IssueWorkspaceService:
         automation = self.service()
         return IssueWorkspaceService(
-            automation.repo_catalog, automation.allowed_org, automation.github,
+            automation.repo_catalog,
+            automation.allowed_org,
+            automation.github,
             store=self.verification,
             model_catalog=automation.model_catalog,
             sign_in_ready=automation.sign_in_ready,
@@ -96,11 +118,15 @@ def issue_workspace_service(factory_store=None) -> IssueWorkspaceService:
     return _composition(factory_store or get_default_store()).verification_service()
 
 
-def make_service(factory_store, store: AutomationStore | None = None) -> AutomationService:
+def make_service(
+    factory_store, store: AutomationStore | None = None
+) -> AutomationService:
     if store is None:
         return _composition(factory_store).service()
     return _service(
-        factory_store, store, HostSignInStore(store.database),
+        factory_store,
+        store,
+        HostSignInStore(store.database),
         RuntimeCheckQueue(store.database, automations=store),
     )
 
@@ -108,10 +134,12 @@ def make_service(factory_store, store: AutomationStore | None = None) -> Automat
 def make_runtime_executor(factory_store, store):
     """Import Docker/T3 implementation only in the worker process."""
     from sandbox.automation_runtime._execute import RuntimeExecutor
+
     return RuntimeExecutor(factory_store, store)
 
 
 def make_verification_executor(factory_store, store):
     """Compose Issue Verification execution without importing Docker in API tests."""
     from sandbox.issue_workspace._executor import VerificationExecutor
+
     return VerificationExecutor(factory_store, store)

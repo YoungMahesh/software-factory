@@ -52,7 +52,6 @@ export default function AutomationsPage() {
   const setFilesText = (value: string) => setFileEdit({ key: editorKey, value });
   const setToolsText = (value: string) => setToolEdit({ key: editorKey, value });
   const setChecksText = (value: string) => setChecksEdit({ key: editorKey, value });
-  const setLabelsText = (value: string) => setLabelEdit({ key: editorKey, value });
 
   function editTask(next: AutomationTask | Partial<AutomationTask> | null) {
     setIsNew(!next);
@@ -115,9 +114,9 @@ export default function AutomationsPage() {
   return <div className="space-y-5">
     <header className="flex flex-wrap items-start justify-between gap-3">
       <div>
-        <div className="mb-2 flex gap-2"><Link className={`${button} bg-primary/10 text-primary-active`} href="/automations">Issue inbox</Link><span className={`${button} bg-surface-soft`}>Tasks</span></div>
-        <h2 className="text-2xl font-bold">Automation tasks</h2>
-        <p className="mt-1 text-sm text-muted">Daily Factory Host tasks run at the saved time in {auto.timezone}.</p>
+        <div className="mb-2 flex flex-wrap gap-2"><Link className={button} href="/automations">Issues</Link><span className={`${button} bg-primary/10 text-primary-active`}>Saved tasks</span><Link className={button} href="/automations/runs">Runs</Link></div>
+        <h2 className="text-2xl font-bold">Saved tasks</h2>
+        <p className="mt-1 text-sm text-muted">Reusable manual and scheduled work. Issue implementation runs are started from the Issues page, not here. Tasks reuse repository settings unless they override them; a run keeps its starting snapshot.</p>
       </div>
       <div className="flex flex-wrap gap-2">
         <Link className={button} href="/automations/runs/demo">Preview orchestration</Link>
@@ -130,7 +129,7 @@ export default function AutomationsPage() {
     <div className="grid gap-5 xl:grid-cols-[minmax(15rem,0.7fr)_minmax(0,2fr)]">
       <aside className={card}>
         <div className="flex items-center justify-between">
-          <h3 className="font-semibold">Tasks</h3>
+          <h3 className="font-semibold">Saved tasks</h3>
           <button className={button} onClick={() => editTask(null)}>New task</button>
         </div>
         {auto.loading && !auto.tasks.length && <p className="text-sm text-muted">Loading tasks…</p>}
@@ -171,7 +170,6 @@ export default function AutomationsPage() {
           <label className="block text-sm">Dockerfile extension<textarea className={`${input} mt-1 font-mono`} rows={5} value={draft.dockerfile ?? ""} onChange={(e) => field("dockerfile", e.target.value)} /></label>
           <label className="block text-sm">Required runtime tools <span className="text-muted">(JSON list of name, command, optional expected)</span><textarea className={`${input} mt-1 font-mono`} rows={4} value={toolsText} onChange={(e) => setToolsText(e.target.value)} /></label>
           <label className="block text-sm">Required verification checks <span className="text-muted">(JSON list of argv lists; Issue-page runs execute only these)</span><textarea className={`${input} mt-1 font-mono`} rows={4} value={checksText} onChange={(e) => setChecksText(e.target.value)} /></label>
-          <label className="block text-sm">Optional issue labels (comma separated)<input className={`${input} mt-1`} value={labelsText} onChange={(e) => setLabelsText(e.target.value)} /></label>
           <fieldset className="space-y-3 rounded-lg border border-hairline p-3">
             <legend className="px-1 text-sm font-semibold">Primary and ordered fallback models</legend>
             {(draft.models ?? []).map((m, i) => {

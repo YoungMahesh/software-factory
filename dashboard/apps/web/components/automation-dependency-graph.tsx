@@ -2,13 +2,11 @@
 
 import { useEffect, useId, useRef, useState } from "react";
 import Link from "next/link";
-import { ChevronDown, LoaderCircle, RotateCcw, RefreshCw, ZoomIn, ZoomOut } from "lucide-react";
-import { useAutomationGraph } from "@/hooks/use-dashboard";
+import { ChevronDown, LoaderCircle, RotateCcw, ZoomIn, ZoomOut } from "lucide-react";
 import { cycleLabels, type DependencyGraph } from "@/lib/dashboard/automation-dependency-graph";
 import { issueWorkspaceHref } from "@/lib/dashboard/issue-links";
 
 const card = "rounded-2xl border border-hairline bg-surface-card p-4 shadow-sm";
-const button = "inline-flex items-center justify-center gap-2 rounded-lg border border-hairline bg-canvas px-3 py-2 text-sm font-medium hover:bg-surface-soft disabled:cursor-not-allowed disabled:opacity-45";
 const iconButton = "inline-flex h-8 w-8 items-center justify-center rounded-lg border border-hairline bg-canvas text-ink hover:bg-surface-soft";
 
 function refreshedAt(value: string) {
@@ -119,28 +117,26 @@ function DependencyDiagram({ graph }: { graph: DependencyGraph }) {
   </div>;
 }
 
-export default function AutomationDependencyGraph({ repo }: { repo: string }) {
-  const graphModule = useAutomationGraph();
-  const { graph, loading, refreshing, error } = graphModule;
+export default function AutomationDependencyGraph({
+  repo,
+  graph,
+  loading = false,
+  error = "",
+}: {
+  repo: string;
+  graph: DependencyGraph | null;
+  loading?: boolean;
+  error?: string;
+}) {
   const [open, setOpen] = useState(true);
-  const load = graphModule.load;
-
-  useEffect(() => {
-    if (repo) void load(repo);
-  }, [repo, load]);
 
   const cycles = graph ? cycleLabels(graph) : [];
-  const busy = loading || refreshing;
 
   return <section className={card} aria-label="Issue dependency graph">
     <div className="flex flex-wrap items-start justify-between gap-3">
       <button type="button" className="flex items-start gap-2 text-left" aria-expanded={open} onClick={() => setOpen((value) => !value)}>
         <ChevronDown className={`mt-1 h-4 w-4 transition-transform ${open ? "rotate-180" : ""}`} />
-        <span><span className="block text-lg font-semibold">Issue dependency graph</span><span className="mt-1 block text-xs text-muted">Every open issue in this repository, with its native GitHub blocking relationships.</span></span>
-      </button>
-      <button type="button" className={button} disabled={!repo || busy} onClick={() => void graphModule.refresh()}>
-        {refreshing ? <LoaderCircle className="h-4 w-4 animate-spin" /> : <RefreshCw className="h-4 w-4" />}
-        {refreshing ? "Refreshing…" : "Refresh graph"}
+        <span><span className="block text-lg font-semibold">Dependencies</span><span className="mt-1 block text-xs text-muted">Every open Issue in this repository, with its native GitHub blocking relationships. Use Refresh Issues above to replace the complete snapshot.</span></span>
       </button>
     </div>
 
@@ -151,10 +147,10 @@ export default function AutomationDependencyGraph({ repo }: { repo: string }) {
         <span>Dependency status here is not execution readiness.</span>
       </div>
 
-      {!repo && <p className="text-sm text-muted">Choose a repository to see its saved dependency graph.</p>}
-      {repo && loading && <p role="status" className="flex items-center gap-2 text-sm text-muted"><LoaderCircle className="h-4 w-4 animate-spin" />Loading the saved graph…</p>}
-      {repo && !loading && !graph && !error && <p className="text-sm text-muted">No saved graph—click Refresh.</p>}
-      {graph && graph.open_issues === 0 && <p className="rounded-lg border border-hairline bg-canvas p-3 text-sm text-muted">No open issues in {graph.repo}, so the saved graph is empty.</p>}
+      {!repo && <p className="text-sm text-muted">Choose a repository to see its saved Issue snapshot.</p>}
+      {repo && loading && <p role="status" className="flex items-center gap-2 text-sm text-muted"><LoaderCircle className="h-4 w-4 animate-spin" />Loading the saved Issue snapshot…</p>}
+      {repo && !loading && !graph && !error && <p className="text-sm text-muted">No saved Issue snapshot—click Refresh Issues.</p>}
+      {graph && graph.open_issues === 0 && <p className="rounded-lg border border-hairline bg-canvas p-3 text-sm text-muted">No open Issues in {graph.repo}, so the saved snapshot is empty.</p>}
       {graph && graph.open_issues > 0 && <>
         <DependencyDiagram graph={graph} />
         <nav aria-label="Issue graph navigation" className="rounded-xl border border-hairline bg-canvas p-3">
@@ -167,7 +163,7 @@ export default function AutomationDependencyGraph({ repo }: { repo: string }) {
 
       <ul className="flex flex-wrap gap-x-4 gap-y-1 text-xs text-muted">
         <li>Arrow: blocker → dependent (#10 blocks #20).</li>
-        <li>Dashed node: closed issue or another repository.</li>
+        <li>Dashed node: closed Issue or another repository.</li>
         <li>Amber node or edge: dependency cycle.</li>
         <li>Node footer: <code>ready-for-agent</code> label and open-blocker status, not run readiness.</li>
       </ul>

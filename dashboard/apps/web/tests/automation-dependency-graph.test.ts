@@ -1,7 +1,6 @@
 import { createElement } from "react";
 import { describe, expect, it, vi } from "vitest";
-import AutomationInboxPage from "@/components/automation-inbox-page";
-import { createDashboard } from "@/lib/dashboard";
+import AutomationDependencyGraph from "@/components/automation-dependency-graph";
 import {
   createAutomationGraph,
   cycleLabels,
@@ -27,6 +26,7 @@ const graph: DependencyGraph = {
   cycles: [],
   mermaid: "flowchart LR\n  n0 --> n1",
   open_issues: 2,
+  issues: [],
   refreshed_at: "2026-12-01T12:00:00Z",
 };
 
@@ -120,19 +120,18 @@ describe("Automation dependency graph domain module", () => {
   });
 });
 
-describe("Automation dependency graph panel", () => {
-  it("shows the saved-graph prompt and its own Refresh action above the inbox", () => {
-    const html = renderWithDashboard(createElement(AutomationInboxPage), createDashboard({
-      path: "/automations",
-      initial: {
-        automationInbox: { repo: "org/repo", fetched: false },
-        automationGraph: { repo: "org/repo", graph: null },
-      },
-    }));
+describe("Automation Dependencies view", () => {
+  it("shows the saved-snapshot prompt and one Refresh Issues action", () => {
+    const html = renderWithDashboard(
+      createElement(AutomationDependencyGraph, {
+        repo: "org/repo",
+        graph: null,
+      }),
+    );
 
-    expect(html).toContain("Issue dependency graph");
-    expect(html).toContain("No saved graph—click Refresh.");
-    expect(html).toContain("Refresh graph");
+    expect(html).toContain("Dependencies");
+    expect(html).toContain("No saved Issue snapshot—click Refresh Issues.");
+    expect(html).toContain("Use Refresh Issues above");
     expect(html).toContain("not execution readiness");
   });
 
@@ -142,13 +141,12 @@ describe("Automation dependency graph panel", () => {
       cycles: [["org/repo#1", "org/repo#2"]],
       nodes: graph.nodes.map((node) => ({ ...node, in_cycle: true })),
     };
-    const html = renderWithDashboard(createElement(AutomationInboxPage), createDashboard({
-      path: "/automations",
-      initial: {
-        automationInbox: { repo: "org/repo", fetched: false },
-        automationGraph: { repo: "org/repo", graph: cyclic },
-      },
-    }));
+    const html = renderWithDashboard(
+      createElement(AutomationDependencyGraph, {
+        repo: "org/repo",
+        graph: cyclic,
+      }),
+    );
 
     expect(html).toContain("Refreshed Dec 1, 2026");
     expect(html).toContain("Arrow: blocker → dependent");
@@ -174,13 +172,12 @@ describe("Automation dependency graph panel", () => {
         },
       ],
     };
-    const html = renderWithDashboard(createElement(AutomationInboxPage), createDashboard({
-      path: "/automations",
-      initial: {
-        automationInbox: { repo: "org/repo", fetched: false },
-        automationGraph: { repo: "org/repo", graph: contextGraph },
-      },
-    }));
+    const html = renderWithDashboard(
+      createElement(AutomationDependencyGraph, {
+        repo: "org/repo",
+        graph: contextGraph,
+      }),
+    );
 
     expect(html).toContain('aria-label="Issue graph navigation"');
     expect(html).toContain('href="/automations/issues/1?repo=org%2Frepo"');

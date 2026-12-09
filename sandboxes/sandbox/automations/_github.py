@@ -164,17 +164,6 @@ class AutomationGitHub(AutomationComments, IssueActionMixin):
         self._git_run(["git", "-C", str(dest), "-c", "core.hooksPath=/dev/null", "checkout", "-B", selected, commit], token=token)
         return commit
 
-    def eligible_issues(self, task) -> list[dict[str, Any]]:
-        """Return open labeled issues, excluding pull-request entries."""
-        if not task.issue_labels:
-            return []
-        repo, _ = self._repo(task)
-        rows = self._api("GET", f"/repos/{self._clean_repo(repo)}/issues", params={
-            "state": "open", "labels": ",".join(dict.fromkeys(["ready-for-agent", *task.issue_labels])), "per_page": 100})
-        return [{"number": row["number"], "title": row.get("title", ""), "body": str(row.get("body") or "")[:20000],
-                 "url": row.get("html_url", ""), "labels": [x["name"] for x in row.get("labels", [])]}
-                for row in rows if isinstance(row, dict) and "pull_request" not in row]
-
     @staticmethod
     def _issue_fingerprint(row: dict, labels: list[str]) -> str:
         return issue_fingerprint(row, labels)
@@ -233,48 +222,6 @@ class AutomationGitHub(AutomationComments, IssueActionMixin):
             body=str(row.get("body") or ""), url=str(row.get("html_url") or ""),
             updated_at=str(row.get("updated_at") or ""), fingerprint=self._issue_fingerprint(row, labels),
             labels=labels, blocked_by=blockers, blocked_reason=reason, status=status)
-
-    def list_ready_issues(self, task, cursor: str | None = None) -> dict[str, Any]:
-        """Page only open ready-for-agent issues; cursor is an opaque REST page token."""
-        repo, _ = self._repo(task)
-        try:
-            page = int(base64.urlsafe_b64decode(cursor.encode() + b"==").decode()) if cursor else 1
-        except Exception:
-            raise ValueError("Invalid issue cursor") from None
-        if page < 1 or page > 10000:
-            raise ValueError("Invalid issue cursor")
-        rows = self._api("GET", f"/repos/{self._clean_repo(repo)}/issues", params={
-            "state": "open", "labels": "ready-for-agent", "per_page": 50, "page": page,
-            "sort": "updated", "direction": "desc"})
-        if not isinstance(rows, list):
-            raise RuntimeError("GitHub returned invalid issue data")
-        issues = []
-        for row in rows:
-            if not isinstance(row, dict) or "pull_request" in row:
-                continue
-            if row.get("state") != "open" or not any(
-                isinstance(label, dict) and label.get("name") == "ready-for-agent" for label in row.get("labels", [])
-            ):
-                continue
-            snapshot = self._snapshot_from_row(repo, row)
-            issues.append(snapshot)
-        if any(issue.status == "ready" for issue in issues):
-            try:
-                open_prs = self._list_prs(repo)
-                for issue in issues:
-                    if issue.status != "ready":
-                        continue
-                    guarded = self.open_pr_guard(task, issue=issue, open_prs=open_prs)
-                    if guarded:
-                        issue.status = "needs_verification" if guarded == "needs_verification" else "pr_open"
-                        issue.pr_url = None if guarded == "needs_verification" else guarded
-            except RuntimeError:
-                for issue in issues:
-                    if issue.status == "ready":
-                        issue.status = "blocked"
-                        issue.blocked_reason = "Could not verify open automation pull requests. Fetch again before running."
-        next_cursor = base64.urlsafe_b64encode(str(page + 1).encode()).decode().rstrip("=") if len(rows) == 50 else None
-        return {"repo": repo, "issues": issues, "next_cursor": next_cursor}
 
     def issue_dependency_graph(self, task) -> IssueDependencyGraph:
         """Fetch every open issue and its direct blockers, then build one complete graph."""

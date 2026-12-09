@@ -38,7 +38,7 @@
     "title": "OpenCode",
     "pool": null,
     "quota": true,
-    "automation": false,
+    "automation": true,
     "device_signin": false
   }
 ]

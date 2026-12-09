@@ -58,10 +58,20 @@ def test_host_sign_in_store_refuses_other_providers(tmp_path):
 
 
 def test_t3_drivers_and_image_binaries():
-    binaries = {"codex": "codex", "claude": "claude", "antigravity": "antigravity"}
+    binaries = {
+        "codex": "codex",
+        "claude": "claude",
+        "antigravity": "antigravity",
+        "opencode": "opencode",
+    }
     assert _credentials._PROVIDER == binaries
     assert _images._PROVIDERS == binaries
-    assert _credentials._T3_DRIVER == {"codex": "codex", "claude": "claudeAgent", "antigravity": "antigravity"}
+    assert _credentials._T3_DRIVER == {
+        "codex": "codex",
+        "claude": "claudeAgent",
+        "antigravity": "antigravity",
+        "opencode": "opencode",
+    }
 
 
 def test_disabled_driver_list_and_base_settings_order():
@@ -73,9 +83,19 @@ def test_disabled_driver_list_and_base_settings_order():
 def test_image_checker_builds_provider_binaries_in_selection_order_and_rejects_others():
     task = SimpleNamespace(models=[{"provider": "antigravity"}, {"provider": "claude"}, {"provider": "codex"}],
                            required_tools=[])
-    assert [name for name, _, _ in _images.ImageChecker._commands(task)] == ["t3", "antigravity", "claude", "codex"]
-    unsupported = SimpleNamespace(models=[{"provider": "opencode"}], required_tools=[])
-    with pytest.raises(ValueError, match="^unsupported selected provider: 'opencode'$"):
+    assert [name for name, _, _ in _images.ImageChecker._commands(task)] == [
+        "t3",
+        "antigravity",
+        "claude",
+        "codex",
+    ]
+    opencode = SimpleNamespace(models=[{"provider": "opencode"}], required_tools=[])
+    assert [name for name, _, _ in _images.ImageChecker._commands(opencode)] == [
+        "t3",
+        "opencode",
+    ]
+    unsupported = SimpleNamespace(models=[{"provider": "unknown"}], required_tools=[])
+    with pytest.raises(ValueError, match="^unsupported selected provider: 'unknown'$"):
         _images.ImageChecker._commands(unsupported)
 
 
@@ -135,4 +155,4 @@ def test_quota_provider_order_and_ping_fields():
 
 
 def test_automation_provider_literal():
-    assert get_args(AutomationProvider) == ("codex", "claude", "antigravity")
+    assert get_args(AutomationProvider) == ("codex", "claude", "antigravity", "opencode")

@@ -11,7 +11,7 @@ import {
   LoaderCircle,
   RefreshCw,
 } from "lucide-react";
-import { useAutomationGraph, useIssueWorkspace } from "@/hooks/use-dashboard";
+import { useAutomationGraph, useAutomationInbox, useIssueWorkspace } from "@/hooks/use-dashboard";
 import {
   automationGraphHref,
   issueWorkspaceHref,
@@ -86,6 +86,9 @@ export default function IssueWorkspacePage({
 }) {
   const workspace = useIssueWorkspace();
   const graphModule = useAutomationGraph();
+  const inbox = useAutomationInbox();
+  const savedModel = inbox.settings?.models?.[0] ?? null;
+  const selectRepository = inbox.selectRepository;
   const { issue, loading, error } = workspace;
   const load = workspace.load;
   const loadSession = workspace.loadSession;
@@ -108,6 +111,10 @@ export default function IssueWorkspacePage({
   }, [repo, loadGraph]);
 
   useEffect(() => {
+    if (repo) selectRepository(repo);
+  }, [repo, selectRepository]);
+
+  useEffect(() => {
     if (repo && number > 0) void loadSession(repo, number);
     return () => stopPolling();
   }, [repo, number, loadSession, stopPolling]);
@@ -120,7 +127,7 @@ export default function IssueWorkspacePage({
           href={backHref}
         >
           <ArrowLeft className="h-4 w-4" />
-          Back to graph
+          Back to Issues
         </Link>
         <span className="text-muted">Automations / Issue #{number}</span>
       </nav>
@@ -169,12 +176,12 @@ export default function IssueWorkspacePage({
       <div className="flex flex-wrap gap-x-6 gap-y-1 text-xs text-muted">
         <span>Issue read: {issue ? timestamp(issue.fetched_at) : "Not loaded"}</span>
         <span>
-          Graph snapshot:{" "}
+          Issues snapshot:{" "}
           {graph
             ? timestamp(graph.refreshed_at)
             : graphModule.loading
-              ? "Loading saved graph…"
-              : "No saved graph"}
+              ? "Loading saved Issues snapshot…"
+              : "No saved Issues snapshot"}
         </span>
       </div>
 
@@ -253,7 +260,7 @@ export default function IssueWorkspacePage({
             </section>
           )}
 
-          <IssueVerificationPanel repo={repo} number={number} />
+          <IssueVerificationPanel repo={repo} number={number} preferred={savedModel} />
 
           <IssueReviewedActions />
 

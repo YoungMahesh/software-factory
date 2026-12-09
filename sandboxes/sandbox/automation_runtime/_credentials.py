@@ -12,7 +12,8 @@ from pathlib import Path
 from typing import Any
 
 from sandbox.agent_config._compiler import (
-    CLAUDE_PATH, CLAUDE_SETTINGS_PATH, CODEX_PATH, T3_DEFAULTS_PATH, compile_files,
+    CLAUDE_PATH, CLAUDE_SETTINGS_PATH, CODEX_PATH, OPENCODE_PATH, T3_DEFAULTS_PATH,
+    compile_files,
 )
 from sandbox.providers import host_signin_files, with_automation
 
@@ -22,11 +23,12 @@ _T3_DRIVER = {row.id: row.automation.driver for row in with_automation()}
 # Every automation driver except Codex's, which _base_settings disables under its own key and each
 # Codex instance re-enables; then the T3 drivers Factory never uses.
 _DISABLED = tuple(row.automation.driver for row in with_automation() if row.id != "codex") + (
-    "opencode", "cursor", "grok", "fx", "kiro", "muse", "pi")
+    "cursor", "grok", "fx", "kiro", "muse", "pi")
 RUN_DEFAULT_FILES = {
     path: Path("agent-defaults") / path.lstrip("/")
-    for path in (CODEX_PATH, CLAUDE_PATH, CLAUDE_SETTINGS_PATH)
+    for path in (CODEX_PATH, CLAUDE_PATH, CLAUDE_SETTINGS_PATH, OPENCODE_PATH)
 }
+_OPENCODE_SIGN_IN_ID = "opencode"
 
 
 class OrchestrationSpecUnavailable(RuntimeError):
@@ -62,6 +64,7 @@ class RuntimeCredentials:
         self.unavailable: list[dict[str, str]] = []
         self._leases: dict[tuple[str, str], Any] = {}
         self._antigravity: dict[str, tuple[Any, Any, Any]] = {}
+        self._opencode: dict[str, str] = {}
         self._resolved: dict[tuple[str, str], str] = {}
         self._quota_keys: dict[tuple[str, str], str] = {}
         self.exhausted_quotas: set[tuple[str, str]] = set()
@@ -141,7 +144,7 @@ class RuntimeCredentials:
     def _active_keys(self):
         return {(provider, sign_in_id) for provider, sign_in_id in self._leases} | {
             ("antigravity", key) for key in self._antigravity
-        }
+        } | {("opencode", key) for key in self._opencode}
 
     def _known_exhausted_quotas(self) -> set[tuple[str, str]]:
         getter = getattr(self.factory_store, "get_quota_state", None)
@@ -175,6 +178,8 @@ class RuntimeCredentials:
 
     def _prepare_entry(self, provider, sign_in_id):
         key = (provider, sign_in_id)
+        if provider == "opencode":
+            return self._prepare_opencode(sign_in_id)
         if provider in _FILES:
             if key not in self._leases:
                 from sandbox.host_signins import HostSignIns, HostSignInStore
@@ -204,6 +209,32 @@ class RuntimeCredentials:
             if filename not in _FILES[lease.provider]:
                 raise ValueError("Unexpected credential file")
             self._write_bytes(home / filename, data)
+
+    def _prepare_opencode(self, selected):
+        """Reuse the one host-held OpenCode Go Sign-in; never create another secret store."""
+        if selected != _OPENCODE_SIGN_IN_ID:
+            raise ValueError("OpenCode Sign-in is unavailable")
+        if selected in self._opencode:
+            return self._opencode[selected]
+        from sandbox.opencode import SignInService
+
+        try:
+            service = SignInService(self.factory_store)
+            view = service.view().get("sign_in") or {}
+            key = service.export()
+        except Exception:
+            raise ValueError("OpenCode Sign-in is unavailable") from None
+        if view.get("status") != "signed_in" or not key or "\n" in key or "\r" in key:
+            raise ValueError("OpenCode Sign-in is unavailable")
+        # Docker reads this env-file when it starts T3; the key never enters an API response.
+        self._write_bytes(
+            self.state_directory / "opencode.env",
+            f"OPENCODE_GO_API_KEY={key}\n".encode(),
+            mode=0o600,
+        )
+        self._quota_keys[("opencode", selected)] = _OPENCODE_SIGN_IN_ID
+        self._opencode[selected] = _OPENCODE_SIGN_IN_ID
+        return _OPENCODE_SIGN_IN_ID
 
     def _prepare_antigravity(self, selected):
         if selected in self._antigravity:
@@ -271,6 +302,9 @@ class RuntimeCredentials:
             config.update(binaryPath="/usr/local/bin/codex", setupMode="existing", homePath=f"/state/profiles/{sign_in_id}")
         elif provider == "claude":
             config.update(binaryPath="/usr/local/bin/claude", homePath=f"/state/profiles/{sign_in_id}")
+        elif provider == "opencode":
+            return {"driver": _T3_DRIVER[provider], "enabled": True,
+                    "binaryPath": "/usr/local/bin/opencode"}
         else:
             config["binaryPath"] = "/usr/local/bin/antigravity"
         return {"driver": _T3_DRIVER[provider], "enabled": True, "config": config}

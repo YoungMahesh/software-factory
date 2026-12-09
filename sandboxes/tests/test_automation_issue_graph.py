@@ -268,18 +268,18 @@ def test_refresh_replaces_only_after_success_and_reads_stay_offline(tmp_path):
     store.save_issue_graph(previous)
 
     assert (
-        service.issue_dependency_graph("widgets")["graph"].refreshed_at
+        service.issues_snapshot("widgets")["snapshot"].refreshed_at
         == previous.refreshed_at
     )
     assert github.reads == 0
 
-    refreshed = service.refresh_issue_dependency_graph("widgets")
-    assert refreshed["graph"].refreshed_at == current.refreshed_at
+    refreshed = service.refresh_issues("widgets")
+    assert refreshed["snapshot"].refreshed_at == current.refreshed_at
     assert (
-        service.issue_dependency_graph("acme/widgets")["graph"].refreshed_at
+        service.issues_snapshot("acme/widgets")["snapshot"].refreshed_at
         == current.refreshed_at
     )
-    assert github.tasks[0].id == "graph-read"
+    assert github.tasks[0].id == "issues-read"
 
 
 def test_failed_refresh_keeps_the_previous_graph_and_timestamp(tmp_path):
@@ -290,9 +290,9 @@ def test_failed_refresh_keeps_the_previous_graph_and_timestamp(tmp_path):
     store.save_issue_graph(previous)
 
     with pytest.raises(RuntimeError):
-        service.refresh_issue_dependency_graph("widgets")
+        service.refresh_issues("widgets")
 
-    saved = service.issue_dependency_graph("widgets")["graph"]
+    saved = service.issues_snapshot("widgets")["snapshot"]
     assert saved.refreshed_at == previous.refreshed_at
     assert [node.number for node in saved.nodes] == [1]
 

@@ -229,7 +229,7 @@ def test_implement_requires_repository_automation_settings(tmp_path):
     response = implement(client_for(service))
 
     assert response.status_code == 409
-    assert "Save automation settings" in response.json()["detail"]
+    assert "Save repository settings" in response.json()["detail"]
     assert store.automations.list_runs() == []
 
 
@@ -309,8 +309,10 @@ def test_implement_is_rejected_before_clarification_or_for_unknown_sessions(tmp_
     assert store.automations.list_runs() == []
 
 
-def test_inbox_eligibility_still_requires_ready_for_agent(tmp_path):
-    _remote, _work, _first, _handler, _calls, store, service, detail, _session = setup(
+def test_direct_inbox_run_is_retired_and_the_issue_page_is_the_only_path(tmp_path):
+    from sandbox.automations import create_router as create_automations_router
+
+    _remote, _work, _first, _handler, _calls, store, service, _detail, _session = setup(
         tmp_path
     )
     automation = AutomationService(
@@ -323,13 +325,18 @@ def test_inbox_eligibility_still_requires_ready_for_agent(tmp_path):
         model_catalog=lambda: MODELS,
         github=service.github,
     )
-
-    inbox = automation.run_automation_issue(
-        "widgets",
-        9,
-        detail.fingerprint,
+    app = FastAPI()
+    app.include_router(
+        create_automations_router(
+            lambda: automation, management_permission=lambda request: True
+        )
     )
-    assert inbox["status"] == "blocked"
+    client = TestClient(app)
+    retired = client.post(
+        "/api/automation-issues/run",
+        json={"repo": "widgets", "number": 9, "fingerprint": "old"},
+    )
+    assert retired.status_code == 404
     assert store.automations.list_runs() == []
 
     assert implement(client_for(service)).status_code == 200

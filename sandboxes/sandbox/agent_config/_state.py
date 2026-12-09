@@ -47,6 +47,47 @@ class AgentConfigStateMixin:
         self._db_put_singleton(conn, _KEY, result)
         return result
 
+    def _amend_opencode_catalog(self, conn, state: AgentConfigRecord):
+        """Add the OpenCode automation model to a Customized t3 section once.
+
+        A customized section never receives default upgrades by itself. This single
+        additive amendment makes the new Provider usable without replacing the
+        operator's driver order, favorites, or other model choices.
+        """
+        if state.opencode_model_added:
+            return state
+        existing = state.sections.get("t3")
+        if existing is None:
+            return state
+        content = existing.content if isinstance(existing.content, dict) else {}
+        models = list(content.get("models") or [])
+        defaults = load_default()
+        entry = next(
+            (
+                row
+                for row in defaults["t3"]["models"]
+                if row.get("provider") == "opencode"
+                and row.get("model") == "opencode-go/deepseek-v4.1-flash"
+            ),
+            None,
+        )
+        if entry is None or any(
+            row.get("provider") == entry["provider"]
+            and row.get("model") == entry["model"]
+            for row in models
+            if isinstance(row, dict)
+        ):
+            return state
+        amended = {**content, "models": [*models, entry]}
+        try:
+            parsed = validate_document({**defaults, "t3": amended})["t3"]
+        except ValueError:
+            return state
+        state.sections["t3"] = existing.model_copy(update={"content": parsed})
+        state.opencode_model_added = True
+        self._db_put_singleton(conn, _KEY, state)
+        return state
+
     def get_agent_config(self):
         defaults = load_default()
         with self._tx(read_only=True) as conn:
@@ -54,6 +95,9 @@ class AgentConfigStateMixin:
         if state is None:
             with self._tx() as conn:
                 state = self._ensure_agent_config(conn)
+        elif "t3" in state.sections:
+            with self._tx() as conn:
+                state = self._amend_opencode_catalog(conn, state)
         effective, statuses = resolve(defaults, state.model_dump(mode="json")["sections"])
         normalized = normalize_legacy_writing_model(effective["writing_model"], effective["models"]["writing"])
         if normalized != effective["writing_model"]:
@@ -88,7 +132,11 @@ class AgentConfigStateMixin:
                     records.pop(name, None)
                 else:
                     records[name] = record
-            state = AgentConfigRecord(migrated=True, sections=records)
+            state = AgentConfigRecord(
+                migrated=True,
+                opencode_model_added=state.opencode_model_added,
+                sections=records,
+            )
             self._db_put_singleton(conn, _KEY, state)
         return self.get_agent_config()
 

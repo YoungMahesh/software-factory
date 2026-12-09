@@ -133,19 +133,21 @@ function EvidenceList({ evidence }: { evidence: VerificationEvidence[] }) {
 
 function errorHeading(session: VerificationSession) {
   if (session.failure_stage === "preparation") return "Preparation failed";
-  if (session.state === "failed") return "Verification failed";
+  if (session.state === "failed") return "Review failed";
   if (session.state === "needs_decision") return "Decision needed";
   if (session.state === "quota_blocked") return "Quota blocked";
-  if (session.state === "cancelled") return "Verification cancelled";
-  return "Verification error";
+  if (session.state === "cancelled") return "Review cancelled";
+  return "Review error";
 }
 
 export default function IssueVerificationPanel({
   repo,
   number,
+  preferred = null,
 }: {
   repo: string;
   number: number;
+  preferred?: AutomationSelection | null;
 }) {
   const workspace = useIssueWorkspace();
   const automations = useAutomations();
@@ -162,7 +164,7 @@ export default function IssueVerificationPanel({
   const signIns = automations.signIns;
   const canStart = !isVerificationActive(session);
   const activeRound = currentRound(session);
-  const selection = selected ?? defaultSelection(models, signIns);
+  const selection = selected ?? session?.model ?? preferred ?? defaultSelection(models, signIns);
   const choice = selection
     ? models.find(
         (model) =>
@@ -188,7 +190,7 @@ export default function IssueVerificationPanel({
         <div>
           <h2 className="flex items-center gap-2 font-semibold">
             <SearchCheck className="h-4 w-4" />
-            Verify Issue
+            Review issue
           </h2>
           <p className="mt-1 text-xs text-muted">
             Analysis only: no GitHub edit, pull request, or implementation starts.
@@ -221,7 +223,7 @@ export default function IssueVerificationPanel({
           <label className="space-y-1 text-xs text-muted">
             Provider
             <select
-              aria-label="Verification Provider"
+              aria-label="Review Provider"
               className={select}
               value={selection?.provider ?? ""}
               onChange={(event) => {
@@ -246,7 +248,7 @@ export default function IssueVerificationPanel({
           <label className="space-y-1 text-xs text-muted">
             Sign-in
             <select
-              aria-label="Verification Sign-in"
+              aria-label="Review Sign-in"
               className={select}
               value={selection?.sign_in_id ?? ""}
               onChange={(event) =>
@@ -266,7 +268,7 @@ export default function IssueVerificationPanel({
           <label className="space-y-1 text-xs text-muted">
             Model
             <select
-              aria-label="Verification model"
+              aria-label="Review model"
               className={select}
               value={selection?.model ?? ""}
               onChange={(event) =>
@@ -293,7 +295,7 @@ export default function IssueVerificationPanel({
           <label className="space-y-1 text-xs text-muted">
             {choice ? OPTION_LABELS[choice.option_key] ?? "Reasoning" : "Reasoning"}
             <select
-              aria-label="Verification reasoning"
+              aria-label="Review reasoning"
               className={select}
               value={reasoningValue}
               disabled={!choice}
@@ -337,7 +339,7 @@ export default function IssueVerificationPanel({
               ? "Starting…"
               : session
                 ? "Verify again"
-                : "Verify Issue"}
+                : "Review issue"}
           </button>
           {!selection && (
             <span className="text-xs text-muted">
@@ -375,7 +377,7 @@ export default function IssueVerificationPanel({
               {session.model.model}
             </span>
             {session.verified_at && (
-              <span>Verification completed {timestamp(session.verified_at)}</span>
+              <span>Review completed {timestamp(session.verified_at)}</span>
             )}
           </div>
 

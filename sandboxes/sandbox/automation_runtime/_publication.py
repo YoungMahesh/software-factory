@@ -138,9 +138,18 @@ def finalize_completion_comment(
 
 
 def _required_checks(task, run, final):
-    """Return the host-owned checks and whether they came from repository settings."""
+    """Return the effective checks and whether they came from repository settings.
+
+    A declared required check is repository-owned on every path, so a Saved task
+    inherits the shared configuration and an agent's own command list cannot
+    bypass it. An Issue-page run with no declaration is blocked; a Saved task
+    with no declaration keeps the agent-reported verification commands.
+    """
+    declared = [list(argv) for argv in getattr(task, "required_checks", []) or []]
+    if declared:
+        return declared, True
     if issue_page_run(run):
-        return [list(argv) for argv in getattr(task, "required_checks", []) or []], True
+        return [], True
     commands = final.get("verification_commands") or []
     return commands, False
 

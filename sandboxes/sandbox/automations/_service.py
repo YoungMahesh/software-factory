@@ -11,11 +11,14 @@ from ._models import (
     ACTIVE_STATUS_ORDER,
     ModelSelection,
     Readiness,
+    RepositorySettings,
+    RepositorySettingsUpdate,
     Run,
     Task,
     TaskCreate,
     TaskUpdate,
     now_iso,
+    repository_settings_from_task,
     resolve_catalog_repository,
 )
 from ._resume import resume_run
@@ -89,142 +92,91 @@ class AutomationService:
 
     def repository_settings(self, raw: str) -> dict:
         repo, _ = self.catalog_repository(raw)
-        task = self.store.repository_task(repo)
-        return {"repo": repo, "task": task, "timezone": AUTOMATION_TIMEZONE}
+        return {
+            "repo": repo,
+            "settings": self.store.repository_settings(repo),
+            "timezone": AUTOMATION_TIMEZONE,
+        }
 
-    def save_repository_settings(self, payload: TaskCreate) -> dict:
-        data = self._fields(payload)
-        current = self.store.repository_task(data["repo"])
-        task = Task(id=current.id if current else uuid.uuid4().hex, **data)
-        saved = self.store.save_repository_task(task)
-        return {"repo": saved.repo, "task": saved}
-
-    def list_automation_issues(self, raw_repo: str, cursor: str | None = None) -> dict:
-        repo, branch = self.catalog_repository(raw_repo)
-        if self.github is None:
-            raise ValueError("GitHub issue access is not configured")
-        task = self.store.repository_task(repo) or Task(
-            id="inbox-read", name="Issue inbox", repo=repo, branch=branch
+    def save_repository_settings(self, payload: RepositorySettingsUpdate) -> dict:
+        repo, default_branch = self.catalog_repository(payload.repo)
+        current = self.store.repository_settings(repo)
+        data = payload.model_dump(exclude={"repo"})
+        data["repo"] = repo
+        data["branch"] = data.get("branch") or default_branch
+        candidate = RepositorySettings(
+            **data, revision=current.revision if current else 1
         )
-        page = self.github.list_ready_issues(task, cursor)
-        for issue in page["issues"]:
-            run, _proposal = self.store.issue_run_state(repo, issue.number)
-            if run:
-                issue.status, issue.run_id, issue.pr_url = (
-                    run.status,
-                    run.id,
-                    run.pr_url,
-                )
-        return {"repo": repo, **page}
+        self._validate_repository_settings(candidate)
+        saved = self.store.save_repository_settings(candidate)
+        return {"repo": repo, "settings": saved, "timezone": AUTOMATION_TIMEZONE}
 
-    def issue_dependency_graph(self, raw_repo: str) -> dict:
-        """Read the retained graph; this never contacts GitHub."""
-        repo, _ = self.catalog_repository(raw_repo)
-        return {"repo": repo, "graph": self.store.get_issue_graph(repo)}
-
-    def refresh_issue_dependency_graph(self, raw_repo: str) -> dict:
-        """Fetch a complete graph before replacing the saved snapshot."""
-        repo, branch = self.catalog_repository(raw_repo)
-        if self.github is None:
-            raise ValueError("GitHub issue access is not configured")
-        task = self.store.repository_task(repo) or Task(
-            id="graph-read", name="Issue dependency graph", repo=repo, branch=branch
-        )
-        graph = self.github.issue_dependency_graph(task)
-        self.store.save_issue_graph(graph)
-        return {"repo": repo, "graph": graph}
-
-    def run_automation_issue(
-        self, raw_repo: str, number: int, fingerprint: str
-    ) -> dict:
-        repo, _ = self.catalog_repository(raw_repo)
+    def check_repository_settings(self, raw: str) -> dict:
+        repo, _ = self.catalog_repository(raw)
         task = self.store.repository_task(repo)
         if task is None:
-            raise ValueError(
-                "Save automation settings for this repository before running an issue"
-            )
-        self._validate_actionable(task)
+            raise ValueError("Save repository settings before checking the runtime")
+        checked = self.check(task.id)
+        return {
+            "repo": repo,
+            "settings": repository_settings_from_task(checked),
+            "timezone": AUTOMATION_TIMEZONE,
+        }
+
+    def issues_snapshot(self, raw_repo: str) -> dict:
+        """Read the one retained repository snapshot; this never contacts GitHub."""
+        repo, _ = self.catalog_repository(raw_repo)
+        return {"repo": repo, "snapshot": self.store.get_issue_graph(repo)}
+
+    def refresh_issues(self, raw_repo: str) -> dict:
+        """Fetch one complete List-and-Dependencies snapshot before replacing it."""
+        repo, branch = self.catalog_repository(raw_repo)
         if self.github is None:
             raise ValueError("GitHub issue access is not configured")
-        issue = self.github.issue_snapshot(task, number)
-        if issue.status != "ready":
-            return {
-                "status": "blocked",
-                "issue": issue,
-                "run": None,
-                "detail": "Issue is closed, missing ready-for-agent, has unresolved blockers, or its blockers could not be verified",
-            }
-        existing, _proposal = self.store.issue_run_state(repo, number)
-        if existing:
-            issue.status, issue.run_id, issue.pr_url = (
-                existing.status,
-                existing.id,
-                existing.pr_url,
-            )
-            return {
-                "status": "existing",
-                "issue": issue,
-                "run": existing,
-                "detail": "An automation run already exists for this issue",
-            }
-        try:
-            guarded = self.github.open_pr_guard(task, issue=issue)
-        except Exception:
-            issue.status = "blocked"
-            return {
-                "status": "blocked",
-                "issue": issue,
-                "run": None,
-                "detail": "Could not verify whether an automation pull request is already open",
-            }
-        if guarded:
-            issue.status = (
-                "needs_verification" if guarded == "needs_verification" else "pr_open"
-            )
-            issue.pr_url = None if guarded == "needs_verification" else guarded
-            detail = (
-                "Could not reconcile the existing automation pull request"
-                if guarded == "needs_verification"
-                else "An automation pull request is already open for this issue"
-            )
-            return {"status": "existing", "issue": issue, "run": None, "detail": detail}
-        if fingerprint != issue.fingerprint:
-            return {
-                "status": "review_required",
-                "issue": issue,
-                "run": None,
-                "detail": "Issue specification changed; review the updated title, body, and labels before running",
-            }
-        run, existing, proposal = self.store.claim_issue_run(task, issue)
-        if existing:
-            issue.status, issue.run_id, issue.pr_url = (
-                existing.status,
-                existing.id,
-                existing.pr_url,
-            )
-            return {
-                "status": "existing",
-                "issue": issue,
-                "run": existing,
-                "detail": "An automation run already exists for this issue",
-            }
-        if proposal:
-            issue.status, issue.pr_url = "pr_open", proposal["pr_url"]
-            return {
-                "status": "existing",
-                "issue": issue,
-                "run": None,
-                "detail": "An automation pull request was recorded while this run was being checked",
-            }
-        issue.status, issue.run_id = "queued", run.id
-        return {"status": "queued", "issue": issue, "run": run, "detail": None}
+        task = self.store.repository_task(repo) or Task(
+            id="issues-read", name="Issues", repo=repo, branch=branch
+        )
+        snapshot = self.github.issue_dependency_graph(task)
+        self.store.save_issue_graph(snapshot)
+        return {"repo": repo, "snapshot": snapshot}
 
     def _fields(self, payload: TaskCreate | TaskUpdate) -> dict:
         data = payload.model_dump(exclude={"expected_revision"})
         repo, default_branch = self.catalog_repository(data["repo"])
         data["repo"] = repo
-        data["branch"] = data.get("branch") or default_branch
+        shared = self.store.repository_settings(repo)
+        if shared is not None:
+            # Saved tasks reuse the repository configuration unless they override it.
+            data["branch"] = data.get("branch") or shared.branch or default_branch
+            if not data.get("models"):
+                data["models"] = [item.model_dump() for item in shared.models]
+            if data.get("orchestrator") is None and data.get("subagent") is None:
+                data["orchestrator"] = (
+                    shared.orchestrator.model_dump()
+                    if shared.orchestrator is not None
+                    else None
+                )
+                data["subagent"] = (
+                    shared.subagent.model_dump()
+                    if shared.subagent is not None
+                    else None
+                )
+            if not data.get("dockerfile"):
+                data["dockerfile"] = shared.dockerfile
+            if not data.get("required_tools"):
+                data["required_tools"] = [
+                    item.model_dump() for item in shared.required_tools
+                ]
+            if not data.get("required_checks"):
+                data["required_checks"] = shared.required_checks
+        else:
+            data["branch"] = data.get("branch") or default_branch
         files = data.get("files", {})
+        if data.get("issue_labels"):
+            raise ValueError(
+                "Issue-label task workflows are retired; review and implement Issues "
+                "from the Issues page"
+            )
         _validate_sandbox_references(data.get("skill", ""), files)
         _validate_sandbox_references(data.get("prompt", ""), files)
         return data
@@ -368,6 +320,25 @@ class AutomationService:
             if selection is not None:
                 self._validate_selection(selection, label=label)
 
+    def _validate_repository_settings(self, settings: RepositorySettings) -> None:
+        if not settings.models or any(
+            not model.model.strip() or not model.sign_in_id.strip()
+            for model in settings.models
+        ):
+            raise ValueError(
+                "Save at least one Provider/model selection with a verified Sign-in "
+                "for this repository"
+            )
+        for model in settings.models:
+            self._validate_selection(model)
+        orchestrator, subagent = role_pair(None, None, task=settings)
+        for label, selection in (
+            ("Orchestrator Model", orchestrator),
+            ("Subagent Model", subagent),
+        ):
+            if selection is not None:
+                self._validate_selection(selection, label=label)
+
     def _validate_selection(
         self, selection: ModelSelection, *, label: str | None = None
     ) -> None:
@@ -425,7 +396,9 @@ class AutomationService:
     def canvas(self, run_id: str) -> dict:
         """Run plus task metadata for the dashboard orchestration canvas."""
         run = self.get_run(run_id)
-        task = self.get(run.task_id)
+        task = self.store.get_task(run.task_id) or self.store.get_run_snapshot(run.id)
+        if task is None:
+            raise KeyError(run.task_id)
         return {"run": run.model_dump(), "task": task.model_dump()}
 
     def _run(self, run_id: str) -> Run:

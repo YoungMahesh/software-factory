@@ -40,6 +40,13 @@ MODELS = [
         "options": ["low", "high"],
         "default_option": "high",
     },
+    {
+        "provider": "opencode",
+        "model": "opencode-go/deepseek-v4.1-flash",
+        "option_key": "variant",
+        "options": ["low", "high", "max"],
+        "default_option": "high",
+    },
 ]
 MODEL = {
     "provider": "codex",
@@ -96,7 +103,10 @@ def service_for(tmp_path, handler, *, sign_in_ready=None, store=None, catalog=CA
         store=store or IssueWorkspaceStore(tmp_path / "factory.db"),
         model_catalog=lambda: MODELS,
         sign_in_ready=sign_in_ready
-        or (lambda provider, sign_in: sign_in == "sign-in-1"),
+        or (
+            lambda provider, sign_in: sign_in == "sign-in-1"
+            or (provider == "opencode" and sign_in == "opencode")
+        ),
     )
 
 
@@ -312,3 +322,26 @@ def test_route_reports_preparation_failure_and_model_pause_without_external_read
     assert paused.status_code == 200
     assert paused.json()["state"] == "needs_decision"
     assert "choose another Sign-in" in paused.json()["error"]
+
+
+def test_review_accepts_opencode_go_with_a_supported_variant(tmp_path):
+    handler, _calls = handler_for()
+    client = client_for(service_for(tmp_path, handler))
+
+    response = start(
+        client,
+        model={
+            "provider": "opencode",
+            "sign_in_id": "opencode",
+            "model": "opencode-go/deepseek-v4.1-flash",
+            "options": {"variant": "high"},
+        },
+    )
+
+    assert response.status_code == 200
+    assert response.json()["model"] == {
+        "provider": "opencode",
+        "sign_in_id": "opencode",
+        "model": "opencode-go/deepseek-v4.1-flash",
+        "options": {"variant": "high"},
+    }

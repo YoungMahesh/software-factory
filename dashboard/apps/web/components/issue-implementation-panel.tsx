@@ -10,7 +10,7 @@ import {
   RefreshCw,
   ShieldCheck,
 } from "lucide-react";
-import { useAutomations, useIssueWorkspace } from "@/hooks/use-dashboard";
+import { useAutomationInbox, useAutomations, useIssueWorkspace } from "@/hooks/use-dashboard";
 import {
   AUTOMATION_PROVIDERS,
   OPTION_LABELS,
@@ -221,10 +221,15 @@ export function ImplementationForm({
   ) => void;
 }) {
   const automations = useAutomations();
+  const inbox = useAutomationInbox();
+  const savedSubagent = inbox.settings?.subagent ?? null;
   const [orchestrator, setOrchestrator] = useState<AutomationSelection | null>(
     session.model ?? null,
   );
-  const [subagent, setSubagent] = useState<AutomationSelection | null>(null);
+  const [subagentChoice, setSubagent] = useState<AutomationSelection | null>(
+    null,
+  );
+  const subagent = subagentChoice ?? savedSubagent;
   const [brief, setBrief] = useState("");
   const ready = implementationReady(
     orchestrator,
@@ -244,8 +249,9 @@ export function ImplementationForm({
       }}
     >
       <p className="text-sm text-muted">
-        Both roles are required. The verification model prefills the orchestrator and
-        remains editable.
+        Both roles are required. The reviewed Issue model prefills the orchestrator,
+        and the repository settings prefill the subagent when one is saved. Both
+        remain editable, and a selected model is never substituted silently.
       </p>
       <ImplementationModelPicker
         role="orchestrator"
