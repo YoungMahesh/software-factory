@@ -125,6 +125,12 @@ opencode:
       opencode-go:
         env: ["{env:OPENCODE_GO_API_KEY}"]
     formatter:
+      # The repository does not use a Python formatter. Disable the built-ins so an
+      # agent write/edit cannot rewrite whole modules to a formatter default.
+      ruff:
+        disabled: true
+      uv:
+        disabled: true
       prettier:
         disabled: false
         extensions: [.ts, .tsx, .js, .jsx, .json, .css, .md]
