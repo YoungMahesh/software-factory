@@ -30,7 +30,14 @@ class MemoryConfig:
         item = self.files.get(path)
         return StoredFile(path=path, sha=item[0], content=item[1]) if item else None
 
-    def write(self, path: str, content: bytes, message: str, *, expected_sha: str | None = None) -> StoredFile:
+    def write(
+        self,
+        path: str,
+        content: bytes,
+        message: str,
+        *,
+        expected_sha: str | None = None,
+    ) -> StoredFile:
         del message, expected_sha
         self.seq += 1
         sha = f"s-{self.seq}"
@@ -44,7 +51,7 @@ class MemoryConfig:
         for full in sorted(self.files):
             if not full.startswith(prefix):
                 continue
-            rest = full[len(prefix):]
+            rest = full[len(prefix) :]
             name = rest.split("/", 1)[0]
             if name in seen:
                 continue
@@ -105,10 +112,22 @@ def _setup(monkeypatch):
     monkeypatch.setenv("WEB_UI_USERNAME", "admin")
     monkeypatch.setenv("WEB_UI_PASSWORD", "test-pass")
     monkeypatch.setattr(project_routes, "_store", lambda: manifests)
-    monkeypatch.setattr(project_routes, "_contexts", lambda: ("example-org", "gh-secret", manifests, decisions))
-    monkeypatch.setattr(project_routes, "probe_provision_readiness", lambda: {"ready": True, "missing": []})
+    monkeypatch.setattr(
+        project_routes,
+        "_contexts",
+        lambda: ("example-org", "gh-secret", manifests, decisions),
+    )
+    monkeypatch.setattr(
+        project_routes,
+        "probe_provision_readiness",
+        lambda: {"ready": True, "missing": []},
+    )
     monkeypatch.setattr(apps_routes, "get_coordinator", lambda: coordinator)
-    monkeypatch.setattr(apps_routes, "_dispatch_launch", lambda req_id, coord: coordinator.dispatched.append(req_id))
+    monkeypatch.setattr(
+        apps_routes,
+        "_dispatch_launch",
+        lambda req_id, coord: coordinator.dispatched.append(req_id),
+    )
     return TestClient(sandbox_web.app), cfg, manifests, decisions, coordinator
 
 
@@ -120,7 +139,11 @@ def test_connect_detail_and_wrong_org_validation(monkeypatch) -> None:
         lambda owner, repo, token: RemoteProjectRevision(default_branch="main", commit_sha="a" * 40),
     )
 
-    bad_org = client.post("/api/projects/connect", auth=("admin", "test-pass"), json={"repo": "other-org/example-service"})
+    bad_org = client.post(
+        "/api/projects/connect",
+        auth=("admin", "test-pass"),
+        json={"repo": "other-org/example-service"},
+    )
     assert bad_org.status_code == 400
 
     connected = client.post(
@@ -172,29 +195,38 @@ def test_detect_preview_create_provision_and_launch_integration(monkeypatch, tmp
     assert db_svc["files"] == ["src/db.ts"]
     assert any(item["library"] == "mongoose" for item in det["unrecognized_libraries"])
 
-    # Auth requires at least one SIGNUP_ALLOWLIST email.
+    # Auth is open by default; an allowlist is optional.
     no_email = client.post(
         "/api/projects/example-service/decisions/preview",
         auth=("admin", "test-pass"),
         json={"features": ["auth"], "signup_emails": []},
     )
-    assert no_email.status_code == 400
+    assert no_email.status_code == 200
+    assert "Sign-up is open to any email" in no_email.json()["exact_text"]
 
     preview_resp = client.post(
         "/api/projects/example-service/decisions/preview",
         auth=("admin", "test-pass"),
-        json={"features": ["auth"], "signup_emails": ["operator@example.com"], "detection": det},
+        json={
+            "features": ["auth"],
+            "signup_emails": ["operator@example.com"],
+            "detection": det,
+        },
     )
     assert preview_resp.status_code == 200
     pv = preview_resp.json()
     assert pv["all_features"] == ["web", "database", "auth"]
     assert pv["sha256"] == hashlib.sha256(pv["exact_text"].encode("utf-8")).hexdigest()
-    assert "Auth allowlist (operator@example.com)" in pv["exact_text"]
+    assert "Auth sign-up (operator@example.com)" in pv["exact_text"]
 
     dec_resp = client.post(
         "/api/projects/example-service/decisions",
         auth=("admin", "test-pass"),
-        json={"features": ["auth"], "signup_emails": ["operator@example.com"], "detection": det},
+        json={
+            "features": ["auth"],
+            "signup_emails": ["operator@example.com"],
+            "detection": det,
+        },
     )
     assert dec_resp.status_code == 201
     dec = dec_resp.json()
@@ -223,11 +255,20 @@ def test_detect_preview_create_provision_and_launch_integration(monkeypatch, tmp
             resource_plane_project=repo,
             resources=(
                 ResourceOutcome(feature="database", kind="postgres", name=f"{repo}-db", created=True),
-                ResourceOutcome(feature="auth", kind="auth", name="SIGNUP_ALLOWLIST", created=False),
+                ResourceOutcome(
+                    feature="auth",
+                    kind="auth",
+                    name="sign-up open by default",
+                    created=False,
+                ),
             ),
             merge=MergeResult(
-                values={"DATABASE_URL": "secret://val", "SIGNUP_ALLOWLIST": "operator@example.com"},
-                added=("DATABASE_URL", "SIGNUP_ALLOWLIST"),
+                values={
+                    "DATABASE_URL": "secret://val",
+                    "SIGNUP_OPEN": "true",
+                    "SIGNUP_ALLOWLIST": "operator@example.com",
+                },
+                added=("DATABASE_URL", "SIGNUP_OPEN", "SIGNUP_ALLOWLIST"),
                 kept=(),
                 replaced=(),
             ),
@@ -242,7 +283,7 @@ def test_detect_preview_create_provision_and_launch_integration(monkeypatch, tmp
     )
     assert prov_resp.status_code == 200
     prov = prov_resp.json()
-    assert prov["added_keys"] == ["DATABASE_URL", "SIGNUP_ALLOWLIST"]
+    assert prov["added_keys"] == ["DATABASE_URL", "SIGNUP_OPEN", "SIGNUP_ALLOWLIST"]
     assert "secret://val" not in prov_resp.text
 
     launch_resp = client.post(

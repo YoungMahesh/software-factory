@@ -46,7 +46,13 @@ def apply_root_package_tokens(project_dir: Path, project_name: str, mobile_app: 
 
 
 def apply_web_app(
-    template_dir: Path, project_dir: Path, *, app_name: str, packages: dict[str, str], db: bool, auth: bool,
+    template_dir: Path,
+    project_dir: Path,
+    *,
+    app_name: str,
+    packages: dict[str, str],
+    db: bool,
+    auth: bool,
 ) -> None:
     """Writes the web app's dependency lines, the database and auth glue files, and the environment files.
 
@@ -93,7 +99,12 @@ def apply_web_app(
         copy_tree(template_dir / "apps" / "web" / "glue-auth", web_dir)
         web_pkg["dependencies"]["better-auth"] = "^1.7.3"
         auth_secret = secrets.token_urlsafe(32)
-        allowlist = "# Comma-separated emails that may sign up; empty closes sign-up (ADR 0139)\nSIGNUP_ALLOWLIST=\n"
+        allowlist = (
+            "# Open sign-up for any email in local development. Before exposing this app publicly,\n"
+            "# set SIGNUP_OPEN=false and list the allowed emails in SIGNUP_ALLOWLIST (ADR 0139).\n"
+            "SIGNUP_OPEN=true\n"
+            "SIGNUP_ALLOWLIST=\n"
+        )
         env_example += f"\n# Better Auth Secret\nBETTER_AUTH_SECRET=replace-with-32-char-random-secret\n{allowlist}"
         env_runtime += f"\n# Better Auth Secret\nBETTER_AUTH_SECRET={auth_secret}\n{allowlist}"
 
@@ -109,11 +120,13 @@ def apply_web_app(
         pass
 
 
-def apply_mobile_packages(project_dir: Path, packages: dict[str, str]) -> None:
-    """Points the mobile client at the factory's styling and web packages (it needs the preset and the types)."""
+def apply_mobile_packages(project_dir: Path, packages: dict[str, str], *, auth: bool) -> None:
+    """Points the mobile client at the factory's packages and adds auth storage in the same write."""
     mobile_pkg_path = project_dir / "apps" / "mobile" / "package.json"
     mobile_pkg = json.loads(mobile_pkg_path.read_text(encoding="utf-8"))
     for alias in ("@repo/styling", "@repo/web"):
         mobile_pkg["dependencies"][alias] = packages[alias]
+    if auth:
+        mobile_pkg["dependencies"]["expo-secure-store"] = "~58.0.2"
     mobile_pkg["dependencies"] = _sorted(mobile_pkg["dependencies"])
     _write_json(mobile_pkg_path, mobile_pkg)

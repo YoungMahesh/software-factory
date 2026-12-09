@@ -1,9 +1,11 @@
 """``projects provision``: create a Factory Project's Resource Plane resources and record their Staging Credentials.
 
-ADR 0138 step 3, ADR 0136 and ADR 0139. Resources are created through the same internals as ``create-db`` and
-``create-s3``. Their credentials go only to ``env/<repo>/staging.env`` in the Central Config Store, written
-conditionally, and never to a local ``.env``. A second run returns the existing resources and leaves existing
-``staging.env`` values unchanged unless asked. No value appears in the report or in an error message.
+ADR 0138 step 3, ADR 0136, ADR 0139 and ADR 0178. Resources are created through the same internals as
+``create-db`` and ``create-s3``. Their credentials go only to ``env/<repo>/staging.env`` in the Central Config
+Store, written conditionally, and never to a local ``.env``. New auth provisioning writes ``SIGNUP_OPEN=true``;
+an existing setting is preserved until ``--signup-open`` or ``--no-signup-open`` asks to change it. A second run
+returns the existing resources and leaves existing ``staging.env`` values unchanged unless asked. No value appears
+in the report or in an error message.
 """
 
 from __future__ import annotations
@@ -35,6 +37,7 @@ from sandbox.staging_env import (
 PROVISIONABLE_FEATURES = ("database", "object-storage", "auth")
 AUTH_SECRET_KEY = "BETTER_AUTH_SECRET"
 ALLOWLIST_KEY = "SIGNUP_ALLOWLIST"
+SIGNUP_OPEN_KEY = "SIGNUP_OPEN"
 _DATABASE_NAME = re.compile(r"^[a-z_][a-z0-9_]{0,62}$")
 _EMAIL = re.compile(r"^[^@\s,;'\"]+@[^@\s,;'\"]+\.[^@\s,;'\"]+$")
 _MIN_SECRET_VALUE = 6
@@ -100,10 +103,6 @@ def _plan_features(features: Iterable[str], signup_emails: list[str]) -> list[st
             f"Cannot provision {', '.join(repr(f) for f in unsupported) or 'nothing'}; "
             f"provision supports: {', '.join(PROVISIONABLE_FEATURES)}."
         )
-    if "auth" in requested and not signup_emails:
-        raise ProvisionError(
-            "Provisioning auth needs at least one --signup-email: sign-up is closed when the allowlist is empty (ADR 0139)."
-        )
     if "auth" not in requested and signup_emails:
         raise ProvisionError("--signup-email applies only to the auth feature.")
     return [f for f in PROVISIONABLE_FEATURES if f in requested]
@@ -128,6 +127,7 @@ def provision_project(
     owner: str,
     token: str,
     signup_emails: Iterable[str] = (),
+    signup_open: bool | None = None,
     overwrite: bool = False,
     rotate_auth_secret: bool = False,
     age_key: str | None = None,
@@ -186,6 +186,10 @@ def provision_project(
                 outcomes.append(ResourceOutcome(feature, "bucket", s3.bucket_name, not s3.already_existed))
             else:
                 desired[ALLOWLIST_KEY] = ",".join(emails)
+                if signup_open is not None:
+                    desired[SIGNUP_OPEN_KEY] = "true" if signup_open else "false"
+                elif SIGNUP_OPEN_KEY not in current.values:
+                    desired[SIGNUP_OPEN_KEY] = "true"
                 if rotate_auth_secret or AUTH_SECRET_KEY not in current.values:
                     desired[AUTH_SECRET_KEY] = new_secret()
                     known_secrets.append(desired[AUTH_SECRET_KEY])
@@ -198,13 +202,21 @@ def provision_project(
         ) from None
 
     overwrite_keys = frozenset(k for k in desired if overwrite and k != AUTH_SECRET_KEY)
+    if signup_open is not None:
+        overwrite_keys |= {SIGNUP_OPEN_KEY}
     if rotate_auth_secret:
         overwrite_keys |= {AUTH_SECRET_KEY}
     merge = merge_staging_values(current.values, desired, overwrite=overwrite_keys)
     if merge.changed:
         try:
-            write_staging_env(store, repo, merge.values, expected_sha=current.sha,
-                              age_key=staging_key, encrypt=encrypt)
+            write_staging_env(
+                store,
+                repo,
+                merge.values,
+                expected_sha=current.sha,
+                age_key=staging_key,
+                encrypt=encrypt,
+            )
         except StagingEnvError as exc:
             raise ProvisionError(
                 f"{exc} The resources exist; running provision again is safe and writes {STAGING_ENV_NAME}."

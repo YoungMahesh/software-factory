@@ -49,3 +49,7 @@ Decision 7 kept the refusal of `projects verify` in every sandbox, while [ADR 01
 - A running sandbox and a snapshot keep the environment they were launched with, so a factory-repository sandbox launched before this change must be relaunched to carry the mark.
 - `compare decide|file` keep their refusal in every sandbox.
 - The credentials map now lists factory-repository sandboxes as holders of the Factory Host SSH settings and the pinned host key, which is what this ADR and ADR 0154 already assume of those sandboxes.
+
+## Amendment (2026-12-09): the `--cloud` shorthand is removed
+
+Decision 3's `create-app --cloud` shorthand is removed. `create-app` still calls Provisioning through the explicit `--provision-db` and `--provision-s3` flags, and `--deploy` requires `--github`. The provisioning boundary is unchanged: Staging Credentials are written only to `staging.env`. New auth provisioning writes `SIGNUP_OPEN=true` by default under [ADR 0178](0178-staging-sign-up-is-open-by-default.md); an existing setting is preserved until `--signup-open` or `--no-signup-open` changes it, and `--no-signup-open` restores allowlist-only sign-up.

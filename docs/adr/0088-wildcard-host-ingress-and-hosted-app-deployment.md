@@ -52,7 +52,7 @@ Deploying scaffolded applications live to the internet on the Resource Plane VPS
 The operator removed the local-folder mode of `deploy-app` (decision 5), the mode that tars a directory and uses its own `.env`, because it wasted time and does not fit a Factory Project. It never read `staging.env` ([ADR 0136](0136-staging-credentials-are-delivered-only-to-the-staging-environment.md)), and since [ADR 0153](0153-provisioning-has-one-path-and-staging-credentials-have-one-home.md) a project's `.env` holds only Local Environment values, so a deploy of a Factory Project from a folder built the image and then failed at the database migration.
 
 - `deploy-app` deploys from GitHub only (`--repo` and `--branch`) and no longer accepts a directory.
-- `create-app --deploy` deploys only a repository that was pushed (`--github` or `--cloud`) and fails with a clear message otherwise.
+- `create-app --deploy` deploys only a repository that was pushed with `--github` and fails with a clear message otherwise. The `--cloud` shorthand was removed on 2026-12-09; pass the explicit flags.
 - Rolling back means deploying an earlier branch; there is no local checkout to redeploy.
 - A host directory that the removed mode created has no `.git`. The next GitHub deploy adopts it when the ownership record, or the container's compose labels, prove it belongs to the same app: the repository is cloned beside it, `.env` and `.certs/` are carried over, and the old directory is kept as `<dir>.before-git-adoption` (never deleted; the operator removes it once the app is healthy). A non-git directory without that proof is refused untouched.
 

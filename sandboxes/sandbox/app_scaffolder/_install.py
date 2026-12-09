@@ -46,8 +46,10 @@ def _failure_message(project_dir: Path) -> str:
 def install_and_sync(project_dir: Path, registry: FeatureRegistry) -> InstallOutcome:
     """Runs `pnpm install` (which writes the lockfile) and then the payload sync against the installed packages."""
     if not shutil.which("pnpm"):
-        return InstallOutcome(message=f"pnpm was not found on PATH; install it and run `pnpm install` in {project_dir}.")
-    result = subprocess.run(["pnpm", "install"], cwd=str(project_dir), check=False)
+        return InstallOutcome(
+            message=f"pnpm was not found on PATH; install it and run `pnpm install` in {project_dir}."
+        )
+    result = subprocess.run(["pnpm", "install", "--prefer-offline"], cwd=str(project_dir), check=False)
     if result.returncode != 0:
         return InstallOutcome(message=_failure_message(project_dir))
 

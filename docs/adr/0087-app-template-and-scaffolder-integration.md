@@ -41,3 +41,7 @@ New web and mobile applications in the factory were previously scaffolded from a
 - **One-Command Cloud App Creation**: Developers and agents can go from zero to a pushed GitHub repository, provisioned PostgreSQL DB, encrypted `env-store` secrets, and live T3 Code sandbox in a single `create-app my-app --cloud` invocation, or scaffold locally inside any Standalone Sandbox with `create-app .`.
 - **Zero Custom-Skill Leakage**: Custom skills added to `software-factory` remain isolated from generated apps while keeping Matt Pocock skills deduplicated in git.
 - **Standalone Repo Retirement**: `software-factory` becomes the canonical source of truth for the App Template, enabling `sFactory0/base-template` to be retired.
+
+## Amendment (2026-12-09): `--cloud` and the launch flags are removed
+
+The `--cloud` shorthand is removed. `create-app` requires the explicit `--github`, `--provision-db`, `--provision-s3` and `--deploy` flags, and `--github` is the only way to connect the generated repository to the Central Config Store. `--launch`, `--vm` and `--profile` are removed from `create-app` as well: the scaffolder materializes a workspace and never launches a sandbox. Development environments are created by the Builder or by an existing sandbox launch, and `create-project` runs in that environment. The one-command cloud outcome remains available by passing the explicit flags together.

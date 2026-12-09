@@ -265,6 +265,7 @@ nav:
     - '0175: The Factory Host SQLite Database Has One Owner': adr/0175-factory-db-has-one-owner.md
     - '0176: One Issues Browser, Shared Repository Settings, and OpenCode Execution': adr/0176-one-issues-browser-and-shared-repository-settings.md
     - '0177: Hosted Apps Are Deployed From an Image Built Once in CI': adr/0177-hosted-apps-are-deployed-from-an-image-built-once-in-ci.md
+    - '0178: Staging Sign-up Is Open by Default': adr/0178-staging-sign-up-is-open-by-default.md
 - Agent Guidelines:
   - Domain Documentation: agents/domain.md
   - Issue Tracker: agents/issue-tracker.md

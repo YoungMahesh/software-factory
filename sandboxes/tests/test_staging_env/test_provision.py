@@ -51,9 +51,11 @@ class FakeResourcePlane:
         existed = database_name in self.databases
         self.databases.add(database_name)
         return SimpleNamespace(
-            name=database_name, password=self.db_password, already_existed=existed,
+            name=database_name,
+            password=self.db_password,
+            already_existed=existed,
             connection_string=f"postgresql://app:{self.db_password}@db.example.test:54320/{database_name}"
-                              "?sslmode=verify-full&sslrootcert=/home/operator/.config/resource-plane/ca.crt",
+            "?sslmode=verify-full&sslrootcert=/home/operator/.config/resource-plane/ca.crt",
         )
 
     def create_s3(self, *, bucket_name, project_name, db_host_client):
@@ -61,8 +63,12 @@ class FakeResourcePlane:
         existed = bucket_name in self.buckets
         self.buckets.add(bucket_name)
         return SimpleNamespace(
-            bucket_name=bucket_name, already_existed=existed, access_key_id="AKIAFAKE", secret_access_key=S3_SECRET,
-            endpoint="https://s3.example.test", region="us-east-1",
+            bucket_name=bucket_name,
+            already_existed=existed,
+            access_key_id="AKIAFAKE",
+            secret_access_key=S3_SECRET,
+            endpoint="https://s3.example.test",
+            region="us-east-1",
         )
 
     @property
@@ -85,8 +91,14 @@ def connected(github):
 def run(plane, features, **kw):
     kw.setdefault("signup_emails", ())
     return provision_project(
-        REPO, features, owner=OWNER, token=GH_TOKEN, client=plane,
-        create_db=plane.create_db, create_s3=plane.create_s3, **kw,
+        REPO,
+        features,
+        owner=OWNER,
+        token=GH_TOKEN,
+        client=plane,
+        create_db=plane.create_db,
+        create_s3=plane.create_s3,
+        **kw,
     )
 
 
@@ -96,11 +108,26 @@ def staged(github):
 
 def test_database_and_object_storage_write_adr_0139_variables_with_one_create_only_write(connected, plane):
     report = run(plane, ["object-storage", "database"])
-    assert [(r.kind, r.name, r.created) for r in report.resources] == [("database", "my_app", True), ("bucket", "my-app", True)]
+    assert [(r.kind, r.name, r.created) for r in report.resources] == [
+        ("database", "my_app", True),
+        ("bucket", "my-app", True),
+    ]
     assert plane.calls[0] == ("project", REPO)
-    assert plane.resource_calls == [("database", "my_app", REPO), ("bucket", "my-app", REPO)]
+    assert plane.resource_calls == [
+        ("database", "my_app", REPO),
+        ("bucket", "my-app", REPO),
+    ]
     values = staged(connected)
-    assert sorted(values) == sorted(["DATABASE_URL", "AWS_ACCESS_KEY_ID", "AWS_SECRET_ACCESS_KEY", "AWS_ENDPOINT_URL_S3", "AWS_REGION", "S3_BUCKET_NAME"])
+    assert sorted(values) == sorted(
+        [
+            "DATABASE_URL",
+            "AWS_ACCESS_KEY_ID",
+            "AWS_SECRET_ACCESS_KEY",
+            "AWS_ENDPOINT_URL_S3",
+            "AWS_REGION",
+            "S3_BUCKET_NAME",
+        ]
+    )
     assert values["S3_BUCKET_NAME"] == "my-app" and values["AWS_REGION"] == "us-east-1"
     # The operator's machine path is not recorded; the Resource Plane's own relative form is.
     assert values["DATABASE_URL"].endswith("/my_app?sslmode=verify-full&sslrootcert=ca.crt")
@@ -130,7 +157,10 @@ def projects_main_provision(plane, *extra, features=("database", "object-storage
 def cli_environment(monkeypatch, plane):
     monkeypatch.setenv("GH_TOKEN", GH_TOKEN)
     monkeypatch.setenv("GH_ORG_NAME", OWNER)
-    monkeypatch.setattr("sandbox.projects._cli.resolve_factory_credentials", lambda **kw: SimpleNamespace(gh_token=GH_TOKEN, gh_org_name=OWNER))
+    monkeypatch.setattr(
+        "sandbox.projects._cli.resolve_factory_credentials",
+        lambda **kw: SimpleNamespace(gh_token=GH_TOKEN, gh_org_name=OWNER),
+    )
     monkeypatch.setattr(_provision, "DbHostClient", lambda: plane)
     monkeypatch.setattr(_provision, "create_database_connection", plane.create_db)
     monkeypatch.setattr(_provision, "create_s3_bucket", plane.create_s3)
@@ -192,13 +222,53 @@ def test_everything_provisioned_is_visible_after_a_failed_write_is_retried(conne
     assert staged(connected)["THEIRS"] == "1" and "DATABASE_URL" in staged(connected)
 
 
-def test_auth_is_refused_without_a_signup_email_before_anything_is_touched(connected, plane):
-    with pytest.raises(ProvisionError, match="at least one --signup-email"):
-        run(plane, ["database", "auth"])
-    assert plane.calls == [] and connected.writes == []
+def test_auth_is_open_by_default_without_a_signup_email(connected, plane):
+    run(plane, ["database", "auth"])
+    values = staged(connected)
+    assert values["SIGNUP_OPEN"] == "true"
+    assert values["SIGNUP_ALLOWLIST"] == ""
+    assert len(values["BETTER_AUTH_SECRET"]) >= 32
 
 
-@pytest.mark.parametrize("emails", [["not-an-email"], ["a@b.test,c@d.test"], ["a@b.test", "bad address@x.test"], ["", "a@b.test"], ["a@b"]])
+def test_no_signup_open_writes_false_and_keeps_the_allowlist(connected, plane):
+    run(plane, ["database", "auth"], signup_emails=["a@b.test"], signup_open=False)
+    values = staged(connected)
+    assert values["SIGNUP_OPEN"] == "false"
+    assert values["SIGNUP_ALLOWLIST"] == "a@b.test"
+
+
+def test_existing_signup_mode_is_preserved_unless_explicitly_changed(connected, plane):
+    run(plane, ["database", "auth"], signup_emails=["a@b.test"], signup_open=False)
+    run(plane, ["auth"], signup_emails=["a@b.test"])
+    assert staged(connected)["SIGNUP_OPEN"] == "false"
+    run(plane, ["auth"], signup_emails=["a@b.test"], signup_open=True)
+    assert staged(connected)["SIGNUP_OPEN"] == "true"
+
+
+def test_cli_no_signup_open_writes_false(connected, plane):
+    assert (
+        projects_main_provision(
+            plane,
+            "--no-signup-open",
+            "--signup-email",
+            "a@b.test",
+            features=("database", "auth"),
+        )
+        == 0
+    )
+    assert staged(connected)["SIGNUP_OPEN"] == "false"
+
+
+@pytest.mark.parametrize(
+    "emails",
+    [
+        ["not-an-email"],
+        ["a@b.test,c@d.test"],
+        ["a@b.test", "bad address@x.test"],
+        ["", "a@b.test"],
+        ["a@b"],
+    ],
+)
 def test_invalid_signup_emails_refuse_the_whole_run(connected, plane, emails):
     with pytest.raises(ProvisionError, match="plain email"):
         run(plane, ["database", "auth"], signup_emails=emails)
@@ -212,8 +282,17 @@ def test_signup_email_without_auth_is_refused(connected, plane):
 
 
 def test_auth_writes_a_generated_secret_and_a_normalized_allowlist(connected, plane):
-    run(plane, ["database", "auth"], signup_emails=[" Owner@Example.test ", "second@example.test", "owner@example.test"])
+    run(
+        plane,
+        ["database", "auth"],
+        signup_emails=[
+            " Owner@Example.test ",
+            "second@example.test",
+            "owner@example.test",
+        ],
+    )
     values = staged(connected)
+    assert values["SIGNUP_OPEN"] == "true"
     assert values["SIGNUP_ALLOWLIST"] == "owner@example.test,second@example.test"
     assert len(values["BETTER_AUTH_SECRET"]) >= 32 and values["BETTER_AUTH_SECRET"] != "owner@example.test"
 
@@ -278,8 +357,15 @@ def test_a_staging_file_that_cannot_be_decrypted_stops_before_any_resource_is_cr
 @pytest.mark.parametrize("repo", ["My-App", "9-app", "my.app", "my app"])
 def test_repository_names_that_cannot_be_resources_are_refused(connected, plane, repo):
     with pytest.raises((ProvisionError, ValueError)):
-        provision_project(repo, ["database", "object-storage"], owner=OWNER, token=GH_TOKEN, client=plane,
-                          create_db=plane.create_db, create_s3=plane.create_s3)
+        provision_project(
+            repo,
+            ["database", "object-storage"],
+            owner=OWNER,
+            token=GH_TOKEN,
+            client=plane,
+            create_db=plane.create_db,
+            create_s3=plane.create_s3,
+        )
     assert plane.calls == []
 
 
@@ -289,10 +375,15 @@ def test_derived_names():
         bucket_name_for("ab")
 
 
-@pytest.mark.parametrize("leaky", [
-    RuntimeError(f"MCP tool 'create_database' failed: cannot reach postgresql://app:{DB_PASSWORD}@db.example.test, bearer {ADMIN_TOKEN}"),
-    RuntimeError(f"push to https://x:{GH_TOKEN}@github.test failed"),
-])
+@pytest.mark.parametrize(
+    "leaky",
+    [
+        RuntimeError(
+            f"MCP tool 'create_database' failed: cannot reach postgresql://app:{DB_PASSWORD}@db.example.test, bearer {ADMIN_TOKEN}"
+        ),
+        RuntimeError(f"push to https://x:{GH_TOKEN}@github.test failed"),
+    ],
+)
 def test_errors_from_the_resource_plane_never_carry_secrets(connected, plane, leaky, capsys):
     plane.fail_with = leaky
     assert projects_main_provision(plane) == 1
@@ -319,5 +410,6 @@ def test_provisioning_never_touches_other_files_in_the_config_store(connected, p
 def test_command_line_requires_a_feature_and_reports_usage_errors_without_values(connected, plane, capsys):
     with pytest.raises(SystemExit):
         projects_main(["provision", REPO])
-    assert projects_main_provision(plane, features=("auth",)) == 1
-    assert "signup-email" in capsys.readouterr().err
+    assert projects_main_provision(plane, features=("database", "auth")) == 0
+    output = capsys.readouterr()
+    assert "SIGNUP_OPEN" in output.out and "at least one --signup-email" not in output.err

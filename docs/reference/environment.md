@@ -122,7 +122,7 @@ After verifying the stored configuration, the old runtime variables can be remov
 | `APPS_BASE_DOMAIN` | Root DNS domain for the bare Factory Dashboard (`https://<APPS_BASE_DOMAIN>`), Resources Dashboard (`https://resources.<APPS_BASE_DOMAIN>`), Deployment Dashboard (`https://deploy.<APPS_BASE_DOMAIN>`), Factory Docs (`https://docs.<APPS_BASE_DOMAIN>`), and Hosted App subdomains, such as `apps.example.com` |
 | `CLOUDFLARE_DNS_API_TOKEN` | DNS-01 token for Caddy wildcard certificates, falling back to `CLOUDFLARE_API_TOKEN`; remotely stored in `/opt/caddy/.env` |
 
-`deploy-app` deploys GitHub repositories only. Supply `--repo <name>` (owner defaults to `GH_ORG_NAME`) and optionally `--branch`; a local directory is not a deployment source. `create-app --deploy` requires `--github` or `--cloud` so it deploys a pushed repository.
+`deploy-app` deploys GitHub repositories only. Supply `--repo <name>` (owner defaults to `GH_ORG_NAME`) and optionally `--branch`; a local directory is not a deployment source. `create-app --deploy` requires `--github` so it deploys a pushed repository.
 
 `create-db` caches the public root CA at `~/.config/resource-plane/ca.crt`, reusing the legacy `~/.config/db-host` directory when it exists. `--ca-path` selects an explicit path. The generated app supports `RESOURCE_PLANE_CA_CERT` for a portable CA path; `deploy-app` stages the certificate at `/app/.certs/ca.crt` inside its container.
 

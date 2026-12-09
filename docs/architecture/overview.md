@@ -104,6 +104,6 @@ Every new Development Sandbox includes T3 Code on port `3775`; its SSH alias is 
 
 ### 4. App Template and Hosted Apps
 
-`app-template/` is excluded from the factory pnpm workspace and copied into independent application workspaces by `create-app`. Cloud wiring can create GitHub repositories, persistence resources, vault files, and a development sandbox. Host-side `deploy-app` transfers a generated app or pulls its GitHub source to `/root/<repo-name>` on the VPS, builds it, and routes it through wildcard Caddy ingress at `/opt/caddy`.
+`app-template/` is excluded from the factory pnpm workspace and copied into independent application workspaces by `create-app`. Cloud wiring can create GitHub repositories and persistence resources; `create-app` never launches a sandbox. Host-side `deploy-app` transfers a generated app or pulls its GitHub source to `/root/<repo-name>` on the VPS, builds it, and routes it through wildcard Caddy ingress at `/opt/caddy`.
 
 Hosted App ownership and lifetime are independent of Builder Workspace tracking and sandbox lifetime. See [application creation and deployment](../guides/applications.md). The Caddy and app deployment configuration is separate from sandbox Cloudflare tunnels. Filesystem snapshots and persistent volumes may retain credentials; see [secrets](secrets.md) before sharing them.

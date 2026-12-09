@@ -27,4 +27,4 @@ import { authMigrations } from "@repo/auth";
 // factoryMigrations: [dbMigrations, authMigrations],
 ```
 
-Keep project-owned user-facing flows and domain behavior intact. The feature requires `web` and `database`; use `SIGNUP_ALLOWLIST`, `BETTER_AUTH_SECRET`, and `NEXT_PUBLIC_APP_URL` as named by the contract. An empty sign-up allowlist closes new registrations. Existing user data is not migrated by installing the package; the operator approves a separate data migration plan.
+Keep project-owned user-facing flows and domain behavior intact. The feature requires `web` and `database`; use `SIGNUP_OPEN`, `SIGNUP_ALLOWLIST`, `BETTER_AUTH_SECRET`, and `NEXT_PUBLIC_APP_URL` as named by the contract. `SIGNUP_OPEN=true` lets any email sign up; otherwise an empty sign-up allowlist closes new registrations. Existing user data is not migrated by installing the package; the operator approves a separate data migration plan.

@@ -8,7 +8,11 @@ import shutil
 import tempfile
 import unittest
 
-from sandbox.app_scaffolder import AppScaffoldRequest, load_skills_manifest, scaffold_app
+from sandbox.app_scaffolder import (
+    AppScaffoldRequest,
+    load_skills_manifest,
+    scaffold_app,
+)
 
 
 def _repo_root() -> Path:
@@ -30,11 +34,25 @@ class TestSkillsAllowlistAndParity(unittest.TestCase):
         self.assertNotIn("close-modal-sandboxes", manifest["skills"])
 
         for skill_name in manifest["skills"]:
-            self.assertIn(skill_name, locked_skills, f"Allowlisted skill {skill_name} missing from skills-lock.json")
+            self.assertIn(
+                skill_name,
+                locked_skills,
+                f"Allowlisted skill {skill_name} missing from skills-lock.json",
+            )
             entry = locked_skills[skill_name]
             self.assertEqual(entry.get("source"), manifest["source"])
             self.assertEqual(entry.get("commit"), manifest["commit"])
             self.assertTrue((self.factory_root / ".agents" / "skills" / skill_name).is_dir())
+
+    def test_create_project_skill_is_thin_and_recommends_before_confirming(self):
+        skill = self.factory_root / "sandboxes" / "shared" / "skills" / "create-project" / "SKILL.md"
+        text = skill.read_text(encoding="utf-8")
+        self.assertIn("name: create-project", text)
+        self.assertIn("create-app --help", text)
+        self.assertIn("Recommend, then confirm", text)
+        self.assertIn("SIGNUP_OPEN=true", text)
+        self.assertIn("--no-signup-open", text)
+        self.assertNotIn("--cloud", text)
 
     def test_scaffold_copies_only_allowlisted_skills_and_filters_lockfile(self):
         with tempfile.TemporaryDirectory() as td:
@@ -94,4 +112,8 @@ class TestSkillsAllowlistAndParity(unittest.TestCase):
             if not file_path.is_file() or file_path.suffix == ".png":
                 continue
             content = file_path.read_text(encoding="utf-8", errors="ignore").lower()
-            self.assertNotIn("repohorizon", content, f"Found leftover RepoHorizon string in {file_path}")
+            self.assertNotIn(
+                "repohorizon",
+                content,
+                f"Found leftover RepoHorizon string in {file_path}",
+            )
