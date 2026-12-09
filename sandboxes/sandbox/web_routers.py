@@ -1,0 +1,77 @@
+"""The Factory Backend's feature routers, kept in one composition helper beside `web.py`."""
+
+from __future__ import annotations
+
+
+def include_routers(router) -> None:
+    """Include every feature router in the authenticated parent router."""
+    from sandbox.agent_config import router as agent_config_router
+    from sandbox.antigravity import router as antigravity_router
+    from sandbox.apps import apps_router
+    from sandbox.automation_runtime._integration import host_signin_store
+    from sandbox.billing import billing_router
+    from sandbox.claude_login import login_router as claude_login_router
+    from sandbox.codex_login import login_router
+    from sandbox.context7_login import router as context7_login_router
+    from sandbox.costs import costs_router
+    from sandbox.credentials_transfer import router as credentials_transfer_router
+    from sandbox.decisions import decisions_router
+    from sandbox.deployments._api import router as dashboard_deploy_router
+    from sandbox.device_signins import create_router as create_device_signins_router
+    from sandbox.docs_deploy import docs_deploy_router
+    from sandbox.host_config import modal_profiles_router
+    from sandbox.host_config import router as host_config_router
+    from sandbox.host_signins import create_router as create_host_signins_router
+    from sandbox.issues import issue_router
+    from sandbox.launch_options import launch_options_router
+    from sandbox.model_fallback._routes import router as fallback_router
+    from sandbox.opencode import router as opencode_router
+    from sandbox.projects._comparison_routes import router as project_comparison_router
+    from sandbox.projects._method_routes import router as project_method_router
+    from sandbox.projects._provision_routes import router as project_provision_router
+    from sandbox.projects._record_routes import router as project_records_router
+    from sandbox.projects._routes import router as projects_router
+    from sandbox.providers import router as providers_router
+    from sandbox.quotas import quota_router
+    from sandbox.scratchpad import scratchpad_router
+    from sandbox.settings_transfer import router as settings_transfer_router
+    from sandbox.t3_connect import create_router as create_t3_connect_router
+    from sandbox.t3_pairing import host_t3_router, t3_pairing_router
+    from sandbox.writing_model import settings_router
+
+    for feature in (
+        fallback_router,
+        agent_config_router,
+        apps_router,
+        costs_router,
+        billing_router,
+        quota_router,
+        providers_router,
+        launch_options_router,
+        decisions_router,
+        project_records_router,
+        project_method_router,
+        project_provision_router,
+        project_comparison_router,
+        projects_router,
+        settings_router,
+        login_router,
+        claude_login_router,
+        antigravity_router,
+        opencode_router,
+        context7_login_router,
+        modal_profiles_router,
+        host_config_router,
+        settings_transfer_router,
+        credentials_transfer_router,
+        scratchpad_router,
+        issue_router,
+        t3_pairing_router,
+        host_t3_router,
+        create_t3_connect_router(),
+        create_device_signins_router(),
+        dashboard_deploy_router,
+        docs_deploy_router,
+        create_host_signins_router(host_signin_store),
+    ):
+        router.include_router(feature)

@@ -81,17 +81,19 @@ export function ProjectDetectionPanel({
   provisionReadiness: ProvisionReadiness;
   error: string | null;
   onDetect: () => void | Promise<unknown>;
-  onPreview: (payload: { features: string[]; signup_emails: string[]; detection: ProjectDetection | null }) => void | Promise<AdoptionPreview | null>;
-  onSavePendingDecision: (payload: { features: string[]; signup_emails: string[]; detection: ProjectDetection | null }) => void | Promise<Decision | null>;
+  onPreview: (payload: { features: string[]; signup_emails: string[]; signup_open: boolean; detection: ProjectDetection | null }) => void | Promise<AdoptionPreview | null>;
+  onSavePendingDecision: (payload: { features: string[]; signup_emails: string[]; signup_open: boolean; detection: ProjectDetection | null }) => void | Promise<Decision | null>;
   onApproveAndProvision: (payload: {
     features: string[];
     signup_emails: string[];
+    signup_open: boolean;
     detection: ProjectDetection | null;
     expected_sha256: string;
   }) => void | Promise<unknown>;
 }) {
   const [explicitSelection, setExplicitSelection] = useState<Set<string>>(() => new Set());
   const [emailsInput, setEmailsInput] = useState("");
+  const [signupMode, setSignupMode] = useState<"open" | "closed">("open");
   const [lastSeededKey, setLastSeededKey] = useState<string>("");
 
   const adoptedSet = useMemo(() => new Set(adoptedFeatures.map((f) => f.id)), [adoptedFeatures]);
@@ -130,12 +132,16 @@ export function ProjectDetectionPanel({
   const emails = useMemo(() => parseEmails(emailsInput), [emailsInput]);
   const includesAuth = selected.has("auth");
   const includesProvisionable = selectedList.some((id) => PROVISIONABLE_SET.has(id));
-  const canConfirmSelection = selectedList.length > 0 && (!includesAuth || emails.length > 0);
+  const signupOpen = signupMode === "open";
+  const canConfirmSelection =
+    selectedList.length > 0 && (!includesAuth || signupOpen || emails.length > 0);
   const previewMatchesSelection = Boolean(
     preview &&
       preview.all_features.length === selectedList.length &&
       preview.all_features.every((f, idx) => f === selectedList[idx]) &&
-      JSON.stringify(preview.signup_emails) === JSON.stringify(includesAuth ? emails : []),
+      preview.signup_open === (includesAuth ? signupOpen : true) &&
+      JSON.stringify(preview.signup_emails) ===
+        JSON.stringify(includesAuth && !signupOpen ? emails : []),
   );
 
   function toggleFeature(id: string) {
@@ -151,7 +157,7 @@ export function ProjectDetectionPanel({
     <section className="rounded-2xl border border-hairline bg-surface-soft p-4 sm:p-5 space-y-4">
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2.5">
         <div>
-          <h3 className="text-sm font-semibold text-ink">Step 2 &amp; 3 — Detect features, confirm &amp; provision</h3>
+          <h3 className="text-sm font-semibold text-ink">Steps 2–5 — Detect, compare, confirm &amp; provision</h3>
           <p className="text-xs text-muted">
             Scans the default branch read-only, shows evidenced libraries and importing files, and requires explicit per-feature confirmation before Factory Host provisioning.
           </p>
@@ -333,22 +339,52 @@ export function ProjectDetectionPanel({
           </div>
 
           {includesAuth && (
-            <label className="block rounded-xl border border-hairline bg-canvas p-3 text-xs space-y-1.5">
-              <span className="font-semibold text-ink block">
-                Allowed sign-up emails (SIGNUP_ALLOWLIST) — required for auth
+            <fieldset className="rounded-xl border border-hairline bg-canvas p-3 text-xs space-y-2">
+              <legend className="px-1 font-semibold text-ink">Staging sign-up for auth</legend>
+              <label className="flex items-start gap-2">
+                <input
+                  type="radio"
+                  name="signup-mode"
+                  checked={signupMode === "open"}
+                  onChange={() => setSignupMode("open")}
+                  className="mt-0.5"
+                />
+                <span>
+                  <span className="font-medium text-ink">Open to any email</span>
+                  <span className="block text-[11px] text-muted">
+                    The default (ADR 0178). Anyone with the staging URL can create an account.
+                  </span>
+                </span>
+              </label>
+              <label className="flex items-start gap-2">
+                <input
+                  type="radio"
+                  name="signup-mode"
+                  checked={signupMode === "closed"}
+                  onChange={() => setSignupMode("closed")}
+                  className="mt-0.5"
+                />
+                <span>
+                  <span className="font-medium text-ink">Closed to an allowlist</span>
+                  <span className="block text-[11px] text-muted">
+                    Only the addresses below can create an account.
+                  </span>
+                </span>
+              </label>
+              {signupMode === "closed" && (
+                <input
+                  type="text"
+                  value={emailsInput}
+                  onChange={(e) => setEmailsInput(e.target.value)}
+                  placeholder="owner@example.com, teammate@example.com"
+                  aria-label="Auth signup allowlist emails"
+                  className="w-full rounded-lg border border-hairline bg-surface-soft px-3 py-2 font-mono text-base sm:text-xs text-ink placeholder:text-muted-soft focus:outline-none focus:border-primary"
+                />
+              )}
+              <span className="block text-[11px] text-muted">
+                The choice is written to encrypted staging.env on the Factory Host; values are never shown.
               </span>
-              <input
-                type="text"
-                value={emailsInput}
-                onChange={(e) => setEmailsInput(e.target.value)}
-                placeholder="owner@example.com, teammate@example.com"
-                aria-label="Auth signup allowlist emails"
-                className="w-full rounded-lg border border-hairline bg-surface-soft px-3 py-2 font-mono text-base sm:text-xs text-ink placeholder:text-muted-soft focus:outline-none focus:border-primary"
-              />
-              <span className="text-[11px] text-muted block">
-                Sign-up is closed when the allowlist is empty (ADR 0139). Written to encrypted staging.env on the Factory Host.
-              </span>
-            </label>
+            </fieldset>
           )}
 
           {selectedList.length > 0 && !includesAuth && !adoptedSet.has("auth") && (
@@ -382,7 +418,8 @@ export function ProjectDetectionPanel({
               onClick={() =>
                 void onPreview({
                   features: selectedList,
-                  signup_emails: includesAuth ? emails : [],
+                  signup_emails: includesAuth && !signupOpen ? emails : [],
+                  signup_open: includesAuth ? signupOpen : true,
                   detection,
                 })
               }
@@ -418,6 +455,7 @@ export function ProjectDetectionPanel({
                 void onSavePendingDecision({
                   features: preview.all_features,
                   signup_emails: preview.signup_emails,
+                  signup_open: preview.signup_open,
                   detection,
                 })
               }
@@ -438,6 +476,7 @@ export function ProjectDetectionPanel({
                 void onApproveAndProvision({
                   features: preview.all_features,
                   signup_emails: preview.signup_emails,
+                  signup_open: preview.signup_open,
                   detection,
                   expected_sha256: preview.sha256,
                 })

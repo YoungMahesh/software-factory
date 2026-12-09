@@ -33,8 +33,13 @@ from sandbox.projects._comparison import ComparisonError
 from sandbox.projects._comparison_store import ComparisonStore
 from sandbox.projects._filing import build_deps
 from sandbox.projects._leak_guard import check_issue
-from sandbox.projects._manifest import ProjectManifestError, ProjectManifestStore, validate_repo_name
+from sandbox.projects._manifest import (
+    ProjectManifestError,
+    ProjectManifestStore,
+    validate_repo_name,
+)
 from sandbox.projects._proposal_issue import compose_issue, filing_repository
+from sandbox.projects._record_store import default_project_record_store
 from sandbox.projects._registry import load_registry
 
 router = APIRouter(tags=["decisions"])
@@ -82,6 +87,7 @@ class CreateDecisionPayload(BaseModel):
     who_may_answer: str = "operator"
     features: list[str] = Field(default_factory=list)
     signup_emails: list[str] = Field(default_factory=list)
+    signup_open: bool | None = None
     proposal_id: str | None = None
     evidence: list[DecisionEvidencePayload] = Field(default_factory=list)
     details: dict[str, Any] = Field(default_factory=dict)
@@ -110,8 +116,7 @@ def to_decision_view(record: PendingDecision) -> DecisionView:
         answered_by=record.answered_by,
         answer=record.answer,
         evidence=[
-            DecisionEvidencePayload(label=item.label, detail=item.detail, url=item.url)
-            for item in record.evidence
+            DecisionEvidencePayload(label=item.label, detail=item.detail, url=item.url) for item in record.evidence
         ],
         leak_check=(
             DecisionLeakCheckView(
@@ -127,15 +132,10 @@ def to_decision_view(record: PendingDecision) -> DecisionView:
     )
 
 
-def _stores() -> tuple[str, str, CentralConfigStore, DecisionStore]:
-    owner, token = resolve_gh_org(), resolve_gh_token()
-    if not owner or not token:
-        raise HTTPException(
-            status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
-            detail="The Central Config Store is not configured.",
-        )
-    config = CentralConfigStore(owner, token)
-    return owner, token, config, DecisionStore(config)
+def _stores() -> tuple[str, str, CentralConfigStore | None, DecisionStore]:
+    owner, token = resolve_gh_org() or "", resolve_gh_token() or ""
+    config = CentralConfigStore(owner, token) if owner and token else None
+    return owner, token, config, DecisionStore(default_project_record_store())
 
 
 def _http_for_decision_error(exc: Exception) -> HTTPException:
@@ -152,7 +152,10 @@ def _http_for_decision_error(exc: Exception) -> HTTPException:
             status_code=status.HTTP_502_BAD_GATEWAY,
             detail=f"Decision store request failed ({type(exc).__name__}).",
         )
-    return HTTPException(status_code=status.HTTP_500_INTERNAL_SERVER_ERROR, detail="Unexpected decision error.")
+    return HTTPException(
+        status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
+        detail="Unexpected decision error.",
+    )
 
 
 def _create_proposal_decision(
@@ -168,9 +171,12 @@ def _create_proposal_decision(
             detail="Absorption proposal decisions require 'repo' and 'proposal_id'.",
         )
     repo = validate_repo_name(payload.repo)
-    _, stored = ComparisonStore(config).read(repo)
+    _, stored = ComparisonStore(decisions.store).read(repo)
     if stored is None:
-        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=f"No Comparison is saved for '{repo}'.")
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail=f"No Comparison is saved for '{repo}'.",
+        )
     proposal = next((p for p in stored.view().proposals if p.id == payload.proposal_id), None)
     if proposal is None:
         raise HTTPException(
@@ -181,7 +187,13 @@ def _create_proposal_decision(
     repository = filing_repository(registry)
     issue = compose_issue(proposal, repository)
     filing = build_deps(owner, repo, token, repository, config)
-    result = check_issue(issue, repo=repo, org=owner, factory_repository=repository, sources=filing.sources)
+    result = check_issue(
+        issue,
+        repo=repo,
+        org=owner,
+        factory_repository=repository,
+        sources=filing.sources,
+    )
     if not result.passed:
         raise HTTPException(
             status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
@@ -214,7 +226,11 @@ def _create_proposal_decision(
         exact_text=issue.text,
         evidence=evidence,
         leak_check=leak_check,
-        details={"proposal_id": proposal.id, "target_repository": repository, "area": proposal.area},
+        details={
+            "proposal_id": proposal.id,
+            "target_repository": repository,
+            "area": proposal.area,
+        },
         known_secrets=(token,),
     )
 
@@ -251,7 +267,10 @@ def get_decision(decision_id: str) -> DecisionView:
     except (ConfigStoreError, DecisionError) as exc:
         raise _http_for_decision_error(exc) from None
     if item is None:
-        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=f"Decision '{decision_id}' was not found.")
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail=f"Decision '{decision_id}' was not found.",
+        )
     return to_decision_view(item)
 
 
@@ -260,14 +279,30 @@ def create_decision(payload: CreateDecisionPayload) -> DecisionView:
     owner, token, config, decisions = _stores()
     try:
         if payload.kind == "absorption-proposal":
+            if config is None:
+                raise HTTPException(
+                    status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+                    detail="The Central Config Store is not configured.",
+                )
             return to_decision_view(_create_proposal_decision(owner, token, config, decisions, payload))
         if payload.kind == "project-feature-adoption":
             if not payload.repo:
-                raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Feature adoption decisions require 'repo'.")
+                raise HTTPException(
+                    status_code=status.HTTP_400_BAD_REQUEST,
+                    detail="Feature adoption decisions require 'repo'.",
+                )
+            if not owner:
+                raise HTTPException(
+                    status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+                    detail="GitHub access is not configured.",
+                )
             repo = validate_repo_name(payload.repo)
-            _, manifest = ProjectManifestStore(config).read(repo)
+            _, manifest = ProjectManifestStore(decisions.store).read(repo)
             if manifest is None:
-                raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=f"Project '{repo}' is not connected.")
+                raise HTTPException(
+                    status_code=status.HTTP_404_NOT_FOUND,
+                    detail=f"Project '{repo}' is not connected.",
+                )
             registry = load_registry()
             plan = resolve_adoption_plan(
                 repo,
@@ -276,11 +311,14 @@ def create_decision(payload: CreateDecisionPayload) -> DecisionView:
                 already_adopted=manifest.features,
                 signup_emails=payload.signup_emails,
             )
-            exact_text = compose_adoption_text(owner=owner, plan=plan, registry=registry)
-            evidence = [
-                DecisionEvidence(label=e.label, detail=e.detail, url=e.url)
-                for e in payload.evidence
-            ]
+            exact_text = compose_adoption_text(
+                owner=owner,
+                plan=plan,
+                registry=registry,
+                signup_open=payload.signup_open,
+            )
+            signup_open = payload.signup_open is False or (payload.signup_open is None and bool(payload.signup_emails))
+            evidence = [DecisionEvidence(label=e.label, detail=e.detail, url=e.url) for e in payload.evidence]
             created = decisions.create(
                 kind="project-feature-adoption",
                 subject=repo,
@@ -295,6 +333,7 @@ def create_decision(payload: CreateDecisionPayload) -> DecisionView:
                     "dependencies": list(plan.dependencies),
                     "provisionable_features": list(plan.provisionable_features),
                     "signup_emails": list(plan.signup_emails),
+                    "signup_open": not signup_open,
                     "resources": planned_resources_summary(plan),
                 },
                 known_secrets=(token,),
@@ -317,7 +356,13 @@ def create_decision(payload: CreateDecisionPayload) -> DecisionView:
         return to_decision_view(created)
     except HTTPException:
         raise
-    except (ConfigStoreError, DecisionError, ProjectManifestError, ComparisonError, ValueError) as exc:
+    except (
+        ConfigStoreError,
+        DecisionError,
+        ProjectManifestError,
+        ComparisonError,
+        ValueError,
+    ) as exc:
         raise _http_for_decision_error(exc) from None
 
 
@@ -330,7 +375,12 @@ def answer_decision(decision_id: str, payload: AnswerDecisionPayload) -> Decisio
             raise DecisionNotFoundError(f"Decision '{decision_id}' was not found.")
         answer_payload: dict[str, Any] = {}
         if existing.kind == "project-feature-adoption":
-            for key in ("features", "signup_emails", "provisionable_features"):
+            for key in (
+                "features",
+                "signup_emails",
+                "signup_open",
+                "provisionable_features",
+            ):
                 if key in existing.details:
                     answer_payload[key] = existing.details[key]
         updated = decisions.answer(

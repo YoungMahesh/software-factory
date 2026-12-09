@@ -1,6 +1,6 @@
 # Connecting an Existing Project
 
-Connect one existing GitHub repository explicitly with `modal-sandbox projects connect my-app`. The Project Feature Manifest stays in the Central Config Store; the repository receives only application code and the Factory-Owned Code it adopts. Follow this guide from an operator-controlled machine. For the agent sequence, see the shared [`connect-project` skill](https://github.com/YoungMahesh/software-factory/blob/main/sandboxes/shared/skills/connect-project/SKILL.md).
+Connect one existing GitHub repository explicitly with `modal-sandbox projects connect my-app`. The Project Feature Manifest, Comparison Reports, and Pending Decisions live in the Factory Host's Project Store (`factory.db`); project environments stay in the Central Config Store. The repository receives only application code and the Factory-Owned Code it adopts. Follow this guide from an operator-controlled machine, or use the Factory Dashboard's **Projects** page, which shows the same seven steps and publishes the method at the bottom of the page. For the agent sequence, see the shared [`connect-project` skill](https://github.com/YoungMahesh/software-factory/blob/main/sandboxes/shared/skills/connect-project/SKILL.md); it can now run the guided connection in a Development Sandbox and use the same Project API as the page.
 
 ## Connect and detect
 
@@ -17,7 +17,7 @@ modal-sandbox projects detect my-app
 
 Adoption replaces a project's own implementation of a service with the factory's. Before you confirm the feature list, compare the two, so a practice in which the project is better can reach the factory ([ADR 0142](../adr/0142-the-factory-absorbs-better-practices-from-the-projects-it-connects.md)). Do this at a project's first Adoption of each feature and whenever you want to; `detect` never starts it. A Comparison never blocks an Adoption: whatever it finds, you continue to the next section. If replacing a service would be a clear step backwards, decline that feature and the project keeps its own implementation of it.
 
-Practices are re-implemented in the factory's own code and words, never copied. A Comparison covers what the factory owns, not the project's product logic. The report stays private in the Central Config Store (`projects/my-app/comparison.yml`); a proposal becomes a public issue on the factory repository.
+Practices are re-implemented in the factory's own code and words, never copied. A Comparison covers what the factory owns, not the project's product logic. The report stays private in the Project Store (`projects/my-app/comparison.yml`); a proposal becomes a public issue on the factory repository only after the operator reviews the exact text.
 
 **List the checklist and compare.** Open the factory's side in `app-template/` of the factory repository (a package area `web`, `db`, `auth`, `storage` or `styling` is `app-template/packages/<area>`; `template`, `payload`, `skills`, `docs` and `tooling` are the matching starter files) next to the project's own code:
 
@@ -67,13 +67,13 @@ modal-sandbox projects provision my-app database object-storage
 modal-sandbox projects provision my-app database auth --signup-email owner@example.com
 ```
 
-Provisioning creates empty resources and stores Staging Credentials in the Central Config Store. It moves no existing data. The operator is responsible for planning and performing data movement. Staging Credentials stay out of Development Sandboxes. `staging.env` uses the separate Staging Key (`staging_age_private_key` in Host Configuration, `STAGING_AGE_PRIVATE_KEY` in factory-repository sandboxes); the global Age recipient overrides do not apply. If an operator needs local staging data, they must explicitly pull `staging.env` to an operator-controlled machine that has the Staging Key:
+Provisioning creates empty resources and stores Staging Credentials in the Central Config Store. It moves no existing data. The operator is responsible for planning and performing data movement. Staging Credentials stay out of Development Sandboxes. The guided skill may run `projects provision` from any Development Sandbox; the CLI sends it to the Factory Backend, where the Resource Plane admin token stays. `staging.env` uses the separate Staging Key (`staging_age_private_key` in Host Configuration, `STAGING_AGE_PRIVATE_KEY` in factory-repository sandboxes); the global Age recipient overrides do not apply. If an operator needs local staging data, they must explicitly pull `staging.env` to an operator-controlled machine that has the Staging Key:
 
 ```bash
 pull-repo-env -r my-app --name staging.env --dest /secure/operator-only/my-app-staging.env
 ```
 
-Treat that file as secret; keep it outside the repository and outside the sandbox. `projects verify` reads staging values itself from the Central Config Store. It may run in a sandbox launched for the factory repository, but not in a project sandbox.
+Treat that file as secret; keep it outside the repository and outside the sandbox. `projects verify` reads staging values itself from the Central Config Store. It may run in a sandbox launched for the factory repository, but not in a project sandbox. In guided mode, `projects preview` and `projects approve` record the operator's exact-text approval before provisioning.
 
 For a local database major-version change, the operator first dumps the old database with a compatible PostgreSQL client, retains the backup, starts the synced PostgreSQL 16 service, and restores the project's schemas and data into it. Run factory migrations before project migrations and check the restored application before retiring the old volume. Moving data into staging is a separate operator decision using the explicitly pulled credentials; review the destination and existing data before restoring. Adapting old authentication records to the factory schema also needs a project-specific migration plan. Local application services use local credentials, never the pulled staging file.
 

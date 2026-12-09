@@ -5,35 +5,236 @@ description: Connect an existing repository to Software Factory when the operato
 
 # Connect a Factory Project
 
-Use this skill only after the operator asks to connect a named existing repository. Keep the connection record in the Central Config Store; never add a factory marker or feature manifest to the project.
+Use this skill when the operator wants to connect an existing repository. It is the guided, in-sandbox
+equivalent of the Factory Dashboard's **Projects** page: the same seven steps, the same Project API, the same
+exact-text approval, and the same Project Store.
 
-1. **Connect and inspect.** Run `modal-sandbox projects connect <repo>` for the exact repository the operator named, then `modal-sandbox projects detect <repo>`. Detection is read-only and reports code evidence, existing adopted features, stale or behind entries, and unrecognized client libraries. Treat unclear libraries as questions for the operator.
-2. **Compare before replacing.** Run this step at a project's first Adoption of each feature and whenever the operator asks, never on a re-run of `detect`. Run `modal-sandbox projects compare areas` for the checklist. For each area that has a counterpart in the project, compare the project's own implementation with the factory's (a package area's source is `app-template/packages/<area>` in the factory repository; the other areas are the matching starter files under `app-template/`) and record a verdict and a short reason. Leave the project's product logic out of the comparison. Derive at most five proposals, each from an area where the project is better or equal, with a named criterion, evidence that is a generic scenario or test, and a statement of why every project gains. Write the report in the [report format](comparison-report.md), outside the project checkout, and run `modal-sandbox projects compare save <repo> <report-file>`; fix every problem it lists and save again. Then run `modal-sandbox projects compare check <repo> <proposal-id>` for each proposal. A refusal means edit that proposal in the report, save, and check again. Done when every proposal has passed `check`, or you have dropped it from the report and saved again. A project that already has `staging.env` (a later Comparison) refuses `check` in a sandbox because that file is never decrypted here; give the operator the `check` command to run from their machine.
+## Choose the mode first
 
-   Practices are re-implemented in the factory's own code and words and never copied. The report is private (Central Config Store); a proposal becomes a public issue, so write it with invented example names and no project name, code, comment or secret. A Comparison never blocks an Adoption: continue whatever the verdicts, and tell the operator that declining a feature keeps the project's own implementation of that service. Show the operator the verdicts and, for each passed proposal, the exact text `check` printed. `decide` and `file` are theirs and refuse in a sandbox: give them `modal-sandbox projects compare decide <repo> <proposal-id> declined` (or `deferred`) and `modal-sandbox projects compare file <repo> <proposal-id>`, which prints the text with its sha256, files nothing, and files only when run again with `--confirm <sha256>`. A declined proposal is remembered and never proposed again.
-3. **Get explicit approval.** Present the Comparison's verdicts, the detected and operator-selected features, their dependencies, and the resources each would create. `database`, `auth`, and `object-storage` can be detected; `styling`, `mobile`, and `agent-skills` require operator choice. The operator confirms the final list before provisioning. Do not infer approval from the connection request.
-4. **Provision approved resources.** Only after the operator confirms the feature list, give them the exact `modal-sandbox projects provision <repo> <features...>` command with the repository and selected `database`, `auth`, and/or `object-storage` features. Staging sign-up is open by default; if the operator wants it closed, add `--no-signup-open` and one or more `--signup-email <email>` values. Ask them to run it on the Factory Host or in a sandbox launched for the `software-factory` repository; a project sandbox does not have the Resource Plane admin token. If you are already in a `software-factory` sandbox, you may run the command only at the operator's request. Provisioning creates empty resources; it does not move data. The operator plans and performs data movement outside the sandbox, using explicitly pulled credentials only when needed for that transfer. Staging Credentials remain in the Central Config Store and never enter the sandbox; never ask for them or pull them for the agent. Local services use local values.
-5. **Integrate on a branch.** Create a project branch. Add only approved Factory Features and their required dependencies. For each packaged feature, resolve its current version, package name, tag and asset from `app-template/features.json` (`distribution.repository`, `distribution.tagTemplate`, `distribution.assetTemplate`, and that feature's fields). In both templates, `{name}` is the package directory under `packages/` (`web`, `db`, `auth`), not the feature id: the `database` feature uses the `db` directory. Add a dependency under an `@repo/*` alias using the GitHub Release tarball URL; for example, the web 1.1.0 line has this shape:
+- **Integration-only mode.** The launching prompt says `Mode: integration-only` or `Dashboard
+  prerequisites complete (decision ...)`, or the prompt already contains the approved feature list. Skip steps
+  1–5 and start at step 6. Do not re-run `connect`, `detect`, `provision`, or `verify` in this sandbox.
+- **Guided mode.** Any other invocation. Ask the operator for the inputs below and execute the steps in order.
+  Never infer approval from the connection request or from silence.
 
-   ```json
-   "@repo/web": "https://github.com/<distribution.repository>/releases/download/app-template/web/v1.1.0/web-1.1.0.tgz"
-   ```
+The seven steps are the same as the table at the bottom of the Factory Dashboard's Projects page:
 
-   Substitute the literal repository value and templates from `features.json`; do not guess a URL. Downloads are anonymous. Use pnpm 12 or newer, or npm 11 or newer, so the lockfile retains both the URL and integrity hash. A project on pnpm 10 must regenerate and commit its lockfile with pnpm 12. With pnpm 12.25.1, undecided build scripts are listed under "Packages awaiting approval" and install exits 0, skipping those scripts (for example, `skills` if it is undecided). Approve needed scripts in the project's own `allowBuilds`, or accept that pnpm skips them. pnpm 12 resolves a `^` range to the lowest version that satisfies it; if a project's range for a shared dependency (for example, the auth library) differs from the version pinned by a factory package, installation can contain two copies. Check with `pnpm why <lib>` and align the versions by raising the project's range or adding an `overrides` entry in `pnpm-workspace.yaml`. Do not add registry auth, tokens, or `.npmrc` entries.
+1. **Connect** — register the repository. No code changes.
+2. **Detect** — read the default branch and report evidenced services. No writes.
+3. **Compare** — privately compare the project's own implementation with the factory's.
+4. **Confirm** — choose features and sign-up mode, then approve the exact text and sha256.
+5. **Provision** — create the Resource Plane resources and record Staging Credentials.
+6. **Integrate** — install packages, sync payload, write glue, run checks, open a pull request.
+7. **Verify** — after merge, deploy and check health, then record the verified features.
 
-   Before the first `sync`, move project-owned services from `docker-compose.yml` (for example, object storage) into a separate file such as `docker-compose.storage.yml`; `sync` replaces the root compose file with the factory payload. Update the project's scripts to pass both files, for example `docker compose -f docker-compose.yml -f docker-compose.storage.yml ...`. Run `pnpm install` or `npm install` to update and commit the lockfile after changing dependencies, then run `modal-sandbox projects sync <repo> --dir <project-path>` to copy package payload files. If `sync` stops and lists existing files, they are the project's own (they differ from the factory's version and have no "Factory-owned" header) and nothing was written: move the project's own content, commit it, and run `sync` again. Never add `--overwrite <path>` on your own: it replaces that file with the factory's version, so use it only when the operator has agreed that the file's content is to be discarded or has been moved. The payload assumes the web workspace is `apps/web`; after moving the app there, review every leading-slash anchored `.gitignore` entry (such as `/node_modules`, `/.next`, and `/drizzle/meta`) and update it to match the new location. The first `next dev` run in `apps/web` generates `AGENTS.md` and `CLAUDE.md`; follow the project's convention to commit or ignore them before treating the working tree as clean. Adapt the project layout and root scripts to the payload contract instead of editing payload files. Dependency aliases use the package name's last segment (`database` uses `@repo/db`, `object-storage` uses `@repo/storage`). Write project-owned glue from the linked versioned templates below; compare each template with the selected package's exports and contract before adapting it. Replace the project's own implementation for each approved service while retaining product and domain logic. Use the factory's names (`DATABASE_URL`, `RESOURCE_PLANE_CA_CERT`, `BETTER_AUTH_SECRET`, `SIGNUP_OPEN`, `SIGNUP_ALLOWLIST`, `NEXT_PUBLIC_APP_URL`, S3 variable names, `db:migrate`, and `/api/health` checks). For E2E tests and seed scripts that sign up users, set `SIGNUP_OPEN=false` and start the test server with `SIGNUP_ALLOWLIST` set to exactly the fixed addresses per spec or seed, then set Playwright `reuseExistingServer: false` so it cannot reuse a server started without them. With `SIGNUP_OPEN=true`, any email may sign up and the allowlist is ignored. If the project has a local database, have the operator dump and restore its data when aligning its major version with the Resource Plane (PostgreSQL 16). A Docker-backed Local Environment needs a VM Sandbox: Standard Sandboxes cannot run Docker.
-6. **Check the branch.** Run the project's own tests, typecheck, and production build. Review the diff for retained domain logic, only approved features, expected package URLs and lockfile integrity, synced payload files, and absence of credentials or project feature metadata. Open a pull request and report its URL to the operator. Stop for the operator to review and merge it.
-7. **Hand off verification after merge.** Give the operator the exact command with the repository and selected packaged feature names substituted: `modal-sandbox projects verify <repo> <feature...>` (or `modal-sandbox projects verify <repo>` for every installed package). Without auth, the Staging Environment is fully public: explain that and get explicit agreement before deployment. With auth, staging sign-up is open by default (ADR 0178); confirm whether the operator wants it open, or closed with `--no-signup-open` and an allowlist, before deployment. Verification runs install, typecheck and production build, checks payload files, deploys, and reads Staging Credentials itself. It does not run project tests. The Clean-Room Run is frozen by [ADR 0144](../../../docs/adr/0144-a-factory-project-carries-a-portable-core-and-runs-without-the-factory.md); the report shows `clean-room` as skipped with `frozen (ADR 0144 amendment)`. Docker is no longer required. `verify` may run on the operator's machine, the Factory Host, or in a sandbox launched for the factory repository; project sandboxes are refused. If data transfer requires credentials, the operator explicitly pulls them outside the sandbox with `pull-repo-env -r <repo> --name staging.env --dest <operator-controlled-path>`. Only successful verification of the merged default branch records feature versions and `verified_commit`; nothing is recorded from the branch or before verification.
+The Project API owns validation, dependencies, exact text, the decision record, and provisioning. The skill
+only collects the operator's input, displays what the API returns, and performs the code integration.
+
+## 1. Connect
+
+Ask for the repository if the operator has not named one. When the current checkout has an `origin`, propose its
+bare repository name first; otherwise ask for a bare name in `GH_ORG_NAME`. Then run:
+
+```bash
+modal-sandbox projects connect <repo>
+```
+
+This registers the repository in the Factory Host Project Store. It does not modify the repository. If the
+command reports a pending registration receipt, give the operator the printed
+`modal-sandbox projects retry <receipt>` command.
+
+## 2. Detect
+
+```bash
+modal-sandbox projects detect <repo> --json
+```
+
+Show the detected services (feature, libraries, files), adopted features, stale/behind entries, and any
+unrecognized libraries. Treat an unrecognized library as a question for the operator. Detection writes nothing.
+
+## 3. Compare
+
+Run this at a project's first Adoption of each feature and whenever the operator asks, never on a re-run of
+`detect`.
+
+Run `modal-sandbox projects compare areas` for the checklist. For each area that has a counterpart in the
+project, compare the project's own implementation with the factory's (a package area's source is
+`app-template/packages/<area>` in the factory repository; the other areas are the matching starter files under
+`app-template/`) and record a verdict and a short reason. **Leave the project's product logic out** of the
+comparison. Derive at most five proposals, each from an area where the project is better or equal, with a named
+criterion, evidence that is a generic scenario or test, and a statement of why every project gains. Write the
+report in the [report format](comparison-report.md), outside the project checkout, and run:
+
+```bash
+modal-sandbox projects compare save <repo> <report-file>
+modal-sandbox projects compare check <repo> <proposal-id>
+```
+
+Fix every problem `save` lists and save again. A refusal means edit that proposal in the report, save, and check
+again. A Comparison **never blocks an Adoption**: continue whatever the verdicts, and tell the operator that
+**declining a feature keeps the project's own implementation** of that service.
+
+Practices are re-implemented in the factory's own code and words and **never copied**. **The report is private**
+(the Project Store); a proposal becomes a public issue, so write it with invented example names and no project
+name, code, comment or secret. Show the operator the verdicts and, for each passed proposal, the exact text
+`check` printed. **A declined proposal is remembered** and never proposed again. The operator may run
+`modal-sandbox projects compare decide <repo> <proposal-id> declined` or
+`modal-sandbox projects compare file <repo> <proposal-id>` from the dashboard or the CLI; in a Development
+Sandbox, the guided skill may call the same Project API after showing the exact text and receiving an explicit
+**`--confirm <sha256>`** approval. File still runs the leak guard and never files twice.
+
+## 4. Confirm
+
+Present the detected and operator-selected features, their dependencies, and the resources each would create.
+`database`, `auth`, and `object-storage` can be detected; `styling`, `mobile`, and `agent-skills` require
+operator choice. Do not infer approval from the connection request.
+
+Ask the operator which features to adopt. Seed the list with the detected, unadopted services; include required
+dependencies automatically and say which feature pulled each one in. If `auth` is selected, ask for the sign-up
+mode: **open to any email** (the default, ADR 0178) or **closed to an allowlist** (then ask for the addresses).
+If no `auth` is selected, say the Staging Environment will be publicly reachable and get explicit agreement.
+
+Show the exact adoption text and sha256 with:
+
+```bash
+modal-sandbox projects preview <repo> --feature <feature> --json
+modal-sandbox projects preview <repo> --feature auth --signup-email <email> --no-signup-open
+```
+
+Read the printed text to the operator. Then ask for one explicit choice:
+
+- **Approve and continue** — run `modal-sandbox projects approve <repo> --sha <sha256> [same feature and sign-up
+  options]`. This records the Pending Decision as approved.
+- **Save pending** — add `--pending` to save the decision without approving it. The operator can approve it
+  later from the Factory Dashboard.
+- **Cancel** — do not call `approve`.
+
+The sha256 must match the text the operator reviewed. If `preview` now prints a different sha256, show the new
+text and ask again. Never approve a decision the operator has not seen.
+
+## 5. Provision
+
+Only after approval, run:
+
+```bash
+modal-sandbox projects provision <repo> --decision <decision-id> --confirm <sha256>
+```
+
+The Factory Host performs the work; the Resource Plane admin token never enters the sandbox. Report the created
+or already-existing resources and which `staging.env` keys changed, never a value. Provisioning creates empty
+resources and moves no data. The operator plans and performs data movement outside the sandbox, using explicitly
+pulled credentials only when needed. Staging Credentials remain in the Central Config Store and never enter the
+sandbox; never ask for them or pull them for the agent. Local services use local values.
+
+## 6. Integrate
+
+In guided mode, use the current checkout. In integration-only mode, the dashboard has already prepared the
+sandbox and the approved features; do not re-ask for approval and do not run `connect` or `provision`.
+
+Create a project branch. Add only approved Factory Features and their required dependencies. For each packaged
+feature, resolve its current version, package name, tag and asset from `app-template/features.json`
+(`distribution.repository`, `distribution.tagTemplate`, `distribution.assetTemplate`, and that feature's
+fields). In both templates, `{name}` is the package directory under `packages/` (`web`, `db`, `auth`), not the
+feature id: the `database` feature uses the `db` directory. Add a dependency under an `@repo/*` alias using the
+GitHub Release tarball URL; for example, the web 1.1.0 line has this shape:
+
+```json
+"@repo/web": "https://github.com/<distribution.repository>/releases/download/app-template/web/v1.1.0/web-1.1.0.tgz"
+```
+
+Substitute the literal repository value and templates from `features.json`; do not guess a URL. Downloads are
+anonymous. Use pnpm 12 or newer, or npm 11 or newer, so the lockfile retains both the URL and integrity hash. A
+project on pnpm 10 must regenerate and commit its lockfile with pnpm 12. With pnpm 12.25.1, undecided build
+scripts are listed under "Packages awaiting approval" and install exits 0, skipping those scripts (for example,
+`skills` if it is undecided). Approve needed scripts in the project's own `allowBuilds`, or accept that pnpm
+skips them. pnpm 12 resolves a `^` range to the lowest version that satisfies it; if a project's range for a
+shared dependency (for example, the auth library) differs from the version pinned by a factory package,
+installation can contain two copies. Check with `pnpm why <lib>` and align the versions by raising the project's
+range or adding an `overrides` entry in `pnpm-workspace.yaml`. Do not add registry auth, tokens, or `.npmrc`
+entries.
+
+Before the first `sync`, move project-owned services from `docker-compose.yml` (for example, object storage) into
+a separate file such as `docker-compose.storage.yml`; `sync` replaces the root compose file with the factory
+payload. Update the project's scripts to pass both files, for example
+`docker compose -f docker-compose.yml -f docker-compose.storage.yml ...`. Run `pnpm install` or `npm install` to
+update and commit the lockfile after changing dependencies, then run
+`modal-sandbox projects sync <repo> --dir <project-path>` to copy package payload files. If `sync` stops and
+lists existing files, they are the project's own (they differ from the factory's version and have no
+"Factory-owned" header) and nothing was written: move the project's own content, commit it, and run `sync` again.
+Never add `--overwrite <path>` on your own: it replaces that file with the factory's version, so use it only when
+the operator has agreed that the file's content is to be discarded or has been moved. The payload assumes the web
+workspace is `apps/web`; after moving the app there, review every leading-slash anchored `.gitignore` entry (such
+as `/node_modules`, `/.next`, and `/drizzle/meta`) and update it to match the new location. The first `next dev`
+run in `apps/web` generates `AGENTS.md` and `CLAUDE.md`; follow the project's convention to commit or ignore them
+before treating the working tree as clean. Adapt the project layout and root scripts to the payload contract
+instead of editing payload files. Dependency aliases use the package name's last segment (`database` uses
+`@repo/db`, `object-storage` uses `@repo/storage`). Write project-owned glue from the linked versioned templates
+below; compare each template with the selected package's exports and contract before adapting it. Replace the
+project's own implementation for each approved service while retaining product and domain logic. Use the
+factory's names (`DATABASE_URL`, `RESOURCE_PLANE_CA_CERT`, `BETTER_AUTH_SECRET`, `SIGNUP_OPEN`,
+`SIGNUP_ALLOWLIST`, `NEXT_PUBLIC_APP_URL`, S3 variable names, `db:migrate`, and `/api/health` checks). For E2E
+tests and seed scripts that sign up users, set `SIGNUP_OPEN=false` and start the test server with
+`SIGNUP_ALLOWLIST` set to exactly the fixed addresses per spec or seed, then set Playwright
+`reuseExistingServer: false` so it cannot reuse a server started without them. With `SIGNUP_OPEN=true`, any email
+may sign up and the allowlist is ignored. If the project has a local database, have the operator dump and restore
+its data when aligning its major version with the Resource Plane (PostgreSQL 16). A Docker-backed Local
+Environment needs a VM Sandbox: Standard Sandboxes cannot run Docker.
+
+Run the project's own tests, typecheck, and production build. Review the diff for retained domain logic, only
+approved features, expected package URLs and lockfile integrity, synced payload files, and absence of credentials
+or project feature metadata. Open a pull request and report its URL to the operator. Stop for the operator to
+review and merge it.
+
+## 7. Verify
+
+After the operator merges, give them the exact command with the repository and selected packaged feature names
+substituted:
+
+```bash
+modal-sandbox projects verify <repo> <feature...>
+```
+
+Omit the feature list to check every installed package. Without auth, the Staging Environment is fully public:
+explain that and get explicit agreement before deployment. With auth, staging sign-up is open by default (ADR
+0178); confirm whether the operator wants it open, or closed with `--no-signup-open` and an allowlist, before
+deployment. Verification runs install, typecheck and production build, checks payload files, deploys, and reads
+Staging Credentials itself. It does not run project tests. The Clean-Room Run is frozen by ADR 0144 and appears as
+skipped. Docker is no longer required. `verify` may run on the operator's machine, the Factory Host, or in a
+sandbox launched for the factory repository; project sandboxes are refused. In integration-only mode the dashboard
+has already recorded the prerequisites, so hand off verification rather than running it. If data transfer requires
+credentials, the operator explicitly pulls them outside the sandbox with
+`pull-repo-env -r <repo> --name staging.env --dest <operator-controlled-path>`. Only successful verification of
+the merged default branch records feature versions and `verified_commit`; nothing is recorded from the branch or
+before verification.
 
 ## Versioned glue references
 
-Read the reference for every selected feature before editing glue: [web health and the portable compose file](templates/1.1.1/web.md), [database and migrations](templates/1.2.0/database.md), [authentication](templates/1.0.0/auth.md), [styling](templates/1.0.0/styling.md), and [object storage](templates/1.1.0/object-storage.md). Each folder names the package version its references cover: `1.0.0` for `auth` and `styling`, `1.1.0` for `storage`, `1.1.1` for `web`, whose payload `docker-compose.yml` is portable and leaves the Factory Host's network, certificate mount and container name to the Host Overlay of `deploy-app` (ADR 0144) and whose health handler gives each check 3 s so a slow dependency never makes the container unhealthy, and `1.2.0` for `db`, whose `databaseCheck` (introduced in 1.1.0) also confirms the factory migrations were applied. A project that stays on `web` 1.0.0 or 1.1.0 uses [web 1.0.0](templates/1.0.0/web.md) or [web 1.1.0](templates/1.1.0/web.md) (those two versions give a check 5 s, which the container health check's 5 s timeout can cut off, so move to 1.1.1); one that stays on `db` 1.0.0 uses [database 1.0.0](templates/1.0.0/database.md); one that stays on `db` 1.1.0 uses [database 1.1.0](templates/1.1.0/database.md); and one that stays on `storage` 1.0.0 uses [object storage 1.0.0](templates/1.0.0/object-storage.md). Another version requires its own contract review.
+Read the reference for every selected feature before editing glue: [web health and the portable compose
+file](templates/1.1.1/web.md), [database and migrations](templates/1.2.0/database.md),
+[authentication](templates/1.0.0/auth.md), [styling](templates/1.0.0/styling.md), and [object
+storage](templates/1.1.0/object-storage.md). Each folder names the package version its references cover: `1.0.0`
+for `auth` and `styling`, `1.1.0` for `storage`, `1.1.1` for `web`, whose payload `docker-compose.yml` is
+portable and leaves the Factory Host's network, certificate mount and container name to the Host Overlay of
+`deploy-app` (ADR 0144) and whose health handler gives each check 3 s so a slow dependency never makes the
+container unhealthy, and `1.2.0` for `db`, whose `databaseCheck` (introduced in 1.1.0) also confirms the factory
+migrations were applied. A project that stays on `web` 1.0.0 or 1.1.0 uses [web 1.0.0](templates/1.0.0/web.md) or
+[web 1.1.0](templates/1.1.0/web.md) (those two versions give a check 5 s, which the container health check's 5 s
+timeout can cut off, so move to 1.1.1); one that stays on `db` 1.0.0 uses
+[database 1.0.0](templates/1.0.0/database.md); one that stays on `db` 1.1.0 uses
+[database 1.1.0](templates/1.1.0/database.md); and one that stays on `storage` 1.0.0 uses [object storage
+1.0.0](templates/1.0.0/object-storage.md). Another version requires its own contract review.
 
-`mobile` and `agent-skills` have no package and cannot be recorded by the current `projects verify` command. Report that limitation if new adoption of either is requested; do not pass those names to verification or claim them as completed. Preserve any existing manifest entries.
+`mobile` and `agent-skills` have no package and cannot be recorded by the current `projects verify` command.
+Report that limitation if new adoption of either is requested; do not pass those names to verification or claim
+them as completed. Preserve any existing manifest entries.
 
 ## Boundaries
 
-- Filesystem Snapshot restores keep the skills baked into the older snapshot. This skill applies only when it is present in the running sandbox.
+- Filesystem Snapshot restores keep the skills baked into the older snapshot. This skill applies only when it is
+  present in the running sandbox.
 - A Standard Sandbox cannot run Docker. Run a Docker-backed Local Environment in a VM Sandbox.
-- The Staging Environment may contain real data. The operator owns data movement and explicit staging credential pulls; keep both outside the sandbox.
-- The Project Feature Manifest in the Central Config Store is the only record of adoption. The project repository contains application code and factory-owned payload, not a connection marker or feature manifest.
+- The Staging Environment may contain real data. The operator owns data movement and explicit staging credential
+  pulls; keep both outside the sandbox.
+- Project records live in the Factory Host's Project Store (`factory.db`); project environments stay in the
+  Central Config Store. The project repository contains application code and factory-owned payload, not a
+  connection marker or feature manifest.

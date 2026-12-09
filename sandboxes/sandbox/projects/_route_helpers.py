@@ -9,7 +9,7 @@ from fastapi import HTTPException, status
 from pydantic import BaseModel, Field
 
 from sandbox import host_config
-from sandbox.config_store import CentralConfigStore, ConfigStoreError
+from sandbox.config_store import ConfigStoreError
 from sandbox.decisions import (
     DecisionBusyError,
     DecisionConflictError,
@@ -34,6 +34,10 @@ from sandbox.projects._adoption import (
 )
 from sandbox.projects._manifest import ProjectManifestError, ProjectManifestStore
 from sandbox.projects._provision import ProvisionError, _scrub
+from sandbox.projects._record_store import (
+    ProjectRecordStore,
+    default_project_record_store,
+)
 from sandbox.projects._registry import load_registry
 from sandbox.staging_env import StagingEnvError, resolve_staging_age_key
 
@@ -92,6 +96,27 @@ class ProvisionReadinessView(BaseModel):
     missing: list[str] = Field(default_factory=list)
 
 
+class ComparisonAreaView(BaseModel):
+    area: str
+    verdict: str
+    reason: str
+
+
+class ComparisonProposalView(BaseModel):
+    id: str
+    area: str
+    title: str
+    criterion: str
+    status: str
+    issue_url: str | None = None
+
+
+class ComparisonView(BaseModel):
+    compared_commit: str
+    areas: list[ComparisonAreaView] = Field(default_factory=list)
+    proposals: list[ComparisonProposalView] = Field(default_factory=list)
+
+
 class ProjectDetailView(BaseModel):
     repo: str
     features: list[ProjectFeature]
@@ -99,6 +124,7 @@ class ProjectDetailView(BaseModel):
     decisions: list[DecisionView] = Field(default_factory=list)
     integration_apps: list[dict[str, Any]] = Field(default_factory=list)
     provision_readiness: ProvisionReadinessView
+    comparison: ComparisonView | None = None
 
 
 class ConnectProjectPayload(BaseModel):
@@ -108,6 +134,7 @@ class ConnectProjectPayload(BaseModel):
 class ProjectAdoptionPayload(BaseModel):
     features: list[str]
     signup_emails: list[str] = Field(default_factory=list)
+    signup_open: bool | None = None
     title: str | None = None
     detection: dict[str, Any] | None = None
 
@@ -127,6 +154,7 @@ class AdoptionPreviewView(BaseModel):
     provisionable_features: list[str]
     unverified_features: list[str]
     signup_emails: list[str]
+    signup_open: bool = True
     resources: list[PlannedResourceView]
     exact_text: str
     sha256: str
@@ -168,14 +196,14 @@ class ProjectIntegrationLaunchPayload(BaseModel):
     thought_level: str | None = None
 
 
-def resolve_github_context() -> tuple[str, str, CentralConfigStore]:
+def resolve_github_context() -> tuple[str, str, ProjectRecordStore]:
     owner, token = resolve_gh_org(), resolve_gh_token()
     if not owner or not token:
         raise HTTPException(
             status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
-            detail="The Central Config Store is not configured.",
+            detail="GitHub access is not configured.",
         )
-    return owner, token, CentralConfigStore(owner, token)
+    return owner, token, default_project_record_store()
 
 
 def build_project_view(repo: str, store: ProjectManifestStore) -> ProjectView:
@@ -205,9 +233,11 @@ def build_project_view(repo: str, store: ProjectManifestStore) -> ProjectView:
 def probe_provision_readiness() -> ProvisionReadinessView:
     missing: list[str] = []
     admin_token = host_config.resource_plane_token(
-        lambda: os.environ.get("RESOURCE_PLANE_ADMIN_TOKEN")
-        or os.environ.get("RESOURCE_PLANE_TOKEN")
-        or os.environ.get("DB_HOST_TOKEN")
+        lambda: (
+            os.environ.get("RESOURCE_PLANE_ADMIN_TOKEN")
+            or os.environ.get("RESOURCE_PLANE_TOKEN")
+            or os.environ.get("DB_HOST_TOKEN")
+        )
     )
     if not admin_token or not admin_token.strip():
         missing.append("resource_plane_admin_token")
@@ -218,7 +248,9 @@ def probe_provision_readiness() -> ProvisionReadinessView:
     return ProvisionReadinessView(ready=not missing, missing=missing)
 
 
-def adoption_evidence_from_detection(detection: dict[str, Any] | None) -> list[DecisionEvidence]:
+def adoption_evidence_from_detection(
+    detection: dict[str, Any] | None,
+) -> list[DecisionEvidence]:
     if not isinstance(detection, dict):
         return []
     evidence: list[DecisionEvidence] = []
@@ -266,6 +298,7 @@ def build_adoption_preview(
         plan=plan,
         registry=registry,
         detection=payload.detection,
+        signup_open=payload.signup_open,
     )
     sha = compute_text_sha256(exact_text)
     resources = planned_resources_summary(plan)
@@ -299,7 +332,10 @@ def http_for_project_error(exc: Exception, *, secret_values: tuple[str, ...] = (
             status_code=status.HTTP_502_BAD_GATEWAY,
             detail=f"Central Config Store request failed ({type(exc).__name__}).",
         )
-    return HTTPException(status_code=status.HTTP_500_INTERNAL_SERVER_ERROR, detail=detail or "Project action failed.")
+    return HTTPException(
+        status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
+        detail=detail or "Project action failed.",
+    )
 
 
 def matching_integration_apps(coordinator: Any, repo: str) -> list[dict[str, Any]]:

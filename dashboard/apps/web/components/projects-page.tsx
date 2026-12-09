@@ -4,6 +4,7 @@ import { useCallback, useContext, useEffect, useMemo, useRef, useState } from "r
 import type {
   AdoptionPreview,
   CachedGitHubRepo,
+  ConnectProjectSkill,
   Decision,
   LaunchStatusResponse,
   ModelChoice,
@@ -11,13 +12,16 @@ import type {
   ProjectDetail,
   ProjectDetection,
   ProjectProvisionResult,
+  ProjectWorkflow,
   SandboxSummary,
 } from "@dashboard/types";
 import { GitBranch, Layers, RefreshCw } from "lucide-react";
 import { DecisionCard } from "@/components/decision-card";
 import { ConnectRepoPanel } from "@/components/projects/connect-repo-panel";
+import { ProjectComparisonPanel } from "@/components/projects/project-comparison-panel";
 import { ProjectDetectionPanel } from "@/components/projects/project-detection-panel";
 import { ProjectIntegrationPanel } from "@/components/projects/project-integration-panel";
+import { ProjectMethodPanel } from "@/components/projects/project-method-panel";
 import { useSearchQuery } from "@/components/search-query";
 import { DashboardContext } from "@/hooks/use-dashboard";
 import { useModule } from "@/hooks/use-module";
@@ -29,6 +33,7 @@ import {
   createProjectDecision,
   detectProjectFeatures,
   fetchProjectDetail,
+  importProjectRecords,
   launchProjectIntegration,
   previewProjectAdoption,
   provisionProject,
@@ -41,6 +46,8 @@ export interface ProjectsPageProps {
   initialDetail?: ProjectDetail | null;
   initialDetection?: ProjectDetection | null;
   initialProvisionResult?: ProjectProvisionResult | null;
+  initialWorkflow?: ProjectWorkflow | null;
+  initialSkill?: ConnectProjectSkill | null;
 }
 
 function ProjectsWithDashboard({
@@ -84,6 +91,8 @@ function ProjectsWorkspace({
   initialDetail = null,
   initialDetection = null,
   initialProvisionResult = null,
+  initialWorkflow = null,
+  initialSkill = null,
   catalogRepos = [],
   refreshingCatalog = false,
   models = [],
@@ -129,6 +138,7 @@ function ProjectsWorkspace({
   const [actionError, setActionError] = useState<string | null>(null);
   const [launchingIntegration, setLaunchingIntegration] = useState(false);
   const [activeLaunch, setActiveLaunch] = useState<LaunchStatusResponse | null>(null);
+  const [importingRecords, setImportingRecords] = useState(false);
 
   const observerRef = useRef<LaunchObserver | null>(null);
 
@@ -243,6 +253,28 @@ function ProjectsWorkspace({
     }
   }
 
+  async function handleImportRecords() {
+    setImportingRecords(true);
+    setActionError(null);
+    try {
+      const result = await importProjectRecords();
+      await onReloadProjects?.();
+      const summary = `Imported ${result.imported}, skipped ${result.skipped}`;
+      onNotify?.(
+        result.conflicts.length
+          ? `${summary}; ${result.conflicts.length} conflict(s) left unchanged.`
+          : summary,
+        result.conflicts.length ? "error" : "success",
+      );
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : String(err);
+      setActionError(msg);
+      onNotify?.(`Import failed: ${msg}`, "error");
+    } finally {
+      setImportingRecords(false);
+    }
+  }
+
   async function handleDetect() {
     if (!activeRepo) return;
     setDetecting(true);
@@ -263,6 +295,7 @@ function ProjectsWorkspace({
   async function handlePreview(payload: {
     features: string[];
     signup_emails: string[];
+    signup_open: boolean;
     detection: ProjectDetection | null;
   }): Promise<AdoptionPreview | null> {
     if (!activeRepo) return null;
@@ -284,6 +317,7 @@ function ProjectsWorkspace({
   async function handleSavePendingDecision(payload: {
     features: string[];
     signup_emails: string[];
+    signup_open: boolean;
     detection: ProjectDetection | null;
   }): Promise<Decision | null> {
     if (!activeRepo) return null;
@@ -308,6 +342,7 @@ function ProjectsWorkspace({
   async function handleApproveAndProvision(payload: {
     features: string[];
     signup_emails: string[];
+    signup_open: boolean;
     detection: ProjectDetection | null;
     expected_sha256: string;
   }) {
@@ -318,6 +353,7 @@ function ProjectsWorkspace({
       const created = await createProjectDecision(activeRepo, {
         features: payload.features,
         signup_emails: payload.signup_emails,
+        signup_open: payload.signup_open,
         detection: payload.detection,
       });
       onUpsertDecision?.(created);
@@ -467,8 +503,20 @@ function ProjectsWorkspace({
           Loading connected projects...
         </div>
       ) : projects.length === 0 ? (
-        <div className="rounded-xl border border-hairline bg-surface-soft px-4 py-8 text-center text-xs text-muted">
-          No projects are connected yet. Connect an existing repository above to begin detection and adoption.
+        <div className="rounded-xl border border-hairline bg-surface-soft px-4 py-8 text-center text-xs text-muted space-y-3">
+          <p>No projects are connected yet. Connect an existing repository above to begin detection and adoption.</p>
+          <button
+            type="button"
+            disabled={importingRecords}
+            onClick={() => void handleImportRecords()}
+            className="inline-flex items-center justify-center px-3 py-1.5 rounded-lg border border-hairline bg-canvas hover:bg-surface-card text-ink font-semibold disabled:opacity-45"
+          >
+            {importingRecords ? "Importing…" : "Import existing project records"}
+          </button>
+          <p className="text-[11px]">
+            Copies the old <code className="font-mono">projects/</code> and <code className="font-mono">decisions/</code>{" "}
+            files from the Central Config Store once. Existing host records are never overwritten.
+          </p>
         </div>
       ) : (
         <div className="space-y-4">
@@ -580,6 +628,15 @@ function ProjectsWorkspace({
                 onApproveAndProvision={handleApproveAndProvision}
               />
 
+              {activeDetail?.comparison && (
+                <ProjectComparisonPanel
+                  repo={activeProject.repo}
+                  comparison={activeDetail.comparison}
+                  onReload={() => loadDetail(activeProject.repo)}
+                  onNotify={onNotify}
+                />
+              )}
+
               {projectDecisions.length > 0 && (
                 <section className="space-y-3">
                   <h4 className="text-xs font-semibold uppercase tracking-wider text-muted">
@@ -644,6 +701,8 @@ function ProjectsWorkspace({
           )}
         </div>
       )}
+
+      <ProjectMethodPanel initialWorkflow={initialWorkflow} initialSkill={initialSkill} />
     </div>
   );
 }

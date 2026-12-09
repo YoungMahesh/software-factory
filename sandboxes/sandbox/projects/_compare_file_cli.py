@@ -12,15 +12,21 @@ import argparse
 import hmac
 import re
 import sys
-from collections.abc import Callable, Mapping
+from collections.abc import Mapping
 from typing import Any
 
+from sandbox.config_store import CentralConfigStore
 from sandbox.decisions import DecisionError, DecisionStore
 from sandbox.projects._comparison import ComparisonError, DecisionRefusedError, Proposal
 from sandbox.projects._comparison_store import ComparisonStore, StoredComparison
 from sandbox.projects._filing import FilingDeps, build_deps
 from sandbox.projects._leak_guard import GuardResult, check_issue
-from sandbox.projects._proposal_issue import LABELS, IssueText, compose_issue, filing_repository
+from sandbox.projects._proposal_issue import (
+    LABELS,
+    IssueText,
+    compose_issue,
+    filing_repository,
+)
 from sandbox.projects._registry import FeatureRegistry, load_registry
 from sandbox.projects._sandbox_guard import inside_sandbox
 
@@ -30,21 +36,37 @@ _RULE = "-" * 72
 
 def add_check_and_file_parsers(sub: Any) -> tuple[Any, Any]:
     check = sub.add_parser(
-        "check", help="Check a proposal's public issue text for the project's name, copied text and secret values.")
+        "check",
+        help="Check a proposal's public issue text for the project's name, copied text and secret values.",
+    )
     check.add_argument("repo", help="Bare GitHub repository name in GH_ORG_NAME.")
     check.add_argument("proposal_id", help="The proposal's id, as `show` prints it.")
     file = sub.add_parser(
-        "file", help="File an approved proposal as a public issue after every check passes. Never runs in a sandbox.")
+        "file",
+        help="File an approved proposal as a public issue after every check passes. Never runs in a sandbox.",
+    )
     file.add_argument("repo", help="Bare GitHub repository name in GH_ORG_NAME.")
     file.add_argument("proposal_id", help="The proposal's id, as `show` prints it.")
-    file.add_argument("--confirm", metavar="SHA256", default=None,
-                      help="The sha256 that a previous run printed for the exact text. The issue is filed only if it "
-                           "equals the sha256 of the text as it is now.")
-    file.add_argument("--decision", metavar="DECISION_ID", default=None,
-                      help="Approved decision record ID in decisions/<id>.yml authorizing filing.")
-    file.add_argument("--record-filed", metavar="ISSUE_URL", default=None,
-                      help="Only record an issue that was already created (after a run that filed it but could not "
-                           "record it). Checks nothing and calls no GitHub API.")
+    file.add_argument(
+        "--confirm",
+        metavar="SHA256",
+        default=None,
+        help="The sha256 that a previous run printed for the exact text. The issue is filed only if it "
+        "equals the sha256 of the text as it is now.",
+    )
+    file.add_argument(
+        "--decision",
+        metavar="DECISION_ID",
+        default=None,
+        help="Approved decision record ID in decisions/<id>.yml authorizing filing.",
+    )
+    file.add_argument(
+        "--record-filed",
+        metavar="ISSUE_URL",
+        default=None,
+        help="Only record an issue that was already created (after a run that filed it but could not "
+        "record it). Checks nothing and calls no GitHub API.",
+    )
     return check, file
 
 
@@ -54,8 +76,10 @@ def _find(stored: StoredComparison | None, repo: str, proposal_id: str) -> Propo
     for proposal in stored.view().proposals:
         if proposal.id == proposal_id:
             return proposal
-    raise ComparisonError(f"'{proposal_id}' is not a proposal in the latest Comparison of '{repo}'. "
-                          "Run `projects compare show` for the ids.")
+    raise ComparisonError(
+        f"'{proposal_id}' is not a proposal in the latest Comparison of '{repo}'. "
+        "Run `projects compare show` for the ids."
+    )
 
 
 def _render_findings(result: GuardResult, *, stream: Any) -> None:
@@ -67,7 +91,9 @@ def _render_findings(result: GuardResult, *, stream: Any) -> None:
         print(f"  {note}", file=stream)
 
 
-def _guard(proposal: Proposal, repo: str, org: str, repository: str, filing: FilingDeps) -> tuple[IssueText, GuardResult]:
+def _guard(
+    proposal: Proposal, repo: str, org: str, repository: str, filing: FilingDeps
+) -> tuple[IssueText, GuardResult]:
     issue = compose_issue(proposal, repository)
     result = check_issue(issue, repo=repo, org=org, factory_repository=repository, sources=filing.sources)
     return issue, result
@@ -81,16 +107,26 @@ def _print_text(issue: IssueText) -> None:
 
 
 def _refuse(proposal_id: str, result: GuardResult) -> int:
-    print(f"REFUSED: the public text of '{proposal_id}' did not pass the leak check. Nothing was filed and no text "
-          "is shown. Edit the proposal in the report, save it again (`projects compare save`) and check again.",
-          file=sys.stderr)
+    print(
+        f"REFUSED: the public text of '{proposal_id}' did not pass the leak check. Nothing was filed and no text "
+        "is shown. Edit the proposal in the report, save it again (`projects compare save`) and check again.",
+        file=sys.stderr,
+    )
     _render_findings(result, stream=sys.stderr)
     return 1
 
 
 def run_proposal_command(
-    args: argparse.Namespace, *, store: ComparisonStore, registry: FeatureRegistry | None, filing: FilingDeps | None,
-    environ: Mapping[str, str] | None, owner: str, token: str, repo: str,
+    args: argparse.Namespace,
+    *,
+    store: ComparisonStore,
+    registry: FeatureRegistry | None,
+    filing: FilingDeps | None,
+    environ: Mapping[str, str] | None,
+    owner: str,
+    token: str,
+    repo: str,
+    config_store: CentralConfigStore | None = None,
 ) -> int:
     registry = registry or load_registry()
     repository = filing_repository(registry)
@@ -102,13 +138,24 @@ def run_proposal_command(
         if decision and decision.status == "filed":
             raise DecisionRefusedError(f"Proposal '{proposal.id}' is already filed as {decision.issue_url}.")
         if decision and decision.status == "declined":
-            raise DecisionRefusedError(f"Proposal '{proposal.id}' was declined by the operator. Reopen it with "
-                                       f"`decide {proposal.id} deferred` before filing it.")
+            raise DecisionRefusedError(
+                f"Proposal '{proposal.id}' was declined by the operator. Reopen it with "
+                f"`decide {proposal.id} deferred` before filing it."
+            )
         if args.record_filed:
             if args.confirm or getattr(args, "decision", None):
-                raise ComparisonError("--record-filed records an issue that already exists; do not combine it with --confirm or --decision.")
+                raise ComparisonError(
+                    "--record-filed records an issue that already exists; do not combine it with --confirm or --decision."
+                )
             return _record_filed(store, repo, proposal.id, args.record_filed, repository)
-    filing = filing or build_deps(owner, repo, token, repository, store.store, environ)
+    filing = filing or build_deps(
+        owner,
+        repo,
+        token,
+        repository,
+        config_store or CentralConfigStore(owner, token),
+        environ,
+    )
     issue, result = _guard(proposal, repo, owner, repository, filing)
     if not result.passed:
         return _refuse(proposal.id, result)
@@ -116,7 +163,9 @@ def run_proposal_command(
     _render_findings(result, stream=sys.stdout)
     _print_text(issue)
     if command == "check":
-        print("`projects compare file` runs every check again and files it only after the operator confirms this sha256.")
+        print(
+            "`projects compare file` runs every check again and files it only after the operator confirms this sha256."
+        )
         return 0
     decision_id = getattr(args, "decision", None)
     if decision_id is not None:
@@ -132,12 +181,17 @@ def run_proposal_command(
             print(f"Nothing was filed: {exc}", file=sys.stderr)
             return 1
     elif args.confirm is None:
-        print("Nothing was filed. After you have read the exact text above, file it with:\n"
-              f"  modal-sandbox projects compare file {repo} {proposal.id} --confirm {issue.sha256}")
+        print(
+            "Nothing was filed. After you have read the exact text above, file it with:\n"
+            f"  modal-sandbox projects compare file {repo} {proposal.id} --confirm {issue.sha256}"
+        )
         return 0
     elif not hmac.compare_digest(args.confirm.strip().lower(), issue.sha256):
-        print("Nothing was filed: --confirm does not equal the sha256 of this text. The text, the repository, the labels "
-              "or the title changed since it was approved; read it again and confirm this sha256.", file=sys.stderr)
+        print(
+            "Nothing was filed: --confirm does not equal the sha256 of this text. The text, the repository, the labels "
+            "or the title changed since it was approved; read it again and confirm this sha256.",
+            file=sys.stderr,
+        )
         return 1
     link = filing.create_issue(repository, issue.title, issue.body, LABELS)
     print(f"Filed {link}")
@@ -145,9 +199,12 @@ def run_proposal_command(
         written = store.record_decision(repo, proposal.id, "filed", link)
     except Exception as exc:  # noqa: BLE001 - whatever failed, the issue exists and must not be filed twice
         detail = str(exc) if isinstance(exc, ComparisonError) else type(exc).__name__
-        print(f"The issue WAS created: {link}\nRecording it in the private report failed: {detail}\n"
-              "Do not file it again. Finish the record with:\n"
-              f"  modal-sandbox projects compare file {repo} {proposal.id} --record-filed {link}", file=sys.stderr)
+        print(
+            f"The issue WAS created: {link}\nRecording it in the private report failed: {detail}\n"
+            "Do not file it again. Finish the record with:\n"
+            f"  modal-sandbox projects compare file {repo} {proposal.id} --record-filed {link}",
+            file=sys.stderr,
+        )
         return 2
     print(f"{'Recorded' if written else 'Already recorded'}: {proposal.id} is filed as {link} for {owner}/{repo}.")
     return 0
@@ -164,5 +221,7 @@ def _record_filed(store: ComparisonStore, repo: str, proposal_id: str, link: str
 
 def refuse_in_sandbox(environ: Mapping[str, str] | None) -> None:
     if inside_sandbox(environ):
-        raise ComparisonError("file creates a public issue after the operator approves its exact text, so it never runs "
-                              "inside a project's sandbox. Run it from your machine or a Factory Host.")
+        raise ComparisonError(
+            "file creates a public issue after the operator approves its exact text, so it never runs "
+            "inside a project's sandbox. Run it from your machine or a Factory Host."
+        )

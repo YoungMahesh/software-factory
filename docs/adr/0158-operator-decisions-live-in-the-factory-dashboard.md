@@ -1,6 +1,6 @@
 # Operator Decisions Live in the Factory Dashboard
 
-**Status**: Accepted; implementation in progress (first slice: read-only Projects page and `GET /api/projects` endpoints). Applies principle 11 of `VISION.md` and extends [ADR 0134](0134-factory-state-lives-only-in-the-central-config-store.md), [ADR 0142](0142-the-factory-absorbs-better-practices-from-the-projects-it-connects.md), [ADR 0143](0143-the-factory-hosts-ssh-key-is-pinned-once-in-the-central-config-store.md) and [ADR 0138](0138-connecting-an-existing-repository-to-the-factory.md).
+**Status**: Accepted; implementation in progress (first slice: read-only Projects page and `GET /api/projects` endpoints). Applies principle 11 of `VISION.md` and extends [ADR 0134](0134-factory-state-lives-only-in-the-central-config-store.md), [ADR 0142](0142-the-factory-absorbs-better-practices-from-the-projects-it-connects.md), [ADR 0143](0143-the-factory-hosts-ssh-key-is-pinned-once-in-the-central-config-store.md) and [ADR 0138](0138-connecting-an-existing-repository-to-the-factory.md). **Amended by**: [ADR 0179](0179-factory-project-records-live-in-the-host-project-store.md) — Pending Decisions live in the Factory Host Project Store, and the guided `connect-project` skill is the second operator surface.
 
 ## Context
 

@@ -5,7 +5,7 @@ from __future__ import annotations
 from dataclasses import dataclass
 from typing import Any
 
-from sandbox.config_store import CentralConfigStore, ConfigStoreError
+from sandbox.config_store import ConfigStoreError
 from sandbox.projects._legacy import LEGACY_FEATURE_ID
 from sandbox.projects._manifest import (
     FeatureConflictError,
@@ -13,6 +13,7 @@ from sandbox.projects._manifest import (
     ProjectManifestStore,
 )
 from sandbox.projects._receipts import InventoryReceipt, InventoryReceiptStore
+from sandbox.projects._remote_store import open_project_record_store
 
 LEGACY_NOTICE = (
     "The manifest still has a legacy `app-template` entry; run `modal-sandbox projects migrate-manifests` "
@@ -30,8 +31,15 @@ class ScaffoldInventoryResult:
 
 
 def record_scaffold_project(
-    *, owner: str, config_owner: str, token: str, repo: str, created: bool,
-    feature_entries: dict[str, dict[str, Any]] | None, project_commit: str | None, default_branch: str | None,
+    *,
+    owner: str,
+    config_owner: str,
+    token: str,
+    repo: str,
+    created: bool,
+    feature_entries: dict[str, dict[str, Any]] | None,
+    project_commit: str | None,
+    default_branch: str | None,
     manifest_store: ProjectManifestStore | None = None,
     receipt_store: InventoryReceiptStore | None = None,
 ) -> ScaffoldInventoryResult:
@@ -51,7 +59,7 @@ def record_scaffold_project(
             ),
         )
 
-    manifests = manifest_store or ProjectManifestStore(CentralConfigStore(config_owner, token))
+    manifests = manifest_store or ProjectManifestStore(open_project_record_store())
     receipts = receipt_store or InventoryReceiptStore()
     entries = feature_entries or {}
     existing_file = None
@@ -73,11 +81,23 @@ def record_scaffold_project(
     except FeatureConflictError as exc:
         return ScaffoldInventoryResult(registered=bool(existing_file), skipped_reason=str(exc), notice=notice)
     except (ConfigStoreError, ProjectManifestError, OSError) as exc:
-        receipt = InventoryReceipt.create_many(
-            owner=config_owner, repo=repo, entries=entries, expected=expected,
-            project_commit=project_commit if entries else None, default_branch=default_branch if entries else None,
-        ) if entries else InventoryReceipt.create(
-            owner=config_owner, repo=repo, feature_id=None, entry=None, expected_feature=None,
+        receipt = (
+            InventoryReceipt.create_many(
+                owner=config_owner,
+                repo=repo,
+                entries=entries,
+                expected=expected,
+                project_commit=project_commit if entries else None,
+                default_branch=default_branch if entries else None,
+            )
+            if entries
+            else InventoryReceipt.create(
+                owner=config_owner,
+                repo=repo,
+                feature_id=None,
+                entry=None,
+                expected_feature=None,
+            )
         )
         receipts.save(receipt)
         return ScaffoldInventoryResult(

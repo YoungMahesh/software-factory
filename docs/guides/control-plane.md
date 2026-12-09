@@ -15,7 +15,7 @@ There is no implicit dashboard username. Missing credentials stop deployment/sta
 
 Configure provider tokens, `MODAL_TOKENS`, vault decryption, and ingress credentials for the capabilities you intend to expose. `--modal` inside child sandboxes requires valid `MODAL_TOKENS`. The launcher's SSH public key comes from the staged `shared/ssh-key.pub`; operators must provide users with its matching private key separately. See [setup](../getting-started/prerequisites.md) and [environment variables](../reference/environment.md).
 
-Builder Workspace, Launch Request, Sandbox Features, Snapshot registry cache, Repository Catalog, Scratchpad Catalog, Issue Draft, Quota, Codex Sign-in and Claude Sign-in reservation, and maintenance-gate state is coordinated by `FactoryStateStore` against a host-local WAL SQLite database (`/opt/sandbox-dashboard/.data/factory.db` on the Factory Host) using `BEGIN IMMEDIATE` write transactions and an in-process lock inside a single-worker uvicorn container (`uvicorn sandbox.server:app --workers 1`). Never place SQLite on a distributed Modal Volume. See [ADR 0111](../adr/0111-factory-host-backend-and-sqlite-state.md).
+Builder Workspace, Launch Request, Sandbox Features, Snapshot registry cache, Repository Catalog, Factory Project records, Scratchpad Catalog, Issue Draft, Quota, Codex Sign-in and Claude Sign-in reservation, and maintenance-gate state is coordinated by `FactoryStateStore` against a host-local WAL SQLite database (`/opt/sandbox-dashboard/.data/factory.db` on the Factory Host) using `BEGIN IMMEDIATE` write transactions and an in-process lock inside a single-worker uvicorn container (`uvicorn sandbox.server:app --workers 1`). The Factory Project records use the same database through the Project Store, so `state backup` and `restore` cover them. Never place SQLite on a distributed Modal Volume. See [ADR 0111](../adr/0111-factory-host-backend-and-sqlite-state.md) and [ADR 0179](../adr/0179-factory-project-records-live-in-the-host-project-store.md).
 
 If upgrading from the retired `factory-state-v1` Modal Volume, export/import records idempotently into SQLite before starting the host container, or use online SQLite hot backups:
 
@@ -203,13 +203,24 @@ The API retains its existing `/api/apps` routes and `app_id` fields for Builder 
 | `GET` | `/health` | None | Factory Backend liveness |
 | `GET` | `/api/version` | Basic | Deployed factory provenance |
 | `GET` | `/api/profiles` | Basic | Modal Profiles |
-| `GET` | `/api/projects` | Basic | Read-only Factory Project inventory from the Central Config Store: each connected `repo` and its recorded `features` (`id`, `version`, `verified_commit`) |
-| `POST` | `/api/projects/connect` | Basic | Register an existing organization repository as a Factory Project in the Central Config Store after verifying its default branch on GitHub |
+| `GET` | `/api/projects` | Basic | Read-only Factory Project inventory from the host Project Store: each connected `repo` and its recorded `features` (`id`, `version`, `verified_commit`) |
+| `POST` | `/api/projects/connect` | Basic | Register an existing organization repository as a Factory Project in the host Project Store after verifying its default branch on GitHub |
 | `GET` | `/api/projects/{repo}` | Basic | One connected Factory Project by bare repository name |
-| `GET` | `/api/projects/{repo}/detail` | Basic | Interactive project detail: recorded features, feature catalog, project-scoped Decisions, Step-4 integration apps, and Factory Host provisioning readiness |
+| `GET` | `/api/projects/{repo}/detail` | Basic | Interactive project detail: recorded features, feature catalog, project-scoped Decisions, the latest Comparison, Step-6 integration apps, and Factory Host provisioning readiness |
+| `GET` | `/api/projects/workflow` | Basic | The declared seven-step Connection Workflow and its Mermaid diagram |
+| `GET` | `/api/projects/skill` | Basic | The packaged `connect-project` skill Markdown, its sha256, and its public source URL |
+| `GET` | `/api/project-records/{path}` | Basic | Read an allowlisted Project Store record under `projects/` or `decisions/` |
+| `PUT` | `/api/project-records/{path}` | Basic | Write a Project Store record with compare-and-swap `expected_sha` |
+| `DELETE` | `/api/project-records/{path}` | Basic | Delete a Project Store record with its expected sha |
+| `GET` | `/api/project-records` | Basic | List a Project Store directory |
+| `GET` | `/api/project-records/tree` | Basic | List the full Project Store record tree |
+| `POST` | `/api/project-records/import` | Basic | One-time, idempotent import of the old `projects/` and `decisions/` files from the Central Config Store; conflicts are reported, never overwritten |
 | `POST` | `/api/projects/{repo}/detect` | Basic | Read-only default-branch scan returning evidenced client libraries, importing file paths, unrecognized libraries, and feature catalog |
 | `POST` | `/api/projects/{repo}/decisions/preview` | Basic | Compute transitive feature dependencies, planned Resource Plane names/keys, exact confirmation text, and its SHA-256 digest without writing |
-| `POST` | `/api/projects/{repo}/decisions` | Basic | Persist a pending `project-feature-adoption` Decision record in the Central Config Store (`decisions/<id>.yml`) |
+| `POST` | `/api/projects/{repo}/decisions` | Basic | Persist a pending `project-feature-adoption` Decision record in the host Project Store (`decisions/<id>.yml`) |
+| `POST` | `/api/projects/{repo}/comparison/{proposal_id}/decision` | Basic | Record the operator's Decline or Defer decision on a Comparison proposal |
+| `POST` | `/api/projects/{repo}/comparison/{proposal_id}/file` | Basic | Compose the public text, run the leak guard, require the reviewed sha256 or an approved decision, file at most once, and record `filed` |
+| `POST` | `/api/projects/{repo}/provision-direct` | Basic | The scriptable CLI path: provision named features without a Pending Decision; the Factory Backend uses the Resource Plane admin token |
 | `POST` | `/api/projects/{repo}/provision` | Basic | Require an approved `project-feature-adoption` Decision matching `expected_sha256`, provision PostgreSQL/S3/auth resources, and write `staging.env` on the Factory Host (never returns secret values) |
 | `POST` | `/api/projects/{repo}/launch-integration` | Basic | Require an approved `project-feature-adoption` Decision and launch the Step-4 `$connect-project` sandbox via the Launch Coordinator |
 | `GET` | `/api/decisions` | Basic | List durable Decision records (`pending` first, filterable by `state`, `repo`, and `kind`) from `decisions/*.yml` |

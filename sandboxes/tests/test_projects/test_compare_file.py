@@ -5,18 +5,41 @@ from __future__ import annotations
 import re
 
 import pytest
-from compare_support import AUTH_ID, COMPARISON_PATH, REPO, WEB_ID, connected_store, make_report, proposal
+from compare_support import (
+    AUTH_ID,
+    COMPARISON_PATH,
+    REPO,
+    WEB_ID,
+    connected_store,
+    make_report,
+    proposal,
+)
 from leak_support import LINE_40, EnvStore, FakeIssues, decrypt, sources
 from projects_support import ROOT, tarball
 from sandbox.projects._cli import create_parser
 from sandbox.projects._compare_cli import run_compare
-from sandbox.projects._comparison import ComparisonConflictError, ComparisonError, DecisionRefusedError, parse_report
+from sandbox.projects._comparison import (
+    ComparisonConflictError,
+    ComparisonError,
+    DecisionRefusedError,
+    parse_report,
+)
 from sandbox.projects._comparison_store import ComparisonStore
 from sandbox.projects import _filing
-from sandbox.projects._filing import FilingDeps, FilingError, build_deps, create_public_issue
+from sandbox.projects._filing import (
+    FilingDeps,
+    FilingError,
+    build_deps,
+    create_public_issue,
+)
 from sandbox.projects._github import RemoteProjectRevision
 from sandbox.projects._leak_secrets import SecretValues
-from sandbox.projects._proposal_issue import HEADINGS, LABELS, FilingTargetError, compose_issue
+from sandbox.projects._proposal_issue import (
+    HEADINGS,
+    LABELS,
+    FilingTargetError,
+    compose_issue,
+)
 from sandbox.projects._registry import load_registry, parse_registry
 
 SECRET = "hunter2-longer-secret"
@@ -36,8 +59,14 @@ def saved(report=None):
 
 def run(argv, store, filing, *, environ=None, creds=credentials, registry=None):
     args = create_parser().parse_args(["compare", *argv])
-    return run_compare(args, creds, store=store, registry=registry or load_registry(ROOT / "app-template"),
-                       environ=environ or {}, filing=filing)
+    return run_compare(
+        args,
+        creds,
+        store=store,
+        registry=registry or load_registry(ROOT / "app-template"),
+        environ=environ or {},
+        filing=filing,
+    )
 
 
 def deps(issues=None, **kwargs):
@@ -63,8 +92,11 @@ def test_the_issue_is_composed_from_the_stored_fields_in_a_fixed_template():
     stored = store.read(REPO)[1].view().proposals[0]
     issue = compose_issue(stored, FACTORY)
     assert issue.title == "[ABSORB]: Revoke sessions on password change"
-    assert issue.text.splitlines()[:3] == [f"Repository: {FACTORY}", "Labels: enhancement, absorption-proposal, needs-triage",
-                                           f"Title: {issue.title}"]
+    assert issue.text.splitlines()[:3] == [
+        f"Repository: {FACTORY}",
+        "Labels: enhancement, absorption-proposal, needs-triage",
+        f"Title: {issue.title}",
+    ]
     assert [m for m in re.findall(r"^## (.+)$", issue.body, re.M)] == list(HEADINGS)
     for text in (stored.evidence, stored.generality):
         assert text in issue.body
@@ -74,7 +106,8 @@ def test_the_issue_is_composed_from_the_stored_fields_in_a_fixed_template():
 def test_the_public_issue_template_uses_the_same_headings_and_labels():
     template = (ROOT / ".github" / "ISSUE_TEMPLATE" / "absorption-proposal.md").read_text(encoding="utf-8")
     assert re.findall(r"^## (.+)$", template, re.M) == list(HEADINGS)
-    assert f"labels: [{', '.join(f'\"{label}\"' for label in LABELS)}]" in template
+    labels = ", ".join(f'"{label}"' for label in LABELS)
+    assert f"labels: [{labels}]" in template
     assert 'title: "[ABSORB]: "' in template and "No project name, no project code" in template
 
 
@@ -128,7 +161,10 @@ def test_file_with_the_matching_hash_files_one_new_issue_and_records_it(capsys):
     assert f"Filed https://github.com/{FACTORY}/issues/41" in out and "is filed as" in out
     _, stored = store.read(REPO)
     assert stored.decisions[AUTH_ID].status == "filed" and stored.decisions[AUTH_ID].issue_url.endswith("/issues/41")
-    assert [p.status for p in stored.view().proposals] == ["filed", "draft"] and memory.writes == [COMPARISON_PATH]
+    assert [p.status for p in stored.view().proposals] == [
+        "filed",
+        "draft",
+    ] and memory.writes == [COMPARISON_PATH]
 
 
 def test_changing_one_character_changes_the_hash_and_the_old_hash_files_nothing(capsys):
@@ -136,8 +172,17 @@ def test_changing_one_character_changes_the_hash_and_the_old_hash_files_nothing(
     issues = FakeIssues()
     run(["file", REPO, AUTH_ID], store, deps(issues))
     old = sha_of(capsys.readouterr().out)
-    store.save(REPO, parse_report(make_report(proposals=[
-        proposal(evidence="After a password change the old session still works; a test shows it!"), make_report()["proposals"][1]])))
+    store.save(
+        REPO,
+        parse_report(
+            make_report(
+                proposals=[
+                    proposal(evidence="After a password change the old session still works; a test shows it!"),
+                    make_report()["proposals"][1],
+                ]
+            )
+        ),
+    )
     assert run(["file", REPO, AUTH_ID, "--confirm", old], store, deps(issues)) == 1
     captured = capsys.readouterr()
     assert "does not equal the sha256" in captured.err and issues.created == []
@@ -173,7 +218,14 @@ def test_a_changed_default_branch_is_checked_again_at_confirmation(capsys):
     run(["file", REPO, AUTH_ID], store, deps(issues))
     digest = sha_of(capsys.readouterr().out)
     leaked = {"src/x.ts": "After a password change the old session still works; a test shows it.\n"}
-    assert run(["file", REPO, AUTH_ID, "--confirm", digest], store, deps(issues, project=leaked)) == 1
+    assert (
+        run(
+            ["file", REPO, AUTH_ID, "--confirm", digest],
+            store,
+            deps(issues, project=leaked),
+        )
+        == 1
+    )
     assert "[copied-line]" in capsys.readouterr().err and issues.created == []
 
 
@@ -185,10 +237,26 @@ def test_file_never_runs_inside_a_sandbox_and_reads_no_credentials():
         raise AssertionError("must refuse before reading credentials")
 
     with pytest.raises(ComparisonError, match="never runs inside a project's sandbox"):
-        run(["file", REPO, AUTH_ID], store, deps(issues), environ={"SANDBOX_NAME": "box"}, creds=no_credentials)
+        run(
+            ["file", REPO, AUTH_ID],
+            store,
+            deps(issues),
+            environ={"SANDBOX_NAME": "box"},
+            creds=no_credentials,
+        )
     with pytest.raises(ComparisonError, match="never runs inside"):
-        run(["file", REPO, AUTH_ID, "--record-filed", f"https://github.com/{FACTORY}/issues/9"], store, deps(issues),
-            environ={"SANDBOX_NAME": "box"})
+        run(
+            [
+                "file",
+                REPO,
+                AUTH_ID,
+                "--record-filed",
+                f"https://github.com/{FACTORY}/issues/9",
+            ],
+            store,
+            deps(issues),
+            environ={"SANDBOX_NAME": "box"},
+        )
     assert issues.created == []
 
 
@@ -199,7 +267,11 @@ def test_a_filed_or_declined_proposal_is_not_filed(capsys):
     with pytest.raises(DecisionRefusedError, match="declined by the operator"):
         run(["file", REPO, WEB_ID], store, deps(issues))
     run(["file", REPO, AUTH_ID], store, deps(issues))
-    run(["file", REPO, AUTH_ID, "--confirm", sha_of(capsys.readouterr().out)], store, deps(issues))
+    run(
+        ["file", REPO, AUTH_ID, "--confirm", sha_of(capsys.readouterr().out)],
+        store,
+        deps(issues),
+    )
     with pytest.raises(DecisionRefusedError, match="already filed as"):
         run(["file", REPO, AUTH_ID, "--confirm", "0" * 64], store, deps(issues))
     assert len(issues.created) == 1
@@ -210,7 +282,14 @@ def test_a_deferred_proposal_can_be_filed(capsys):
     store.record_decision(REPO, AUTH_ID, "deferred")
     issues = FakeIssues()
     run(["file", REPO, AUTH_ID], store, deps(issues))
-    assert run(["file", REPO, AUTH_ID, "--confirm", sha_of(capsys.readouterr().out)], store, deps(issues)) == 0
+    assert (
+        run(
+            ["file", REPO, AUTH_ID, "--confirm", sha_of(capsys.readouterr().out)],
+            store,
+            deps(issues),
+        )
+        == 0
+    )
 
 
 class FailingRecord(ComparisonStore):
@@ -234,8 +313,15 @@ def test_a_filing_that_cannot_be_recorded_says_so_and_how_to_finish(capsys):
     assert store.read(REPO)[1].decisions[AUTH_ID].issue_url == url and len(issues.created) == 1
 
 
-@pytest.mark.parametrize("url", ["https://github.com/other/repo/issues/3", "https://example.com/x/issues/3",
-                                 f"https://github.com/{FACTORY}/pull/3", f"https://github.com/{FACTORY}/issues/0"])
+@pytest.mark.parametrize(
+    "url",
+    [
+        "https://github.com/other/repo/issues/3",
+        "https://example.com/x/issues/3",
+        f"https://github.com/{FACTORY}/pull/3",
+        f"https://github.com/{FACTORY}/issues/0",
+    ],
+)
 def test_record_filed_accepts_only_an_issue_of_the_filing_repository(url):
     _, store = saved()
     with pytest.raises(ComparisonError, match="URL of an issue on"):
@@ -245,18 +331,37 @@ def test_record_filed_accepts_only_an_issue_of_the_filing_repository(url):
 def test_record_filed_cannot_be_combined_with_confirm():
     _, store = saved()
     with pytest.raises(ComparisonError, match="do not combine"):
-        run(["file", REPO, AUTH_ID, "--record-filed", f"https://github.com/{FACTORY}/issues/9", "--confirm", "0" * 64],
-            store, deps())
+        run(
+            [
+                "file",
+                REPO,
+                AUTH_ID,
+                "--record-filed",
+                f"https://github.com/{FACTORY}/issues/9",
+                "--confirm",
+                "0" * 64,
+            ],
+            store,
+            deps(),
+        )
 
 
 def test_the_filing_target_is_the_distribution_repository_of_the_registry(capsys):
     _, store = saved()
-    registry = parse_registry((ROOT / "app-template" / "features.json").read_text(encoding="utf-8").replace(
-        FACTORY, "factory-org/the-factory"))
+    registry = parse_registry(
+        (ROOT / "app-template" / "features.json")
+        .read_text(encoding="utf-8")
+        .replace(FACTORY, "factory-org/the-factory")
+    )
     issues = FakeIssues()
     run(["file", REPO, AUTH_ID], store, deps(issues), registry=registry)
     digest = sha_of(capsys.readouterr().out)
-    run(["file", REPO, AUTH_ID, "--confirm", digest], store, deps(issues), registry=registry)
+    run(
+        ["file", REPO, AUTH_ID, "--confirm", digest],
+        store,
+        deps(issues),
+        registry=registry,
+    )
     assert issues.created[0][0] == "factory-org/the-factory"
 
 
@@ -275,13 +380,27 @@ def test_create_public_issue_posts_one_new_issue_and_nothing_else():
         return 201, {"html_url": f"https://github.com/{FACTORY}/issues/7"}
 
     assert create_public_issue(FACTORY, "t", "b", LABELS, "tok", request) == f"https://github.com/{FACTORY}/issues/7"
-    assert calls == [(f"https://api.github.com/repos/{FACTORY}/issues", "POST",
-                      {"title": "t", "body": "b", "labels": list(LABELS)})]
+    assert calls == [
+        (
+            f"https://api.github.com/repos/{FACTORY}/issues",
+            "POST",
+            {"title": "t", "body": "b", "labels": list(LABELS)},
+        )
+    ]
 
 
-@pytest.mark.parametrize("response", [(403, {"message": "no"}), (200, {"html_url": f"https://github.com/{FACTORY}/issues/7"}),
-                                      (201, {}), (201, {"html_url": "https://github.com/other/repo/issues/7"})])
-def test_create_public_issue_refuses_anything_but_a_created_issue_in_the_target(response):
+@pytest.mark.parametrize(
+    "response",
+    [
+        (403, {"message": "no"}),
+        (200, {"html_url": f"https://github.com/{FACTORY}/issues/7"}),
+        (201, {}),
+        (201, {"html_url": "https://github.com/other/repo/issues/7"}),
+    ],
+)
+def test_create_public_issue_refuses_anything_but_a_created_issue_in_the_target(
+    response,
+):
     with pytest.raises(FilingError, match="Nothing was filed"):
         create_public_issue(FACTORY, "t", "b", LABELS, "tok", lambda *a, **k: response)
 
@@ -308,15 +427,25 @@ def test_the_real_wiring_reads_the_project_the_factory_repository_and_the_env_fi
 
     monkeypatch.setattr(_filing, "get_default_branch_revision", revision)
     monkeypatch.setattr(_filing, "download_tarball", download)
-    env = EnvStore({"default.env": "ENC:API_KEY=abcdef123456\n", "staging.env": "ENC:DB_PASS=stagingsecret1\n"})
-    monkeypatch.setattr("sandbox.projects._leak_secrets.read_env_file_text",
-                        lambda o, t, r, name, *, store, decrypt=None: _decrypted(store, name))
+    env = EnvStore(
+        {
+            "default.env": "ENC:API_KEY=abcdef123456\n",
+            "staging.env": "ENC:DB_PASS=stagingsecret1\n",
+        }
+    )
+    monkeypatch.setattr(
+        "sandbox.projects._leak_secrets.read_env_file_text",
+        lambda o, t, r, name, *, store, decrypt=None: _decrypted(store, name),
+    )
     _, store = saved(make_report(proposals=[proposal(evidence="Token tok-secret-token and abcdef123456 here.")]))
     built = build_deps("example-org", "my-app", "tok-secret-token", FACTORY, env, {})
     assert run(["check", REPO, AUTH_ID], store, built) == 1
     err = capsys.readouterr().err
     assert err.count("[secret-value]") == 2 and "the GitHub token" in err and "API_KEY in default.env" in err
-    assert fetched == [("example-org", "my-app", "a" * 40), (*FACTORY.split("/"), "b" * 40)]
+    assert fetched == [
+        ("example-org", "my-app", "a" * 40),
+        (*FACTORY.split("/"), "b" * 40),
+    ]
     for forbidden in ("tok-secret-token", "abcdef123456", "stagingsecret1"):
         assert forbidden not in err
 
@@ -326,11 +455,17 @@ def _decrypted(store, name):
 
 
 def test_the_real_wiring_inside_a_sandbox_never_decrypts_staging_env(monkeypatch, capsys):
-    monkeypatch.setattr(_filing, "get_default_branch_revision", lambda o, r, t: RemoteProjectRevision("main", "a" * 40))
+    monkeypatch.setattr(
+        _filing,
+        "get_default_branch_revision",
+        lambda o, r, t: RemoteProjectRevision("main", "a" * 40),
+    )
     monkeypatch.setattr(_filing, "download_tarball", lambda o, r, c, t: tarball({"README.md": "x\n"}))
     read = []
-    monkeypatch.setattr("sandbox.projects._leak_secrets.read_env_file_text",
-                        lambda o, t, r, name, *, store, decrypt=None: read.append(name) or "A=value-long-1\n")
+    monkeypatch.setattr(
+        "sandbox.projects._leak_secrets.read_env_file_text",
+        lambda o, t, r, name, *, store, decrypt=None: read.append(name) or "A=value-long-1\n",
+    )
     env = EnvStore({"default.env": "ENC:A=x\n", "staging.env": "ENC:B=y\n"})
     _, store = saved()
     built = build_deps("example-org", "my-app", "tok", FACTORY, env, {"SANDBOX_NAME": "box"})
@@ -344,5 +479,6 @@ def test_the_command_line_refuses_file_in_a_sandbox_before_any_credential_or_net
 
     monkeypatch.setenv("SANDBOX_NAME", "box")
     monkeypatch.setattr(_cli, "_credentials", lambda *a: pytest.fail("credentials must not be read"))
+    monkeypatch.setattr("sandbox.projects._compare_cli.open_project_record_store", lambda: object())
     assert _cli.main(["compare", "file", REPO, AUTH_ID, "--confirm", "0" * 64]) == 1
     assert "never runs inside a project's sandbox" in capsys.readouterr().err
