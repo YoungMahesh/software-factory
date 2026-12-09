@@ -36,7 +36,7 @@ def apps(ingress, monkeypatch):
     monkeypatch.setattr(_deploy, "resolve_sandbox_bundle", lambda *args, **kwargs: None)
     monkeypatch.setattr(_deploy, "read_staging_values", lambda *args, **kwargs: {})
 
-    def sync_github(_config, _owner, repo, _branch, remote_dir, _token):
+    def sync_github(_config, _owner, repo, _branch, remote_dir, _token, **_kwargs):
         source = next(
             path for path in (ingress.tmp_path / "local").iterdir()
             if path.name.lower() == repo.lower()

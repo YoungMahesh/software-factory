@@ -34,7 +34,7 @@ from sandbox.infra_deploy import (
 
 from ._caddy import ensure_app_caddy_route, remove_app_caddy_route
 from ._compose import HOST_OVERLAY_NAME, compose_command, install_overlay_script
-from ._ownership import claim_hosted_app
+from ._ownership import HostedAppOwnership, claim_hosted_app
 from ._config import (
     AppDeployRequest,
     AppDeployResult,
@@ -75,6 +75,8 @@ def sync_github_app_on_vps(
     remote_dir: str,
     gh_token: str,
     timeout: int = 180,
+    *,
+    ownership: HostedAppOwnership | None = None,
 ) -> None:
     """Clones or pulls github.com/<owner>/<bare_repo> at remote_dir using ephemeral auth."""
     basic_b64 = base64.b64encode(f"x-access-token:{gh_token}".encode("utf-8")).decode("ascii")
@@ -84,14 +86,51 @@ def sync_github_app_on_vps(
     branch_arg = shlex.quote(branch)
     url_arg = shlex.quote(clean_url)
     auth_arg = shlex.quote(auth_cfg)
+    git_dir = shlex.quote(f"{remote_dir}/.git")
+    backup_base = shlex.quote(f"{remote_dir}.before-git-adoption")
+    adoption = f"""
+    if [ "$allow_adoption" != yes ]; then
+        echo 'Remote directory exists and is not a git clone; ownership could not be verified.' >&2
+        exit 1
+    fi
+    work=$(mktemp -d "${{directory}}.git-adoption.XXXXXX")
+    backup=''
+    installed=no
+    finish_adoption() {{
+        result=$?
+        if [ "$installed" != yes ] && [ -n "$backup" ] && [ ! -e "$directory" ]; then
+            mv "$backup" "$directory" || echo "Could not restore original directory from $backup" >&2
+        fi
+        rm -rf "$work"
+        return "$result"
+    }}
+    trap finish_adoption EXIT
+    trap 'exit 1' HUP INT TERM
+    git -c credential.helper= -c {auth_arg} clone --depth 50 --branch {branch_arg} --single-branch {url_arg} "$work/clone"
+    if [ -f "$directory/.env" ]; then cp -a "$directory/.env" "$work/clone/.env"; fi
+    if [ -d "$directory/.certs" ]; then cp -a "$directory/.certs" "$work/clone/.certs"; fi
+    backup={backup_base}
+    suffix=1
+    while [ -e "$backup" ] || [ -L "$backup" ]; do
+        backup={backup_base}."$suffix"
+        suffix=$((suffix + 1))
+    done
+    mv "$directory" "$backup"
+    mv "$work/clone" "$directory"
+    installed=yes
+    trap - EXIT HUP INT TERM
+    rm -rf "$work"
+    echo "Adopted GitHub source into $directory; previous copy is at $backup."
+    """
     script = f"""set -e
-if [ -d {directory}/.git ]; then
+directory={directory}
+allow_adoption={'yes' if ownership is not None else 'no'}
+if [ -d {git_dir} ]; then
     git -C {directory} remote set-url origin {url_arg}
     git -C {directory} -c credential.helper= -c {auth_arg} fetch origin {branch_arg} --depth 50
     git -C {directory} checkout -B {branch_arg} FETCH_HEAD
 elif [ -e {directory} ] && [ -n "$(ls -A {directory} 2>/dev/null)" ]; then
-    echo 'Remote directory exists and is not a git clone.' >&2
-    exit 1
+{adoption.rstrip()}
 else
     rm -rf {directory}
     git -c credential.helper= -c {auth_arg} clone --depth 50 --branch {branch_arg} --single-branch {url_arg} {directory}
@@ -100,6 +139,8 @@ fi
     res = _ssh_run(vps_config, script, timeout=timeout)
     if res.returncode != 0:
         raise RuntimeError(f"Failed cloning/pulling {owner}/{bare_repo} on VPS: {res.stderr.strip() or res.stdout.strip()}")
+    if res.stdout.strip():
+        print(res.stdout.strip())
 
 
 def stage_remote_ca_cert(
@@ -219,7 +260,10 @@ def deploy_app(
         ownership.ensure_locked()
         assert target.org_name is not None and gh_token is not None
         print(f"==> Syncing GitHub repository '{target.org_name}/{target.bare_repo}' -> '{remote_dir}'...")
-        sync_github_app_on_vps(vps_config, target.org_name, target.bare_repo, req.branch, remote_dir, gh_token)
+        sync_github_app_on_vps(
+            vps_config, target.org_name, target.bare_repo, req.branch, remote_dir, gh_token,
+            ownership=ownership,
+        )
 
         compose_check = _ssh_run(vps_config, f"test -f '{remote_dir}/docker-compose.yml' && echo ok || echo missing", timeout=15)
         if compose_check.stdout.strip() != "ok":
