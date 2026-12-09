@@ -50,7 +50,7 @@ def test_github_mode_pulls_vault_and_owns_the_deployed_repository(apps, monkeypa
     monkeypatch.setattr(_deploy, "read_staging_values", lambda owner, token, repo: {
         "BETTER_AUTH_SECRET": "staging-value", "STAGING_ONLY": "present"})
 
-    def sync(_config, owner, name, branch, remote_dir, token):
+    def sync(_config, owner, name, branch, remote_dir, token, **_kwargs):
         assert (owner, name, branch) == ("test-org", "demo", "main")
         shutil.copytree(source, remote_dir, ignore=shutil.ignore_patterns(".env"))
 
