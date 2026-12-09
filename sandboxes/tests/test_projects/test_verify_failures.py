@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import pytest
 from projects_support import SHA
-from sandbox.config_store import ConfigStoreHTTPError
+from sandbox.config_store import CentralConfigStore, ConfigStoreHTTPError
 from sandbox.projects._github import ProjectGitHubError, RemoteProjectRevision
 from sandbox.projects._health import HealthError
 from sandbox.projects._verify import verify_project
@@ -17,6 +17,13 @@ from verify_support import (
 
 def run(harness: Harness, features=()):
     return verify_project(OWNER, REPO, list(features), deps=harness.deps)
+
+
+def allow_deploy_preflight(monkeypatch):
+    monkeypatch.setattr("sandbox.projects._verify_cli.resolve_factory_credentials", lambda **kwargs: None)
+    monkeypatch.setattr("sandbox.projects._verify_cli.resolve_vps_ssh_config", lambda **kwargs: object())
+    monkeypatch.setattr("sandbox.projects._verify_cli.resolve_apps_base_domain", lambda **kwargs: "apps.example.test")
+    monkeypatch.setattr("sandbox.projects._verify_cli.host_key.ensure_known_hosts", lambda config: None)
 
 
 def test_a_failed_deploy_leaves_the_manifest_unchanged_and_hides_secrets(tmp_path):
@@ -220,26 +227,43 @@ def test_missing_deploy_credentials_fail_early_with_a_clear_message(tmp_path, mo
     assert harness.manifest_unchanged()
 
 
-def test_staging_key_error_fails_verify_preflight_before_checkout(tmp_path):
+def test_staging_key_error_fails_verify_preflight_before_checkout(tmp_path, monkeypatch):
     from sandbox.staging_env import StagingEnvError
+
+    allow_deploy_preflight(monkeypatch)
+    reads = []
+
+    def staging_reader(*args):
+        reads.append(args)
+        raise StagingEnvError("staging.env could not be read with this Staging Key")
 
     harness = Harness(tmp_path, preflight=lambda: check_deploy_environment(
         {}, tmp_path, owner=OWNER, repo=REPO, token=TOKEN,
-        staging_reader=lambda *_args: (_ for _ in ()).throw(StagingEnvError("staging.env could not be read with this Staging Key")),
+        staging_reader=staging_reader,
     ))
     report = run(harness)
     assert report.failed_stage == "preflight" and "could not be read with this Staging Key" in report.message
+    assert len(reads) == 1 and isinstance(reads[0][0], CentralConfigStore)
+    assert (reads[0][0].owner, reads[0][0].token, reads[0][1]) == (OWNER, TOKEN, REPO)
     assert harness.project.fetched == [] and harness.head.calls == 0 and harness.deploy.requests == []
 
 
-def test_missing_staging_file_passes_verify_preflight(tmp_path):
+def test_missing_staging_file_passes_verify_preflight(tmp_path, monkeypatch):
     from sandbox.staging_env import StagingEnv
+
+    allow_deploy_preflight(monkeypatch)
+    reads = []
+
+    def staging_reader(*args):
+        reads.append(args)
+        return StagingEnv({}, None)
 
     harness = Harness(tmp_path, preflight=lambda: check_deploy_environment(
         {}, tmp_path, owner=OWNER, repo=REPO, token=TOKEN,
-        staging_reader=lambda *_args: StagingEnv({}, None),
+        staging_reader=staging_reader,
     ))
     assert run(harness).exit_code == 0
+    assert len(reads) == 1 and reads[0][1] == REPO
     assert harness.project.fetched and harness.deploy.requests
 
 

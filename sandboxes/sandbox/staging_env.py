@@ -168,7 +168,7 @@ def _staging_decrypt_error(name: str, repo: str, ciphertext: str, exc: Exception
     """Explain a staging decryption failure from SOPS's cleartext age recipient metadata."""
     recipients = _SOPS_RECIPIENT.findall(ciphertext)
     if not recipients:
-        return StagingEnvError(f"Could not decrypt {name} for {repo} ({type(exc).__name__}).")
+        return StagingEnvError(f"{name} for {repo} could not be decrypted ({type(exc).__name__}).")
     if recipient in recipients:
         return StagingEnvError(
             f"{name} for {repo} could not be read with this Staging Key (the file may be damaged; "
@@ -192,9 +192,9 @@ def read_staging_env(
     if stored is None:
         return StagingEnv({}, None)
     ciphertext = ""
+    recipient = None
     try:
         ciphertext = stored.content.decode("utf-8")
-        recipient = None
         if decrypt is not None:
             plaintext = decrypt(ciphertext)
         else:
@@ -267,11 +267,11 @@ def read_env_file_text(
     if stored is None:
         return None
     text = ""
+    recipient = None
     try:
         text = stored.content.decode("utf-8")
         if decrypt is not None:
             return decrypt(text)
-        recipient = None
         if is_staging_env_name(name):
             key, recipient = resolve_staging_age_key(age_key)
         else:
