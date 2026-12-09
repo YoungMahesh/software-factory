@@ -103,10 +103,10 @@ class FakeCoordinator:
         return app, launch
 
 
-def _setup(monkeypatch):
+def _setup(monkeypatch, tmp_path):
     cfg = MemoryConfig()
     manifests = ProjectManifestStore(cfg)
-    decisions = DecisionStore(cfg)
+    decisions = DecisionStore(tmp_path / "factory.db")
     coordinator = FakeCoordinator()
 
     monkeypatch.setenv("WEB_UI_USERNAME", "admin")
@@ -131,8 +131,8 @@ def _setup(monkeypatch):
     return TestClient(sandbox_web.app), cfg, manifests, decisions, coordinator
 
 
-def test_connect_detail_and_wrong_org_validation(monkeypatch) -> None:
-    client, _, manifests, _, _ = _setup(monkeypatch)
+def test_connect_detail_and_wrong_org_validation(monkeypatch, tmp_path) -> None:
+    client, _, manifests, _, _ = _setup(monkeypatch, tmp_path)
     monkeypatch.setattr(
         project_routes,
         "_detect_revision",
@@ -164,7 +164,7 @@ def test_connect_detail_and_wrong_org_validation(monkeypatch) -> None:
 
 
 def test_detect_preview_create_provision_and_launch_integration(monkeypatch, tmp_path: Path) -> None:
-    client, _, manifests, decisions, coordinator = _setup(monkeypatch)
+    client, _, manifests, decisions, coordinator = _setup(monkeypatch, tmp_path)
     manifests.register("example-service")
 
     commit = "b" * 40

@@ -7,6 +7,7 @@ from typing import Any, Literal
 from fastapi import APIRouter, HTTPException, Query, status
 from pydantic import BaseModel, Field
 
+from sandbox.apps._store import get_default_store
 from sandbox.config_store import CentralConfigStore, ConfigStoreError
 from sandbox.decisions._models import (
     DECISION_KINDS,
@@ -127,15 +128,20 @@ def to_decision_view(record: PendingDecision) -> DecisionView:
     )
 
 
-def _stores() -> tuple[str, str, CentralConfigStore, DecisionStore]:
+def _decision_store() -> DecisionStore:
+    """The one live Decision store: the Factory Host / Local Factory `factory.db`."""
+    return DecisionStore(get_default_store().database)
+
+
+def _config_context() -> tuple[str, str, CentralConfigStore]:
+    """The Central Config Store, needed only by proposal and project-adoption decisions."""
     owner, token = resolve_gh_org(), resolve_gh_token()
     if not owner or not token:
         raise HTTPException(
             status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
             detail="The Central Config Store is not configured.",
         )
-    config = CentralConfigStore(owner, token)
-    return owner, token, config, DecisionStore(config)
+    return owner, token, CentralConfigStore(owner, token)
 
 
 def _http_for_decision_error(exc: Exception) -> HTTPException:
@@ -235,7 +241,7 @@ def list_decisions(
             clean_repo = validate_repo_name(repo)
         except ProjectManifestError as exc:
             raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=str(exc)) from None
-    _, _, _, decisions = _stores()
+    decisions = _decision_store()
     try:
         items = decisions.list_all(state=state, repo=clean_repo, kind=kind)
     except (ConfigStoreError, DecisionError) as exc:
@@ -245,9 +251,9 @@ def list_decisions(
 
 @router.get("/api/decisions/{decision_id}", response_model=DecisionView)
 def get_decision(decision_id: str) -> DecisionView:
-    _, _, _, decisions = _stores()
+    decisions = _decision_store()
     try:
-        _, item = decisions.read(decision_id)
+        item = decisions.read(decision_id)
     except (ConfigStoreError, DecisionError) as exc:
         raise _http_for_decision_error(exc) from None
     if item is None:
@@ -257,11 +263,13 @@ def get_decision(decision_id: str) -> DecisionView:
 
 @router.post("/api/decisions", response_model=DecisionView, status_code=status.HTTP_201_CREATED)
 def create_decision(payload: CreateDecisionPayload) -> DecisionView:
-    owner, token, config, decisions = _stores()
+    decisions = _decision_store()
     try:
         if payload.kind == "absorption-proposal":
+            owner, token, config = _config_context()
             return to_decision_view(_create_proposal_decision(owner, token, config, decisions, payload))
         if payload.kind == "project-feature-adoption":
+            owner, token, config = _config_context()
             if not payload.repo:
                 raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Feature adoption decisions require 'repo'.")
             repo = validate_repo_name(payload.repo)
@@ -312,7 +320,7 @@ def create_decision(payload: CreateDecisionPayload) -> DecisionView:
             who_may_answer=payload.who_may_answer,
             evidence=[DecisionEvidence(label=e.label, detail=e.detail, url=e.url) for e in payload.evidence],
             details=payload.details,
-            known_secrets=(token,),
+            known_secrets=(),
         )
         return to_decision_view(created)
     except HTTPException:
@@ -323,9 +331,10 @@ def create_decision(payload: CreateDecisionPayload) -> DecisionView:
 
 @router.post("/api/decisions/{decision_id}/answer", response_model=DecisionView)
 def answer_decision(decision_id: str, payload: AnswerDecisionPayload) -> DecisionView:
-    _, token, _, decisions = _stores()
+    decisions = _decision_store()
+    token = resolve_gh_token() or ""
     try:
-        _, existing = decisions.read(decision_id)
+        existing = decisions.read(decision_id)
         if existing is None:
             raise DecisionNotFoundError(f"Decision '{decision_id}' was not found.")
         answer_payload: dict[str, Any] = {}

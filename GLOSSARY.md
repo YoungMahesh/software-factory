@@ -90,6 +90,18 @@ _Avoid_: Dev server, local host, local mode
 **Setup Checklist**:
 The list at the top of the Builder showing which Connections and settings are still missing and which Factory Dashboard features each one blocks. It never prevents the dashboard itself from loading.
 
+**Factory State Store**:
+The Factory Host's `factory.db`, owned through `FactoryStateStore` and `FactoryDatabase`, holding Factory Apps and Launch Requests, Automation Tasks and Runs, Issue Verification Sessions, Host Sign-ins, the runtime check queue, and Decisions. A Local Factory keeps its own copy in its data directory.
+_Avoid_: Factory store (unqualified), state volume
+
+**Decision**:
+A durable operator approval or refusal of one named action, stored as one row in the Factory State Store with its exact text, SHA-256 digest, who may answer, evidence, leak-check result, state, and answer. The CLI reads an approved Decision and refuses changed text; a Decision never holds a credential value.
+_Avoid_: Approval record, confirmation, ADR (an architectural decision, not an operator Decision)
+
+**Decisions inbox**:
+The Factory Dashboard area at `/decisions` for reviewing and answering Decisions, showing their exact text and digest. It is not the `needs_decision` state of an Automation Run and not the ADR log.
+_Avoid_: Approvals page, Decision log
+
 ### Applications and workspaces
 
 **App Template**:

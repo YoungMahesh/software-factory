@@ -92,6 +92,8 @@ class TestT3UsageHarness(unittest.TestCase):
             cache = json.loads((cache_dir / host_cache.name).read_text(encoding="utf-8"))
             codex_paths = [Path(path) for path in cache.get("files", {}) if "/.codex-profile/sessions/" in path]
             claude_paths = [Path(path) for path in cache.get("files", {}) if "/.claude-profile/projects/" in path]
+            if not codex_paths:
+                self.skipTest("host usage cache has no Codex sessions to compare")
             codex_copy = scratch / "codex-sessions"
             claude_copy = scratch / "claude-projects"
             transcript_roots = (

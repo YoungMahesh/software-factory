@@ -209,10 +209,10 @@ The API retains its existing `/api/apps` routes and `app_id` fields for Builder 
 | `GET` | `/api/projects/{repo}/detail` | Basic | Interactive project detail: recorded features, feature catalog, project-scoped Decisions, Step-4 integration apps, and Factory Host provisioning readiness |
 | `POST` | `/api/projects/{repo}/detect` | Basic | Read-only default-branch scan returning evidenced client libraries, importing file paths, unrecognized libraries, and feature catalog |
 | `POST` | `/api/projects/{repo}/decisions/preview` | Basic | Compute transitive feature dependencies, planned Resource Plane names/keys, exact confirmation text, and its SHA-256 digest without writing |
-| `POST` | `/api/projects/{repo}/decisions` | Basic | Persist a pending `project-feature-adoption` Decision record in the Central Config Store (`decisions/<id>.yml`) |
+| `POST` | `/api/projects/{repo}/decisions` | Basic | Persist a pending `project-feature-adoption` Decision record in the Factory State Store (`factory.db`, table `decisions`) |
 | `POST` | `/api/projects/{repo}/provision` | Basic | Require an approved `project-feature-adoption` Decision matching `expected_sha256`, provision PostgreSQL/S3/auth resources, and write `staging.env` on the Factory Host (never returns secret values) |
 | `POST` | `/api/projects/{repo}/launch-integration` | Basic | Require an approved `project-feature-adoption` Decision and launch the Step-4 `$connect-project` sandbox via the Launch Coordinator |
-| `GET` | `/api/decisions` | Basic | List durable Decision records (`pending` first, filterable by `state`, `repo`, and `kind`) from `decisions/*.yml` |
+| `GET` | `/api/decisions` | Basic | List durable Decision records (`pending` first, filterable by `state`, `repo`, and `kind`) from the `decisions` table in `factory.db` |
 | `POST` | `/api/decisions` | Basic | Create a pending Decision record (`project-feature-adoption`, `absorption-proposal` with leak check, or other decision kinds) |
 | `GET` | `/api/decisions/{decision_id}` | Basic | Read one Decision record by ID including `sha256_valid` integrity check status |
 | `POST` | `/api/decisions/{decision_id}/answer` | Basic | Record an append-only `approved` or `declined` decision answer when `state == pending`, `expected_sha256` matches, and leak checks pass |

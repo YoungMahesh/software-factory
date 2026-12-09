@@ -102,7 +102,8 @@ def show_data(repository: str, stored: StoredComparison) -> dict[str, Any]:
 
 def run_compare(args: argparse.Namespace, credentials: Callable[[], tuple[str, str]], *,
                 store: ComparisonStore | None = None, registry: FeatureRegistry | None = None,
-                environ: Mapping[str, str] | None = None, filing: FilingDeps | None = None) -> int:
+                environ: Mapping[str, str] | None = None, filing: FilingDeps | None = None,
+                decisions: Any = None) -> int:
     command = args.compare_command
     if command is None:
         args.compare_parser.print_help(sys.stderr)
@@ -122,7 +123,7 @@ def run_compare(args: argparse.Namespace, credentials: Callable[[], tuple[str, s
     repository = f"{owner}/{repo}"
     if command in ("check", "file"):
         return run_proposal_command(args, store=store, registry=registry, filing=filing, environ=environ,
-                                    owner=owner, token=token, repo=repo)
+                                    owner=owner, token=token, repo=repo, decisions=decisions)
     if command == "save":
         report = parse_report(load_report_file(args.report_file))
         written = store.save(repo, report)

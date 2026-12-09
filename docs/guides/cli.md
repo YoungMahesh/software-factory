@@ -188,7 +188,7 @@ modal-sandbox projects compare file my-app auth-revoke-sessions-on-password-chan
 | `--dry-run` | `migrate-manifests` | Show the translation without writing. |
 | `--signup-email` | `provision` | Email allowed to sign up when sign-up is closed; repeatable and written to `SIGNUP_ALLOWLIST`. |
 | `--signup-open / --no-signup-open` | `provision` | Open sign-up to any email in staging (default for new auth: open; an existing setting is preserved). `--no-signup-open` uses `SIGNUP_ALLOWLIST`. |
-| `--decision <id>` | `provision`, `compare file` | Approved decision record ID in `decisions/<id>.yml` authorizing provisioning or filing after exact-text SHA-256 verification. |
+| `--decision <id>` | `provision`, `compare file` | Approved Decision ID from the Factory Dashboard, read through the Factory Backend API, authorizing provisioning or filing after exact-text SHA-256 verification. |
 | `--overwrite` | `provision` | Replace existing `staging.env` values for the keys this run provisions (never `BETTER_AUTH_SECRET`). |
 | `--rotate-auth-secret` | `provision` | Generate a new `BETTER_AUTH_SECRET`, replacing the existing one and ending every session. |
 | `--dir` | `sync` | The project checkout (default: `./<repo>` if that directory exists, otherwise the current directory). |
@@ -464,6 +464,9 @@ Manages the host-local SQLite state database (`factory.db`, defaulting to `/opt/
 modal-sandbox state migrate --volume factory-state-v1 --db-path /opt/sandbox-dashboard/.data/factory.db
 modal-sandbox state migrate --from-dir ./exported-state --db-path ./factory.db
 
+# One-time, idempotent import of legacy Central Config Store decisions/*.yml into factory.db:
+modal-sandbox state import-decisions --db-path /opt/sandbox-dashboard/.data/factory.db
+
 # Integrity-checked online SQLite hot backup via sqlite3.Connection.backup():
 modal-sandbox state backup --output ./factory-backup.db
 
@@ -474,6 +477,8 @@ modal-sandbox state backup --output ./factory-backup.age --encrypt
 modal-sandbox state restore --input ./factory-backup.db --yes
 modal-sandbox state restore --input ./factory-backup.age --yes
 ```
+
+`state import-decisions` is the one-time migration from the retired Central Config Store path. It reads `GH_ORG_NAME` and `GH_TOKEN`, preserves each record's ID, state, timestamps, answer and digest, skips a row that is already present with the same content, and reports a conflict without overwriting a row whose content differs.
 
 Backups are written with mode `0600`. When `t3-usage/` exists beside `factory.db`, `state backup` and `state restore` also include a companion mode-`0600` archive (`<output>.t3-usage.tar.gz` or `.t3-usage.tar.gz.age`, skipped with `--no-t3-usage`). A plain backup contains all credentials and prints a warning. `--encrypt` uses passphrase-based age encryption, also readable by `age -d`. Both backup and restore accept `--passphrase-file`; for backup it implies encryption. Otherwise the passphrase comes from `FACTORY_BACKUP_PASSPHRASE` or a hidden prompt. Never share the file together with its passphrase.
 

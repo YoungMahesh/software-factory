@@ -89,6 +89,10 @@ All work on this repository runs in T3 Code threads. Delegated children use the 
 
 ## Code & Verification standards
 
+### Python edits and formatting
+
+This repository does not run a formatter over Python files, so existing modules keep long lines and their original layout. An editor or agent tool that auto-formats on save with the globally installed `ruff` rewrites whole files and turns a focused change into a review-wide diff. When editing an existing Python file, apply the change as a targeted patch (`git apply`, or a small string-replacement script) and check `git diff --stat`. If a tool rewrote the file, restore it with `git checkout -- <file>` and reapply only the focused edit. New files may be written whole.
+
 ### Testing policy
 
 Before creating, changing, reviewing, or removing tests, changing test configuration, or choosing verification, read and follow [`testing.md`](testing.md). It defines test-value criteria, methods, isolation, performance, and completion requirements for every subsystem.

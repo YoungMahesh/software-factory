@@ -1,4 +1,4 @@
-"""Schema, validation, secret-exclusion guard, and SHA-256 integrity for `decisions/<id>.yml` (ADR 0158)."""
+"""Decision schema, validation, secret-exclusion guard, and SHA-256 integrity (ADR 0158)."""
 
 from __future__ import annotations
 
