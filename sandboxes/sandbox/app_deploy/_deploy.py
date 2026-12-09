@@ -24,7 +24,6 @@ from sandbox.config import parse_env_file, resolve_factory_credentials, resolve_
 from sandbox.db_host_client import get_or_download_ca_cert, normalize_base_url
 from sandbox.env_store import resolve_gh_token, resolve_sandbox_bundle
 from sandbox.staging_env import StagingEnvError, read_staging_values
-from sandbox.source_transfer import stream_source_archive
 from sandbox.infra_deploy import (
     VpsSshConfig,
     build_ssh_cmd,
@@ -68,37 +67,6 @@ def _should_migrate(vps_config: VpsSshConfig, remote_dir: str, app_slug: str) ->
     return probe.stdout.strip() == "yes"
 
 
-def sync_local_app_to_vps(
-    vps_config: VpsSshConfig,
-    local_dir: Path,
-    remote_dir: str,
-    timeout: int = 180,
-) -> None:
-    """Streams a local app directory to remote_dir on the VPS via tar over SSH."""
-    tar_cmd = [
-        "tar",
-        "-czf",
-        "-",
-        "--exclude=.git",
-        "--exclude=node_modules",
-        "--exclude=.next",
-        "--exclude=.env",
-        "--exclude=.env.*",
-        "--exclude=.certs",
-        "--exclude=.expo",
-        "--exclude=apps/mobile/android",
-        "--exclude=apps/mobile/ios",
-        "-C",
-        str(local_dir),
-        ".",
-    ]
-    ssh_cmd = build_ssh_cmd(vps_config, f"mkdir -p '{remote_dir}' && tar -xzf - -C '{remote_dir}'")
-    try:
-        stream_source_archive(tar_cmd, ssh_cmd, timeout=timeout)
-    except (RuntimeError, OSError) as exc:
-        raise RuntimeError(f"Failed syncing '{local_dir}' to {remote_dir}: {exc}") from exc
-
-
 def sync_github_app_on_vps(
     vps_config: VpsSshConfig,
     owner: str,
@@ -138,14 +106,10 @@ def stage_remote_ca_cert(
     vps_config: VpsSshConfig,
     remote_dir: str,
     rp_domain: str | None,
-    *,
-    local_dir: Path | None = None,
 ) -> bool:
     """Writes Resource Plane root CA certificate to <remote_dir>/.certs/ca.crt when available."""
     cert_text = ""
-    if local_dir and (local_dir / ".certs" / "ca.crt").is_file():
-        cert_text = (local_dir / ".certs" / "ca.crt").read_text(encoding="utf-8")
-    elif rp_domain and rp_domain.strip():
+    if rp_domain and rp_domain.strip():
         try:
             ca_path = get_or_download_ca_cert(normalize_base_url(rp_domain))
             cert_text = ca_path.read_text(encoding="utf-8")
@@ -168,8 +132,6 @@ def stage_remote_ca_cert(
 
 
 def _resolve_base_env(
-    source_mode: str,
-    local_dir: Path | None,
     bare_repo: str,
     org_name: str | None,
     gh_token: str | None,
@@ -178,14 +140,6 @@ def _resolve_base_env(
     env_map: dict[str, str] = {}
     if remote_existing_env:
         env_map.update(parse_env_file(remote_existing_env))
-
-    if source_mode == "local" and local_dir is not None:
-        local_env = local_dir / ".env"
-        if local_env.is_file():
-            env_map.update(parse_env_file(local_env))
-        elif (local_dir / ".env.example").is_file() and not env_map:
-            env_map.update(parse_env_file(local_dir / ".env.example"))
-        return env_map
 
     if org_name and gh_token:
         bundle = resolve_sandbox_bundle(bare_repo, org_name=org_name, gh_token=gh_token)
@@ -224,6 +178,8 @@ def deploy_app(
     cwd: Path | None = None,
 ) -> AppDeployResult:
     """Deploys or redeploys a Hosted App to /root/<repo-name> and exposes it on <sub.base>."""
+    if req.target:
+        raise ValueError("deploy-app deploys from GitHub only; use --repo <name> [--branch <branch>].")
     factory_root = repo_root or resolve_factory_root()
     dotenv = parse_env_file(factory_root / ".env") if (factory_root / ".env").is_file() else {}
     resolve_factory_credentials(repo_root=factory_root, env=dotenv, mutate_environ=True)
@@ -235,8 +191,8 @@ def deploy_app(
     default_org = os.environ.get("GH_ORG_NAME") or dotenv.get("GH_ORG_NAME")
     gh_token = resolve_gh_token(dotenv.get("GH_TOKEN") or dotenv.get("GITHUB_TOKEN"))
 
-    target = resolve_deploy_target(req.target, req.repo, cwd=cwd, default_org=default_org)
-    if target.source_mode == "github" and (not target.org_name or not gh_token):
+    target = resolve_deploy_target(repo=req.repo, cwd=cwd, default_org=default_org)
+    if not target.org_name or not gh_token:
         raise ValueError("Remote --repo deploy requires GH_ORG_NAME and GH_TOKEN configured.")
 
     _, fqdn = resolve_app_domain(target.app_slug, base_domain, req.subdomain)
@@ -257,20 +213,13 @@ def deploy_app(
         env_ok, existing_remote_env = _read_remote(vps_config, f"{remote_dir}/.env")
         if not env_ok:
             raise RuntimeError(existing_remote_env)
-        base_env = _resolve_base_env(
-            target.source_mode, target.local_dir, target.bare_repo, target.org_name, gh_token, existing_remote_env
-        )
+        base_env = _resolve_base_env(target.bare_repo, target.org_name, gh_token, existing_remote_env)
         remote_env = build_remote_app_env(base_env, fqdn=fqdn, container_name=container_name)
 
         ownership.ensure_locked()
-        if target.source_mode == "local":
-            assert target.local_dir is not None
-            print(f"==> Syncing local workspace '{target.local_dir}' -> '{remote_dir}'...")
-            sync_local_app_to_vps(vps_config, target.local_dir, remote_dir)
-        else:
-            assert target.org_name is not None and gh_token is not None
-            print(f"==> Syncing GitHub repository '{target.org_name}/{target.bare_repo}' -> '{remote_dir}'...")
-            sync_github_app_on_vps(vps_config, target.org_name, target.bare_repo, req.branch, remote_dir, gh_token)
+        assert target.org_name is not None and gh_token is not None
+        print(f"==> Syncing GitHub repository '{target.org_name}/{target.bare_repo}' -> '{remote_dir}'...")
+        sync_github_app_on_vps(vps_config, target.org_name, target.bare_repo, req.branch, remote_dir, gh_token)
 
         compose_check = _ssh_run(vps_config, f"test -f '{remote_dir}/docker-compose.yml' && echo ok || echo missing", timeout=15)
         if compose_check.stdout.strip() != "ok":
@@ -291,7 +240,7 @@ def deploy_app(
             or dotenv.get("RESOURCE_PLANE_DOMAIN")
             or resolve_default_resource_plane_domain(dotenv=dotenv)
         )
-        stage_remote_ca_cert(vps_config, remote_dir, rp_domain, local_dir=target.local_dir)
+        stage_remote_ca_cert(vps_config, remote_dir, rp_domain)
 
         net_ok, net_msg = ensure_docker_network(vps_config, DEFAULT_CADDY_NETWORK)
         if not net_ok:
@@ -369,7 +318,7 @@ def deploy_app(
             domain=fqdn,
             url=f"https://{fqdn}",
             container_name=container_name,
-            source_mode=target.source_mode,
+            source_mode="github",
             migrated=migrated,
         )
 
@@ -388,7 +337,7 @@ def teardown_app(
         host=req.host, user=req.user, port=req.port, key_path=req.key_path, dotenv=dotenv
     )
     default_org = os.environ.get("GH_ORG_NAME") or dotenv.get("GH_ORG_NAME")
-    target = resolve_deploy_target(req.target, req.repo, cwd=cwd, default_org=default_org)
+    target = resolve_deploy_target(repo=req.repo or req.target, cwd=cwd, default_org=default_org)
     remote_dir = target.remote_directory(req.remote_base_dir)
 
     if not check_ssh_connection(vps_config):

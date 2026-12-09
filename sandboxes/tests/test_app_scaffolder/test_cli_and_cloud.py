@@ -58,7 +58,7 @@ class TestCreateAppCliAndCloud(unittest.TestCase):
             with self.subTest(flag=flag), self.assertRaises(SystemExit):
                 create_parser().parse_args(["my-app", flag, "old-value"])
 
-    def test_deploy_flag_wires_hosted_app_deploy(self):
+    def test_deploy_flag_without_github_fails_before_deploy_work(self):
         parser = create_parser()
         raw = ["my-live-app", "--deploy", "--subdomain", "preview", "--base-domain", "apps.example.com", "--skip-migrate"]
         args = parser.parse_args(raw)
@@ -74,15 +74,30 @@ class TestCreateAppCliAndCloud(unittest.TestCase):
         (project_dir / ".env").write_text("NODE_ENV=development\n", encoding="utf-8")
         mock_deploy = MagicMock(return_value=MagicMock(url="https://preview.apps.example.com", remote_dir="/root/my-live-app"))
         with patch.dict("os.environ", {"GH_ORG_NAME": "sFactory0"}, clear=False):
-            res = wire_cloud_resources(
-                "my-live-app",
-                project_dir,
-                cloud,
-                repo_root=self.tmp_path,
-                deploy_fn=mock_deploy,
+            with self.assertRaisesRegex(ValueError, "--github or --cloud"):
+                wire_cloud_resources(
+                    "my-live-app", project_dir, cloud, repo_root=self.tmp_path, deploy_fn=mock_deploy,
+                )
+        mock_deploy.assert_not_called()
+
+    def test_deploy_flag_with_github_uses_repository_target(self):
+        options = CloudWiringOptions(deploy=True, github=True)
+        project_dir = self.tmp_path / "my-app"
+        project_dir.mkdir()
+        deploy = MagicMock(return_value=MagicMock(url="https://my-app.apps.example.com"))
+        with patch.dict("os.environ", {"GH_ORG_NAME": "sFactory0", "GH_TOKEN": "test-token"}, clear=False), \
+                patch("sandbox.app_scaffolder._cloud.ensure_github_repo_and_push_details") as push:
+            push.return_value = MagicMock(
+                full_name="sFactory0/my-app", created=False, branch="main", default_branch="main",
+                project_commit="a" * 40, default_branch_commit="a" * 40,
             )
-        self.assertEqual(res.deploy_result.url, "https://preview.apps.example.com")
-        mock_deploy.assert_called_once()
+            result = wire_cloud_resources(
+                "my-app", project_dir, options, repo_root=self.tmp_path, deploy_fn=deploy,
+            )
+        self.assertEqual(result.deploy_result.url, "https://my-app.apps.example.com")
+        request = deploy.call_args.args[0]
+        self.assertIsNone(request.target)
+        self.assertEqual(request.repo, "sFactory0/my-app")
 
     def test_cloud_shorthand_resolves_db_github_and_launch_and_keeps_s3_opt_in(self):
         parser = create_parser()
@@ -143,7 +158,7 @@ class TestCreateAppCliAndCloud(unittest.TestCase):
             status = create_app_main([str(target), "-y", "--no-git", "--no-skills"])
         self.assertEqual(status, 0)
         text = out.getvalue()
-        self.assertIn("Adopted features: web 1.1.1, styling 1.0.0, auth 1.0.0, database 1.2.0", text)
+        self.assertIn("Adopted features: web 1.1.1, styling 1.0.0, auth 1.1.0, database 1.2.0", text)
         self.assertIn("github.com cannot be reached", text)
         self.assertIn("  pnpm install", text, "the next steps still tell the user to install")
         self.assertTrue((target / "Dockerfile").is_file())

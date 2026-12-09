@@ -243,6 +243,8 @@ def wire_cloud_resources(
     inventory_pending_fn: Any = None,
 ) -> CloudWiringResult:
     """Executes requested cloud provisioning steps after local App Template scaffolding."""
+    if options.deploy and not options.github:
+        raise ValueError("--deploy requires --github or --cloud so the repository is pushed before deployment.")
     creds = resolve_factory_credentials(repo_root=repo_root or resolve_factory_root(), mutate_environ=True)
     gh_token = os.environ.get("GH_TOKEN") or creds.gh_token or resolve_gh_token()
     default_org = os.environ.get("GH_ORG_NAME") or creds.gh_org_name
@@ -341,8 +343,7 @@ def wire_cloud_resources(
 
         deploy_impl = deploy_fn or deploy_app
         deploy_req = AppDeployRequest(
-            target=str(project_dir),
-            repo=target_repo if (options.repo_name or options.github or options.org_name) else None,
+            repo=target_repo,
             subdomain=options.subdomain,
             base_domain=options.base_domain,
             skip_migrate=options.skip_migrate,

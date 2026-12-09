@@ -86,7 +86,7 @@ def _decode_record(content: str, location: str) -> dict:
         if record["owner"] is not None and not isinstance(record["owner"], str):
             raise ValueError("invalid repository owner")
         stored = DeployTarget(
-            source_mode="local", bare_repo=record["repo_name"],
+            bare_repo=record["repo_name"],
             app_slug=record["app_slug"], org_name=record["owner"],
         )
         directory = PurePosixPath(record["remote_dir"])

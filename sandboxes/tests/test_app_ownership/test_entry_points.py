@@ -31,15 +31,15 @@ def test_create_app_and_deploy_app_work_without_github_owner(apps, monkeypatch):
 
     monkeypatch.setattr("sandbox.app_deploy.deploy_app", deploy)
     monkeypatch.setattr("sandbox.app_deploy._cli.deploy_app", deploy)
-    directory = apps.ingress.tmp_path / "new-app"
-    result = create_app_main([
+    directory = apps.ingress.tmp_path / "my-app"
+    assert create_app_main([
         str(directory), "--deploy", "--no-install", "--no-git", "--no-skills",
         "--no-db", "--no-auth", "--skip-migrate",
-    ])
-    assert result == 0
-    assert json.loads((apps.registry / "new-app.json").read_text())["owner"] is None
-    assert deploy_app_main([str(directory), "--skip-migrate"]) == 0
-    assert json.loads((apps.registry / "new-app.json").read_text())["owner"] is None
+    ]) == 1
+    with pytest.raises(SystemExit) as refused:
+        deploy_app_main([str(directory)])
+    assert refused.value.code == 2
+    assert not (apps.registry / "my-app.json").exists()
 
 
 def test_github_mode_pulls_vault_and_owns_the_deployed_repository(apps, monkeypatch):

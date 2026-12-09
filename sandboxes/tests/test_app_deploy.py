@@ -3,6 +3,8 @@
 from __future__ import annotations
 
 from pathlib import Path
+from contextlib import redirect_stderr
+from io import StringIO
 import subprocess
 import tempfile
 import unittest
@@ -35,27 +37,17 @@ class TestAppDeployConfigAndCaddy(unittest.TestCase):
     def tearDown(self):
         self.tmp.cleanup()
 
-    def test_resolve_deploy_target_local_github_and_factory_guard(self):
+    def test_resolve_deploy_target_github_only_and_factory_guard(self):
         app_dir = self.tmp_path / "my-saas"
         app_dir.mkdir()
         (app_dir / "package.json").write_text('{"name":"my-saas"}', encoding="utf-8")
 
-        t_local = resolve_deploy_target(None, None, cwd=app_dir, default_org="sFactory0")
-        self.assertEqual(t_local.source_mode, "local")
-        self.assertEqual(t_local.bare_repo, "my-saas")
-        self.assertEqual(t_local.local_dir, app_dir.resolve())
-
         t_gh = resolve_deploy_target(None, "custom-org/billing-app", cwd=app_dir, default_org="sFactory0")
-        self.assertEqual(t_gh.source_mode, "github")
         self.assertEqual(t_gh.org_name, "custom-org")
         self.assertEqual(t_gh.bare_repo, "billing-app")
 
-        t_pos_gh = resolve_deploy_target("remote-only-app", None, cwd=self.tmp_path, default_org="sFactory0")
-        self.assertEqual(t_pos_gh.source_mode, "github")
-        self.assertEqual(t_pos_gh.bare_repo, "remote-only-app")
-
-        with self.assertRaises(FileNotFoundError):
-            resolve_deploy_target("./does-not-exist", None, cwd=self.tmp_path)
+        with self.assertRaisesRegex(ValueError, "--repo"):
+            resolve_deploy_target(str(app_dir), None, cwd=self.tmp_path)
 
         factory_root = Path(__file__).resolve().parents[2]
         with self.assertRaises(ValueError):
@@ -123,6 +115,24 @@ class TestAppDeployCli(unittest.TestCase):
                     sandbox_main()
                 self.assertEqual(exc.exception.code, 0)
                 mock_main.assert_called_once_with(["--help"])
+
+    def test_cli_refuses_directory_argument_and_names_repo_option(self):
+        with tempfile.TemporaryDirectory() as directory:
+            app_dir = Path(directory) / "my-app"
+            app_dir.mkdir()
+            with patch("sandbox.app_deploy._cli.deploy_app") as deploy:
+                stderr = StringIO()
+                with redirect_stderr(stderr), self.assertRaises(SystemExit) as refused:
+                    deploy_app_main([str(app_dir)])
+                self.assertEqual(refused.exception.code, 2)
+                deploy.assert_not_called()
+            self.assertIn("--repo", stderr.getvalue())
+
+    def test_down_positional_app_name_remains_supported(self):
+        with patch("sandbox.app_deploy._cli.teardown_app") as teardown:
+            teardown.return_value = type("Result", (), {"message": "stopped"})()
+            self.assertEqual(deploy_app_main(["down", "my-app", "--purge"]), 0)
+            self.assertEqual(teardown.call_args.args[0].target, "my-app")
 
 
 if __name__ == "__main__":

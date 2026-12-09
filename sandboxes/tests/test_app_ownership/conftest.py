@@ -1,6 +1,7 @@
 """Deploy real app workflows using the local SSH and Docker test adapters."""
 
 import json
+import shutil
 from types import SimpleNamespace
 
 import pytest
@@ -32,6 +33,20 @@ def apps(ingress, monkeypatch):
     monkeypatch.setattr(_deploy, "check_ssh_connection", lambda _config: True)
     monkeypatch.setattr(_deploy, "check_remote_docker", lambda _config: (True, "Docker available"))
     monkeypatch.setattr(_deploy, "stage_remote_ca_cert", lambda *args, **kwargs: False)
+    monkeypatch.setattr(_deploy, "resolve_sandbox_bundle", lambda *args, **kwargs: None)
+    monkeypatch.setattr(_deploy, "read_staging_values", lambda *args, **kwargs: {})
+
+    def sync_github(_config, _owner, repo, _branch, remote_dir, _token):
+        source = next(
+            path for path in (ingress.tmp_path / "local").iterdir()
+            if path.name.lower() == repo.lower()
+        )
+        shutil.copytree(
+            source, remote_dir, dirs_exist_ok=True,
+            ignore=shutil.ignore_patterns(".env", ".git"),
+        )
+
+    monkeypatch.setattr(_deploy, "sync_github_app_on_vps", sync_github)
     read_remote = _deploy._read_remote
 
     def read(config, path, *args, **kwargs):
@@ -73,8 +88,9 @@ def apps(ingress, monkeypatch):
         return directory
 
     def request(directory=None, **kwargs):
+        repo = kwargs.pop("repo", f"test-org/{directory.name}" if directory else None)
         return AppDeployRequest(
-            target=str(directory) if directory else None, remote_base_dir=str(remote_base), **kwargs,
+            repo=repo, remote_base_dir=str(remote_base), **kwargs,
         )
 
     return SimpleNamespace(
