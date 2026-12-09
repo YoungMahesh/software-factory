@@ -10,6 +10,8 @@ from ._github_verify import verify_github_token
 from ._pool_prefix import DEFAULT_PREFIXES, prefix_guard
 from sandbox.provenance import FACTORY_REPOSITORY_NAME
 
+FACTORY_REPOSITORY_SANDBOX_ENV = "FACTORY_REPOSITORY_SANDBOX"
+
 
 def _tracked_ssh_public_key() -> str | None:
     from shared.image import load_ssh_pub_key
@@ -79,6 +81,15 @@ def launch_scope_allows(key: Key, target_repository_name: str | None) -> bool:
         key.launch_scope == "factory-repository"
         and target_repository_name == FACTORY_REPOSITORY_NAME
     )
+
+
+def factory_repository_launch_signal(target_repository_name: str | None) -> dict[str, str | None]:
+    """Mark a sandbox only when a declared factory-repository launch scope applies to its target."""
+    is_factory_repository = any(
+        key.launch_scope == "factory-repository" and launch_scope_allows(key, target_repository_name)
+        for key in REGISTRY.keys
+    )
+    return {FACTORY_REPOSITORY_SANDBOX_ENV: "1"} if is_factory_repository else {}
 
 
 @dataclass(frozen=True)

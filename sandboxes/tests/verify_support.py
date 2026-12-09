@@ -203,7 +203,7 @@ class Harness:
         self.said: list[str] = []
         self.deps = VerifyDeps(
             preflight=preflight, head=self.head, fetch=self.project, run=self.runner, registry=REGISTRY,
-            manifests=self.manifests, deploy=self.deploy, clean_room=self.clean_room, health=self.health, receipts=self.receipts,
+            manifests=self.manifests, deploy=self.deploy, health=self.health, receipts=self.receipts,
             say=self.said.append, secrets=(TOKEN,),
         )
         self.before = self.manifest_bytes()
