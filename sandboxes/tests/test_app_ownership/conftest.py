@@ -35,6 +35,10 @@ def apps(ingress, monkeypatch):
     monkeypatch.setattr(_deploy, "stage_remote_ca_cert", lambda *args, **kwargs: False)
     monkeypatch.setattr(_deploy, "resolve_sandbox_bundle", lambda *args, **kwargs: None)
     monkeypatch.setattr(_deploy, "read_staging_values", lambda *args, **kwargs: {})
+    monkeypatch.setattr(
+        _deploy, "resolve_hosted_image",
+        lambda owner, repo, branch, token, **_kwargs: (f"ghcr.io/{owner.lower()}/{repo.lower()}:{'a' * 40}", "a" * 40),
+    )
 
     def sync_github(_config, _owner, repo, _branch, remote_dir, _token, **_kwargs):
         source = next(
