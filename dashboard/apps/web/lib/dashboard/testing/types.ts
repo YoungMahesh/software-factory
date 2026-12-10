@@ -1,8 +1,9 @@
 export type TestStatus = "queued" | "running" | "passed" | "failed" | "error" | "cancelled" | "timed_out" | "interrupted";
 export type PrerequisiteStatus = "ready" | "missing" | "unknown";
-export interface TestingPrerequisite { key: string; status: PrerequisiteStatus; detail: string; action?: { label: string; href?: string; url?: string; guidance?: string } | null }
-export interface TestingSuite { id: string; name: string; label?: string; description?: string }
-export interface TestingComponent { id: string; name: string; suites: TestingSuite[]; prerequisites: TestingPrerequisite[]; can_start: boolean; reason?: string | null }
+export interface TestingAction { label: string; href?: string; guidance?: string }
+export interface TestingPrerequisite { key: string; status: PrerequisiteStatus; detail: string; action?: TestingAction | null }
+export interface TestingSuite { id: string; label: string; live: boolean; prerequisites: TestingPrerequisite[]; can_start: boolean }
+export interface TestingComponent { id: string; label: string; suites: TestingSuite[] }
 export interface TestStage { id: string; label: string; status: "pending" | "running" | "passed" | "failed" | "skipped"; started_at?: string | null; finished_at?: string | null; duration_ms?: number | null; message?: string | null }
 export interface TestFailure { stage: string; reason: string; kind: "infrastructure" | "behavior" }
 export interface TestReport {

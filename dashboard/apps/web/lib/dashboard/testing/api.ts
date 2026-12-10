@@ -1,14 +1,24 @@
 import type { StartRunInput, TestRun, TestingComponent, TestingComponentsResponse, TestingRunsResponse } from "./types";
 
+/** A failed call. `status` is 0 when the request never got a response; `detail` is the backend's `detail` value. */
 export class TestingApiError extends Error {
-  constructor(message: string, readonly status: number, readonly body: unknown) { super(message); this.name = "TestingApiError"; }
+  constructor(message: string, readonly status: number, readonly detail: unknown) {
+    super(message);
+    this.name = "TestingApiError";
+  }
 }
+
 async function request<T>(path: string, init?: RequestInit): Promise<T> {
-  const response = await fetch(path, { cache: "no-store", ...init });
+  let response: Response;
+  try {
+    response = await fetch(path, { cache: "no-store", ...init });
+  } catch (error) {
+    throw new TestingApiError(error instanceof Error ? error.message : "The request did not reach the dashboard.", 0, null);
+  }
   if (!response.ok) {
-    const body = await response.json().catch(() => null) as { detail?: unknown; error?: string } | null;
-    const detail = typeof body?.detail === "string" ? body.detail : body?.error;
-    throw new TestingApiError(detail ?? `${response.status} ${response.statusText}`, response.status, body);
+    const body = (await response.json().catch(() => null)) as { detail?: unknown } | null;
+    const detail = body?.detail ?? null;
+    throw new TestingApiError(typeof detail === "string" ? detail : `Request failed with ${response.status}.`, response.status, detail);
   }
   return response.json() as Promise<T>;
 }

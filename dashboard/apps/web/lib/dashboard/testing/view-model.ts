@@ -1,15 +1,32 @@
-import type { TestRun, TestStage, TestStatus, TestingComponent, TestingPrerequisite } from "./types";
+import type { TestRun, TestStage, TestStatus, TestingAction, TestingPrerequisite, TestingSuite } from "./types";
+import { TestingApiError } from "./api";
 
 export function isActiveStatus(status: TestStatus): boolean { return status === "queued" || status === "running"; }
 export function outcomeLabel(status: TestStatus, failureKinds: string[] = []): string {
   if (status === "failed") return failureKinds.includes("infrastructure") ? "Error (infrastructure)" : "Failed (behaviour)";
   return ({ passed: "Passed", error: "Error (infrastructure)", cancelled: "Cancelled", timed_out: "Timed out", interrupted: "Interrupted", running: "Running", queued: "Queued" } as const)[status];
 }
-export function canStartComponent(component: TestingComponent): boolean { return component.can_start === true && component.prerequisites.every((item) => item.status === "ready"); }
-export function prerequisiteAction(prerequisite: TestingPrerequisite): { label: string; href?: string; guidance?: string } | null {
-  const action = prerequisite.action;
-  if (!action) return null;
-  return { label: action.label, href: action.href ?? action.url, guidance: action.guidance };
+export function canStartSuite(suite: TestingSuite): boolean {
+  return suite.can_start === true && suite.prerequisites.every((item) => item.status === "ready");
+}
+export function prerequisiteAction(prerequisite: TestingPrerequisite): TestingAction | null {
+  return prerequisite.action ?? null;
+}
+/** The active run named by a 409 response, when the backend supplied it. */
+export function activeRunFromError(error: unknown): TestRun | null {
+  if (!(error instanceof TestingApiError) || error.status !== 409) return null;
+  const detail = error.detail as { active_run?: TestRun } | null;
+  return detail?.active_run ?? null;
+}
+/** The unmet prerequisites named by a 412 response. */
+export function missingPrerequisitesFromError(error: unknown): TestingPrerequisite[] {
+  if (!(error instanceof TestingApiError) || error.status !== 412) return [];
+  const detail = error.detail as { missing?: TestingPrerequisite[] } | null;
+  return detail?.missing ?? [];
+}
+/** True once the backend has answered definitively, so the next start intent may use a new request id. */
+export function requestSettled(error: unknown): boolean {
+  return error instanceof TestingApiError && error.status > 0 && error.status < 500;
 }
 export function stageRows(run: Pick<TestRun, "stages" | "stage">): TestStage[] {
   const rows = [...(run.stages ?? [])];
