@@ -5,6 +5,8 @@ from typing import Callable
 
 from ._registry import PREREQUISITES
 
+FIXTURE_REPOSITORY_NAME = "automation-e2e-fixture"
+
 
 class PrerequisiteChecker:
     def __init__(self, store, checks: dict[str, Callable[[], bool]] | None = None):
@@ -30,9 +32,13 @@ class PrerequisiteChecker:
             from sandbox.host_config import github_token
             return bool(github_token())
         if key == "fixture_repository":
+            from sandbox.host_config import github_org
+            org = github_org()
+            if not org:
+                return None
+            wanted = f"{org}/{FIXTURE_REPOSITORY_NAME}".lower()
             catalog = self.store.get_repo_catalog(reload=False)
-            repos = getattr(catalog, "repositories", None) or getattr(catalog, "repos", None) or []
-            return any("fixture" in str(getattr(repo, "name", repo)).lower() for repo in repos)
+            return any(str(getattr(repo, "full_name", "")).lower() == wanted for repo in (catalog.repos or []))
         if key == "testing_worker":
             return self.store_presence()[0]
         if key == "runner_image":

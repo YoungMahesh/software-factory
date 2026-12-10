@@ -46,3 +46,19 @@ def test_create_returns_412_for_unmet_prerequisite(tmp_path, monkeypatch):
     response = TestClient(app).post("/api/testing/runs", auth=("operator", "secret"), json={"component":"automations", "suite":"live-issues", "client_request_id":"request_321"})
     assert response.status_code == 412
     assert {item["key"] for item in response.json()["detail"]["missing"]} == set(checks)
+
+
+def test_finish_without_report_is_recorded_as_a_failed_outcome(tmp_path, monkeypatch):
+    monkeypatch.setenv("WEB_UI_USERNAME", "operator")
+    monkeypatch.setenv("WEB_UI_PASSWORD", "secret")
+    factory = FactoryStateStore(db_path=tmp_path / "factory.db")
+    checks = {key: (lambda: True) for key in ("opencode_sign_in", "github_access", "fixture_repository", "testing_worker", "runner_image")}
+    app = FastAPI()
+    app.include_router(create_router(store=TestRunStore(factory.database), prerequisite_checks=checks, artifact_store=ArtifactStore(tmp_path), factory_store=factory))
+    client = TestClient(app)
+    auth = ("operator", "secret")
+    run_id = client.post("/api/testing/runs", auth=auth, json={"component":"automations", "suite":"live-issues", "client_request_id":"request_555"}).json()["id"]
+    client.post("/api/testing/worker/claim", auth=auth, json={"worker_id":"worker", "lease_seconds":60, "runner_image":"runner:v1"})
+    response = client.post(f"/api/testing/runs/{run_id}/finish", auth=auth, json={"worker_id":"worker", "outcome":"error", "error":"setup failed"})
+    assert response.status_code == 200
+    assert response.json()["status"] == "error" and response.json()["active_slot"] is None

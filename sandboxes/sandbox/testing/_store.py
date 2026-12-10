@@ -114,7 +114,7 @@ class TestRunStore:
             row=conn.execute("SELECT * FROM test_runs WHERE id=?",(run_id,)).fetchone()
             if not row or row["status"]!="running" or row["worker_id"]!=worker_id:return None
             outcome=body["outcome"]
-            stages=body.get("report",{}).get("stages",json.loads(row["stages"]))
+            stages=(body.get("report") or {}).get("stages",json.loads(row["stages"]))
             passed={s.get("id") for s in stages if s.get("status")=="passed"}
             artifacts=body.get("artifacts",[])
             if outcome=="passed" and (not set(required_stages)<=passed or not set(required_artifacts)<=set(artifacts)): raise ValueError("Passed runs require all required stages and artifacts")
