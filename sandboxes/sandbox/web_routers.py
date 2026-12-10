@@ -35,6 +35,7 @@ def include_routers(router) -> None:
     from sandbox.quotas import quota_router
     from sandbox.scratchpad import scratchpad_router
     from sandbox.settings_transfer import router as settings_transfer_router
+    from sandbox.testing import create_router as create_testing_router
     from sandbox.t3_connect import create_router as create_t3_connect_router
     from sandbox.t3_pairing import host_t3_router, t3_pairing_router
     from sandbox.writing_model import settings_router
@@ -73,5 +74,6 @@ def include_routers(router) -> None:
         dashboard_deploy_router,
         docs_deploy_router,
         create_host_signins_router(host_signin_store),
+        create_testing_router(),
     ):
         router.include_router(feature)

@@ -232,6 +232,16 @@ The API retains its existing `/api/apps` routes and `app_id` fields for Builder 
 | `GET` | `/api/models` | Basic | Available builder provider/model choices |
 | `GET` | `/api/github/repos` | Basic | Return persisted Repository Catalog from SQLite `factory.db` |
 | `POST` | `/api/github/repos/refresh` | Basic | Manually refresh Repository Catalog from GitHub |
+| `GET` | `/api/testing/components` | Basic | Declared testing components and suites with prerequisite readiness |
+| `GET` | `/api/testing/runs` | Basic | List durable Test Runs, active first and newest first |
+| `POST` | `/api/testing/runs` | Basic | Queue a Test Run after prerequisite checks; idempotent by `client_request_id` |
+| `GET` | `/api/testing/runs/{run_id}` | Basic | Read a Test Run, including stages, report, and registered artifacts |
+| `POST` | `/api/testing/runs/{run_id}/cancel` | Basic | Cancel a queued run immediately or request cancellation of a running run |
+| `DELETE` | `/api/testing/runs/{run_id}` | Basic | Delete a terminal Test Run and its own report directory |
+| `GET` | `/api/testing/runs/{run_id}/artifacts/{name}` | Basic | Stream one registered Test Run artifact |
+| `POST` | `/api/testing/worker/claim` | Basic | Atomically claim the oldest queued Test Run and report worker presence |
+| `POST` | `/api/testing/runs/{run_id}/heartbeat` | Basic | Update Test Run stage progress, renew the lease, and report cancellation state |
+| `POST` | `/api/testing/runs/{run_id}/finish` | Basic | Record a Test Run outcome, report, artifacts, and error |
 | `GET` | `/api/automation-issue-snapshot` | Basic | Read the retained per-repository Issues snapshot (List summaries, dependency nodes, cycles, refresh timestamp) from Factory state without contacting GitHub |
 | `POST` | `/api/automation-issue-snapshot/refresh` | Basic | Fetch every open Issue and its direct blockers, then atomically replace the one complete Issues snapshot; an incomplete fetch keeps the previous snapshot |
 | `GET` | `/api/automation-issue-graph` | Basic | Transitional alias that reads the same retained Issues snapshot and returns its graph fields |
