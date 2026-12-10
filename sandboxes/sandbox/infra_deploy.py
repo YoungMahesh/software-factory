@@ -29,6 +29,17 @@ from sandbox.config import parse_env_file, resolve_factory_root, resolve_web_ui_
 from sandbox.source_transfer import stream_source_archive
 
 
+def _saved_factory_host():
+    """The Dashboard-managed connection on a Factory Host; ``None`` elsewhere or when none is saved."""
+    from sandbox.host_config import on_factory_host
+
+    if not on_factory_host():
+        return None
+    from sandbox.host_config._factory_host import load
+
+    return load()
+
+
 def resolve_vps_ssh_config(
     host: str | None = None,
     user: str | None = None,
@@ -39,13 +50,17 @@ def resolve_vps_ssh_config(
     private_key: str | None = None,
     dotenv: dict[str, str] | None = None,
 ) -> VpsSshConfig:
-    """Resolves VPS SSH connection configuration from arguments or environment."""
+    """Resolves VPS SSH connection configuration from the saved Dashboard connection, arguments, or environment."""
     file_env = dotenv or {}
+    saved = _saved_factory_host()
 
     resolved_host = (
         host
+        or (saved.host if saved else None)
         or os.environ.get("RESOURCE_PLANE_SSH_HOST")
         or file_env.get("RESOURCE_PLANE_SSH_HOST")
+        or os.environ.get("DEPLOYMENT_HOST_SSH_HOST")
+        or file_env.get("DEPLOYMENT_HOST_SSH_HOST")
     )
     if not resolved_host or not resolved_host.strip():
         raise ValueError(
@@ -54,23 +69,31 @@ def resolve_vps_ssh_config(
 
     resolved_user = (
         user
+        or (saved.user if saved else None)
         or os.environ.get("RESOURCE_PLANE_SSH_USER")
         or file_env.get("RESOURCE_PLANE_SSH_USER")
+        or os.environ.get("DEPLOYMENT_HOST_SSH_USER")
+        or file_env.get("DEPLOYMENT_HOST_SSH_USER")
         or DEFAULT_SSH_USER
     )
     raw_port = (
         port
+        or (saved.port if saved else None)
         or os.environ.get("RESOURCE_PLANE_SSH_PORT")
         or file_env.get("RESOURCE_PLANE_SSH_PORT")
+        or os.environ.get("DEPLOYMENT_HOST_SSH_PORT")
+        or file_env.get("DEPLOYMENT_HOST_SSH_PORT")
         or DEFAULT_SSH_PORT
     )
     resolved_port = int(raw_port)
     raw_private_key = (
         private_key
+        or (saved.private_key if saved else None)
         or os.environ.get("RESOURCE_PLANE_SSH_PRIVATE_KEY")
         or file_env.get("RESOURCE_PLANE_SSH_PRIVATE_KEY")
     )
-    raw_key = (
+    # A saved connection owns its key: a stale bootstrap path must not stand in for it.
+    raw_key = key_path if saved else (
         key_path
         or os.environ.get("RESOURCE_PLANE_SSH_KEY")
         or file_env.get("RESOURCE_PLANE_SSH_KEY")

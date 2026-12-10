@@ -41,12 +41,19 @@ def materialize_ssh_private_key(private_key: str) -> Path:
     return key_path
 
 
-def build_ssh_cmd(config: VpsSshConfig, remote_cmd: str | None = None) -> list[str]:
+def build_ssh_cmd(
+    config: VpsSshConfig,
+    remote_cmd: str | None = None,
+    *,
+    known_hosts: Path | None = None,
+    extra_options: tuple[str, ...] = (),
+) -> list[str]:
     """Builds SSH commands, wrapping host deployment operations in remote flock.
 
     By default every command checks the Factory Host's key strictly against the pinned ``known_hosts`` (ADR 0143)
     and raises ``HostKeyError`` before any connection when nothing is pinned or the pin cannot be read. Deployment
-    jobs use the known_hosts file materialized from their immutable configuration snapshot.
+    jobs use the known_hosts file materialized from their immutable configuration snapshot, and a caller that holds
+    an explicit pin (the Dashboard connection probe) passes it as ``known_hosts``.
     """
     cmd = [
         "ssh",
@@ -56,18 +63,22 @@ def build_ssh_cmd(config: VpsSshConfig, remote_cmd: str | None = None) -> list[s
         str(config.key_path),
     ]
     deployment_path = os.environ.get("FACTORY_DEPLOYMENT_KNOWN_HOSTS_FILE")
-    if os.environ.get("FACTORY_DEPLOYMENT_HOST") == "1":
+    if known_hosts is not None:
+        selected_known_hosts = known_hosts
+    elif os.environ.get("FACTORY_DEPLOYMENT_HOST") == "1":
         if not deployment_path or not Path(deployment_path).is_file():
             from sandbox.host_key._errors import HostKeyNotPinned
             raise HostKeyNotPinned(config.host, config.port, [])
-        known_hosts = Path(deployment_path)
+        selected_known_hosts = Path(deployment_path)
     else:
-        known_hosts = host_key.ensure_known_hosts(config)
+        selected_known_hosts = host_key.ensure_known_hosts(config)
     cmd += [
         "-o", "StrictHostKeyChecking=yes",
-        "-o", f"UserKnownHostsFile={host_key.ssh_option_value(known_hosts)}",
+        "-o", f"UserKnownHostsFile={host_key.ssh_option_value(selected_known_hosts)}",
         "-o", "GlobalKnownHostsFile=/dev/null",
     ]
+    for option in extra_options:
+        cmd += ["-o", option]
     cmd.append(f"{config.user}@{config.host}")
     if remote_cmd:
         lock_mode = os.environ.get("FACTORY_DEPLOYMENT_REMOTE_LOCK", "")

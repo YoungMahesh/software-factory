@@ -144,6 +144,8 @@ def _host_key_line(
             "RESOURCE_PLANE_SSH_HOST is unset, so there is no host to check",
         )
     status = status_fn(host, port)
+    if status.state == "connection":
+        return "pinned", "from the Factory Host connection saved in the Dashboard"
     if status.state == "local":
         return "pinned", "from the local known_hosts file"
     if status.state == "store":

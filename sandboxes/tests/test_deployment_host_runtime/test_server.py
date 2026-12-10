@@ -173,3 +173,48 @@ def test_commit_comparison_routes_require_authentication(monkeypatch):
     client = TestClient(_server.app)
     assert client.get("/api/commits").status_code == 401
     assert client.post("/api/commits/refresh").status_code == 401
+
+
+def test_a_factory_host_connection_updates_only_the_active_snapshot(monkeypatch, tmp_path):
+    from sandbox.deployment_host import DeploymentStore, SnapshotStore
+
+    monkeypatch.setenv("FACTORY_DEPLOYMENT_DIR", str(tmp_path / "state"))
+    monkeypatch.setenv("FACTORY_DEPLOYMENT_SNAPSHOT_DIR", str(tmp_path / "snapshots"))
+    snapshots = SnapshotStore()
+    old = snapshots.put({
+        "GH_TOKEN": "token", "GH_ORG_NAME": "acme", "RESOURCE_PLANE_SSH_HOST": "old.example.com",
+        "RESOURCE_PLANE_SSH_PRIVATE_KEY": "old-key\n", "FACTORY_HOST_KNOWN_HOSTS": "old-pin\n",
+    })
+    store = DeploymentStore()
+    store.activate_config(old)
+    monkeypatch.setenv("WEB_UI_USERNAME", "operator")
+    monkeypatch.setenv("WEB_UI_PASSWORD", "secret")
+    response = TestClient(_server.app).post(
+        "/api/config/connection", auth=("operator", "secret"),
+        json={"host": "new.example.com", "user": "deploy", "port": 2222,
+              "private_key": "new-key\n", "known_hosts": "new-pin\n"},
+    )
+    assert response.status_code == 200
+    active = store.control_status()["active_config"]
+    assert active != old
+    values = snapshots.get(active)
+    assert values["GH_TOKEN"] == "token" and values["GH_ORG_NAME"] == "acme"
+    assert values["RESOURCE_PLANE_SSH_HOST"] == "new.example.com"
+    assert values["RESOURCE_PLANE_SSH_USER"] == "deploy" and values["RESOURCE_PLANE_SSH_PORT"] == "2222"
+    assert values["RESOURCE_PLANE_SSH_PRIVATE_KEY"] == "new-key\n"
+    assert values["FACTORY_HOST_KNOWN_HOSTS"] == "new-pin\n"
+    # The old snapshot is untouched, so a running job that captured it keeps its configuration.
+    assert snapshots.get(old)["RESOURCE_PLANE_SSH_HOST"] == "old.example.com"
+
+
+def test_a_connection_update_requires_an_active_deployment_configuration(monkeypatch, tmp_path):
+    monkeypatch.setenv("FACTORY_DEPLOYMENT_DIR", str(tmp_path / "state"))
+    monkeypatch.setenv("FACTORY_DEPLOYMENT_SNAPSHOT_DIR", str(tmp_path / "snapshots"))
+    monkeypatch.setenv("WEB_UI_USERNAME", "operator")
+    monkeypatch.setenv("WEB_UI_PASSWORD", "secret")
+    response = TestClient(_server.app).post(
+        "/api/config/connection", auth=("operator", "secret"),
+        json={"host": "new.example.com", "user": "root", "port": 22,
+              "private_key": "new-key\n", "known_hosts": "new-pin\n"},
+    )
+    assert response.status_code == 409

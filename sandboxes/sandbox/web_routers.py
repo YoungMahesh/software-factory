@@ -21,6 +21,7 @@ def include_routers(router) -> None:
     from sandbox.docs_deploy import docs_deploy_router
     from sandbox.host_config import modal_profiles_router
     from sandbox.host_config import router as host_config_router
+    from sandbox.host_config import factory_host_router
     from sandbox.host_signins import create_router as create_host_signins_router
     from sandbox.issues import issue_router
     from sandbox.launch_options import launch_options_router
@@ -63,6 +64,7 @@ def include_routers(router) -> None:
         context7_login_router,
         modal_profiles_router,
         host_config_router,
+        factory_host_router,
         settings_transfer_router,
         credentials_transfer_router,
         scratchpad_router,

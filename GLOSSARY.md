@@ -552,7 +552,7 @@ _Avoid_: Free credits remaining, verified credit balance
 ### Configuration and secrets
 
 **Bootstrap Configuration**:
-The deployment-time configuration (the root `.env` file): the dashboard login, App Base Domain, the Factory Host's SSH access, and deployment tokens. It holds no credential the running Factory Backend uses, and a Local Factory needs none.
+The deployment-time configuration (the root `.env` file): the dashboard login, App Base Domain, the Factory Host's SSH access, and deployment tokens. It holds no credential the running Factory Backend uses, and a Local Factory needs none. The Factory Host connection saved in the Dashboard becomes authoritative after activation; `.env` remains the first-install and explicit-recovery input.
 _Avoid_: Factory Environment Configuration, environment configuration
 
 **Factory Registry**:
@@ -564,15 +564,19 @@ A region of a documentation page between `<!-- generated:name -->` and `<!-- /ge
 _Avoid_: Auto-generated docs, template section
 
 **Connection**:
-One saved credential for an external service the factory uses, other than a Provider Sign-in or the T3 Connect Account: a Modal Profile, GitHub access, the Cloudflare tunnel token, the configuration-store decryption key, or the Resource Plane admin token. Managed in Factory Settings and never shown again after saving.
+One saved credential for an external service the factory uses, other than a Provider Sign-in or the T3 Connect Account: a Modal Profile, GitHub access, the Cloudflare tunnel token, the configuration-store decryption key, the Resource Plane admin token, or the Factory Host connection. Managed in Factory Settings and never shown again after saving.
 _Avoid_: Unqualified credential, secret setting
+
+**Factory Host Connection**:
+The address, SSH user, port, private key, and confirmed public host keys the operator verifies under Settings → Connections → Factory Host. It is one write-only Host Configuration record (ADR 0184); it is delivered only to sandboxes launched for the software-factory repository, and new deployment jobs receive it through their protected snapshot. `.env` remains the source for first installation and explicit recovery.
+_Avoid_: Host SSH config, VPS connection
 
 **Settings Export**:
 A portable file of an operator's Factory Settings that another Factory Dashboard can import. It never contains a Connection or a Sign-in, so it is safe to share.
 _Avoid_: Backup, config dump
 
 **Credentials Transfer**:
-A separate, passphrase-encrypted file that moves Connections and the host-held Antigravity and OpenCode Sign-ins from one Factory Dashboard to another. Codex and Claude Sign-ins stay with their Modal Profile and are not part of it.
+A separate, passphrase-encrypted file that moves Connections and the host-held Antigravity and OpenCode Sign-ins from one Factory Dashboard to another. Codex and Claude Sign-ins stay with their Modal Profile, and the host-specific Factory Host connection is never transferred.
 _Avoid_: Credentials export, secrets backup
 
 **Central Config Store**:
@@ -580,7 +584,7 @@ The factory's shared repository for Host Ingress Proxy configuration, Raw Notes,
 _Avoid_: Central secrets repo, env-store, caddy-store, project store
 
 **Pinned Host Key**:
-The Factory Host's public SSH host key, confirmed once by the operator with `modal-sandbox host pin` and kept in the Central Config Store. Every SSH command to the Factory Host checks strictly against it; a changed key is refused and never refreshed automatically.
+The Factory Host's public SSH host key, confirmed once by the operator with `modal-sandbox host pin` or by activating the Factory Host connection in Settings, and kept in the Central Config Store or that connection. Every SSH command to the Factory Host checks strictly against it; a changed key is refused and never refreshed automatically, except when the operator deliberately confirms a replacement in the Dashboard.
 _Avoid_: trusted key, accepted host key, known host
 
 **Environment Mapping Manifest**:

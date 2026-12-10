@@ -1,6 +1,7 @@
 import Link from "next/link";
 import { CloudflareTunnelCard } from "@/components/settings/cloudflare-tunnel-card";
 import { ConfigStoreCard } from "@/components/settings/config-store-card";
+import { FactoryHostCard } from "@/components/settings/factory-host-card";
 import { GitHubAccessCard } from "@/components/settings/github-access-card";
 import { ModalProfilesCard } from "@/components/settings/modal-profiles-card";
 import { OpenCodeConnectionsCard } from "@/components/settings/opencode-connections-card";
@@ -20,9 +21,10 @@ export function ConnectionsSection() {
       id={CONNECTIONS_SECTION_ID}
       title="Connections"
       groupLabel="Integrations"
-      description="Credentials the factory uses for external services, such as Modal Profiles, GitHub access, the Cloudflare tunnel, the configuration store, the Staging Key, and the Resource Plane. They are never shown again after saving."
+      description="Credentials the factory uses for external services, such as Modal Profiles, GitHub access, the Factory Host connection, the Cloudflare tunnel, the configuration store, the Staging Key, and the Resource Plane. They are never shown again after saving."
     >
       <OpenCodeConnectionsCard />
+      <FactoryHostCard />
       <ModalProfilesCard />
       <GitHubAccessCard />
       <CloudflareTunnelCard />

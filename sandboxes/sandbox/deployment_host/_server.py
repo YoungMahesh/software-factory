@@ -29,6 +29,14 @@ class EnqueueRequest(BaseModel):
     commit: str | None = None
 
 
+class ConnectionConfigRequest(BaseModel):
+    host: str
+    user: str
+    port: int
+    private_key: str = Field(repr=False)
+    known_hosts: str
+
+
 class CommitRefreshRequest(BaseModel):
     live_commit: str | None = Field(default=None, max_length=100)
     live_commits: dict[str, str | None] | None = None
@@ -134,6 +142,46 @@ def refresh_commit_comparison(payload: CommitRefreshRequest | None = None):
 @app.get("/health")
 def health():
     return {"status": "ok", "app": "deployment-backend"}
+
+
+@app.post("/api/config/connection", dependencies=[Depends(authenticate)])
+def update_factory_host_connection(payload: ConnectionConfigRequest):
+    """Replace the Factory Host SSH settings in the active snapshot, keeping every other deployment value.
+
+    Existing jobs keep their captured ``config_id``; jobs submitted later use the new active snapshot. This is how a
+    connection activated in Factory Settings reaches deployment workers without making them depend on the Factory
+    Backend at execution time (ADR 0184).
+    """
+    from sandbox.bootstrap_config import deployment_values
+    from sandbox.deployment_host._snapshots import SnapshotStore
+    from ._store import DeploymentStore
+
+    host, user = payload.host.strip(), payload.user.strip()
+    if not host or not user or not 1 <= payload.port <= 65535:
+        raise HTTPException(422, "The Factory Host connection is incomplete.")
+    if not payload.private_key.strip() or not payload.known_hosts.strip():
+        raise HTTPException(422, "The Factory Host connection is incomplete.")
+    store, snapshots = DeploymentStore(), SnapshotStore()
+    active = store.control_status().get("active_config")
+    if not active:
+        raise HTTPException(409, "Deployment configuration has not been activated")
+    try:
+        values = snapshots.get(active)
+    except (KeyError, ValueError) as exc:
+        raise HTTPException(409, "The active deployment configuration is unavailable") from exc
+    for key in ("RESOURCE_PLANE_SSH_KEY", "DEPLOYMENT_HOST_SSH_HOST", "DEPLOYMENT_HOST_SSH_USER",
+                "DEPLOYMENT_HOST_SSH_PORT", "DEPLOYMENT_HOST_SSH_KEY", "RESOURCE_PLANE_SSH_PRIVATE_KEY_B64"):
+        values.pop(key, None)
+    values.update({
+        "RESOURCE_PLANE_SSH_HOST": host,
+        "RESOURCE_PLANE_SSH_USER": user,
+        "RESOURCE_PLANE_SSH_PORT": str(payload.port),
+        "RESOURCE_PLANE_SSH_PRIVATE_KEY": payload.private_key.replace("\r\n", "\n").rstrip() + "\n",
+        "FACTORY_HOST_KNOWN_HOSTS": payload.known_hosts.replace("\r\n", "\n").rstrip() + "\n",
+    })
+    identity = snapshots.put(deployment_values(values))
+    store.activate_config(identity)
+    return {"config_id": identity}
 
 
 if __name__ == "__main__":

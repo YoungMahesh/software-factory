@@ -1,0 +1,46 @@
+# The Factory Host Connection Lives in the Factory Dashboard
+
+**Status**: Accepted; implementation present. Amends [ADR 0112](0112-factory-host-deployment-backend.md) (the Factory Backend may hold the Factory Host SSH connection), [ADR 0130](0130-host-configuration-in-the-factory-dashboard.md) (one more Connection, managed by a dedicated panel), and [ADR 0143](0143-the-factory-hosts-ssh-key-is-pinned-once-in-the-central-config-store.md) (a connection activated in the Dashboard owns its pin). Builds on [ADR 0093](0093-central-config-store-and-dashboard-scratchpad.md) and [ADR 0175](0175-factory-db-has-one-owner.md).
+
+The Factory Host's SSH address, user, port, private key, and pinned host keys were Bootstrap Configuration: changing them meant editing `.env` and redeploying. The operator asked for the Factory Dashboard to manage the complete connection, including host-key confirmation and an SSH test, so that factory-repository sandboxes and new deployment jobs use it without a manual `.env` edit. ADR 0112 deliberately kept host-administration credentials out of the Factory Backend and gave them only to Deployment Backend workers and recovery tooling. This decision reopens that boundary in one narrow place.
+
+## Decisions
+
+1. **One verified connection record.** The Host Configuration gains the secret key `factory_host_connection`, stored in `factory.db`'s credentials record. It holds the host name or IP, SSH user, port, the unencrypted private key, and the public host keys the operator confirmed. It is never part of Settings Export or Credentials Transfer. The generic `PUT`/`DELETE /api/host-config/{key}` routes refuse it; only the dedicated `/api/factory-host` routes manage it.
+2. **Probe, confirm, verify, activate.** `POST /api/factory-host/probe` fetches the host's public keys with `ssh-keyscan` without trusting them. The Dashboard shows each SHA256 fingerprint. After the operator confirms, `POST /api/factory-host/activate` rescans the host, refuses a fingerprint that changed since the probe, and runs one strict, non-interactive SSH command with the candidate key against a temporary `known_hosts` containing only the confirmed keys. Only after that succeeds does it replace the stored record. A failed probe, fingerprint check, or SSH test leaves the working connection untouched.
+3. **The record is authoritative on a Factory Host.** A saved connection outranks `.env` for the Dashboard, host-side SSH configuration, factory-repository sandbox launches, and the deployment configuration it delivers. Removing a value from `.env` after activation cannot undo the saved connection. `.env` remains for first installation and explicit recovery, including `modal-sandbox deployment refresh-config`; the UI says when it is still the source.
+4. **Scoped delivery.** A factory-repository launch receives `RESOURCE_PLANE_SSH_HOST`, `RESOURCE_PLANE_SSH_USER`, `RESOURCE_PLANE_SSH_PORT`, `RESOURCE_PLANE_SSH_PRIVATE_KEY`, and `FACTORY_HOST_KNOWN_HOSTS`. A project or standalone launch receives none of them, even when a stale `.env` carries them. The existing `launch_scope="factory-repository"` mechanism gates the record's presence in a factory launch.
+5. **Strict SSH uses the saved pin.** `ensure_known_hosts` prefers the launch environment's `FACTORY_HOST_KNOWN_HOSTS`, then the saved connection's pin on a Factory Host, and only then the local file or Central Config Store. Activating a replacement is therefore a deliberate re-trust: it replaces the local lines for that host. Outside a saved connection, ADR 0143 still governs: a changed key is refused and never refreshed automatically.
+6. **Deployment workers keep independent snapshots.** Activation sends the connection to the Deployment Backend's private `POST /api/config/connection` endpoint, which merges the SSH fields into the currently active immutable snapshot and activates the new identity. Existing jobs retain the snapshot they captured; new jobs use the new one. Workers never call the Factory Backend while executing a job, so deployments continue during a Factory Backend outage. If the Deployment Backend is unreachable or has no active configuration, activation still succeeds for sandbox and host use and the Dashboard reports that the deployment snapshot was not updated.
+7. **The private key never returns.** The view exposes the address, user, port, a masked key hint, and public fingerprints. Responses, logs, and public job records never carry the key. The Deployment Backend's API container gains the snapshot mount needed to merge the active configuration; its workers keep the same protected snapshot boundary.
+8. **The pin is not a second truth.** A confirmed pin in the saved connection is the same public key material already pinned by ADR 0143, not a replacement for the Central Config Store. `modal-sandbox host pin` remains the CLI path for machines that have no saved Dashboard connection, and `doctor credentials` reports a pin that comes from the connection.
+
+## Routes
+
+| Method | Route | Purpose |
+| --- | --- | --- |
+| GET | `/api/factory-host` | The saved or bootstrap address, user, port, key hint, fingerprints, and timestamps; never the key |
+| POST | `/api/factory-host/probe` | Scan and return untrusted host keys and fingerprints; writes nothing |
+| POST | `/api/factory-host/activate` | Rescan, require the confirmed fingerprints to match, test SSH, store, and update the deployment snapshot |
+| POST | `/api/factory-host/test` | Test the saved connection without changing it |
+
+All routes use the Factory Backend's Basic authentication and `Cache-Control: no-store`.
+
+## Alternatives
+
+- **Keep the connection in `.env` and only add a test button.** Rejected by the operator: changing the host or rotating the key would still need a redeploy, and sandboxes would still receive stale copies.
+- **Store separate registry keys for host, user, port, key, and pin.** Rejected: activation must be atomic across them, and a partially saved address or key is never a valid connection. One record makes the verified state one value and gives the Dashboard one place to hide the key.
+- **Let the Deployment Backend fetch the connection from the Factory Backend per job.** Rejected: it would make job execution depend on the Factory Backend and violate ADR 0112's independence goal for retained deployment state.
+- **Store the connection in the Central Config Store only.** Rejected: the Dashboard already owns Host Configuration, and the store is not a write surface for the browser during host recovery.
+
+## Consequences
+
+- The Factory Backend now holds host SSH key material, reversing the narrow restriction in ADR 0112. It is limited to this one Connection, delivered only to factory-repository sandboxes and the Deployment Backend's active snapshot.
+- A new Factory Host still bootstraps from `.env`; after activation the Dashboard is the source of truth, and `.env` is recovery input.
+- Project sandboxes no longer inherit host SSH variables from a stale `.env` on a Factory Host.
+- The Deployment Backend API container mounts the snapshot directory so it can merge the active configuration. It still has no direct Docker socket access and no host credentials at rest beyond the protected snapshot.
+- Rotating the SSH key is one verified Dashboard action; existing deployment jobs are unaffected until they finish, and new jobs use the new key.
+
+## Verification
+
+Backend tests cover probe without storage, fingerprint mismatch refusal, failed SSH verification preserving the previous record, atomic storage, scoped delivery, saved-over-environment resolution, saved-pin materialization, and the deployment snapshot merge keeping unrelated values and old job identities. Dashboard tests cover the write-only card and the render of its states. Live verification remains operator-run: save a replacement key in Settings and confirm a new factory-repository sandbox connects and a new deployment job uses the new snapshot.

@@ -273,3 +273,23 @@ def test_local_project_launch_filters_scoped_values_without_host_config(tmp_path
     dotenv.write_text(f"RESOURCE_PLANE_ADMIN_TOKEN={SECRET}\n")
 
     assert "RESOURCE_PLANE_ADMIN_TOKEN" not in secrets(dotenv, target_repository_name="my-project")
+
+
+def test_project_and_standalone_launches_never_inherit_the_bootstrap_factory_host_credentials(tmp_path, monkeypatch):
+    monkeypatch.setattr("modal.Secret.from_dict", lambda raw: raw)
+    dotenv = tmp_path / ".env"
+    dotenv.write_text(
+        "RESOURCE_PLANE_SSH_HOST=factory.example.com\nRESOURCE_PLANE_SSH_USER=root\n"
+        "RESOURCE_PLANE_SSH_PORT=22\nRESOURCE_PLANE_SSH_KEY=.secrets/ssh\n"
+        "RESOURCE_PLANE_SSH_PRIVATE_KEY=key-material\nFACTORY_HOST_KNOWN_HOSTS=pin\n"
+        "DEPLOYMENT_HOST_SSH_KEY=also-key-material\n"
+    )
+    for target in ("my-project", None):
+        data = secrets(dotenv, target_repository_name=target)
+        assert not set(data) & {
+            "RESOURCE_PLANE_SSH_HOST", "RESOURCE_PLANE_SSH_USER", "RESOURCE_PLANE_SSH_PORT",
+            "RESOURCE_PLANE_SSH_KEY", "RESOURCE_PLANE_SSH_PRIVATE_KEY", "FACTORY_HOST_KNOWN_HOSTS",
+            "DEPLOYMENT_HOST_SSH_KEY",
+        }
+    factory = secrets(dotenv, target_repository_name="software-factory")
+    assert factory["RESOURCE_PLANE_SSH_HOST"] == "factory.example.com"

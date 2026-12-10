@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from dataclasses import dataclass
+import os
 from pathlib import Path
 from typing import Protocol
 
@@ -16,7 +17,7 @@ from ._errors import (
     mismatch_message,
     unpinned_for_host_message,
 )
-from ._known_hosts import known_hosts_path, lines_for, pinned_ports, read_local, write_local
+from ._known_hosts import known_hosts_path, lines_for, merged_text, pinned_ports, read_local, write_local
 
 
 class _Target(Protocol):
@@ -41,8 +42,30 @@ def _store_text(host: str, port: int) -> str | None:
         raise HostKeyStoreUnreachable(host, port, f"the Central Config Store could not be read ({exc})") from None
 
 
+def _configured_text(host: str, port: int) -> str | None:
+    """A pin delivered with a launch or saved in the Dashboard connection, which outranks a stale local file."""
+    from_env = os.environ.get("FACTORY_HOST_KNOWN_HOSTS", "")
+    if from_env.strip() and lines_for(from_env, host, port):
+        return from_env
+    try:
+        from sandbox.host_config import on_factory_host
+
+        if not on_factory_host():
+            return None
+        from sandbox.host_config._factory_host import saved_pin_text
+
+        text = saved_pin_text()
+        if text and lines_for(text, host, port):
+            return text
+    except Exception:  # noqa: BLE001 - the saved connection is an optimization here, never a reason to fail a command
+        return None
+    return None
+
+
 def pin_status(host: str, port: int) -> PinStatus:
     """Read-only: where the pin for this host would come from. Never writes the local file."""
+    if _configured_text(host, port):
+        return PinStatus("connection")
     local = read_local()
     if local is not None and lines_for(local, host, port):
         return PinStatus("local")
@@ -56,14 +79,18 @@ def pin_status(host: str, port: int) -> PinStatus:
 
 
 def ensure_known_hosts(config: _Target) -> Path:
-    """The dedicated ``known_hosts`` for this host, filled from the store when the local file lacks it.
+    """The dedicated ``known_hosts`` for this host, filled from the saved connection, the store, or the local file.
 
-    A local pin is used as it is: a changed key is never refreshed from the store here (ssh refuses it, and the
-    operator re-pins). Raises :class:`HostKeyError` before any connection when nothing is pinned or the store
-    cannot be read.
+    A configured pin (the launch environment or the Dashboard connection) is authoritative: it replaces this host's
+    lines, so activating a replacement in the Dashboard is a deliberate re-trust. Otherwise a local pin is used as it
+    is: a changed key is never refreshed from the store here (ssh refuses it, and the operator re-pins).
     """
     host, port = config.host, int(config.port)
     path = known_hosts_path()
+    configured = _configured_text(host, port)
+    if configured:
+        existing = read_local(path) or ""
+        return write_local(merged_text(existing, host, port, lines_for(configured, host, port)), path)
     local = read_local(path)
     if local is not None and lines_for(local, host, port):
         return path
