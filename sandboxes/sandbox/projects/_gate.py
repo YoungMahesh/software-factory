@@ -3,7 +3,7 @@
 The project's own package manager and lockfile decide how it installs: pnpm 12 or newer from `pnpm-lock.yaml`,
 or npm 11 or newer from `package-lock.json`, the two ADR 0141 supports. Every command runs through an injected
 runner in a scrubbed environment, so the project's install scripts and build never see the operator's
-GitHub token, SSH key or Staging Credentials. Nothing here touches GitHub, the Central Config Store or the network
+GitHub token, SSH key or Staging Credentials. Nothing here touches GitHub, the Project Store or the network
 itself.
 """
 

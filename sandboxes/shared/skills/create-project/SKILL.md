@@ -28,3 +28,7 @@ Use this skill when the operator asks to create a new application. The CLI is au
 - A local-only scaffold creates no GitHub repository and no Factory Project.
 - The app sandbox never holds the Resource Plane admin token, the Staging Key or `staging.env`; never ask for them or pull them for project code.
 - Cloud operations are not one transaction. If a step fails, inspect what already exists before retrying, and never delete resources without the operator's approval.
+
+## Report a Problem
+
+When a step fails where it should not, follow [`report-bug`](../report-bug/SKILL.md): name the failing command and its error, say who owns the fix, never print a secret value, and never file an issue on your own. A normal gate is not a bug.

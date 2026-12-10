@@ -61,7 +61,7 @@ class MemoryConfig:
 
 
 class FakeCoordinator:
-    """Minimal LaunchCoordinator stub capturing Step-4 `$connect-project` app dispatches."""
+    """Minimal LaunchCoordinator stub capturing Step-4 `$adopt-project` app dispatches."""
 
     def __init__(self) -> None:
         self.created: list = []
@@ -300,5 +300,5 @@ def test_detect_preview_create_provision_and_launch_integration(monkeypatch, tmp
     assert launched.web_app is False
     assert launched.modal is False
     assert launched.sops is False
-    assert "$connect-project" in launched.prompt
+    assert "$adopt-project" in launched.prompt
     assert dec["id"] in launched.prompt

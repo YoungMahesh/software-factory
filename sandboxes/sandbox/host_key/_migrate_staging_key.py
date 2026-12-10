@@ -1,4 +1,4 @@
-"""Migrate existing Central Config Store ``staging.env`` files to the Staging Key."""
+"""Migrate existing Project Store ``staging.env`` files to the Staging Key."""
 
 from __future__ import annotations
 
@@ -18,7 +18,6 @@ from sandbox.staging_env import (
     write_staging_env,
 )
 
-from . import _store
 from ._repositories import store_repositories
 
 
@@ -130,8 +129,10 @@ def main(argv: list[str], **deps: Any) -> int:
     store = deps.pop("store", None)
     if store is None:
         try:
-            store = _store.open_store()
+            from sandbox.projects._remote_store import open_project_record_store
+
+            store = open_project_record_store()
         except Exception as exc:  # noqa: BLE001 - store setup errors may include private response text
-            print(f"Central Config Store could not be opened ({type(exc).__name__}).", file=sys.stderr)
+            print(f"Project Store could not be opened ({type(exc).__name__}).", file=sys.stderr)
             return 1
     return run_migration(store=store, old_key=old_key, staging_key=staging_key, apply=args.apply, **deps)

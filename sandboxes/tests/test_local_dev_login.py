@@ -1,4 +1,4 @@
-"""Contract tests for the local Better Auth login used by `run-org-app`.
+"""Contract tests for the local Better Auth login used by `run-project`.
 
 A real loopback HTTP server plays Better Auth's sign-in, sign-up and get-session
 routes, so the script's fallback and cookie handling run through the same HTTP

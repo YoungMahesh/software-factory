@@ -1,9 +1,8 @@
 #!/usr/bin/env python3
-"""Pull decrypted environment secrets from the Central Config Store (config).
+"""Pull decrypted environment secrets from the Factory Project Store.
 
-Retrieves and decrypts target repository secrets from
-github.com/${GH_ORG_NAME}/config (under env/<repo>/) to a local workstation .env
-file.
+Retrieves and decrypts target repository secrets from the Project Store
+(`factory.db`, under env/<repo>/) to a local workstation .env file.
 """
 
 from __future__ import annotations
@@ -111,7 +110,7 @@ def _pull_named_file(
         print(f"❌ {exc}", file=sys.stderr)
         return False
     if text is None:
-        print(f"❌ No '{name}' found for repository '{repo}' in config ({vault_repo}).", file=sys.stderr)
+        print(f"❌ No '{name}' found for repository '{repo}' in the Project Store ({vault_repo}).", file=sys.stderr)
         return False
     dest.parent.mkdir(parents=True, exist_ok=True)
     try:
@@ -136,7 +135,7 @@ def pull_repo_env(
     name: str | None = None,
     force: bool = False,
 ) -> bool:
-    """Pulls and decrypts environment secrets and Git identity from Central Config Store.
+    """Pulls and decrypts environment secrets and Git identity from the Project Store.
 
     ``name`` selects one named file instead (the only way to read ``staging.env``); see ``_pull_named_file``.
     """
@@ -146,26 +145,9 @@ def pull_repo_env(
     final_org = org_name or detected_org or os.environ.get("GH_ORG_NAME") or os.environ.get("GH_ORG")
     final_dest = dest_file or (cwd / ".env")
 
-    token = resolve_gh_token(gh_token)
-    if not token:
-        if optional:
-            print("ℹ️ GitHub token not found. Skipping optional config env pull.", file=sys.stderr)
-            return False
-        print(
-            "❌ GitHub token not found. Please set GH_TOKEN or GITHUB_TOKEN, log in via 'gh auth login', or pass --token.",
-            file=sys.stderr,
-        )
-        return False
-
+    token = resolve_gh_token(gh_token) or ""
     if not final_org:
-        if optional:
-            print("ℹ️ GitHub organization not found. Skipping optional config env pull.", file=sys.stderr)
-            return False
-        print(
-            "❌ GitHub organization not found. Please set GH_ORG_NAME or pass -o <org>.",
-            file=sys.stderr,
-        )
-        return False
+        final_org = ""
 
     if name is not None:
         return _pull_named_file(name, final_repo, final_org, token, dest_file, age_key, vault_repo, force)
@@ -182,7 +164,7 @@ def pull_repo_env(
         )
     except Exception as e:
         if optional:
-            print(f"ℹ️ Could not decrypt secrets from config ({vault_repo}) for repository '{final_repo}': {e}", file=sys.stderr)
+            print(f"ℹ️ Could not read secrets from the Project Store ({vault_repo}) for repository '{final_repo}': {e}", file=sys.stderr)
             return False
         raise
 
@@ -221,7 +203,7 @@ def pull_repo_env(
 
     if raw_env is None and not git_configured:
         if optional:
-            print(f"ℹ️ No secrets found for repository '{final_repo}' in config ({vault_repo}).", file=sys.stderr)
+            print(f"ℹ️ No secrets found for repository '{final_repo}' in the Project Store ({vault_repo}).", file=sys.stderr)
         return False
 
     if bundle and bundle.get("mappings") and bundle.get("files"):
@@ -258,7 +240,7 @@ def pull_repo_env(
 
 
 def main() -> None:
-    parser = argparse.ArgumentParser(description="Pull decrypted .env secrets from Central Config Store (config).")
+    parser = argparse.ArgumentParser(description="Pull decrypted .env secrets from the Factory Project Store.")
     parser.add_argument("-r", "--repo", help="Target repository name (defaults to git remote origin).")
     parser.add_argument("-o", "--org", help="Target GitHub organization (defaults to GH_ORG_NAME).")
     parser.add_argument("-t", "--token", help="GitHub Personal Access Token (defaults to GH_TOKEN / GITHUB_TOKEN / gh auth token).")

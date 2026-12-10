@@ -1,4 +1,4 @@
-"""Manifest-driven and single-file Central Config Store (env/) push orchestration."""
+"""Manifest-driven and single-file Project Store (env/) push orchestration."""
 
 from __future__ import annotations
 
@@ -92,7 +92,7 @@ def _prompt_user_for_file(rel_path: str, vault_path: str) -> bool:
         )
     while True:
         try:
-            answer = input(f"Push '{rel_path}' -> '{vault_path}' to Central Config Store? [y/N]: ").strip().lower()
+            answer = input(f"Push '{rel_path}' -> '{vault_path}' to the Project Store? [y/N]: ").strip().lower()
         except EOFError:
             return False
         if answer in ("y", "yes"):
@@ -109,7 +109,7 @@ def _fetch_and_parse_env_map(
     repo_name: str,
     token: str,
 ) -> tuple[str | None, list[tuple[str, str]]]:
-    """Fetches env.map from Central Config Store and parses plaintext entries, failing on encrypted manifests."""
+    """Fetches env.map from the Project Store and parses plaintext entries, failing on encrypted manifests."""
     from sandbox.env_store import ENV_STORE_PREFIX, is_encrypted_sops_payload, parse_env_map
 
     map_path = f"{ENV_STORE_PREFIX}/{repo_name}/env.map"
@@ -220,7 +220,7 @@ def _push_single_file(
                 "",
                 message=(
                     f"Source environment file '{rel_dest}' is not mapped in env.map and is not root '.env'. "
-                    "You must pass -d/--dest to define its destination in Central Config Store."
+                    "You must pass -d/--dest to define its destination in the Project Store."
                 ),
                 org_name=final_org,
             )
@@ -402,15 +402,15 @@ def push_repo_env(
     fetch_fn: Any = None,
     prompt_fn: Any = None,
 ) -> PushResult:
-    """Encrypts local .env file(s), commits to Central Config Store (config), and maintains env.map."""
+    """Encrypts local .env file(s), writes to the Project Store, and maintains env.map."""
     from sandbox.env_store import DEFAULT_VAULT_REPO, fetch_github_file
 
     if push_all and (env_file is not None or dest_name is not None):
         return PushResult(False, repo_name or "", "", message="push_all cannot be combined with env_file or dest_name.")
 
     final_repo, final_org, token, recip, err = _resolve_repo_context(repo_dir, repo_name, org_name, gh_token, recipient)
-    if err or not final_org or not token:
-        return PushResult(False, final_repo, "", message=err or "Missing repository credentials.")
+    if err:
+        return PushResult(False, final_repo, "", message=err)
 
     target_vault_repo = vault_repo or DEFAULT_VAULT_REPO
     fetch_f = fetch_fn or fetch_github_file

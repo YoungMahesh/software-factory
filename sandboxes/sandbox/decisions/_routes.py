@@ -173,7 +173,7 @@ def _create_proposal_decision(
     if not payload.repo or not payload.proposal_id:
         raise HTTPException(
             status_code=status.HTTP_400_BAD_REQUEST,
-            detail="Absorption proposal decisions require 'repo' and 'proposal_id'.",
+            detail="Project Absorption proposal decisions require 'repo' and 'proposal_id'.",
         )
     repo = validate_repo_name(payload.repo)
     _, stored = ComparisonStore(default_project_record_store()).read(repo)
@@ -218,7 +218,7 @@ def _create_proposal_decision(
         kind="absorption-proposal",
         subject=f"{repo}/{proposal.id}",
         repo=repo,
-        title=f"File Absorption Proposal: {proposal.title}",
+        title=f"File Project Absorption Proposal: {proposal.title}",
         exact_text=issue.text,
         evidence=evidence,
         leak_check=leak_check,

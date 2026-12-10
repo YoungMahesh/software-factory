@@ -1,6 +1,6 @@
 # Comparison Report format
 
-The file you give `modal-sandbox projects compare save <repo> <report-file>`, as YAML or JSON. Keep it outside the project's checkout: the report is private and stored only in the Central Config Store. `save` lists every problem at once; fix them all and save again.
+The file you give `modal-sandbox projects compare save <repo> <report-file>`, as YAML or JSON. Keep it outside the project's checkout: the report is private and stored only in the Factory Project Store. `save` lists every problem at once; fix them all and save again.
 
 ```yaml
 compared_commit: "0123456789abcdef0123456789abcdef01234567"

@@ -18,4 +18,4 @@ The handler returns HTTP 200 with a health response. Resource checks belong in i
 
 To run the project locally in Docker with the database feature's local PostgreSQL, set `DATABASE_URL=postgres://postgres:postgres@database:5432/app` in `.env` (the service name `database`, not `localhost`) and run both files as one Compose project, as the header of `docker-compose.yml` says: `docker compose -f docker-compose.yml -f docker-compose.db.yml up -d --build --wait`.
 
-A project that already has its own `docker-compose.yml` is compared at Adoption (step 2) before `sync` replaces it. A project on `web` 1.0.0 keeps deploying unchanged: its compose file already declares the network and the mount, and the overlay repeats the same names.
+A project that already has its own `docker-compose.yml` is compared at Project Adoption (step 2) before `sync` replaces it. A project on `web` 1.0.0 keeps deploying unchanged: its compose file already declares the network and the mount, and the overlay repeats the same names.

@@ -1,4 +1,4 @@
-"""`projects compare check` and `projects compare file`: the leak guard, and filing an approved Absorption Proposal.
+"""`projects compare check` and `projects compare file`: the leak guard, and filing an approved Project Absorption Proposal.
 
 `check` composes the public issue from a stored proposal and runs the guard; it files nothing. `file` re-runs every
 check, prints the exact text and its sha256, and creates the issue only when `--confirm` equals that sha256 and every

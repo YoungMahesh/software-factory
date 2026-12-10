@@ -1,11 +1,11 @@
 ---
-name: connect-project
-description: Connect an existing repository to Software Factory when the operator asks to adopt Factory Features; guide detection, comparison with the factory's own implementations, explicit approval, integration on a branch, and post-merge verification.
+name: adopt-project
+description: Adopt an existing repository into Software Factory when the operator asks to adopt Factory Features; guide detection, comparison with the factory's own implementations, explicit approval, integration on a branch, and post-merge verification.
 ---
 
-# Connect a Factory Project
+# Adopt a Factory Project
 
-Use this skill when the operator wants to connect an existing repository. It is the guided, in-sandbox
+Use this skill when the operator wants to adopt an existing repository. It is the guided, in-sandbox
 equivalent of the Factory Dashboard's **Projects** page: the same seven steps, the same Project API, the same
 exact-text approval, and the same Project Store.
 
@@ -15,7 +15,7 @@ exact-text approval, and the same Project Store.
   prerequisites complete (decision ...)`, or the prompt already contains the approved feature list. Skip steps
   1–5 and start at step 6. Do not re-run `connect`, `detect`, `provision`, or `verify` in this sandbox.
 - **Guided mode.** Any other invocation. Ask the operator for the inputs below and execute the steps in order.
-  Never infer approval from the connection request or from silence.
+  Never infer approval from the adoption request or from silence.
 
 The seven steps are the same as the table at the bottom of the Factory Dashboard's Projects page:
 
@@ -54,7 +54,7 @@ unrecognized libraries. Treat an unrecognized library as a question for the oper
 
 ## 3. Compare
 
-Run this at a project's first Adoption of each feature and whenever the operator asks, never on a re-run of
+Run this at a project's first Project Adoption of each feature and whenever the operator asks, never on a re-run of
 `detect`.
 
 Run `modal-sandbox projects compare areas` for the checklist. For each area that has a counterpart in the
@@ -71,7 +71,7 @@ modal-sandbox projects compare check <repo> <proposal-id>
 ```
 
 Fix every problem `save` lists and save again. A refusal means edit that proposal in the report, save, and check
-again. A Comparison **never blocks an Adoption**: continue whatever the verdicts, and tell the operator that
+again. An Implementation Comparison **never blocks Project Adoption**: continue whatever the verdicts, and tell the operator that
 **declining a feature keeps the project's own implementation** of that service.
 
 Practices are re-implemented in the factory's own code and words and **never copied**. **The report is private**
@@ -87,7 +87,7 @@ Sandbox, the guided skill may call the same Project API after showing the exact 
 
 Present the detected and operator-selected features, their dependencies, and the resources each would create.
 `database`, `auth`, and `object-storage` can be detected; `styling`, `mobile`, and `agent-skills` require
-operator choice. Do not infer approval from the connection request.
+operator choice. Do not infer approval from the adoption request.
 
 Ask the operator which features to adopt. Seed the list with the detected, unadopted services; include required
 dependencies automatically and say which feature pulled each one in. If `auth` is selected, ask for the sign-up

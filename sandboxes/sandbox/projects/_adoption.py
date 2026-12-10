@@ -254,7 +254,7 @@ def build_integration_prompt(
     registry: FeatureRegistry,
     decision_id: str,
 ) -> str:
-    """Build the Step-4 `$connect-project` sandbox prompt (ADR 0138 step 4, ADR 0158)."""
+    """Build the Step-4 `$adopt-project` sandbox prompt (ADR 0138 step 4, ADR 0158)."""
     feature_list = list(features)
     package_lines: list[str] = []
     verifiable: list[str] = []
@@ -274,7 +274,7 @@ def build_integration_prompt(
 
     verify_cmd = f"modal-sandbox projects verify {repo}" + (f" {' '.join(verifiable)}" if verifiable else "")
     parts = [
-        f"$connect-project Integrate the operator-approved Factory Features into {owner}/{repo} on a new branch.",
+        f"$adopt-project Integrate the operator-approved Factory Features into {owner}/{repo} on a new branch.",
         "",
         "Mode: integration-only.",
         f"Dashboard prerequisites complete (decision `{decision_id}`):",
@@ -296,11 +296,11 @@ def build_integration_prompt(
         [
             "",
             "Tasks:",
-            "1. Run the Comparison check (`modal-sandbox projects compare areas` / `save` / `check`) if this is the project's first adoption of these features and no Comparison is stored yet, without blocking integration.",
+            "1. Run the Implementation Comparison check (`modal-sandbox projects compare areas` / `save` / `check`) if this is the project's first Project Adoption of these features and no Implementation Comparison is stored yet, without blocking integration.",
             "2. Add only the approved `@repo/*` release tarball dependencies above using `app-template/features.json`, install with pnpm 12+ or npm 11+ to commit the lockfile, and run `modal-sandbox projects sync "
             + repo
             + " --dir .`.",
-            "3. Write project-owned glue matching the versioned references in `connect-project`, replace the project's own implementation of each approved service while preserving product domain logic, and merge checks into `/api/health`.",
+            "3. Write project-owned glue matching the versioned references in `adopt-project`, replace the project's own implementation of each approved service while preserving product domain logic, and merge checks into `/api/health`.",
             "4. Run the project's typecheck, production build, and tests, review the diff for cleanliness and absence of credentials, open a pull request, and end by giving the operator the PR URL and the post-merge verification command:",
             f"   `{verify_cmd}`",
         ]

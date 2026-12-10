@@ -27,8 +27,10 @@ ROOT = Path(__file__).resolve().parents[2]
 CLI_REFERENCE = ROOT / "docs/guides/cli.md"
 CONTROL_PLANE_GUIDE = ROOT / "docs/guides/control-plane.md"
 CONNECTING_PROJECTS_GUIDE = ROOT / "docs/guides/connecting-projects.md"
-CONNECT_PROJECT_SKILL = ROOT / "sandboxes/shared/skills/connect-project/SKILL.md"
-COMPARISON_REPORT_REFERENCE = ROOT / "sandboxes/shared/skills/connect-project/comparison-report.md"
+ADOPT_PROJECT_SKILL = ROOT / "sandboxes/shared/skills/adopt-project/SKILL.md"
+COMPARISON_REPORT_REFERENCE = ROOT / "sandboxes/shared/skills/adopt-project/comparison-report.md"
+RUN_PROJECT_SKILL = ROOT / "sandboxes/shared/skills/run-project/SKILL.md"
+REPORT_BUG_SKILL = ROOT / "sandboxes/shared/skills/report-bug/SKILL.md"
 
 
 @pytest.mark.parametrize(
@@ -65,7 +67,7 @@ def test_installed_commands_are_documented():
     assert not missing_readme, f"Installed commands missing from readme.md: {missing_readme}"
 
 
-@pytest.mark.parametrize("source", [CONNECTING_PROJECTS_GUIDE, CONNECT_PROJECT_SKILL])
+@pytest.mark.parametrize("source", [CONNECTING_PROJECTS_GUIDE, ADOPT_PROJECT_SKILL])
 def test_connecting_projects_commands_match_projects_cli_parser(source):
     """Parse fenced and inline CLI examples, including the skill's placeholder arguments."""
     document = source.read_text()
@@ -100,7 +102,7 @@ def _compare_commands_and_flags():
     return set(subparsers.choices), flags
 
 
-@pytest.mark.parametrize("source", [CONNECTING_PROJECTS_GUIDE, CONNECT_PROJECT_SKILL, COMPARISON_REPORT_REFERENCE])
+@pytest.mark.parametrize("source", [CONNECTING_PROJECTS_GUIDE, ADOPT_PROJECT_SKILL, COMPARISON_REPORT_REFERENCE])
 def test_comparison_docs_mention_only_compare_commands_and_flags_the_parser_accepts(source):
     commands, flags = _compare_commands_and_flags()
     assert commands == {"areas", "save", "show", "decide", "check", "file"}
@@ -114,7 +116,7 @@ def test_comparison_docs_mention_only_compare_commands_and_flags_the_parser_acce
     unknown_flags = sorted({flag for line in lines for flag in re.findall(r"--[a-z][a-z0-9-]*", line)} - flags)
     assert not unknown_flags, f"{source.name} mentions unknown `projects compare` flags: {unknown_flags}"
     # The guide walks the operator through every command; the skill needs only the ones its path touches.
-    required = {CONNECTING_PROJECTS_GUIDE: commands, CONNECT_PROJECT_SKILL: commands - {"show"}}.get(source, set())
+    required = {CONNECTING_PROJECTS_GUIDE: commands, ADOPT_PROJECT_SKILL: commands - {"show"}}.get(source, set())
     assert required <= set(mentioned), f"{source.name} never mentions {sorted(required - set(mentioned))}"
     if source is CONNECTING_PROJECTS_GUIDE:
         assert {"--confirm", "--record-filed"} <= set(re.findall(r"--[a-z][a-z0-9-]*", "\n".join(lines)))
@@ -131,10 +133,10 @@ def test_comparison_report_example_validates_with_the_real_parser():
 
 
 def test_comparison_skill_states_the_rules_the_operator_relies_on():
-    skill = CONNECT_PROJECT_SKILL.read_text()
+    skill = ADOPT_PROJECT_SKILL.read_text()
     assert "(comparison-report.md)" in skill
     for phrase in (
-        "never blocks an Adoption",
+        "never blocks Project Adoption",
         "declining a feature keeps the project's own implementation",
         "never copied",
         "The report is private",
@@ -142,19 +144,19 @@ def test_comparison_skill_states_the_rules_the_operator_relies_on():
         "A declined proposal is remembered",
         "--confirm <sha256>",
     ):
-        assert phrase in skill, f"connect-project skill lost the Comparison rule: {phrase}"
+        assert phrase in skill, f"adopt-project skill lost the Comparison rule: {phrase}"
 
 
-def test_connect_project_skill_follows_the_declared_workflow():
+def test_adopt_project_skill_follows_the_declared_workflow():
     from sandbox.projects._method import WORKFLOW_STEPS
 
-    skill = CONNECT_PROJECT_SKILL.read_text()
+    skill = ADOPT_PROJECT_SKILL.read_text()
     positions = []
     for step in WORKFLOW_STEPS:
         marker = f'{step["number"]}. **{step["title"]}**'
-        assert marker in skill, f"connect-project skill lost workflow step {marker}"
+        assert marker in skill, f"adopt-project skill lost workflow step {marker}"
         positions.append(skill.index(marker))
-    assert positions == sorted(positions), "connect-project skill steps are out of order"
+    assert positions == sorted(positions), "adopt-project skill steps are out of order"
 
     for phrase in (
         "Mode: integration-only",
@@ -162,7 +164,7 @@ def test_connect_project_skill_follows_the_declared_workflow():
         "projects approve",
         "Never approve a decision the operator has not seen",
     ):
-        assert phrase in skill, f"connect-project skill lost the guided-mode rule: {phrase}"
+        assert phrase in skill, f"adopt-project skill lost the guided-mode rule: {phrase}"
 
 
 def test_shared_agent_skills_listing_matches_skill_files():
@@ -175,7 +177,70 @@ def test_shared_agent_skills_listing_matches_skill_files():
     assert not missing, f"Shared Agent Skills missing from docs/index.md: {missing}"
 
 
-def test_connect_project_tarball_example_uses_feature_distribution_templates():
+
+def test_current_docs_and_skills_use_the_project_adoption_names():
+    current = [
+        ROOT / "GLOSSARY.md",
+        ROOT / "VISION.md",
+        ROOT / "readme.md",
+        ROOT / "docs/index.md",
+        ROOT / "docs/guides/connecting-projects.md",
+        ROOT / "docs/guides/cli.md",
+        ROOT / "docs/guides/control-plane.md",
+        ROOT / "dashboard/README.md",
+    ]
+    current.extend((ROOT / "sandboxes/shared/skills").glob("*/SKILL.md"))
+    stale = [
+        str(path.relative_to(ROOT))
+        for path in current
+        for name in ("connect-project", "run-org-app")
+        if name in path.read_text()
+    ]
+    assert not stale, f"Current docs or skills still name a retired skill: {stale}"
+
+
+def test_run_project_skill_has_the_sandbox_gates_and_local_environment_rules():
+    skill = RUN_PROJECT_SKILL.read_text()
+    for phrase in (
+        "never launches a sandbox",
+        "SANDBOX_NAME",
+        "FACTORY_REPOSITORY_SANDBOX=1",
+        "projects detect",
+        "Project Store",
+        "RUN_ORG_APP_LOGIN_",
+        "pull-repo-env",
+        "report-bug",
+    ):
+        assert phrase in skill, f"run-project skill lost the rule: {phrase}"
+    assert "Central Config Store" not in skill
+
+
+def test_three_workflow_skills_end_with_the_report_bug_pointer():
+    for path in (
+        ROOT / "sandboxes/shared/skills/create-project/SKILL.md",
+        RUN_PROJECT_SKILL,
+        ROOT / "sandboxes/shared/skills/deploy-project/SKILL.md",
+    ):
+        tail = "\n".join(path.read_text().strip().splitlines()[-6:])
+        assert "report-bug" in tail, (
+            f"{path.parent.name} does not end with the report-bug pointer"
+        )
+
+
+def test_report_bug_skill_states_the_safety_rules():
+    skill = REPORT_BUG_SKILL.read_text()
+    for phrase in (
+        "failing command",
+        "Owner:",
+        "Never paste",
+        "Should we modify the codebase?",
+        "It never files an issue on its own",
+        "Project sandboxes are refused",
+    ):
+        assert phrase in skill, f"report-bug skill lost the rule: {phrase}"
+
+
+def test_adopt_project_tarball_example_uses_feature_distribution_templates():
     guide = CONNECTING_PROJECTS_GUIDE.read_text()
     registry = json.loads((ROOT / "app-template/features.json").read_text())
     distribution = registry["distribution"]

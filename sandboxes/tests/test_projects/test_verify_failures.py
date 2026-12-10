@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import pytest
 from projects_support import SHA
-from sandbox.config_store import CentralConfigStore, ConfigStoreHTTPError
+from sandbox.config_store import ConfigStoreHTTPError
 from sandbox.projects._github import ProjectGitHubError, RemoteProjectRevision
 from sandbox.projects._health import HealthError
 from sandbox.projects._verify import verify_project
@@ -243,8 +243,10 @@ def test_staging_key_error_fails_verify_preflight_before_checkout(tmp_path, monk
     ))
     report = run(harness)
     assert report.failed_stage == "preflight" and "could not be read with this Staging Key" in report.message
-    assert len(reads) == 1 and isinstance(reads[0][0], CentralConfigStore)
-    assert (reads[0][0].owner, reads[0][0].token, reads[0][1]) == (OWNER, TOKEN, REPO)
+    from sandbox.projects._remote_store import RemoteProjectRecordStore
+
+    assert len(reads) == 1 and isinstance(reads[0][0], RemoteProjectRecordStore)
+    assert reads[0][1] == REPO
     assert harness.project.fetched == [] and harness.head.calls == 0 and harness.deploy.requests == []
 
 

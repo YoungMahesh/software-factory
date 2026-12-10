@@ -1,9 +1,10 @@
-"""Host-owned Factory Project records in `factory.db` (ADR 0180).
+"""Host-owned Factory Project records and environments in `factory.db` (ADR 0180, ADR 0182).
 
 Project Feature Manifests, Comparison Reports, and Pending Decisions used to be files in the Central
-Config Store. This module keeps the same file paths and compare-and-swap contract over one SQLite
-table, so the existing manifest, comparison, and decision stores keep their schemas and behavior while
-the Factory Host becomes the single source of truth.
+Config Store. Project environments (`env/<repo>/`) used to be there too. This module keeps the same file
+paths and compare-and-swap contract over one SQLite table, so the existing manifest, comparison, decision,
+and environment stores keep their schemas and behavior while the Factory Host becomes the single source of
+truth. Encrypted environment files stay age ciphertext; only the Factory Host holds the keys that decrypt them.
 """
 
 from __future__ import annotations
@@ -30,7 +31,7 @@ CREATE TABLE IF NOT EXISTS factory_project_records (
     updated_at TEXT NOT NULL
 );
 """
-_ALLOWED_ROOTS = ("projects",)
+_ALLOWED_ROOTS = ("projects", "env")
 _PROJECT_FILES = ("features.yml", "comparison.yml")
 
 
@@ -46,7 +47,7 @@ def _validated(path: str, *, allow_root: bool = False) -> str:
         raise ValueError(f"Invalid Factory Project record path: {path!r}")
     if not parts or parts[0] not in _ALLOWED_ROOTS:
         raise ValueError(
-            "Factory Project records are limited to projects/."
+            "Factory Project records are limited to projects/ and env/."
         )
     if len(parts) == 1 and not allow_root:
         raise ValueError("A record path must name a file.")
@@ -58,6 +59,34 @@ class ImportReport:
     imported: int = 0
     skipped: int = 0
     conflicts: tuple[str, ...] = ()
+
+
+def _config_env_paths(config: CentralConfigStore) -> list[str]:
+    """Every stored file under env/, from the tree when the store offers one, else one directory level."""
+    list_tree = getattr(config, "list_tree", None)
+    if callable(list_tree):
+        entries = list_tree()
+        return sorted(
+            str(entry["path"])
+            for entry in entries
+            if entry.get("type") == "blob"
+            and str(entry.get("path", "")).startswith("env/")
+            and len(str(entry["path"]).split("/")) >= 3
+        )
+    paths: list[str] = []
+    try:
+        repos = config.list_directory("env")
+    except Exception:  # noqa: BLE001 - an absent env directory is an empty environment store
+        return []
+    for repo_entry in repos:
+        repo = str(repo_entry.get("name") or "")
+        if repo_entry.get("type") != "dir" or not repo:
+            continue
+        for entry in config.list_directory(f"env/{repo}"):
+            name = str(entry.get("name") or "")
+            if entry.get("type") == "file" and name:
+                paths.append(f"env/{repo}/{name}")
+    return sorted(paths)
 
 
 class ProjectRecordStore:
@@ -117,6 +146,13 @@ class ProjectRecordStore:
             )
         return StoredCommit(clean, sha, sha, size=len(content))
 
+    def upsert(self, path: str, content: bytes, message: str) -> StoredCommit:
+        """Write over the current version, creating the record when it is absent."""
+        current = self.read(path)
+        return self.write(
+            path, content, message, expected_sha=current.sha if current else None
+        )
+
     def delete(self, path: str, expected_sha: str, message: str) -> None:
         del message
         clean = _validated(path)
@@ -165,13 +201,14 @@ class ProjectRecordStore:
         ]
 
     def import_from(self, config: CentralConfigStore) -> ImportReport:
-        """Copy the old config-store records once, never overwriting a host record that differs."""
+        """Copy the old config-store records and environments once, never overwriting a host record that differs."""
         paths: list[str] = []
         for entry in config.list_directory("projects"):
             if entry.get("type") != "dir" or not entry.get("name"):
                 continue
             repo = str(entry["name"])
             paths.extend(f"projects/{repo}/{name}" for name in _PROJECT_FILES)
+        paths.extend(_config_env_paths(config))
 
         imported = skipped = 0
         conflicts: list[str] = []

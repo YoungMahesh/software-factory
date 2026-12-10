@@ -4,7 +4,7 @@ A payload file ships in the owning package's `payload/` folder and lands at the 
 project. The files come from the package installed in `node_modules`, so a project is synced to the version
 it has installed. An existing file that differs and is not the factory's (no "Factory-owned" header, not a released
 headerless version) is the project's own: sync stops before writing anything unless `overwrite` names it (ADR 0144
-decision 4). Nothing here touches the network, GitHub or the Central Config Store.
+decision 4). Nothing here touches the network, GitHub or the Project Store.
 """
 
 from __future__ import annotations

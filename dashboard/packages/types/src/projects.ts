@@ -141,6 +141,17 @@ export const ProjectComparisonSchema = z.object({
   proposals: z.array(ComparisonProposalSchema).optional().default([]),
 });
 
+export const ProjectEnvironmentVariableSchema = z.object({
+  name: z.string(),
+  masked_value: z.string(),
+});
+
+export const ProjectEnvironmentSchema = z.object({
+  name: z.string(),
+  variables: z.array(ProjectEnvironmentVariableSchema).optional().default([]),
+  error: z.string().nullable().optional(),
+});
+
 export const ProjectDetailSchema = z.object({
   repo: z.string(),
   features: z.array(ProjectFeatureSchema),
@@ -149,6 +160,7 @@ export const ProjectDetailSchema = z.object({
   integration_apps: z.array(FactoryAppViewSchema).optional().default([]),
   provision_readiness: ProvisionReadinessSchema,
   comparison: ProjectComparisonSchema.nullable().optional(),
+  environments: z.array(ProjectEnvironmentSchema).optional().default([]),
 });
 
 export const WorkflowStepSchema = z.object({
@@ -165,7 +177,7 @@ export const ProjectWorkflowSchema = z.object({
   diagram: z.string(),
 });
 
-export const ConnectProjectSkillSchema = z.object({
+export const AdoptProjectSkillSchema = z.object({
   markdown: z.string(),
   sha256: z.string(),
   source_url: z.string(),
@@ -173,7 +185,7 @@ export const ConnectProjectSkillSchema = z.object({
 
 export type WorkflowStep = z.infer<typeof WorkflowStepSchema>;
 export type ProjectWorkflow = z.infer<typeof ProjectWorkflowSchema>;
-export type ConnectProjectSkill = z.infer<typeof ConnectProjectSkillSchema>;
+export type AdoptProjectSkill = z.infer<typeof AdoptProjectSkillSchema>;
 
 export type ProjectFeature = z.infer<typeof ProjectFeatureSchema>;
 export type Project = z.infer<typeof ProjectSchema>;
@@ -189,4 +201,6 @@ export type ProvisionReadiness = z.infer<typeof ProvisionReadinessSchema>;
 export type ComparisonArea = z.infer<typeof ComparisonAreaSchema>;
 export type ComparisonProposal = z.infer<typeof ComparisonProposalSchema>;
 export type ProjectComparison = z.infer<typeof ProjectComparisonSchema>;
+export type ProjectEnvironmentVariable = z.infer<typeof ProjectEnvironmentVariableSchema>;
+export type ProjectEnvironment = z.infer<typeof ProjectEnvironmentSchema>;
 export type ProjectDetail = z.infer<typeof ProjectDetailSchema>;

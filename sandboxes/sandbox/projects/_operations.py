@@ -84,6 +84,6 @@ def record_scaffold_project(
         return ScaffoldInventoryResult(
             registered=bool(existing_file),
             receipt_id=receipt.receipt_id,
-            skipped_reason=f"Central Config Store update failed: {exc}",
+            skipped_reason=f"Project Store update failed: {exc}",
             notice=notice,
         )

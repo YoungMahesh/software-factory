@@ -7,7 +7,7 @@ from typing import Literal
 from fastapi import APIRouter, HTTPException, status
 from pydantic import BaseModel
 
-from sandbox.config_store import CentralConfigStore, ConfigStoreError
+from sandbox.config_store import ConfigStoreError
 from sandbox.apps._store import get_default_store
 from sandbox.decisions import DecisionError, DecisionStore
 from sandbox.projects._comparison import (
@@ -18,6 +18,7 @@ from sandbox.projects._comparison import (
 )
 from sandbox.projects._comparison_store import ComparisonStore
 from sandbox.projects._filing import build_deps
+from sandbox.projects._record_store import default_project_record_store
 from sandbox.projects._leak_guard import check_issue
 from sandbox.projects._manifest import ProjectManifestError, validate_repo_name
 from sandbox.projects._proposal_issue import LABELS, compose_issue, filing_repository
@@ -135,7 +136,7 @@ def file_comparison_proposal(
                 status_code=status.HTTP_409_CONFLICT,
                 detail="Read the exact text and confirm its sha256 before filing.",
             )
-        config = CentralConfigStore(owner, token)
+        config = default_project_record_store()
         filing = build_deps(owner, clean, token, repository, config)
         result = check_issue(
             issue,

@@ -5,7 +5,7 @@ from __future__ import annotations
 from fastapi import APIRouter, HTTPException, status
 from pydantic import BaseModel, Field
 
-from sandbox.config_store import CentralConfigStore, ConfigStoreError
+from sandbox.config_store import ConfigStoreError
 from sandbox.decisions import DecisionError
 from sandbox.projects._manifest import (
     ProjectManifestError,
@@ -63,7 +63,7 @@ def provision_project_direct(
             signup_open=payload.signup_open,
             overwrite=payload.overwrite,
             rotate_auth_secret=payload.rotate_auth_secret,
-            store=CentralConfigStore(owner, token),
+            store=records,
             manifests=manifests,
         )
         return ProjectProvisionView(

@@ -1,4 +1,4 @@
-"""Project Feature Manifest schema and conditional Central Config Store updates."""
+"""Project Feature Manifest schema and conditional Project Store updates."""
 
 from __future__ import annotations
 
@@ -104,7 +104,7 @@ class ProjectManifestStore:
         return stored, parse_manifest(stored.content) if stored else None
 
     def connected_repos(self) -> list[str]:
-        """Names of every repository that has a project directory in the Central Config Store."""
+        """Names of every repository that has a project directory in the Project Store."""
         entries = self.store.list_directory("projects")
         return sorted(str(item["name"]) for item in entries if item.get("type") == "dir" and item.get("name"))
 

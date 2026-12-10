@@ -7,7 +7,7 @@ import { AlertTriangle, CheckCircle2, Clock3, ExternalLink, ShieldAlert, ShieldC
 
 const KIND_LABELS: Record<string, string> = {
   "project-feature-adoption": "Feature adoption",
-  "absorption-proposal": "Absorption proposal",
+  "absorption-proposal": "Project Absorption proposal",
   "host-key-pin": "Factory Host SSH key",
   "credential-refresh": "Credential refresh",
   "verification-risk": "Verification risk",

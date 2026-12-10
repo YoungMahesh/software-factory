@@ -4,8 +4,8 @@ import { useEffect, useId, useRef, useState } from "react";
 import Markdown from "react-markdown";
 import remarkGfm from "remark-gfm";
 import { ChevronDown, Loader2 } from "lucide-react";
-import type { ConnectProjectSkill, ProjectWorkflow } from "@dashboard/types";
-import { fetchConnectProjectSkill, fetchProjectWorkflow } from "@/lib/projects";
+import type { AdoptProjectSkill, ProjectWorkflow } from "@dashboard/types";
+import { fetchAdoptProjectSkill, fetchProjectWorkflow } from "@/lib/projects";
 
 function WorkflowDiagram({ diagram }: { diagram: string }) {
   const host = useRef<HTMLDivElement | null>(null);
@@ -42,18 +42,18 @@ function WorkflowDiagram({ diagram }: { diagram: string }) {
   return (
     <div
       ref={host}
-      aria-label="Connection workflow diagram"
+      aria-label="Project Adoption Workflow diagram"
       className="overflow-x-auto rounded-xl border border-hairline bg-canvas p-3 [&_svg]:mx-auto [&_svg]:max-w-full"
     />
   );
 }
 
-function SkillExpander({ skill }: { skill: ConnectProjectSkill }) {
+function SkillExpander({ skill }: { skill: AdoptProjectSkill }) {
   return (
     <details className="group rounded-xl border border-hairline bg-canvas">
       <summary className="flex cursor-pointer list-none items-center justify-between gap-3 px-4 py-3 text-xs font-semibold text-ink">
         <span>
-          Read the connect-project skill
+          Read the adopt-project skill
           <span className="ml-2 font-mono text-[10px] font-normal text-muted">
             sha256 {skill.sha256.slice(0, 12)}…
           </span>
@@ -88,10 +88,10 @@ export function ProjectMethodPanel({
   initialSkill = null,
 }: {
   initialWorkflow?: ProjectWorkflow | null;
-  initialSkill?: ConnectProjectSkill | null;
+  initialSkill?: AdoptProjectSkill | null;
 }) {
   const [workflow, setWorkflow] = useState<ProjectWorkflow | null>(initialWorkflow);
-  const [skill, setSkill] = useState<ConnectProjectSkill | null>(initialSkill);
+  const [skill, setSkill] = useState<AdoptProjectSkill | null>(initialSkill);
   const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
@@ -99,7 +99,7 @@ export function ProjectMethodPanel({
     const controller = new AbortController();
     void Promise.all([
       workflow ? Promise.resolve(workflow) : fetchProjectWorkflow(controller.signal),
-      skill ? Promise.resolve(skill) : fetchConnectProjectSkill(controller.signal),
+      skill ? Promise.resolve(skill) : fetchAdoptProjectSkill(controller.signal),
     ]).then(
       ([nextWorkflow, nextSkill]) => {
         if (controller.signal.aborted) return;
@@ -123,10 +123,10 @@ export function ProjectMethodPanel({
     >
       <div>
         <h2 id="how-connecting-works" className="text-sm font-semibold text-ink">
-          How connecting works
+          How adoption works
         </h2>
         <p className="mt-1 text-xs text-muted">
-          The seven steps below are the same for this page and the <code className="font-mono">connect-project</code>{" "}
+          The seven steps below are the same for this page and the <code className="font-mono">adopt-project</code>{" "}
           skill in a Development Sandbox. The Project API owns the rules; the page and the skill only collect your
           input and show the result.
         </p>
@@ -140,13 +140,13 @@ export function ProjectMethodPanel({
 
       {!workflow ? (
         <p className="flex items-center gap-2 text-xs text-muted" role="status">
-          <Loader2 className="h-3.5 w-3.5 animate-spin" /> Loading the connection workflow…
+          <Loader2 className="h-3.5 w-3.5 animate-spin" /> Loading the Project Adoption Workflow…
         </p>
       ) : (
         <>
           <div className="overflow-x-auto">
             <table className="w-full min-w-[44rem] text-left text-xs">
-              <caption className="sr-only">The seven steps for connecting a Factory Project</caption>
+              <caption className="sr-only">The seven steps for adopting a Factory Project</caption>
               <thead className="text-[10px] uppercase tracking-wider text-muted">
                 <tr>
                   <th scope="col" className="pb-2 pr-3 font-semibold">#</th>
@@ -179,7 +179,7 @@ export function ProjectMethodPanel({
       ) : (
         !error && (
           <p className="text-xs text-muted" role="status">
-            Loading the connect-project skill…
+            Loading the adopt-project skill…
           </p>
         )
       )}

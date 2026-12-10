@@ -1,7 +1,7 @@
 """``projects provision``: create a Factory Project's Resource Plane resources and record their Staging Credentials.
 
 ADR 0138 step 3, ADR 0136, ADR 0139 and ADR 0178. Resources are created through the same internals as
-``create-db`` and ``create-s3``. Their credentials go only to ``env/<repo>/staging.env`` in the Central Config
+``create-db`` and ``create-s3``. Their credentials go only to ``env/<repo>/staging.env`` in the Factory Project
 Store, written conditionally, and never to a local ``.env``. New auth provisioning writes ``SIGNUP_OPEN=true``;
 an existing setting is preserved until ``--signup-open`` or ``--no-signup-open`` asks to change it. A second run
 returns the existing resources and leaves existing ``staging.env`` values unchanged unless asked. No value appears
@@ -21,6 +21,7 @@ from sandbox.config_store import CentralConfigStore
 from sandbox.db_host import create_database_connection
 from sandbox.db_host_client import DbHostClient
 from sandbox.projects._manifest import ProjectManifestStore, validate_repo_name
+from sandbox.projects._remote_store import open_project_record_store
 from sandbox.s3_host import create_s3_bucket, s3_env_vars, validate_bucket_name
 from sandbox.staging_env import (
     DATABASE_URL_KEY,
@@ -41,6 +42,11 @@ SIGNUP_OPEN_KEY = "SIGNUP_OPEN"
 _DATABASE_NAME = re.compile(r"^[a-z_][a-z0-9_]{0,62}$")
 _EMAIL = re.compile(r"^[^@\s,;'\"]+@[^@\s,;'\"]+\.[^@\s,;'\"]+$")
 _MIN_SECRET_VALUE = 6
+
+
+def _open_project_store() -> Any:
+    """The Project Store, local on the Factory Host and through the API elsewhere."""
+    return open_project_record_store()
 
 
 class ProvisionError(RuntimeError):
@@ -149,7 +155,7 @@ def provision_project(
     db_name = database_name_for(repo) if "database" in plan else ""
     bucket = bucket_name_for(repo) if "object-storage" in plan else ""
 
-    store = store or CentralConfigStore(owner, token)
+    store = store or _open_project_store()
     manifests = manifests or ProjectManifestStore(store)
     if manifests.read(repo)[0] is None:
         raise ProvisionError(f"{owner}/{repo} is not connected; run 'modal-sandbox projects connect {repo}' first.")

@@ -80,7 +80,7 @@ def add_adopt_parsers(commands: Any) -> None:
 
     import_records = commands.add_parser(
         "import",
-        help="Import project records from the Central Config Store into the Factory Host Project Store.",
+        help="Import project records and environments from the Central Config Store into the Factory Host Project Store.",
     )
     import_records.add_argument(
         "--org", default=None, help="GitHub organization hosting the config store."

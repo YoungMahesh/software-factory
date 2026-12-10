@@ -120,11 +120,11 @@ claudeprofile status
 
 `current` prints the attached A/C Sign-in, or `none`. `login` runs Claude Code sign-in and saves it on the attached Sign-in volume; without a Sign-in, sign-in stays local to the sandbox. `status` reports local authentication and, when `CLAUDE_STATUS_SECRET` and the HTTPS `MODAL_SANDBOX_ENDPOINT_URL` are configured, read-only pool status. Sign-in B is reserved for quota refresh. See [Claude Sign-ins](ai-tooling.md#claude-sign-ins) for dashboard login and coordinated allocation.
 
-## Central Config Store CLI Utilities (`config/env/`)
+## Project Store CLI Utilities (`env/`)
 
 ### `modal-sandbox projects`
 
-For the operator workflow that connects an existing repository and adopts approved features, see [Connecting an Existing Project](connecting-projects.md).
+For the operator workflow that adopts an existing repository, see [Adopting an Existing Project](connecting-projects.md).
 
 Registers repositories explicitly in the Factory Host's Project Store at `projects/<repo>/features.yml`, retries pending inventory writes, reports what a repository's code uses, syncs factory payload files into a project checkout, verifies a merged project and records its features, stores a project's private Comparison Report and the operator's decisions on its proposals, and translates legacy manifest entries. A connected project can have an empty `features` mapping until a factory capability has been verified. Every entry is keyed by a feature id from `app-template/features.json` and carries a `version` and a `verified_commit`.
 
@@ -157,7 +157,7 @@ modal-sandbox projects sync my-app --dir ./my-app --overwrite docker-compose.yml
 # From a machine with deploy credentials, after the project's pull request is merged: verify, deploy to staging, then record
 modal-sandbox projects verify my-app
 modal-sandbox projects verify my-app database object-storage
-# The Comparison step of an Adoption: the checklist, then the private Comparison Report the agent wrote
+# The Implementation Comparison step of Project Adoption: the checklist, then the private Comparison Report the agent wrote
 modal-sandbox projects compare areas
 modal-sandbox projects compare areas --json
 modal-sandbox projects compare save my-app comparison-report.yml
@@ -179,7 +179,7 @@ modal-sandbox projects approve my-app --feature database --sha <sha256>
 # Save the decision without approving it; approve later from the Factory Dashboard
 modal-sandbox projects approve my-app --feature database --sha <sha256> --pending
 
-# One-time: copy the old projects/ records and decisions/ files into the host stores
+# One-time: copy the old projects/, env/, and decisions/ files into the host stores
 modal-sandbox projects import
 ```
 
@@ -191,7 +191,7 @@ modal-sandbox projects import
 
 | Option | Command | Description |
 | :--- | :--- | :--- |
-| `--org` | `connect`, `detect`, `migrate-manifests`, `provision`, `verify`, `compare save`, `compare show`, `compare decide`, `compare check`, `compare file`, `preview`, `approve`, `import` | Organization containing the selected repository and Central Config Store (defaults to `GH_ORG_NAME`). |
+| `--org` | `connect`, `detect`, `migrate-manifests`, `provision`, `verify`, `compare save`, `compare show`, `compare decide`, `compare check`, `compare file`, `preview`, `approve`, `import` | Organization containing the selected repository (defaults to `GH_ORG_NAME`). |
 | `--token` | `connect`, `retry`, `detect`, `migrate-manifests`, `provision`, `verify`, `compare save`, `compare show`, `compare decide`, `compare check`, `compare file`, `preview`, `approve`, `import` | GitHub token (defaults to `GH_TOKEN`). |
 | `--json` | `detect`, `compare areas`, `compare show`, `preview`, `approve` | Print the report as JSON. |
 | `--dry-run` | `migrate-manifests` | Show the translation without writing. |
@@ -218,7 +218,7 @@ modal-sandbox projects import
 
 The guided skill may run this command from any Development Sandbox: the CLI sends it to the Factory Backend, which performs the work with the Resource Plane admin token. The token never enters the sandbox.
 
-Credentials go only to `env/<repo>/staging.env` in the Central Config Store, SOPS-encrypted to the Staging Key and written conditionally (create-only, or replacing the exact version it read), and never to a local `.env`. Host Configuration supplies `staging_age_private_key` on the Factory Host; factory-repository sandboxes receive it as `STAGING_AGE_PRIVATE_KEY`. The recipient is derived from that key; `AGE_RECIPIENT` and `SOPS_AGE_RECIPIENT` do not apply. A missing Staging Key fails closed. The variable names are those of [ADR 0139](../adr/0139-service-contracts-health-database-and-object-storage.md): `DATABASE_URL` for `database` (its certificate path is the Resource Plane's relative `ca.crt`; `deploy-app` supplies the container path and `RESOURCE_PLANE_CA_CERT`); `AWS_ACCESS_KEY_ID`, `AWS_SECRET_ACCESS_KEY`, `AWS_ENDPOINT_URL_S3`, `AWS_REGION` and `S3_BUCKET_NAME` for `object-storage`; and `SIGNUP_OPEN`, `SIGNUP_ALLOWLIST` plus a generated `BETTER_AUTH_SECRET` for `auth`. Under [ADR 0178](../adr/0178-staging-sign-up-is-open-by-default.md), new auth provisioning writes `SIGNUP_OPEN=true` and ignores the allowlist; an existing setting is preserved until `--signup-open` or `--no-signup-open` changes it, and `--no-signup-open` restricts sign-up to `SIGNUP_ALLOWLIST`. `--signup-email` is optional, and `auth` still needs `database` provisioned in the same run or already present in `staging.env`.
+Credentials go only to `env/<repo>/staging.env` in the Project Store, SOPS-encrypted to the Staging Key and written conditionally (create-only, or replacing the exact version it read), and never to a local `.env`. Host Configuration supplies `staging_age_private_key` on the Factory Host; factory-repository sandboxes receive it as `STAGING_AGE_PRIVATE_KEY`. The recipient is derived from that key; `AGE_RECIPIENT` and `SOPS_AGE_RECIPIENT` do not apply. A missing Staging Key fails closed. The variable names are those of [ADR 0139](../adr/0139-service-contracts-health-database-and-object-storage.md): `DATABASE_URL` for `database` (its certificate path is the Resource Plane's relative `ca.crt`; `deploy-app` supplies the container path and `RESOURCE_PLANE_CA_CERT`); `AWS_ACCESS_KEY_ID`, `AWS_SECRET_ACCESS_KEY`, `AWS_ENDPOINT_URL_S3`, `AWS_REGION` and `S3_BUCKET_NAME` for `object-storage`; and `SIGNUP_OPEN`, `SIGNUP_ALLOWLIST` plus a generated `BETTER_AUTH_SECRET` for `auth`. Under [ADR 0178](../adr/0178-staging-sign-up-is-open-by-default.md), new auth provisioning writes `SIGNUP_OPEN=true` and ignores the allowlist; an existing setting is preserved until `--signup-open` or `--no-signup-open` changes it, and `--no-signup-open` restricts sign-up to `SIGNUP_ALLOWLIST`. `--signup-email` is optional, and `auth` still needs `database` provisioned in the same run or already present in `staging.env`.
 
 It is idempotent. A second run reports the existing resources and writes nothing. Existing `staging.env` values, including entries an operator added, are never changed unless `--overwrite` names them, and an existing `BETTER_AUTH_SECRET` is replaced only by `--rotate-auth-secret`. Output lists resource names and variable names only; no value, token or connection string is printed, and errors from the services it calls are scrubbed. If the write fails after resources were created, run it again.
 
@@ -310,7 +310,7 @@ Exit codes: 0 when every selected feature is recorded (or already was), 1 when a
 
 #### `projects compare`
 
-The Comparison step of an Adoption ([ADR 0142](../adr/0142-the-factory-absorbs-better-practices-from-the-projects-it-connects.md)): before the operator confirms which features to adopt, the agent compares the project's own implementation of what the factory owns with the factory's and writes a **Comparison Report**. These commands list the checklist, validate and store the report, read it back and record the operator's decisions. The agent does the comparing; the commands own the format and the record. The report is private factory knowledge about a project: it is stored only in the Factory Host Project Store at `projects/<repo>/comparison.yml`, next to the project's manifest, and never in the project's repository or the public one. A project must be connected before its first report is saved.
+The Implementation Comparison step of Project Adoption ([ADR 0142](../adr/0142-the-factory-absorbs-better-practices-from-the-projects-it-connects.md)): before the operator confirms which features to adopt, the agent compares the project's own implementation of what the factory owns with the factory's and writes a **Comparison Report**. These commands list the checklist, validate and store the report, read it back and record the operator's decisions. The agent does the comparing; the commands own the format and the record. The report is private factory knowledge about a project: it is stored only in the Factory Host Project Store at `projects/<repo>/comparison.yml`, next to the project's manifest, and never in the project's repository or the public one. A project must be connected before its first report is saved.
 
 `areas [--json]` prints the checklist: ten fixed area ids, what each covers, and for a package area the registry's package and version. The package areas are `web`, `db`, `auth`, `storage` and `styling` (the packages in `app-template/features.json`); the others are `template` (the starter template), `payload` (Dockerfile, compose files, workspace file), `skills`, `docs` and `tooling` (package manager, scripts, linting, typechecking, testing, CI). It reads only the local registry, so it needs no credentials.
 
@@ -331,19 +331,19 @@ proposals:                   # at most 5
     generality: "Why it helps every project that adopts the feature, not only this one (at most 600 characters)."
 ```
 
-Every field is strict: an unknown field, a value outside its list, a missing required field or an over-long text is refused, and all problems are listed at once. A proposal's id is derived from its area and title (`auth-revoke-sessions-on-password-change`), so it stays the same in every later Comparison of the project; leave `id` out (if given, it must equal the derived id). A report never carries a proposal's status: it is `draft` until the tool records a decision (`status` may be left out or be `draft`, and `issue_url` is not accepted). More than five proposals are refused; keep the rest as notes in the area findings. A report with the same content as the stored one is a no-op.
+Every field is strict: an unknown field, a value outside its list, a missing required field or an over-long text is refused, and all problems are listed at once. A proposal's id is derived from its area and title (`auth-revoke-sessions-on-password-change`), so it stays the same in every later Implementation Comparison of the project; leave `id` out (if given, it must equal the derived id). A report never carries a proposal's status: it is `draft` until the tool records a decision (`status` may be left out or be `draft`, and `issue_url` is not accepted). More than five proposals are refused; keep the rest as notes in the area findings. A report with the same content as the stored one is a no-op.
 
-The stored file keeps exactly two things: the `latest` Comparison Report, and a `decisions` mapping of every decision ever recorded, keyed by proposal id (`declined`, `deferred` or `filed`, the last with the public issue URL). A later `save` replaces `latest` and never changes `decisions`, so a decision survives every later Comparison. A proposal whose id was **declined** is refused with the reason and nothing is written; a **deferred** one may be proposed again; one already **filed** is refused too, because it is public. A proposal's status in `show` always comes from `decisions`.
+The stored file keeps exactly two things: the `latest` Comparison Report, and a `decisions` mapping of every decision ever recorded, keyed by proposal id (`declined`, `deferred` or `filed`, the last with the public issue URL). A later `save` replaces `latest` and never changes `decisions`, so a decision survives every later Implementation Comparison. A proposal whose id was **declined** is refused with the reason and nothing is written; a **deferred** one may be proposed again; one already **filed** is refused too, because it is public. A proposal's status in `show` always comes from `decisions`.
 
-`show <repo> [--json]` prints the latest report with each proposal's recorded status, and the decisions on proposals that the latest report no longer contains (`--json` keys: `repository`, `latest`, `decisions`). It exits 1 when no Comparison is saved.
+`show <repo> [--json]` prints the latest report with each proposal's recorded status, and the decisions on proposals that the latest report no longer contains (`--json` keys: `repository`, `latest`, `decisions`). It exits 1 when no Implementation Comparison is saved.
 
 `decide <repo> <proposal-id> declined|deferred` records the operator's decision on a proposal in the latest report or in the decisions. It never runs inside a sandbox (it refuses when `SANDBOX_NAME` is set), because the decision is the operator's and not the agent's say-so. An operator may change a recorded `declined` or `deferred` decision with `decide`; a `filed` proposal's record never changes. `save`, `show` and `areas` do run in a sandbox.
 
-Writes follow the manifest store's rules ([ADR 0102](../adr/0102-factory-project-inventory-and-app-template-releases.md)): they are conditional on the version read. A concurrent change to decisions is merged (and, for `save`, checked again against the report); a concurrent save of another Comparison, or a concurrent decision on the same proposal, is a conflict and nothing is written (run `show`, then repeat). Every refusal, whether an invalid report, a proposal over the cap, a declined proposal proposed again or a conflict, leaves the stored file unchanged.
+Writes follow the manifest store's rules ([ADR 0102](../adr/0102-factory-project-inventory-and-app-template-releases.md)): they are conditional on the version read. A concurrent change to decisions is merged (and, for `save`, checked again against the report); a concurrent save of another Implementation Comparison, or a concurrent decision on the same proposal, is a conflict and nothing is written (run `show`, then repeat). Every refusal, whether an invalid report, a proposal over the cap, a declined proposal proposed again or a conflict, leaves the stored file unchanged.
 
 ##### Checking and filing a proposal
 
-`check <repo> <proposal-id>` and `file <repo> <proposal-id> [--confirm <sha256>]` turn a proposal in the latest report into a public Absorption Proposal on the factory repository ([ADR 0142](../adr/0142-the-factory-absorbs-better-practices-from-the-projects-it-connects.md) decisions 4 and 5): the project is private and the method is public, so a proposal is filed only through these commands, which check it for leaks first.
+`check <repo> <proposal-id>` and `file <repo> <proposal-id> [--confirm <sha256>]` turn a proposal in the latest report into a public Project Absorption Proposal on the factory repository ([ADR 0142](../adr/0142-the-factory-absorbs-better-practices-from-the-projects-it-connects.md) decisions 4 and 5): the project is private and the method is public, so a proposal is filed only through these commands, which check it for leaks first.
 
 The public text is composed from the stored proposal and nothing else: its `title`, `area`, `criterion`, `evidence` and `generality`, filled into a fixed template (the headings of `.github/ISSUE_TEMPLATE/absorption-proposal.md`: Area, Practice, Criterion, Evidence, Why it applies to every project). There is no separate draft file: the text the guard checks, the operator approves and GitHub receives is this one text. An agent whose proposal is refused edits the proposal in its report and runs `save` again.
 
@@ -355,7 +355,7 @@ The public text is composed from the stored proposal and nothing else: its `titl
 | `organization-name` | The organization's name, the same way, when it is project-specific: it is checked unless it is the owner of the repository named in `distribution.repository` of `app-template/features.json`. |
 | `copied-line` | A line of 40 characters or more (whitespace collapsed, spacing around punctuation ignored) that appears in any text file of the project's default branch: code, comments, docs, config, tests, SQL and string literals. Also when the draft line holds a whole project line or sits inside a longer one. |
 | `copied-run` | A run of 8 consecutive words (case and punctuation ignored, across line breaks) that appears in any text file of the default branch. |
-| `secret-value` | Any value of 6 characters or more from the project's decrypted environment files in the Central Config Store (`env/<repo>/`, `staging.env` included, in env, JSON, YAML and other formats; `env.map` holds no secrets), and the GitHub token in use. Hidden characters, markdown escapes and HTML comments and tags (`<wbr>` included) are removed, matching ignores case, and a value split by a line break and its indentation is joined. |
+| `secret-value` | Any value of 6 characters or more from the project's decrypted environment files in the Project Store (`env/<repo>/`, `staging.env` included, in env, JSON, YAML and other formats; `env.map` holds no secrets), and the GitHub token in use. Hidden characters, markdown escapes and HTML comments and tags (`<wbr>` included) are removed, matching ignores case, and a value split by a line break and its indentation is joined. |
 | `env-unreadable` | An environment file that exists but cannot be decrypted or read (no age key, a folder, a name that cannot be read). The guard fails closed: it refuses rather than skip the file. Inside a sandbox `staging.env` is never decrypted ([ADR 0136](../adr/0136-staging-credentials-are-delivered-only-to-the-staging-environment.md)), so a project that has one is refused there; run `check` from your machine or a Factory Host. |
 
 Text that also appears in the factory's own public repository (the default branch of `distribution.repository`) is not copied project text, so a line or run found there is allowed; the rest of a draft is still checked. The thresholds are the constants `MIN_LINE_CHARS`, `MIN_TOKEN_RUN` and `MIN_SECRET_CHARS` in `sandboxes/sandbox/projects/_leak_text.py` and `_leak_secrets.py`, and `MAX_PROPOSALS` in `_comparison.py`. They were reviewed after the pilot and kept at 40 characters, 8 tokens and 5 proposals: the pilot's single proposal passed at those values, and lowering them without a larger sample would add harmless refusals rather than catch a known leak. A refusal names the rule, the draft line and the field it came from, and for a copied match the project's file and line; it shows at most 8 characters of a matched line (none when the line holds a secret value) and never a secret value. The guard cannot catch a paraphrase that reveals a project's unique business logic: the operator reading the exact text is the real control.
@@ -367,7 +367,7 @@ A **warning** never blocks: `project-vocabulary` lists words in the draft that t
 If the issue is created but recording it fails, `file` says so, prints the issue URL, exits with 2 and tells you to finish with `file <repo> <proposal-id> --record-filed <issue-url>`. Do not run `file` again for that proposal: nothing records that the issue exists until the record is written. If the request to GitHub itself fails in a way that leaves it unknown whether the issue was created, look for it under the `absorption-proposal` label before filing again. `check` and `file` exit 0 when the checks pass (and the issue is filed or `file` is only showing the text), 1 when a rule refuses or the confirmation does not match, and 2 when the filing happened but could not be recorded.
 
 ### `push-repo-env`
-Encrypts and commits repository secrets or Git authorship into the centralized `config` repository under `env/<repo>/` without leaving sensitive unencrypted keys in the workspace. Checks `env/<repo>/env.map` in `config` before pushing so monorepo `.env` files at paths other than `.env` are discovered and synchronized cleanly.
+Encrypts and writes repository secrets or Git authorship into the Project Store under `env/<repo>/` without leaving sensitive unencrypted keys in the workspace. Checks `env/<repo>/env.map` in the Project Store before pushing so monorepo `.env` files at paths other than `.env` are discovered and synchronized cleanly.
 
 When a declared Resource Plane credential points at the configured Resource Plane host or its S3 endpoint, or `DATABASE_URL` contains the `sslrootcert=ca.crt` marker, `push-repo-env` refuses to write it to any destination other than `staging.env` (which `push-repo-env` already refuses outright). The refusal names the credential key and destination file, never its value; external database URLs without the marker continue to pass.
 
@@ -395,10 +395,10 @@ push-repo-env git --name "Jane Doe" --email "jane@example.com" [-r <repo>] [-o <
 | Flag | Type | Default | Description |
 | :--- | :--- | :--- | :--- |
 | `-r, --repo` | string | Origin remote | Target repository name. |
-| `-o, --org` | string | `GH_ORG_NAME` | Target GitHub organization hosting `config`. |
-| `-t, --token` | string | `GH_TOKEN` | GitHub Personal Access Token with repository write permissions. |
+| `-o, --org` | string | `GH_ORG_NAME` | Retained for compatibility; the Project Store addresses the repository by name. |
+| `-t, --token` | string | `GH_TOKEN` | Retained for compatibility; environment writes use the Project Store. |
 | `-e, --env` | path | — | Push a single local source environment file (if omitted, checks `env/<repo>/env.map`). |
-| `-d, --dest` | string | Mapped or `default.env` | Destination filename in vault for single-file push. **Required for new unmapped files other than repo-root `.env`**. Automatically creates or updates `env/<repo>/env.map` in `config`. |
+| `-d, --dest` | string | Mapped or `default.env` | Destination filename in the Project Store for single-file push. **Required for new unmapped files other than repo-root `.env`**. Automatically creates or updates `env/<repo>/env.map` in the Project Store. |
 | `--all` | flag | `False` | Push all existing local files mapped in `env/<repo>/env.map` (plus unmapped root `.env`) without prompting. Mutually exclusive with `-e` and `-d`. |
 | `--allow-binary` | flag | `False` | Allow encrypting new destination files with unknown/binary extensions (existing `env.map` entries are allowed implicitly). |
 | `--recipient` | string | `AGE_RECIPIENT` / `AGE_PRIVATE_KEY` | Age public recipient key for SOPS encryption. |
@@ -410,12 +410,12 @@ push-repo-env git --name "Jane Doe" --email "jane@example.com" [-r <repo>] [-o <
 | `--name` | string | `GIT_AUTHOR_NAME` | Git author and committer name (or configured `git config user.name`). |
 | `--email` | string | `GIT_AUTHOR_EMAIL` | Git author and committer email (or configured `git config user.email`). |
 | `-r, --repo` | string | Origin remote | Target repository name. |
-| `-o, --org` | string | `GH_ORG_NAME` | Target GitHub organization hosting `config`. |
-| `-t, --token` | string | `GH_TOKEN` | GitHub Personal Access Token with repository write permissions. |
+| `-o, --org` | string | `GH_ORG_NAME` | Retained for compatibility; the Project Store addresses the repository by name. |
+| `-t, --token` | string | `GH_TOKEN` | Retained for compatibility; environment writes use the Project Store. |
 | `--recipient` | string | `AGE_RECIPIENT` / `AGE_PRIVATE_KEY` | Age public recipient key for SOPS encryption. |
 
 ### `pull-repo-env`
-Pulls and decrypts environment secrets from `config` (`env/<repo>/`) into the local directory (mode `0600`) and applies repository Git authorship locally to `.git/config`.
+Pulls and decrypts environment secrets from the Project Store (`env/<repo>/`) into the local directory (mode `0600`) and applies repository Git authorship locally to `.git/config`.
 
 ```bash
 # Pull application secrets into .env and configure local Git authorship
@@ -430,9 +430,9 @@ pull-repo-env -r <repo> --name staging.env --dest ./staging.env
 | Option | Default | Description |
 | :--- | :--- | :--- |
 | `-r, --repo` | Git origin repository | Vault repository scope. |
-| `-o, --org` | Detected owner / `GH_ORG_NAME` | Organization hosting `config`. |
-| `-t, --token` | GitHub credential resolution | Explicit GitHub access token. |
-| `-k, --key` | Age key resolution | Explicit Configuration Store Age decryption key; ignored when `--name staging.env` because that file always uses the Staging Key. |
+| `-o, --org` | Detected owner / `GH_ORG_NAME` | Retained for compatibility; environment records are addressed by repository name on the Project Store. |
+| `-t, --token` | GitHub credential resolution | Retained for compatibility; environment reads use the Project Store. |
+| `-k, --key` | Age key resolution | Explicit Project Store Age decryption key; ignored when `--name staging.env` because that file always uses the Staging Key. |
 | `-d, --dest` | `.env` | Root environment destination; other mapped files use manifest destinations. |
 | `-n, --name` | None | Pull one named file from `env/<repo>/` (for example `staging.env`) to `--dest` only: no `.env`, no environment cache, no Git authorship. Pulling `staging.env` uses the Staging Key (`staging_age_private_key` / `STAGING_AGE_PRIVATE_KEY`); other files keep the Configuration Store Age key. Requires `--dest`. |
 | `--force` | `False` | With `--name`, replace an existing destination file (otherwise it is kept and the command fails). |
@@ -563,7 +563,7 @@ Lists each credential in the [Factory Host credentials map](https://github.com/Y
 modal-sandbox doctor credential-locations
 ```
 
-Reads the Central Config Store and reports declared Resource Plane credential keys in any repository file outside `staging.env`, plus Builder apps that still have a database name. It decrypts files only in memory, compares values using the same Resource Plane host and `sslrootcert=ca.crt` rule as `push-repo-env`, and never prints values, connection strings or hostnames. The report writes and deletes nothing. Exit status is `1` when it finds a credential location or Builder database, `0` when it finds none, and `1` when the store or a file cannot be inspected safely.
+Reads the Project Store and reports declared Resource Plane credential keys in any repository file outside `staging.env`, plus Builder apps that still have a database name. It decrypts files only in memory, compares values using the same Resource Plane host and `sslrootcert=ca.crt` rule as `push-repo-env`, and never prints values, connection strings or hostnames. The report writes and deletes nothing. Exit status is `1` when it finds a credential location or Builder database, `0` when it finds none, and `1` when the store or a file cannot be inspected safely.
 
 Example output on fake data:
 

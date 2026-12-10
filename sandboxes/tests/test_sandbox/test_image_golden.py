@@ -24,6 +24,7 @@ GOLDEN_BASE_IMAGE_FILES = [
     ("scripts/ghclone", "/usr/local/bin/ghclone"),
     ("scripts/push_repo_env.py", "/usr/local/bin/push-repo-env"),
     ("scripts/pull_repo_env.py", "/usr/local/bin/pull-repo-env"),
+    ("scripts/local_dev_login.py", "/usr/local/bin/local-dev-login"),
     ("scripts/create_db.py", "/usr/local/bin/create-db"),
     ("scripts/create_s3.py", "/usr/local/bin/create-s3"),
     ("scripts/create_app.py", "/usr/local/bin/create-app"),
@@ -110,9 +111,10 @@ GOLDEN_BASE_IMAGE_APT_PACKAGES = (
 # The single `run_commands` block that chmods the staged tools, links their
 # aliases, and marks the post-checkout hook executable. Order is significant.
 GOLDEN_TOOL_COMMANDS = [
-    "chmod +x /usr/local/bin/ghls /usr/local/bin/ghpr /usr/local/bin/ghclone /usr/local/bin/push-repo-env /usr/local/bin/pull-repo-env /usr/local/bin/create-db /usr/local/bin/create-s3 /usr/local/bin/create-app /usr/local/bin/t3-usage-sync /usr/local/bin/desktop-service /usr/local/bin/repo-bootstrap /usr/local/bin/sf-worktree-venv /root/.scripts/setup.sh 2>/dev/null || true",
+    "chmod +x /usr/local/bin/ghls /usr/local/bin/ghpr /usr/local/bin/ghclone /usr/local/bin/push-repo-env /usr/local/bin/pull-repo-env /usr/local/bin/local-dev-login /usr/local/bin/create-db /usr/local/bin/create-s3 /usr/local/bin/create-app /usr/local/bin/t3-usage-sync /usr/local/bin/desktop-service /usr/local/bin/repo-bootstrap /usr/local/bin/sf-worktree-venv /root/.scripts/setup.sh 2>/dev/null || true",
     "ln -sf /usr/local/bin/push-repo-env /usr/local/bin/push_repo_env.py 2>/dev/null || true",
     "ln -sf /usr/local/bin/pull-repo-env /usr/local/bin/pull_repo_env.py 2>/dev/null || true",
+    "ln -sf /usr/local/bin/local-dev-login /usr/local/bin/local_dev_login.py 2>/dev/null || true",
     "ln -sf /usr/local/bin/create-db /usr/local/bin/create_db.py 2>/dev/null || true",
     "ln -sf /usr/local/bin/create-s3 /usr/local/bin/create_s3.py 2>/dev/null || true",
     "ln -sf /usr/local/bin/create-app /usr/local/bin/create_app.py 2>/dev/null || true",
@@ -123,6 +125,7 @@ GOLDEN_TOOL_COMMANDS = [
     "ln -sf /usr/local/bin/ghclone /root/.scripts/ghclone 2>/dev/null || true",
     "ln -sf /usr/local/bin/push-repo-env /root/.scripts/push-repo-env 2>/dev/null || true",
     "ln -sf /usr/local/bin/pull-repo-env /root/.scripts/pull-repo-env 2>/dev/null || true",
+    "ln -sf /usr/local/bin/local-dev-login /root/.scripts/local-dev-login 2>/dev/null || true",
     "ln -sf /usr/local/bin/create-db /root/.scripts/create-db 2>/dev/null || true",
     "ln -sf /usr/local/bin/create-s3 /root/.scripts/create-s3 2>/dev/null || true",
     "ln -sf /usr/local/bin/create-app /root/.scripts/create-app 2>/dev/null || true",

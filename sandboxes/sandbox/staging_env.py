@@ -1,6 +1,6 @@
-"""Staging Credentials file (``staging.env``) in a repository's Central Config Store folder.
+"""Staging Credentials file (``staging.env``) in a repository's Project Store folder.
 
-ADR 0136: a Factory Project's Resource Plane credentials live in ``env/<repo>/staging.env``, encrypted with SOPS.
+ADR 0136 and ADR 0182: a Factory Project's Resource Plane credentials live in ``env/<repo>/staging.env`` in the Project Store, encrypted with SOPS.
 Only ``deploy-app`` and an explicit operator pull read it. Sandbox bundles, environment-map delivery and clone
 helpers never do (``sandbox.env_store`` refuses the name), and only ``projects provision`` writes it.
 
@@ -15,6 +15,7 @@ import os
 from pathlib import Path
 import re
 import tempfile
+from typing import Any
 from urllib.parse import parse_qsl, urlsplit
 
 from sandbox.config_store import (
@@ -245,12 +246,19 @@ def write_staging_env(
         raise StagingEnvError(f"Could not write {STAGING_ENV_NAME} for {repo}: {exc}") from None
 
 
+def _open_env_store() -> Any:
+    """The Project Store that now holds ``env/<repo>/`` (ADR 0182)."""
+    from sandbox.projects._remote_store import open_project_record_store
+
+    return open_project_record_store()
+
+
 def read_staging_values(
     owner: str, token: str, repo: str, *, age_key: str | None = None, config_repo: str = DEFAULT_CONFIG_REPO,
     store: CentralConfigStore | None = None, decrypt: Decrypt | None = None,
 ) -> dict[str, str]:
     """The decrypted staging values for ``deploy-app`` and the explicit pull; empty when the project has none."""
-    return read_staging_env(store or CentralConfigStore(owner, token, config_repo), repo,
+    return read_staging_env(store or _open_env_store(), repo,
                             age_key=age_key, decrypt=decrypt).values
 
 
@@ -263,7 +271,7 @@ def read_env_file_text(
 
     if not _FILE_NAME.fullmatch(name) or name == "env.map":
         raise ValueError("--name must be a plain file name in the repository's config folder (not env.map).")
-    stored = (store or CentralConfigStore(owner, token, config_repo)).read(f"{_ENV_PREFIX}/{_checked_repo(repo)}/{name}")
+    stored = (store or _open_env_store()).read(f"{_ENV_PREFIX}/{_checked_repo(repo)}/{name}")
     if stored is None:
         return None
     text = ""

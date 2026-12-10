@@ -1,4 +1,4 @@
-"""Transport, SOPS encryption, GitHub commit, and Git identity helpers for Central Config Store."""
+"""Transport, SOPS encryption, Project Store write, and Git identity helpers for repository environments."""
 
 from __future__ import annotations
 
@@ -9,8 +9,6 @@ import shutil
 import subprocess
 import tempfile
 from typing import Any
-
-from sandbox.config_store import CentralConfigStore
 
 def resolve_age_recipient(recipient: str | None = None, *, age_key: str | None = None) -> str:
     """Resolve an Age recipient from an explicit value, environment, or private key."""
@@ -108,13 +106,21 @@ def commit_to_env_store(
     content_bytes: bytes,
     token: str,
     commit_message: str | None = None,
+    store: Any = None,
 ) -> str:
-    """Commits or updates a file in Central Config Store using GitHub Contents REST API."""
+    """Write an environment file to the Project Store.
+
+    Project environments moved there from the Central Config Store (ADR 0182). The owner,
+    repository, and token arguments remain for the existing call shape and are not used.
+    """
+    del owner, env_repo, token
+    from sandbox.projects._remote_store import open_project_record_store
+
     parts = [p for p in path.strip("/").split("/") if p]
     scope = parts[1] if len(parts) >= 3 and parts[0] in ("env", "caddy") else (parts[0] if parts else "config")
     filename = parts[-1] if parts else path
     message = commit_message or f"chore({scope}): update {filename}"
-    commit = CentralConfigStore(owner, token, env_repo).upsert(path, content_bytes, message)
+    commit = (store or open_project_record_store()).upsert(path, content_bytes, message)
     return commit.commit_sha or commit.sha
 
 
@@ -159,22 +165,18 @@ def _resolve_repo_context(
     gh_token: str | None,
     recipient: str | None,
 ) -> tuple[str, str | None, str | None, str, str | None]:
-    """Resolves repo, org, GitHub token, and Age recipient, returning optional error message."""
+    """Resolves the repository and Age recipient; the GitHub arguments are retained for compatibility."""
     from sandbox.env_store import detect_repo_name, resolve_gh_token
 
     det_org, det_name = detect_repo_name(repo_dir)
     final_repo = repo_name or det_name
     final_org = org_name or det_org or os.environ.get("GH_ORG_NAME") or os.environ.get("GH_ORG")
-    token = resolve_gh_token(gh_token)
+    token = resolve_gh_token(gh_token) or ""
     try:
         recip = resolve_age_recipient(recipient)
     except ValueError as exc:
         return final_repo, final_org, token, "", str(exc)
-    if not final_org:
-        return final_repo, None, token, recip, "GitHub organization not found. Please set GH_ORG_NAME or pass -o <org>."
-    if not token:
-        return final_repo, final_org, None, recip, "GitHub token not found. Please set GH_TOKEN or GITHUB_TOKEN, log in via 'gh auth login', or pass -t/--token."
-    return final_repo, final_org, token, recip, None
+    return final_repo, final_org or "", token, recip, None
 
 
 def push_repo_git_identity(
@@ -189,13 +191,13 @@ def push_repo_git_identity(
     encrypt_fn: Any = None,
     commit_fn: Any = None,
 ) -> PushResult:
-    """Encrypts repository-specific Git authorship and commits to env/<repo>/git.env in Central Config Store."""
+    """Encrypts repository-specific Git authorship and writes env/<repo>/git.env to the Project Store."""
     from sandbox.env_store import DEFAULT_VAULT_REPO, ENV_STORE_PREFIX
 
     target_vault_repo = vault_repo or DEFAULT_VAULT_REPO
     final_repo, final_org, token, recip, err = _resolve_repo_context(repo_dir, repo_name, org_name, gh_token, recipient)
-    if err or not final_org or not token:
-        return PushResult(False, final_repo, "", message=err or "Missing repository credentials.")
+    if err:
+        return PushResult(False, final_repo, "", message=err)
 
     final_name = name or os.environ.get("GIT_AUTHOR_NAME")
     final_email = email or os.environ.get("GIT_AUTHOR_EMAIL")

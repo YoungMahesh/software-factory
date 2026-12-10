@@ -14,7 +14,7 @@ Software Factory combines development environments, persistent application resou
 - [Prerequisites and setup](getting-started/prerequisites.md): install the CLI and prepare Modal authentication and SSH access.
 - [First sandbox](getting-started/quickstart.md): launch a standalone workspace and use its printed connection details.
 - [Application creation and deployment](guides/applications.md): scaffold locally, wire cloud resources, and deploy to wildcard HTTPS.
-- [Connecting existing projects](guides/connecting-projects.md): connect an existing repository, adopt approved Factory Features, and verify after merge.
+- [Adopting existing projects](guides/connecting-projects.md): adopt an existing repository, review the Implementation Comparison, integrate approved Factory Features, and verify after merge.
 - [Resource Plane deployment](guides/resource-plane-deployment.md): run persistence services locally or deploy them over SSH.
 - [Object Storage recovery](guides/storage-recovery.md): retry interrupted provisioning and deletion safely.
 - [Factory Backend and dashboard](guides/control-plane.md): deploy the Factory Backend and Next.js dashboard, and use the REST API.
@@ -27,9 +27,11 @@ Software Factory combines development environments, persistent application resou
 These skills guide common operator and development workflows:
 
 - [`create-project`](https://github.com/YoungMahesh/software-factory/blob/main/sandboxes/shared/skills/create-project/SKILL.md): create a greenfield application, confirm its features and resources from the project description, then scaffold, push, provision and verify.
-- [`connect-project`](https://github.com/YoungMahesh/software-factory/blob/main/sandboxes/shared/skills/connect-project/SKILL.md): connect an existing repository, compare it with the factory, and adopt confirmed Factory Features.
+- [`adopt-project`](https://github.com/YoungMahesh/software-factory/blob/main/sandboxes/shared/skills/adopt-project/SKILL.md): adopt an existing repository into the factory, run the Implementation Comparison, and integrate confirmed Factory Features.
+- [`run-project`](https://github.com/YoungMahesh/software-factory/blob/main/sandboxes/shared/skills/run-project/SKILL.md): run a Factory Project's Local Environment inside a running sandbox and start it on `localhost:3000`.
 - [`deploy-project`](https://github.com/YoungMahesh/software-factory/blob/main/sandboxes/shared/skills/deploy-project/SKILL.md): put a Factory Project live on the Factory Host, from the push to `projects verify`, with the operator's approvals and the known failures.
 - [`run-app`](https://github.com/YoungMahesh/software-factory/blob/main/sandboxes/shared/skills/run-app/SKILL.md): run and preview a project locally.
+- [`report-bug`](https://github.com/YoungMahesh/software-factory/blob/main/sandboxes/shared/skills/report-bug/SKILL.md): report a failed step safely, name the owner of the fix, and propose a codebase change only when the problem is likely to recur.
 - [`create-pr`](https://github.com/YoungMahesh/software-factory/blob/main/sandboxes/shared/skills/create-pr/SKILL.md): prepare and open a pull request.
 
 ## Reference
