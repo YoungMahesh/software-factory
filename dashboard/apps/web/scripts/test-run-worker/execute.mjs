@@ -1,6 +1,6 @@
 // Runs one claimed Test Run: heartbeats its lease, runs the suite in isolated state, and reports one terminal outcome.
 import path from "node:path";
-import {rm} from "node:fs/promises";
+import {mkdir, rm, writeFile} from "node:fs/promises";
 import {parseOptions} from "../automation-e2e/config.mjs";
 import {runAutomationSuite as defaultRunSuite} from "../automation-e2e/suite.mjs";
 import {HEARTBEAT_SECONDS} from "./config.mjs";
@@ -65,19 +65,28 @@ export async function executeRun({run, config, api, env, repoRoot, shutdownSigna
   };
 
   let result;
+  const startedAt = new Date().toISOString();
   try {
     const options = suiteOptions({config, run, env});
     result = await runSuite({repoRoot, env, options, reporter, signal: controller.signal, log});
   } catch (error) {
+    // Setup failed before the suite could write its own report, so the worker writes the structured one.
     result = {
       outcome: "error",
       unwound: true,
       report: {
         outcome: "error",
+        component: run.component,
+        suite: run.suite,
+        started_at: startedAt,
+        finished_at: new Date().toISOString(),
         stages: [...stages.values()],
         failures: [{stage: current.stage || "prepare-fixture", reason: error.message, kind: "infrastructure"}],
       },
     };
+    const directory = runDirectory(config.reportsRoot, run.id);
+    await mkdir(directory, {recursive: true, mode: 0o700});
+    await writeFile(path.join(directory, "report.json"), `${JSON.stringify(result.report, null, 2)}\n`);
   } finally {
     clearInterval(timer);
     shutdownSignal?.removeEventListener("abort", onShutdown);

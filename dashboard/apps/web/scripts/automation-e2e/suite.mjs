@@ -75,7 +75,7 @@ export async function runAutomationSuite({repoRoot, env = process.env, options, 
   await writeReport();
   const inner = (async () => {
     if (signal?.aborted) throw signal.reason || new Error("Run cancelled");
-    const rev = spawnSync("git", ["rev-parse", "HEAD"], {cwd: repoRoot, encoding: "utf8"}); report.revision = rev.status === 0 ? rev.stdout.trim() : null;
+    const rev = spawnSync("git", ["rev-parse", "HEAD"], {cwd: repoRoot, encoding: "utf8"}); report.revision = rev.status === 0 ? rev.stdout.trim() : (env.FACTORY_REVISION || null);
     const token = env.GH_TOKEN || env.GITHUB_TOKEN;
     if (!token) throw new Error("GH_TOKEN or GITHUB_TOKEN is required for the live fixture repository.");
     if (!env.OPENCODE_GO_API_KEY) throw new Error("OPENCODE_GO_API_KEY is required for live OpenCode Go inference.");

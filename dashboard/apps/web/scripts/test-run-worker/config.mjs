@@ -22,6 +22,7 @@ const SUITE_ENVIRONMENT_NAMES = [
   "FACTORY_AUTOMATION_BASE_IMAGE",
   "CHROME_PATH",
   "FFMPEG_PATH",
+  "FACTORY_REVISION",
 ];
 
 function required(env, name) {

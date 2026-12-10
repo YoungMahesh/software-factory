@@ -52,6 +52,38 @@ services:
       retries: 4
       start_period: 20s
 
+  testing-worker:
+    # Runs live Test Runs (ADR 0183). It gets only the variables the live Issues suite needs; the rest of the
+    # Factory Host environment is deliberately not inherited. Docker access here is root-equivalent: it is
+    # confined to this service so the suite can launch automation runtime containers.
+    image: ${FACTORY_TESTING_WORKER_IMAGE:-ghcr.io/youngmahesh/software-factory-testing-runner:latest}
+    container_name: ${FACTORY_TESTING_WORKER_CONTAINER_NAME:-factory-testing-worker}
+    restart: unless-stopped
+    environment:
+      FACTORY_TESTING_BACKEND_URL: http://factory-backend:8000
+      FACTORY_TESTING_RUNNER_IMAGE: ${FACTORY_TESTING_WORKER_IMAGE:-ghcr.io/youngmahesh/software-factory-testing-runner:latest}
+      FACTORY_TESTING_REPORTS_DIR: /app/.data/testing-reports
+      FACTORY_TESTING_STATE_DIR: ${FACTORY_TESTING_HOST_STATE_DIR:?set the absolute host path for temporary Test Run state}
+      FACTORY_TESTING_WORKER_ID: ${FACTORY_TESTING_WORKER_ID:-factory-testing-worker}
+      FACTORY_AUTOMATION_BASE_IMAGE: ${FACTORY_AUTOMATION_BASE_IMAGE:-ghcr.io/youngmahesh/software-factory-automation-runtime:latest}
+      WEB_UI_USERNAME: ${WEB_UI_USERNAME:?set the Factory Dashboard login}
+      WEB_UI_PASSWORD: ${WEB_UI_PASSWORD:?set the Factory Dashboard password}
+      GH_TOKEN: ${GH_TOKEN:?set a GitHub token with access to the fixture repository}
+      GH_ORG_NAME: ${GH_ORG_NAME:?set the GitHub organization that owns the fixture repository}
+      OPENCODE_GO_API_KEY: ${OPENCODE_GO_API_KEY:?set the OpenCode Go key for the live suite}
+      FACTORY_REVISION: ${FACTORY_TESTING_REVISION:-unknown}
+    volumes:
+      # Reports are durable and shared with the Factory Backend; temporary state uses the same absolute path inside
+      # and outside the container so automation runtime bind mounts resolve for the Docker daemon.
+      - ./.data/testing-reports:/app/.data/testing-reports
+      - ${FACTORY_TESTING_HOST_STATE_DIR:?set the absolute host path for temporary Test Run state}:${FACTORY_TESTING_HOST_STATE_DIR}
+      - /var/run/docker.sock:/var/run/docker.sock
+    depends_on:
+      factory-backend:
+        condition: service_healthy
+    networks:
+      - dbhost-network
+
   web:
     image: ${DASHBOARD_WEB_IMAGE:-ghcr.io/youngmahesh/software-factory-dashboard-web:latest}
     container_name: ${DASHBOARD_CONTAINER_NAME:-sandbox-dashboard-web}
