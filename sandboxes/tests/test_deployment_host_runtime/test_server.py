@@ -3,7 +3,9 @@
 from fastapi.testclient import TestClient
 
 from sandbox.deployment_host import _server
-from sandbox.deployment_host._commits import CommitComparison, CommitLookupNotConfigured
+from sandbox.deployment_host._commits import (
+    CommitComparison, CommitLookupNotConfigured, CommitTarget, Comparison, DeployedSide,
+)
 
 
 class Store:
@@ -63,13 +65,14 @@ class Comparisons:
     def __init__(self, fail=None):
         self.calls = []
         self.fail = fail
+        self.record = CommitComparison(repository="acme/software-factory")
 
     def current(self):
         self.calls.append("current")
-        return CommitComparison(repository="acme/software-factory")
+        return self.record
 
-    def refresh(self, live_commit):
-        self.calls.append(("refresh", live_commit))
+    def refresh(self, live_commits):
+        self.calls.append(("refresh", live_commits))
         if self.fail:
             raise self.fail
         return CommitComparison(repository="acme/software-factory", last_success_at="2026-12-01T11:00:00Z")
@@ -90,7 +93,7 @@ def test_reading_commit_comparison_only_reads_saved_state(monkeypatch):
     assert comparisons.calls == ["current"]
 
 
-def test_refresh_passes_the_live_commit_to_the_lookup(monkeypatch):
+def test_refresh_accepts_the_legacy_dashboard_only_body(monkeypatch):
     comparisons = Comparisons()
     monkeypatch.setattr(_server, "_commits", lambda: comparisons)
     _auth(monkeypatch)
@@ -99,7 +102,20 @@ def test_refresh_passes_the_live_commit_to_the_lookup(monkeypatch):
     )
     assert response.status_code == 200
     assert response.json()["last_success_at"] == "2026-12-01T11:00:00Z"
-    assert comparisons.calls == [("refresh", "abc1234*")]
+    assert comparisons.calls == [("refresh", {"dashboard": "abc1234*"})]
+
+
+def test_refresh_passes_every_deploy_kind_to_the_lookup(monkeypatch):
+    comparisons = Comparisons()
+    monkeypatch.setattr(_server, "_commits", lambda: comparisons)
+    _auth(monkeypatch)
+    live = {"dashboard": "a" * 40, "resources": "b" * 40, "docs": "c" * 40}
+    response = TestClient(_server.app).post(
+        "/api/commits/refresh", auth=("operator", "secret"),
+        json={"live_commit": live["dashboard"], "live_commits": live},
+    )
+    assert response.status_code == 200
+    assert comparisons.calls == [("refresh", live)]
 
 
 def test_refresh_without_a_body_still_looks_up_main(monkeypatch):
@@ -107,7 +123,7 @@ def test_refresh_without_a_body_still_looks_up_main(monkeypatch):
     monkeypatch.setattr(_server, "_commits", lambda: comparisons)
     _auth(monkeypatch)
     assert TestClient(_server.app).post("/api/commits/refresh", auth=("operator", "secret")).status_code == 200
-    assert comparisons.calls == [("refresh", None)]
+    assert comparisons.calls == [("refresh", {"dashboard": None})]
 
 
 def test_refresh_reports_missing_organization_as_unavailable(monkeypatch):
@@ -116,6 +132,40 @@ def test_refresh_reports_missing_organization_as_unavailable(monkeypatch):
     response = TestClient(_server.app).post("/api/commits/refresh", auth=("operator", "secret"))
     assert response.status_code == 503
     assert "GH_ORG_NAME" in response.json()["detail"]
+
+
+def test_saved_record_exposes_the_legacy_dashboard_mirror(monkeypatch):
+    comparisons = Comparisons()
+    comparisons.record = CommitComparison(
+        repository="acme/software-factory",
+        targets={
+            "dashboard": CommitTarget(
+                deployed=DeployedSide(requested="a" * 40),
+                comparison=Comparison(
+                    state="behind", deployed_sha="a" * 40, main_sha="b" * 40,
+                    behind_main=2, ahead_of_main=0,
+                ),
+            ),
+        },
+    )
+    monkeypatch.setattr(_server, "_commits", lambda: comparisons)
+    _auth(monkeypatch)
+    body = TestClient(_server.app).get("/api/commits", auth=("operator", "secret")).json()
+    assert body["targets"]["dashboard"]["comparison"]["state"] == "behind"
+    assert body["deployed"]["requested"] == "a" * 40
+    assert body["comparison"]["state"] == "behind"
+
+
+def test_refresh_rejects_an_unknown_deploy_kind(monkeypatch):
+    comparisons = Comparisons()
+    monkeypatch.setattr(_server, "_commits", lambda: comparisons)
+    _auth(monkeypatch)
+    response = TestClient(_server.app).post(
+        "/api/commits/refresh", auth=("operator", "secret"),
+        json={"live_commits": {"staging": "a" * 40}},
+    )
+    assert response.status_code == 422
+    assert comparisons.calls == []
 
 
 def test_commit_comparison_routes_require_authentication(monkeypatch):

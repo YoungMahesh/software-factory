@@ -19,13 +19,13 @@ The dashboard action ensures/builds prebuilt `:sha-<commit>` GHCR images via `.g
 
 - **`/api/deploy/[deployId]/retry`** (`POST`): Proxy to dashboard-only retry for a partial deployment.
 - **`/api/commits`** (`GET`): Authenticated proxy to the saved **Commit Comparison** on `GET /api/commits`. It never contacts GitHub.
-- **`/api/commits/refresh`** (`POST`): Reads the running Factory Dashboard's commit from `https://<APPS_BASE_DOMAIN>/api/health` and forwards it to `POST /api/commits/refresh`. This is the only route that causes a GitHub request.
+- **`/api/commits/refresh`** (`POST`): Reads the running Factory Dashboard, Resources Dashboard, and Factory Docs commits from their public health and `deploy-info.json` endpoints and forwards them to `POST /api/commits/refresh`. This is the only route that causes a GitHub request.
 
 ## Commit Comparison
 
-The **Factory Dashboard** card shows the **Live Dashboard Commit** (what the running dashboard reports) beside the **Latest Main Commit** (`main` of `${GH_ORG_NAME}/software-factory`). Each side has its 7-character hash linked to GitHub, the first line of its commit message, and its commit time in IST (Asia/Kolkata), whatever the browser's timezone. A badge reads "Up to date", "N commits behind main", "Diverged: N behind, M ahead", or "Ahead of main by M commits"; a deployment from a tree with local edits (`abc1234*`) is marked "local modifications".
+Every stack card shows a **Commit Comparison** panel. The **Factory Dashboard**, **Resources Dashboard**, and **Factory Docs** cards show their own live commit — the **Live Dashboard Commit**, **Live Resources Commit**, and **Live Docs Commit** — beside the same **Latest Main Commit** (`main` of `${GH_ORG_NAME}/software-factory`). Each side has its 7-character hash linked to GitHub, the first line of its commit message, and its commit time in IST (Asia/Kolkata), whatever the browser's timezone. A badge reads "Up to date", "N commits behind main", "Diverged: N behind, M ahead", or "Ahead of main by M commits"; a deployment from a tree with local edits (`abc1234*`) is marked "local modifications". The Factory Docs probe sends its full `commit` SHA from `deploy-info.json`.
 
-Loading or reloading the page never contacts GitHub. Only the card's **Refresh from GitHub** button does, then Deployment Backend saves the result with the time of the last successful lookup. A failed lookup keeps the saved result and shows when the latest attempt failed and why (a rate-limit failure includes GitHub's reset time). If the live dashboard commit changes after a deployment, its card shows "Not checked for this commit" until the next refresh. Against a Deployment Backend that predates this feature, the card shows "Deployment Backend needs upgrading"; upgrade Deployment Backend first, then this dashboard.
+Loading or reloading the page never contacts GitHub. Only a card's **Refresh from GitHub** button does, and it refreshes all three live commits, then Deployment Backend saves the result with the time of the last successful lookup. A failed lookup keeps the saved result and shows when the latest attempt failed and why (a rate-limit failure includes GitHub's reset time). If a live commit changes after a deployment, that card shows "Not checked for this commit" until the next refresh. Against a Deployment Backend that predates per-target comparisons, the Resources Dashboard and Factory Docs panels show "Deployment Backend needs upgrading" while the Factory Dashboard panel keeps working through the older dashboard-only response; upgrade Deployment Backend first, then this dashboard.
 
 ## WebMCP tools (experimental)
 
@@ -33,7 +33,7 @@ When the browser exposes `document.modelContext` (or the legacy `navigator.model
 
 - **`get_deployment_status`** — domains, deployer and Factory Backend versions, live commits and reachability, each target's latest deployment summary, `deployable`/`blocked_reasons`, backend errors, and `poll_after_ms` (2500 while a job is active).
 - **`get_deployment`** — one target's latest or specified deployment, with status, current step, commit, error, recovery flag, and optional bounded logs (`include_logs`, `log_tail` capped at 200).
-- **`get_commit_comparison`** — the saved live-vs-main comparison and lookup freshness. It never contacts GitHub.
+- **`get_commit_comparison`** — the saved per-target live-vs-main comparisons and lookup freshness. It never contacts GitHub.
 
 The tools are read-only: they cannot deploy, retry, or refresh commits. They use the page's existing Basic Auth session, return the same facts the console renders, and share `getDeploymentBlockers` with the deploy buttons so an agent's blocked reason matches the disabled state. Tool results mark logs, backend errors, commit messages, and recovery commands as untrusted content; the recovery command is for operator review, not execution.
 

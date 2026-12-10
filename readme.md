@@ -174,7 +174,7 @@ modal-sandbox t3-usage import --volume t3code-usage-v2 --profile default --profi
 modal-sandbox t3-usage merge --baseline-dir /tmp/host-t3-usage --from-dir /tmp/recovered --output /tmp/recovered-usage.tar.gz
 ```
 
-Deployment Dashboard shows the live Factory Dashboard commit beside the latest `main` commit (hash, message, IST time, and commits behind). Page loads never contact GitHub; only its **Refresh from GitHub** button does, and the last successful lookup time is always shown. The Deployment Backend upgrade writes `GH_ORG_NAME` into the host `.env` for this and refuses to run without it; upgrade Deployment Backend before Deployment Dashboard.
+Deployment Dashboard shows each live target commit — Factory Dashboard, Resources Dashboard, and Factory Docs — beside the latest `main` commit (hash, message, IST time, and commits behind). Page loads never contact GitHub; only a card's **Refresh from GitHub** button does, which refreshes all three, and the last successful lookup time is always shown. The Deployment Backend upgrade writes `GH_ORG_NAME` into the host `.env` for this and refuses to run without it; upgrade Deployment Backend before Deployment Dashboard.
 
 Before deploying a release that retires `quota-cron`, upgrade **Deployment Backend** to that release using the [independent upgrade procedure](docs/guides/deployment-backend.md#independent-upgrades), then use **Deploy Factory Dashboard**. An older deployment worker still requires the retired image and fails with `Workflow completed but GHCR manifest(s) remain missing` even after a successful build. The upgrade preserves deployment history and configuration snapshots; the subsequent dashboard deployment removes the old sidecar.
 
