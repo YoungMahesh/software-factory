@@ -11,6 +11,7 @@ import {evaluateEvidence} from "./evidence.mjs";
 import {runJourney} from "./journey.mjs";
 import {readSubagentSelections} from "./t3-state.mjs";
 import {startScreencastRecording} from "./recording.mjs";
+import {removeAutomationContainersUnder} from "./containers.mjs";
 
 const UNWIND_GRACE_MS = 90_000;
 const STAGE_IDS = ["prepare-fixture", "create-issue", "start-services", "runtime-ready", "local-factory-ready", "browser-journey", "subagent-evidence", "publication-evidence", "independent-check", "reload-evidence", "cleanup"];
@@ -149,6 +150,7 @@ export async function runAutomationSuite({repoRoot, env = process.env, options, 
     await stopProcess(dashboard).catch(() => {});
     await stopProcess(worker).catch(() => {});
     await stopProcess(backend).catch(() => {});
+    if (backend || worker || dashboard) removeAutomationContainersUnder(dataDir);
     unwound = await Promise.race([
       inner.then(() => true, () => true),
       new Promise((resolve) => setTimeout(() => resolve(false), UNWIND_GRACE_MS)),
