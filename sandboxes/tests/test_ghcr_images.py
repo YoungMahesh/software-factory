@@ -28,6 +28,7 @@ def test_build_stack_images_lowercases_owner_and_pins_commit_tag():
         "FACTORY_AUTOMATION_WORKER_IMAGE": f"ghcr.io/youngmahesh/software-factory-automation-worker:sha-{COMMIT}",
         "FACTORY_AUTOMATION_BASE_IMAGE": f"ghcr.io/youngmahesh/software-factory-automation-runtime:sha-{COMMIT}",
         "T3_HOST_IMAGE": f"ghcr.io/youngmahesh/software-factory-t3-host:sha-{COMMIT}",
+        "FACTORY_TESTING_WORKER_IMAGE": f"ghcr.io/youngmahesh/software-factory-testing-runner:sha-{COMMIT}",
     }
     assert build_stack_images("deployer", COMMIT, owner="sFactory0") == {
         "DEPLOYER_WEB_IMAGE": f"ghcr.io/sfactory0/software-factory-deployer-web:sha-{COMMIT}",

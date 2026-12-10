@@ -23,6 +23,7 @@ _STACK_IMAGE_VARS: dict[str, tuple[tuple[str, str], ...]] = {
         ("FACTORY_AUTOMATION_WORKER_IMAGE", "automation-worker"),
         ("FACTORY_AUTOMATION_BASE_IMAGE", "automation-runtime"),
         ("T3_HOST_IMAGE", "t3-host"),
+        ("FACTORY_TESTING_WORKER_IMAGE", "testing-runner"),
     ),
     "deployer": (
         ("DEPLOYER_WEB_IMAGE", "deployer-web"),
