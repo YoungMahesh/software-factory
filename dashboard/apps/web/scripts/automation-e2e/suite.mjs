@@ -14,6 +14,17 @@ import {startScreencastRecording} from "./recording.mjs";
 import {removeAutomationContainersUnder} from "./containers.mjs";
 
 const UNWIND_GRACE_MS = 90_000;
+
+/**
+ * Waits until a dashboard route answers 200 for the run's own login. `next dev` compiles a route on its first request,
+ * which can take longer than the browser adapter's call timeout, so the first navigation must not race that compile.
+ */
+export async function warmRoute(url, {username, password}, timeoutMs = 240_000) {
+  const authorization = `Basic ${Buffer.from(`${username}:${password}`).toString("base64")}`;
+  const response = await fetch(url, {headers: {Authorization: authorization}, signal: AbortSignal.timeout(timeoutMs)});
+  if (!response.ok) throw new Error(`The dashboard route ${new URL(url).pathname} answered ${response.status}`);
+  await response.arrayBuffer();
+}
 const STAGE_IDS = ["prepare-fixture", "create-issue", "start-services", "runtime-ready", "local-factory-ready", "browser-journey", "subagent-evidence", "publication-evidence", "independent-check", "reload-evidence", "cleanup"];
 const now = () => new Date().toISOString();
 const prNumber = (url) => { const m = String(url || "").match(/\/pull\/(\d+)$/); if (!m) throw new Error(`No pull request number in ${url}`); return Number(m[1]); };
@@ -110,7 +121,7 @@ export async function runAutomationSuite({repoRoot, env = process.env, options, 
     const ready = await waitFor(async () => { const current = await api.get(`/api/automation-repository-settings?repo=${encodeURIComponent(options.repo)}`); return current?.settings?.readiness?.ready ? current : null; }, "the repository runtime to build and pass preflight", {timeoutMs: 15 * 60_000, intervalMs: 2_000, watch: processes});
     await finish("runtime-ready", "passed", ready.settings.readiness.detail);
     await begin("local-factory-ready", "Starting dashboard");
-    const dashboardPort = options.dashboardPort || await freePort(); const dashboardUrl = `http://127.0.0.1:${dashboardPort}`; dashboard = startDashboard({repoRoot, port: dashboardPort, backendPort, dataDir, env, auth, logsDir}); processes.push(dashboard); await waitForHttp(`${dashboardUrl}/api/health`, {timeoutMs: 240_000, watch: processes}); await finish("local-factory-ready", "passed", dashboardUrl);
+    const dashboardPort = options.dashboardPort || await freePort(); const dashboardUrl = `http://127.0.0.1:${dashboardPort}`; dashboard = startDashboard({repoRoot, port: dashboardPort, backendPort, dataDir, env, auth, logsDir}); processes.push(dashboard); await waitForHttp(`${dashboardUrl}/api/health`, {timeoutMs: 240_000, watch: processes}); await warmRoute(`${dashboardUrl}/automations?repo=${encodeURIComponent(options.repo)}`, auth); await finish("local-factory-ready", "passed", dashboardUrl);
     await begin("browser-journey", "Running Issues journey");
     const journey = await runJourney({baseUrl: dashboardUrl, auth, repo: options.repo, issueNumber, issueTitle, browserPath: options.browser, screenshotsDir, timeoutMs: options.timeoutMinutes * 60_000, api, selection, log: (m) => { void say(m); }, onBrowser: async (session) => { recording = await startScreencastRecording({session, outputPath: path.join(reportDir, "video.mp4"), ffmpegPath: options.ffmpeg || "ffmpeg", log}); }});
     report.review = {model: journey.session.model, recommendation: journey.session.findings?.recommendation, rounds: journey.session.rounds?.length ?? 0, browser_selection: journey.reviewSelection};
