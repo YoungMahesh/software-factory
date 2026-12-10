@@ -438,6 +438,14 @@ describe("WebMCP tools", () => {
       last_attempt_at: "2026-12-05T09:00:00Z",
       last_failure: null,
       main: null,
+      targets: {
+        dashboard: { deployed: null, comparison: null },
+        resources: {
+          deployed: { requested: "c".repeat(40), dirty: false, commit: null, failure: null },
+          comparison: { state: "behind", deployed_sha: "c".repeat(40), main_sha: "d".repeat(40), behind_main: 4, ahead_of_main: 0 },
+        },
+        docs: { deployed: null, comparison: null },
+      },
       deployed: null,
       comparison: null,
     };
@@ -450,7 +458,14 @@ describe("WebMCP tools", () => {
       {},
     );
     if (!result.ok) throw new Error(result.error.message);
-    expect(result.data).toMatchObject({ repository: "acme/software-factory" });
+    expect(result.data).toMatchObject({
+      repository: "acme/software-factory",
+      targets: {
+        dashboard: { deployed: null },
+        resources: { comparison: { state: "behind", behind_main: 4 } },
+        docs: { deployed: null },
+      },
+    });
     expect(calls).toEqual([{ url: "/api/commits", method: undefined }]);
   });
 });

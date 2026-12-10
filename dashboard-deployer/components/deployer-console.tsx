@@ -585,6 +585,8 @@ export function DeployerConsole() {
           commitPanel={
             status ? (
               <CommitComparisonPanel
+                target="dashboard"
+                targetLabel="Factory Dashboard"
                 liveCommit={status.live_dashboard_commit}
                 liveReachable={status.live_dashboard_reachable}
                 reloadSignal={status}
@@ -624,6 +626,18 @@ export function DeployerConsole() {
           latestTitle="Latest Resources Deployment"
           emptyText="No resources deployments recorded yet."
           openLabel="Open Resources Dashboard"
+          commitPanel={
+            status ? (
+              <CommitComparisonPanel
+                target="resources"
+                targetLabel="Resources Dashboard"
+                liveCommit={status.live_resources_commit}
+                liveReachable={status.live_resources_reachable}
+                reloadSignal={status}
+                onRefreshed={reloadStatus}
+              />
+            ) : null
+          }
         />
 
         <DeployStackSection
@@ -653,6 +667,18 @@ export function DeployerConsole() {
           latestTitle="Latest Docs Deployment"
           emptyText="No docs deployments recorded yet."
           openLabel="Open Factory Docs"
+          commitPanel={
+            status ? (
+              <CommitComparisonPanel
+                target="docs"
+                targetLabel="Factory Docs"
+                liveCommit={status.live_docs_commit}
+                liveReachable={status.live_docs_reachable}
+                reloadSignal={status}
+                onRefreshed={reloadStatus}
+              />
+            ) : null
+          }
         />
       </main>
 

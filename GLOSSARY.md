@@ -67,16 +67,24 @@ _Avoid_: Control Plane Provenance
 The factory source revision the running Factory Dashboard reports it was deployed from, however it was deployed, and whether that source contained local modifications. It can differ from the commit a Deployment Backend job pinned.
 _Avoid_: Deployed commit (unqualified), Dashboard version
 
+**Live Resources Commit**:
+The factory source revision the running Resources Dashboard reports it was deployed from, however it was deployed, and whether that source contained local modifications. It can differ from the commit a Deployment Backend job pinned.
+_Avoid_: Resources deploy commit, resource-plane version
+
+**Live Docs Commit**:
+The factory source revision the running Factory Docs site reports it was built from in its `deploy-info.json`. It can differ from the commit a Deployment Backend job pinned.
+_Avoid_: Docs version, published commit
+
 **Latest Main Commit**:
 The newest commit on the `main` branch of the factory source repository that a deployment would pin, as last retrieved from GitHub. It changes only when the operator refreshes it, so it can be behind the actual `main`.
 _Avoid_: Head commit, Latest release
 
 **Commits Behind Main**:
-The number of commits in the Latest Main Commit's history that the Live Dashboard Commit lacks, as of the last time the operator refreshed it. It is reported alongside any commits the Live Dashboard Commit has that `main` lacks.
+The number of commits in the Latest Main Commit's history that one Deploy Kind's live commit lacks, as of the last time the operator refreshed it. It is reported per Deploy Kind alongside any commits that live commit has that `main` lacks.
 _Avoid_: Version drift, Pull requests behind
 
 **Commit Comparison**:
-The saved result of an operator-requested GitHub lookup, covering the Live Dashboard Commit's details, the Latest Main Commit, and Commits Behind Main, with the time of its last successful lookup. It is never refreshed automatically, so it can describe a Live Dashboard Commit that is no longer running.
+The saved result of an operator-requested GitHub lookup, covering each Deploy Kind's live commit details, the Latest Main Commit, and Commits Behind Main, with the time of its last successful lookup. It is never refreshed automatically, so it can describe a live commit that is no longer running.
 _Avoid_: Commit cache, Version check
 
 **Factory Host**:

@@ -170,7 +170,7 @@ export function buildDeploymentTools(
       name: "get_commit_comparison",
       title: "Get commit comparison",
       description:
-        "Read the saved comparison between the live Factory Dashboard commit and the latest main commit, including when it was last refreshed and any last lookup failure. This never contacts GitHub; the dashboard's Refresh from GitHub button updates it.",
+        "Read the saved comparisons between each live target commit (Factory Dashboard, Resources Dashboard, and Factory Docs) and the latest main commit, including when it was last refreshed and any last lookup failure. This never contacts GitHub; the dashboard's Refresh from GitHub button updates it.",
       inputSchema: GET_COMMIT_COMPARISON_INPUT_SCHEMA,
       annotations: { readOnlyHint: true, untrustedContentHint: true },
       execute: executeCommitComparison,

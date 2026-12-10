@@ -12,6 +12,7 @@ import {
   extractApiError,
   type CommitComparison,
 } from "@/lib/deploy-types";
+import type { DeploymentTarget } from "@/lib/deployment-controls";
 
 const BADGE_STYLES: Record<BadgeTone, string> = {
   ok: "bg-success/15 text-success border-success/30",
@@ -66,6 +67,8 @@ function CommitSide({ heading, side }: { heading: string; side: CommitSideView }
 }
 
 interface CommitComparisonPanelProps {
+  target: DeploymentTarget;
+  targetLabel: string;
   liveCommit: string | null;
   liveReachable: boolean;
   /** Changes whenever the console reloads its status; the saved comparison is then re-read. */
@@ -75,6 +78,8 @@ interface CommitComparisonPanelProps {
 }
 
 export function CommitComparisonPanel({
+  target,
+  targetLabel,
   liveCommit,
   liveReachable,
   reloadSignal,
@@ -137,11 +142,12 @@ export function CommitComparisonPanel({
   }, [onRefreshed]);
 
   const view = useMemo(
-    () => buildCommitPanel({ liveCommit, liveReachable, saved }),
-    [liveCommit, liveReachable, saved],
+    () => buildCommitPanel({ target, targetLabel, liveCommit, liveReachable, saved }),
+    [target, targetLabel, liveCommit, liveReachable, saved],
   );
+  const targetNeedsUpgrade = view.needsUpgrade;
   const notConfigured = saved?.configured === false;
-  const blocked = unsupported || notConfigured;
+  const blocked = unsupported || targetNeedsUpgrade || notConfigured;
 
   return (
     <div className="rounded-2xl border border-hairline bg-canvas p-4 sm:p-5 space-y-4" aria-busy={loading || refreshing}>
@@ -153,7 +159,7 @@ export function CommitComparisonPanel({
           </h3>
           <p className="text-xs text-muted">
             {blocked
-              ? unsupported ? NEEDS_UPGRADE : NOT_CONFIGURED
+              ? unsupported || targetNeedsUpgrade ? NEEDS_UPGRADE : NOT_CONFIGURED
               : loading ? "Loading saved result..." : view.lastChecked}
           </p>
         </div>
@@ -177,7 +183,7 @@ export function CommitComparisonPanel({
       </div>
 
       <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-        <CommitSide heading="Deployed (Factory Dashboard)" side={view.deployed} />
+        <CommitSide heading={`Deployed (${targetLabel})`} side={view.deployed} />
         <CommitSide heading="Latest on main" side={view.main} />
       </div>
 

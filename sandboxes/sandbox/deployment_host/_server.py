@@ -12,7 +12,9 @@ from sandbox.dashboard_self_deploy import DashboardDeployRecord, DashboardDeploy
 from sandbox.deployments._kinds import DEPLOY_KINDS
 from sandbox.docs_deploy import DocsDeployStatusResponse
 from sandbox.resources_deploy import ResourcesDeployStatusResponse
-from ._commits import CommitComparison, CommitComparisons, CommitLookupNotConfigured
+from ._commits import (
+    CommitComparisonResponse, CommitComparisons, CommitLookupNotConfigured, public_comparison,
+)
 from ._store import DeploymentStore
 
 app = FastAPI(title="Factory Host Deployment Backend")
@@ -29,6 +31,7 @@ class EnqueueRequest(BaseModel):
 
 class CommitRefreshRequest(BaseModel):
     live_commit: str | None = Field(default=None, max_length=100)
+    live_commits: dict[str, str | None] | None = None
 
 
 _COMMIT_COMPARISONS = CommitComparisons()
@@ -40,6 +43,16 @@ def _store():
 
 def _commits():
     return _COMMIT_COMPARISONS
+
+
+def _live_commits(payload: CommitRefreshRequest | None) -> dict[str, str | None]:
+    """Accept the per-kind body, or the old dashboard-only `live_commit` body."""
+    if payload and payload.live_commits is not None:
+        unknown = set(payload.live_commits) - KINDS
+        if unknown:
+            raise HTTPException(422, f"Unknown deploy kinds: {', '.join(sorted(unknown))}")
+        return payload.live_commits
+    return {"dashboard": payload.live_commit if payload else None}
 
 
 def authenticate(credentials: HTTPBasicCredentials = Depends(security)):
@@ -103,17 +116,17 @@ def retry_dashboard(deploy_id: str):
         raise HTTPException(409, str(exc)) from exc
 
 
-@app.get("/api/commits", response_model=CommitComparison, dependencies=[Depends(authenticate)])
+@app.get("/api/commits", response_model=CommitComparisonResponse, dependencies=[Depends(authenticate)])
 def saved_commit_comparison():
     """Return the saved Commit Comparison. Never contacts GitHub."""
-    return _commits().current()
+    return public_comparison(_commits().current())
 
 
-@app.post("/api/commits/refresh", response_model=CommitComparison, dependencies=[Depends(authenticate)])
+@app.post("/api/commits/refresh", response_model=CommitComparisonResponse, dependencies=[Depends(authenticate)])
 def refresh_commit_comparison(payload: CommitRefreshRequest | None = None):
     """Contact GitHub once, save the result, and return it. This is the only GitHub call."""
     try:
-        return _commits().refresh(payload.live_commit if payload else None)
+        return public_comparison(_commits().refresh(_live_commits(payload)))
     except CommitLookupNotConfigured as exc:
         raise HTTPException(503, str(exc)) from exc
 
