@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Push local project environment secrets to the Central Config Store (config).
+"""Push local project environment secrets to the Factory Project Store.
 
 Encrypts a project's .env using the organization's public Age recipient key and
 commits it directly to github.com/${GH_ORG_NAME}/config (under env/<repo>/) via
@@ -97,7 +97,7 @@ def main() -> None:
 
     if is_git_subcommand:
         git_parser = argparse.ArgumentParser(
-            description="Push repository Git authorship (git.env) to Central Config Store (config)."
+            description="Push repository Git authorship (git.env) to the Factory Project Store."
         )
         git_parser.add_argument("subcommand", choices=["git"])
         git_parser.add_argument("--name", help="Git author name (GIT_AUTHOR_NAME).")
@@ -128,7 +128,7 @@ def main() -> None:
         )
     else:
         parser = argparse.ArgumentParser(
-            description="Push local project .env secrets to Central Config Store (config)."
+            description="Push local project .env secrets to the Factory Project Store."
         )
         parser.add_argument(
             "-r", "--repo", help="Target repository name (defaults to git remote origin)."

@@ -87,7 +87,7 @@ export function ProjectComparisonPanel({
   return (
     <section className="rounded-xl border border-hairline bg-surface-soft p-4 space-y-3">
       <div className="flex flex-wrap items-center justify-between gap-2">
-        <h4 className="text-xs font-semibold uppercase tracking-wider text-muted">Comparison · {repo}</h4>
+        <h4 className="text-xs font-semibold uppercase tracking-wider text-muted">Implementation Comparison · {repo}</h4>
         <span className="font-mono text-[11px] text-muted">{comparison.compared_commit.slice(0, 12)}</span>
       </div>
 
@@ -156,7 +156,7 @@ export function ProjectComparisonPanel({
           })}
         </ul>
       ) : (
-        <p className="text-xs text-muted">No Absorption Proposals in the latest Comparison.</p>
+        <p className="text-xs text-muted">No Project Absorption Proposals in the latest Implementation Comparison.</p>
       )}
 
       {fileDecision && (

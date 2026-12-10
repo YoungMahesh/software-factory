@@ -1,4 +1,4 @@
-"""The public issue for an Absorption Proposal, composed from the stored proposal and nothing else (ADR 0142).
+"""The public issue for a Project Absorption Proposal, composed from the stored proposal and nothing else (ADR 0142).
 
 One source of truth: the proposal's title, area, criterion, evidence and generality in the private report are filled
 into a fixed template. The text the guard checks, the operator approves (by its sha256) and GitHub receives is this

@@ -11,7 +11,6 @@ from typing import Any
 from sandbox.app_deploy import deploy_app
 from sandbox.caddy_wildcard import resolve_apps_base_domain
 from sandbox.config import parse_env_file, resolve_factory_credentials, resolve_factory_root
-from sandbox.config_store import CentralConfigStore
 from sandbox import host_key
 from sandbox.host_config._registry import FACTORY_REPOSITORY_SANDBOX_ENV
 from sandbox.host_key import HostKeyError
@@ -73,7 +72,7 @@ def check_deploy_environment(
         raise VerifyFailure("preflight", f"verify deploys, so it needs the Factory Host's deploy credentials: {exc}") from None
     if owner and repo and token:
         try:
-            staging_reader(CentralConfigStore(owner, token), repo)
+            staging_reader(open_project_record_store(), repo)
         except Exception as exc:  # noqa: BLE001 - preserve the reader's value-free diagnosis
             raise VerifyFailure("preflight", scrub(str(exc), (token,))) from None
 

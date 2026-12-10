@@ -37,16 +37,17 @@ def test_read_write_and_compare_and_swap(tmp_path):
     assert records.read("projects/my-app/features.yml").content == b"two"
 
 
-def test_only_project_paths_are_allowed(tmp_path):
+def test_only_project_and_environment_paths_are_allowed(tmp_path):
     records = store(tmp_path)
     for path in (
-        "env/my-app/default.env",
         "caddy/default/Caddyfile",
         "../secret",
         "/projects/x",
     ):
         with pytest.raises(ValueError):
             records.read(path)
+    records.write("env/my-app/default.env", b"ciphertext", "create")
+    assert records.read("env/my-app/default.env").content == b"ciphertext"
 
 
 def test_directory_listing_matches_the_old_store_shape(tmp_path):
@@ -120,3 +121,33 @@ def test_import_is_idempotent_and_reports_conflicts(tmp_path):
     third = records.import_from(config)
     assert third.conflicts == ("projects/my-app/features.yml",)
     assert records.read("projects/my-app/features.yml").content == b"features"
+
+
+def test_import_copies_environment_ciphertext_and_never_overwrites_a_host_copy(tmp_path):
+    records = store(tmp_path)
+    records.write("env/my-app/default.env", b"host-copy", "create")
+
+    class TreeConfigStore:
+        def __init__(self):
+            self.files = {
+                "env/my-app/default.env": b"old-copy",
+                "env/my-app/staging.env": b"SOPS_CIPHERTEXT",
+                "env/my-app/env.map": b"default.env=.env\n",
+            }
+
+        def list_tree(self):
+            return [{"path": path, "type": "blob"} for path in self.files]
+
+        def list_directory(self, path):
+            return []
+
+        def read(self, path):
+            content = self.files.get(path)
+            return StoredFile(path, content, f"sha-{path}") if content is not None else None
+
+    config = TreeConfigStore()
+    report = records.import_from(config)
+    assert report.imported == 2 and report.conflicts == ("env/my-app/default.env",)
+    assert records.read("env/my-app/default.env").content == b"host-copy"
+    assert records.read("env/my-app/staging.env").content == b"SOPS_CIPHERTEXT"
+    assert records.read("env/my-app/env.map").content == b"default.env=.env\n"

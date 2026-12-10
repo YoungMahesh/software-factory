@@ -55,9 +55,10 @@ def test_record_routes_create_read_list_and_conflict(client):
     assert missing.status_code == 404
 
 
-def test_record_routes_reject_non_project_paths_and_bad_base64(client):
+def test_record_routes_reject_disallowed_paths_and_bad_base64(client):
     http, _ = client
-    assert http.get("/api/project-records/env/my-app/default.env").status_code == 400
+    assert http.get("/api/project-records/caddy/default/Caddyfile").status_code == 400
+    assert http.get("/api/project-records/env/missing/default.env").status_code == 404
     assert (
         http.put(
             "/api/project-records/projects/my-app/features.yml",
@@ -65,6 +66,19 @@ def test_record_routes_reject_non_project_paths_and_bad_base64(client):
         ).status_code
         == 400
     )
+
+
+def test_record_routes_round_trip_environment_ciphertext(client):
+    http, _ = client
+    live = b"sops:\n  age: ENC[AES256_GCM,data:ciphertext]\n"
+    created = http.put(
+        "/api/project-records/env/my-app/staging.env",
+        json={"content": _encoded(live)},
+    )
+    assert created.status_code == 200
+    read = http.get("/api/project-records/env/my-app/staging.env")
+    assert read.status_code == 200
+    assert base64.b64decode(read.json()["content"]) == live
 
 
 def test_project_inventory_and_detail_do_not_need_github(monkeypatch, tmp_path):
@@ -110,7 +124,7 @@ def test_workflow_and_skill_are_published(client):
     body = skill.json()
     assert body["markdown"].startswith("---")
     assert len(body["sha256"]) == 64
-    assert body["source_url"].endswith("/connect-project/SKILL.md")
+    assert body["source_url"].endswith("/adopt-project/SKILL.md")
 
 
 def test_import_route_reports_counts(client, monkeypatch, tmp_path):

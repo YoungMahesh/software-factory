@@ -137,23 +137,24 @@ The repository preselected in the Launch Sandbox form, the Builder, and new Issu
 _Avoid_: Default Target Repository, Home repository
 
 **Factory Project**:
-A repository explicitly registered as connected to Software Factory. Registration is distinct from availability in the Repository Catalog and independent of any Builder Workspace or Resource Plane Project.
+A repository registered through Project Adoption, or created by the App Scaffolder. Registration brings its factory records and environments into the Project Store and makes it independent of any Builder Workspace or Resource Plane Project.
 _Avoid_: Unqualified project
 
 **Project Store**:
-The Factory Host's private record of each Factory Project's registration, Project Feature Manifest, Comparison Reports, and Pending Decisions, kept in `factory.db`. Project environments remain in the Central Config Store.
+The Factory Host's private record of each Factory Project's registration, Project Feature Manifest, Comparison Reports, Pending Decisions, and project environments, kept in `factory.db`. Encrypted environment files stay age ciphertext there; `env.map` stays a plaintext manifest.
 _Avoid_: Project cache, project database, config store
 
-**Connection Workflow**:
-The seven steps the Projects page and the guided `connect-project` skill follow to connect a Factory Project: Connect, Detect, Compare, Confirm, Provision, Integrate, and Verify.
+**Project Adoption Workflow**:
+The seven steps the Projects page and the guided `adopt-project` skill follow to adopt a Factory Project: Connect, Detect, Compare, Confirm, Provision, Integrate, and Verify.
 _Avoid_: Onboarding flow, wizard
 
-**Guided Project Connection**:
-The `connect-project` skill's in-sandbox mode that asks the operator for the repository, features, and sign-up choice and executes the same Project API actions as the Projects page. Integration-only mode is its dashboard-launched counterpart.
+**Guided Project Adoption**:
+The `adopt-project` skill's in-sandbox mode that asks the operator for the repository, features, and sign-up choice and executes the same Project API actions as the Projects page. Integration-only mode is its dashboard-launched counterpart.
 _Avoid_: Skill mode, CLI mode, manual connect
 
-**Project Connection**:
-The explicit enrollment of a selected existing repository as a Factory Project. Existing repositories remain outside the factory until individually connected; successful creation of a new GitHub repository through the App Scaffolder also establishes membership.
+**Project Adoption**:
+Registering a selected existing repository as a Factory Project and integrating its Factory Features through the seven-step Project Adoption Workflow. Existing repositories remain outside the factory until individually adopted; a repository the App Scaffolder creates enters it already registered.
+_Avoid_: Onboarding, Project Connection, connecting (which is only the first step)
 
 **Factory Feature**:
 A capability supplied by Software Factory whose required code and configuration have been integrated and verified in a Factory Project, such as the web application, authentication, a database, or object storage. Each has its own Feature Version, and a Factory Project records only the ones it has adopted. Its implementation is independent of temporary changes in live resource availability.
@@ -164,29 +165,26 @@ The inventory of Factory Features implemented in a Factory Project. It records i
 **Inventory Retry Receipt**:
 A retained record of a pending Project Feature Manifest update after successful implementation. It supports completing the inventory update without repeating the implementation or provisioning.
 
-**Adoption**:
-The integration of Factory Features into a Factory Project after its Project Connection, from detecting what the project needs to verifying the result. Project Connection is only the registration that precedes it.
-_Avoid_: Onboarding, connecting (which is registration only)
-
-**Comparison**:
-The step of Adoption, before the operator confirms which Factory Features to adopt, in which a Factory Project's own implementation of something the factory owns is compared with the factory's. It produces a Comparison Report.
+**Implementation Comparison**:
+The step of Project Adoption, before the operator confirms which Factory Features to adopt, that checks a Factory Project's own implementation of each area the factory owns against the factory's and records, for each, whether the two are the same, one is better, or they differ equally, and why. It shows what adoption would replace at a loss and what the factory could absorb. It produces a Comparison Report.
+_Avoid_: Feature Comparison
 
 **Comparison Report**:
-The private record of one Comparison: for each area of what the factory owns that has a counterpart in the project, whether the two are the same, one is better, or they differ equally, and why. It is kept in the Project Store and never published.
+The private record of one Implementation Comparison: for each area of what the factory owns that has a counterpart in the project, whether the two are the same, one is better, or they differ equally, and why. It is kept in the Project Store and never published.
 
-**Absorption**:
-The factory adapting something it owns to a better practice (an idea, architecture or convention) found in a connected Factory Project. The practice is re-implemented in the factory's own code and words, never copied from the project, and then reaches every Factory Project by upgrade.
-_Avoid_: Learning, merge, port, import
+**Project Absorption**:
+The factory adapting something it owns to a better practice (an idea, architecture or convention) found in a connected Factory Project. The practice flows from the project to the factory, is re-implemented in the factory's own code and words, never copied from the project, and then reaches every Factory Project by upgrade.
+_Avoid_: Absorption, Learning, merge, port, import, absorbing a project, importing project code
 
-**Absorption Proposal**:
-The anonymized, operator-approved public statement proposing one Absorption, written only in the factory's own terms with no project name and no project code.
+**Project Absorption Proposal**:
+The anonymized, operator-approved public statement proposing one Project Absorption, written only in the factory's own terms with no project name and no project code.
 
 **Builder Workspace**:
 A development workspace registered with the Builder, either created there or attached from an existing top-level T3 conversation, hosted in a Development Sandbox that the operator selects or launches for it; existing UI and API terminology calls this a Factory App. Its identity is separate from its Target Repository and any Hosted App, and its tracking ends when its sandbox terminates. Removing it settles its conversation and leaves the Target Repository, its worktree, and every other conversation in the sandbox untouched.
 _Avoid_: Factory App (except existing UI/API names), Builder project, prompt project
 
 **Scratch Workspace**:
-A Builder Workspace created without a Target Repository, from the Next.js starter. It starts without a database and is not a Factory Project until it is connected to a repository.
+A Builder Workspace created without a Target Repository, from the Next.js starter. It starts without a database and is not a Factory Project until it adopts a Target Repository.
 _Avoid_: Scratch app (except existing code and UI names), blank workspace
 
 **Resource Plane Project**:
@@ -211,11 +209,11 @@ _Avoid_: Local Factory (the Factory Dashboard and Factory Backend on an operator
 The connection details for a Factory Project's Resource Plane resources, consumed only by its Staging Environment. They are not delivered to Development Sandboxes unless an operator explicitly pulls them, and a Local Environment never uses them.
 
 **Staging Key**:
-The age key that encrypts and decrypts a Factory Project's `staging.env`. Only the Factory Host and sandboxes launched for the factory's own repository hold it; every other sandbox holds just the age key for `default.env`, so it cannot read Staging Credentials even from the Central Config Store (ADR 0154).
+The age key that encrypts and decrypts a Factory Project's `staging.env`. Only the Factory Host and sandboxes launched for the factory's own repository hold it; every other sandbox holds just the age key for `default.env`, so it cannot read Staging Credentials even from the Project Store (ADR 0154).
 
-**Provisioning**:
+**Resource Provisioning**:
 Creating the Resource Plane resources a Factory Project needs and recording their Staging Credentials, the only way those credentials are recorded. It happens only for resources the operator has approved.
-_Avoid_: Creating a database or bucket by hand and copying its credentials into an environment file
+_Avoid_: unqualified provisioning, creating a database or bucket by hand and copying its credentials into an environment file
 
 **Portable Core**:
 The files a Factory Project carries so that anyone can build, test and run it without Software Factory: its build and run files in standard formats and conventional names under a Factory-owned header, its documented environment variables, and its lockfile.
@@ -566,7 +564,7 @@ A separate, passphrase-encrypted file that moves Connections and the host-held A
 _Avoid_: Credentials export, secrets backup
 
 **Central Config Store**:
-The factory's shared repository for encrypted repository environments, Host Ingress Proxy configuration, Raw Notes, and the Pinned Host Key.
+The factory's shared repository for Host Ingress Proxy configuration, Raw Notes, the Pinned Host Key, and the pre-migration archive of repository environments. Project environments themselves live in the Project Store.
 _Avoid_: Central secrets repo, env-store, caddy-store, project store
 
 **Pinned Host Key**:
@@ -577,7 +575,7 @@ _Avoid_: trusted key, accepted host key, known host
 A repository-specific mapping from stored environment files to their destination paths in an application workspace.
 
 **Repository Environment Cache**:
-A local, decrypted copy of a Target Repository's environment files and their destination mappings, shared by its Git worktrees. It is separate from the encrypted source files in the Central Config Store.
+A local, decrypted copy of a Target Repository's environment files and their destination mappings, shared by its Git worktrees. It is separate from the encrypted source files in the Project Store.
 _Avoid_: Repository Vault Cache
 
 **In-Repo Secrets Directory**:

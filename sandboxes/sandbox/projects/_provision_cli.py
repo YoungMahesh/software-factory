@@ -6,7 +6,7 @@ import argparse
 import sys
 from typing import Any
 
-from sandbox.config_store import CentralConfigStore, ConfigStoreError
+from sandbox.config_store import ConfigStoreError
 from sandbox.decisions import DecisionError, default_decision_reader
 from sandbox.projects._manifest import ProjectManifestStore, validate_repo_name
 from sandbox.projects._remote_store import RemoteProjectRecordStore, open_project_record_store
@@ -26,7 +26,7 @@ def add_provision_parser(commands: Any) -> None:
         help="Create a connected project's Resource Plane resources and record their Staging Credentials.",
         description=(
             f"Create the resources a connected project needs in a Resource Plane Project named after the repository, "
-            f"and write their credentials to {STAGING_ENV_NAME} in the Central Config Store (never to a local .env). "
+            f"and write their credentials to {STAGING_ENV_NAME} in the Project Store (never to a local .env). "
             "Running it again returns the existing resources and leaves existing values unchanged unless asked."
         ),
     )
@@ -95,7 +95,7 @@ def format_report(report: ProvisionReport) -> list[str]:
             f"{STAGING_ENV_NAME} kept existing values for: {', '.join(merge.kept)} (pass --overwrite to replace)"
         )
     lines.append(
-        f"Wrote {STAGING_ENV_NAME} to the Central Config Store."
+        f"Wrote {STAGING_ENV_NAME} to the Project Store."
         if report.wrote_staging_env
         else f"{STAGING_ENV_NAME} already up to date; nothing written."
     )
@@ -145,7 +145,7 @@ def _format_api_report(result: dict[str, Any]) -> list[str]:
     if kept:
         lines.append(f"{STAGING_ENV_NAME} kept existing values for: {', '.join(kept)} (pass --overwrite to replace)")
     lines.append(
-        f"Wrote {STAGING_ENV_NAME} to the Central Config Store."
+        f"Wrote {STAGING_ENV_NAME} to the Project Store."
         if result.get("wrote_staging_env")
         else f"{STAGING_ENV_NAME} already up to date; nothing written."
     )
@@ -220,7 +220,7 @@ def run_provision(args: argparse.Namespace, owner: str, token: str, **overrides:
             signup_open=getattr(args, "signup_open", None),
             overwrite=args.overwrite,
             rotate_auth_secret=args.rotate_auth_secret,
-            store=CentralConfigStore(owner, token),
+            store=record_store,
             manifests=ProjectManifestStore(record_store) if record_store is not None else None,
             **overrides,
         )

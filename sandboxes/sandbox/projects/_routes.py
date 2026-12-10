@@ -11,13 +11,14 @@ from sandbox.apps import _routes as apps_routes
 from sandbox.apps._hosting import SandboxChoiceError
 from sandbox.apps._models import CreateAppPayload
 from sandbox.apps._store import get_default_store
-from sandbox.config_store import CentralConfigStore, ConfigStoreError
+from sandbox.config_store import ConfigStoreError
 from sandbox.decisions import DecisionError, DecisionStore, to_decision_view
 from sandbox.launch_options import factory_tooling_defaults
 from sandbox.projects._adoption import build_integration_prompt
 from sandbox.projects._checkout import fetch_default_branch_checkout
 from sandbox.projects._commands import detect_project
 from sandbox.projects._detect import report_as_dict
+from sandbox.projects._environments import project_environments
 from sandbox.projects._github import ProjectGitHubError, get_default_branch_revision
 from sandbox.projects._manifest import ProjectManifestError, ProjectManifestStore, validate_repo_name
 from sandbox.projects._provision import PROVISIONABLE_FEATURES, ProvisionError, provision_project
@@ -177,6 +178,7 @@ def get_project_detail(repo: str) -> ProjectDetailView:
         integration_apps=matching_integration_apps(coordinator, clean),
         provision_readiness=probe_provision_readiness(),
         comparison=comparison,
+        environments=project_environments(clean, manifests.store),
     )
 
 
@@ -322,7 +324,7 @@ def provision_project_from_decision(repo: str, payload: ProjectProvisionPayload)
             signup_open=signup_open,
             overwrite=payload.overwrite,
             rotate_auth_secret=payload.rotate_auth_secret,
-            store=CentralConfigStore(owner, token),
+            store=default_project_record_store(),
             manifests=manifests,
         )
         return ProjectProvisionView(

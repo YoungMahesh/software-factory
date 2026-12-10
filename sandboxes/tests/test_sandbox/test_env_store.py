@@ -50,32 +50,25 @@ class TestEnvStore(unittest.TestCase):
         )
         self.assertIn('QUOTED="with\'quote"', serialized)
 
-    def test_fetch_github_file_success_json_base64(self):
-        import base64
+    def test_fetch_github_file_reads_the_project_store(self):
+        from sandbox.config_store import StoredFile
+        from sandbox.projects import _remote_store
 
-        from github_transport_support import ScriptedTransport, json_response, route_config_store
+        class Store:
+            def read(self, path):
+                if path == "env/my-repo/default.env":
+                    return StoredFile(path, b"MY_SECRET=encrypted_value", "sha")
+                return None
 
-        content_bytes = b"MY_SECRET=encrypted_value"
-        payload = {
-            "content": base64.b64encode(content_bytes).decode("ascii"),
-            "encoding": "base64",
-        }
-        with route_config_store(ScriptedTransport(json_response(payload))):
+        with patch.object(_remote_store, "open_project_record_store", return_value=Store()):
             result = fetch_github_file(
                 "sFactory0", "config", "env/my-repo/default.env", token="ghp_test"
             )
-        self.assertEqual(result, "MY_SECRET=encrypted_value")
-
-    def test_fetch_github_file_404_returns_none(self):
-        from github_transport_support import ScriptedTransport, json_response, route_config_store
-
-        with route_config_store(
-            ScriptedTransport(json_response({"message": "Not Found"}, status=404))
-        ):
-            result = fetch_github_file(
+            missing = fetch_github_file(
                 "sFactory0", "config", "env/missing-repo/default.env", token="ghp_test"
             )
-        self.assertIsNone(result)
+        self.assertEqual(result, "MY_SECRET=encrypted_value")
+        self.assertIsNone(missing)
 
     @patch("shutil.which")
     @patch("subprocess.run")

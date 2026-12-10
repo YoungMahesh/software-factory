@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Create or sign in a local development user for a Better Auth app and verify the session.
 
-`run-org-app` calls this after the dev server answers. The password is read from
+`run-project` calls this after the dev server answers. The password is read from
 `RUN_ORG_APP_LOGIN_PASSWORD` (or `--password`) and is never printed. The default
 target is localhost only: the operator's development password must never be sent
 to a Staging Environment by accident.

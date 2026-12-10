@@ -4,7 +4,7 @@ import { useCallback, useContext, useEffect, useMemo, useRef, useState } from "r
 import type {
   AdoptionPreview,
   CachedGitHubRepo,
-  ConnectProjectSkill,
+  AdoptProjectSkill,
   Decision,
   LaunchStatusResponse,
   ModelChoice,
@@ -20,6 +20,7 @@ import { DecisionCard } from "@/components/decision-card";
 import { ConnectRepoPanel } from "@/components/projects/connect-repo-panel";
 import { ProjectComparisonPanel } from "@/components/projects/project-comparison-panel";
 import { ProjectDetectionPanel } from "@/components/projects/project-detection-panel";
+import { ProjectEnvironmentsPanel } from "@/components/projects/project-environments-panel";
 import { ProjectIntegrationPanel } from "@/components/projects/project-integration-panel";
 import { ProjectMethodPanel } from "@/components/projects/project-method-panel";
 import { useSearchQuery } from "@/components/search-query";
@@ -47,7 +48,7 @@ export interface ProjectsPageProps {
   initialDetection?: ProjectDetection | null;
   initialProvisionResult?: ProjectProvisionResult | null;
   initialWorkflow?: ProjectWorkflow | null;
-  initialSkill?: ConnectProjectSkill | null;
+  initialSkill?: AdoptProjectSkill | null;
 }
 
 function ProjectsWithDashboard({
@@ -470,7 +471,7 @@ function ProjectsWorkspace({
         <div>
           <h2 className="text-base sm:text-lg font-semibold text-ink">Projects</h2>
           <p className="mt-1 text-xs text-muted">
-            Connect existing repositories, scan their default branch, confirm Factory Features, provision Resource Plane resources on the Factory Host, and launch Step-4 integration sandboxes.
+            Adopt existing repositories, scan their default branch, run the Implementation Comparison, confirm Factory Features, provision Resource Plane resources on the Factory Host, and launch Step-6 integration sandboxes.
           </p>
         </div>
         {onReloadProjects && (
@@ -514,8 +515,8 @@ function ProjectsWorkspace({
             {importingRecords ? "Importing…" : "Import existing project records"}
           </button>
           <p className="text-[11px]">
-            Copies the old <code className="font-mono">projects/</code> and <code className="font-mono">decisions/</code>{" "}
-            files from the Central Config Store once. Existing host records are never overwritten.
+            Copies the old <code className="font-mono">projects/</code>, <code className="font-mono">env/</code>, and{" "}
+            <code className="font-mono">decisions/</code> files from the Central Config Store once. Existing host records are never overwritten.
           </p>
         </div>
       ) : (
@@ -597,7 +598,7 @@ function ProjectsWorkspace({
             <div className="space-y-4 pt-2 border-t border-hairline">
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <h3 className="text-sm sm:text-base font-semibold text-ink font-mono">
-                  Adoption workspace · {activeProject.repo}
+                  Project Adoption workspace · {activeProject.repo}
                 </h3>
                 {detailLoading && <span className="text-xs text-muted">Refreshing project details…</span>}
               </div>
@@ -636,6 +637,8 @@ function ProjectsWorkspace({
                   onNotify={onNotify}
                 />
               )}
+
+              <ProjectEnvironmentsPanel environments={activeDetail?.environments ?? []} />
 
               {projectDecisions.length > 0 && (
                 <section className="space-y-3">

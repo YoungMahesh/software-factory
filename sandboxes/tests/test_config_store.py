@@ -204,28 +204,12 @@ def test_malformed_json_and_http_error_details_are_consistent():
     assert transport.requests[0].headers["Authorization"] == "Bearer token"
 
 
-def test_all_three_domain_workflows_use_the_same_http_persistence_seam():
-    from sandbox.env_store import fetch_github_file
-    from sandbox.env_store_push import commit_to_env_store
+def test_config_store_and_scratchpad_workflows_use_the_same_http_persistence_seam():
     from sandbox.caddy_store import commit_caddy_store_file, fetch_caddy_store_bundle
     from sandbox.scratchpad import commit_scratchpad_note, read_scratchpad_note
 
     remote = GitHubMemory()
     with route_config_store(remote):
-        # Encryption is supplied by the vault domain, never by persistence.
-        commit_to_env_store(
-            "owner",
-            "config",
-            "env/project/default.env",
-            b"ENC[encrypted]",
-            "test-token",
-        )
-        assert (
-            fetch_github_file(
-                "owner", "config", "env/project/default.env", "test-token"
-            )
-            == "ENC[encrypted]"
-        )
         commit_caddy_store_file(
             "owner",
             "caddy/prod/conf/Caddyfile",

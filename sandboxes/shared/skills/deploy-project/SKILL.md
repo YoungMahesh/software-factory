@@ -16,7 +16,7 @@ The deploy is `modal-sandbox projects verify <repo> [feature...]`. It installs, 
 ## Steps
 
 1. **Push.** The default branch on GitHub holds the commit to deploy and `modal-sandbox projects sync <repo> --check --dir <checkout>` is clean. A package the project pins must be a released tarball, never a locally packed one: the deploy builds from GitHub.
-2. **Connect and detect.** `modal-sandbox projects connect <repo>`, then `detect <repo>`. A repository that still needs Factory Features follows the `connect-project` skill first. Done when the operator has confirmed the feature list.
+2. **Connect and detect.** `modal-sandbox projects connect <repo>`, then `detect <repo>`. A repository that still needs Factory Features follows the `adopt-project` skill first. Done when the operator has confirmed the feature list.
 3. **Provision, after the operator approves.** Resources are created only once the operator's approval is recorded. The operator approves on the Decisions page of the Factory Dashboard (the project's page under Projects shows the same decision). Tell them what the decision will create, then continue with everything else while they answer; when the operator says "go ahead" in chat, point them to the page for the one click. Provision as `docs/guides/connecting-projects.md` describes. Done when the provision report says `staging.env` was written.
 4. **Verify and deploy.** Run `modal-sandbox projects verify <repo> <feature...>`. The deploy pulls the image CI built for the commit and waits for it (up to about 15 minutes); `--build-on-host` builds on the Factory Host when CI is blocked or unavailable. Done when every requested feature shows `recorded` and the report prints the live URL.
 5. **Report** the URL, the recorded features, the sign-up policy (an empty `SIGNUP_ALLOWLIST` closes sign-up; `SIGNUP_OPEN=true` opens it to any email and only on the operator's explicit request), and anything you did not verify.
@@ -39,3 +39,7 @@ The deploy is `modal-sandbox projects verify <repo> [feature...]`. It installs, 
 - The operator answers decisions in the Factory Dashboard, so the record shows their own answer, even when they ask you not to stop.
 - A deploy comes from the pushed repository with `--repo`; there is no folder deploy.
 - Every question to the operator is numbered and titled, with a recommended answer worded so "yes" accepts it.
+
+## Report a Problem
+
+When a step fails where it should not, follow [`report-bug`](../report-bug/SKILL.md): name the failing command and its error, say who owns the fix, never print a secret value, and never file an issue on your own. A normal gate, such as "Project sandboxes are refused" or an unapproved decision, is not a bug.

@@ -129,7 +129,7 @@ def _record(deps: VerifyDeps, owner: str, repo: str, branch: str, commit: str, t
     except FeatureConflictError as exc:
         raise VerifyFailure("record", f"{exc} Nothing was recorded; run verify again.") from None
     except (ConfigStoreError, ManifestBusyError, OSError) as exc:
-        error = f"Central Config Store update failed: {scrub(str(exc), deps.secrets)}."
+        error = f"Project Store update failed: {scrub(str(exc), deps.secrets)}."
         ids: list[str] = []
         try:
             for target in targets:

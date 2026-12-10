@@ -1,8 +1,9 @@
-"""Central Config Store environment vault resolver module.
+"""Factory Project environment resolver module.
 
-Retrieves and decrypts target repository secrets from the private
-github.com/${GH_ORG_NAME}/config repository (under env/<repo>/) host-side for
-injection into Modal sandboxes.
+Retrieves and decrypts target repository environments from the Factory Project Store
+(`factory.db`, `env/<repo>/`) host-side for injection into Modal sandboxes. The store
+serves age ciphertext through the Basic-Auth Project Record API; only the key holder
+decrypts it.
 """
 
 from __future__ import annotations
@@ -20,7 +21,13 @@ import tempfile
 from typing import Any
 import warnings
 
-from sandbox.config_store import CentralConfigStore, DEFAULT_CONFIG_REPO
+from sandbox.config_store import DEFAULT_CONFIG_REPO
+from sandbox.env_map import (
+    env_map_without_staging,
+    is_encrypted_sops_payload,
+    parse_env_map,
+    update_env_map_content,
+)
 from sandbox.staging_env import is_staging_env_name
 
 DEFAULT_KEY_FILE = Path.home() / ".config" / "sops" / "age" / "keys.txt"
@@ -58,49 +65,6 @@ def serialize_env_dict(env_dict: dict[str, str]) -> str:
         else:
             lines.append(f"{k}={v}")
     return "\n".join(lines) + ("\n" if lines else "")
-
-def is_encrypted_sops_payload(raw_text: str) -> bool:
-    """Checks if text appears to be a SOPS-encrypted file or JSON/YAML manifest."""
-    indicators = ("sops:", "ENC[AES", "ENC[", '"sops":', "mac: ENC")
-    return any(ind in raw_text for ind in indicators)
-
-def parse_env_map(raw_text: str) -> list[tuple[str, str]]:
-    """Parses plaintext env.map content returning a list of (src_rel, dest_rel) tuples."""
-    if is_encrypted_sops_payload(raw_text):
-        warnings.warn("env.map is encrypted with SOPS. env.map must be a plaintext manifest. Skipping decryption.", UserWarning, stacklevel=2)
-        return []
-    mappings: list[tuple[str, str]] = []
-    for line in raw_text.splitlines():
-        line = line.strip()
-        if line and not line.startswith("#") and "=" in line:
-            src, dest = line.split("=", 1)
-            s, d = src.strip(), dest.strip().lstrip("/")
-            if s and d:
-                mappings.append((s, d))
-    return mappings
-
-def env_map_without_staging(raw_text: str) -> str:
-    """Drops env.map lines that name the staging file (ADR 0136); delivery never lists Staging Credentials."""
-    kept = [ln for ln in raw_text.splitlines()
-            if ln.strip().startswith("#") or "=" not in ln or not is_staging_env_name(ln.split("=", 1)[0].strip())]
-    return "\n".join(kept) + "\n"
-
-def update_env_map_content(raw_text: str | None, src_name: str, dest_rel_path: str) -> str:
-    """Updates or appends a mapping in env.map content, ensuring uniqueness by src_name."""
-    lines, found, clean_dest = [], False, dest_rel_path.strip().lstrip("/")
-    if raw_text:
-        for line in raw_text.splitlines():
-            stripped = line.strip()
-            if stripped and not stripped.startswith("#") and "=" in line:
-                s, _ = line.split("=", 1)
-                if s.strip() == src_name:
-                    lines.append(f"{src_name} = {clean_dest}")
-                    found = True
-                    continue
-            lines.append(line)
-    if not found:
-        lines.append(f"{src_name} = {clean_dest}")
-    return "\n".join(lines).strip() + "\n"
 
 def resolve_gh_token(explicit_token: str | None = None, extra: Mapping[str, str] | None = None) -> str | None:
     """Resolves the GitHub token from an explicit argument, then the saved token on a Factory Host or Local Factory.
@@ -158,9 +122,17 @@ def resolve_age_key(explicit_key: str | None = None) -> str | None:
     return found.strip() if found and found.strip() else None
 
 def fetch_github_file(owner: str, repo: str, path: str, token: str) -> str | None:
-    """Read vault text; only a missing file returns None, failures propagate."""
-    file = CentralConfigStore(owner, token, repo).read(path)
-    return file.content.decode("utf-8") if file is not None else None
+    """Read an environment record from the Factory Project Store.
+
+    Project environments moved from the Central Config Store to the Project Store (ADR 0182). The
+    owner, repository, and token arguments remain because the push and pull tooling passes the old
+    call shape; they are not used and nothing here reads GitHub.
+    """
+    del owner, repo, token
+    from sandbox.projects._remote_store import open_project_record_store
+
+    stored = open_project_record_store().read(path)
+    return stored.content.decode("utf-8") if stored is not None else None
 
 def _on_factory_host() -> bool:
     from sandbox import host_config
@@ -209,7 +181,7 @@ def fetch_vault_env_raw(
     env_repo_name: str = DEFAULT_VAULT_REPO,
     target_filename: str = "default.env",
 ) -> str | None:
-    """Fetches and decrypts environment file text for a target repository from Central Config Store.
+    """Fetches and decrypts environment file text for a target repository from the Project Store.
 
     Staging Credentials (``staging.env``) are refused here; ``sandbox.staging_env`` is their only reader (ADR 0136).
     """
@@ -220,9 +192,6 @@ def fetch_vault_env_raw(
     resolved_org = resolve_gh_org(org_name)
     resolved_token = resolve_gh_token(gh_token)
     resolved_age_key = resolve_age_key(age_key)
-
-    if not resolved_org or not resolved_token:
-        return None
 
     file_path = f"{ENV_STORE_PREFIX}/{bare_repo}/{target_filename}"
     ciphertext = fetch_github_file(resolved_org, env_repo_name, file_path, token=resolved_token)
@@ -242,7 +211,7 @@ def fetch_vault_env(
     env_repo_name: str = DEFAULT_VAULT_REPO,
     target_filename: str = "default.env",
 ) -> dict[str, str] | None:
-    """Fetches and decrypts environment variables for a target repository from Central Config Store."""
+    """Fetches and decrypts environment variables for a target repository from the Project Store."""
     raw_text = fetch_vault_env_raw(repo_name=repo_name, org_name=org_name, gh_token=gh_token, age_key=age_key, env_repo_name=env_repo_name, target_filename=target_filename)
     return parse_env_text(raw_text) if raw_text is not None else None
 
@@ -253,15 +222,12 @@ def fetch_vault_env_bundle(
     age_key: str | None = None,
     env_repo_name: str = DEFAULT_VAULT_REPO,
 ) -> dict[str, Any] | None:
-    """Fetches environment bundle (mapped files + manifest) for a repository from Central Config Store."""
+    """Fetches environment bundle (mapped files + manifest) for a repository from the Project Store."""
     clean_repo = repo_name.strip().rstrip("/")
     bare_repo = clean_repo.split("/", 1)[1] if "/" in clean_repo else clean_repo
     resolved_org = resolve_gh_org(org_name)
     resolved_token = resolve_gh_token(gh_token)
     resolved_age_key = resolve_age_key(age_key)
-
-    if not resolved_org or not resolved_token:
-        return None
 
     env_map_path = f"{ENV_STORE_PREFIX}/{bare_repo}/env.map"
     raw_env_map = fetch_github_file(resolved_org, env_repo_name, env_map_path, token=resolved_token)
@@ -293,7 +259,7 @@ def fetch_vault_git_identity(
     age_key: str | None = None,
     env_repo_name: str = DEFAULT_VAULT_REPO,
 ) -> dict[str, str] | None:
-    """Fetches and decrypts repository-specific git authorship from env/<repo>/git.env in Central Config Store."""
+    """Fetches and decrypts repository-specific git authorship from env/<repo>/git.env in the Project Store."""
     return fetch_vault_env(repo_name=repo_name, org_name=org_name, gh_token=gh_token, age_key=age_key, env_repo_name=env_repo_name, target_filename="git.env")
 
 

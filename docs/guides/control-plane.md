@@ -206,23 +206,23 @@ The API retains its existing `/api/apps` routes and `app_id` fields for Builder 
 | `GET` | `/api/projects` | Basic | Read-only Factory Project inventory from the host Project Store: each connected `repo` and its recorded `features` (`id`, `version`, `verified_commit`) |
 | `POST` | `/api/projects/connect` | Basic | Register an existing organization repository as a Factory Project in the host Project Store after verifying its default branch on GitHub |
 | `GET` | `/api/projects/{repo}` | Basic | One connected Factory Project by bare repository name |
-| `GET` | `/api/projects/{repo}/detail` | Basic | Interactive project detail: recorded features, feature catalog, project-scoped Decisions, the latest Comparison, Step-6 integration apps, and Factory Host provisioning readiness |
+| `GET` | `/api/projects/{repo}/detail` | Basic | Interactive project detail: recorded features, feature catalog, project-scoped Decisions, the latest Implementation Comparison, Step-6 integration apps, Factory Host provisioning readiness, and environment variable names with masked values |
 | `POST` | `/api/projects/{repo}/detect` | Basic | Read-only default-branch scan returning evidenced client libraries, importing file paths, unrecognized libraries, and feature catalog |
 | `POST` | `/api/projects/{repo}/decisions/preview` | Basic | Compute transitive feature dependencies, planned Resource Plane names/keys, exact confirmation text, and its SHA-256 digest without writing |
 | `POST` | `/api/projects/{repo}/decisions` | Basic | Persist a pending `project-feature-adoption` Decision record in the Factory State Store (`factory.db`, table `decisions`) |
 | `POST` | `/api/projects/{repo}/provision` | Basic | Require an approved `project-feature-adoption` Decision matching `expected_sha256`, provision PostgreSQL/S3/auth resources, and write `staging.env` on the Factory Host (never returns secret values) |
 | `POST` | `/api/projects/{repo}/provision-direct` | Basic | The scriptable CLI path: provision named features without a Pending Decision; the Factory Backend uses the Resource Plane admin token |
-| `POST` | `/api/projects/{repo}/comparison/{proposal_id}/decision` | Basic | Record the operator's Decline or Defer decision on a Comparison proposal |
+| `POST` | `/api/projects/{repo}/comparison/{proposal_id}/decision` | Basic | Record the operator's Decline or Defer decision on an Implementation Comparison proposal |
 | `POST` | `/api/projects/{repo}/comparison/{proposal_id}/file` | Basic | Compose the public text, run the leak guard, require the reviewed sha256 or an approved decision, file at most once, and record `filed` |
-| `GET` | `/api/projects/workflow` | Basic | The declared seven-step Connection Workflow and its Mermaid diagram |
-| `GET` | `/api/projects/skill` | Basic | The packaged `connect-project` skill Markdown, its sha256, and its public source URL |
+| `GET` | `/api/projects/workflow` | Basic | The declared seven-step Project Adoption Workflow and its Mermaid diagram |
+| `GET` | `/api/projects/skill` | Basic | The packaged `adopt-project` skill Markdown, its sha256, and its public source URL |
 | `GET` | `/api/project-records/{path}` | Basic | Read an allowlisted Project Store record under `projects/` |
 | `PUT` | `/api/project-records/{path}` | Basic | Write a Project Store record with compare-and-swap `expected_sha` |
 | `DELETE` | `/api/project-records/{path}` | Basic | Delete a Project Store record with its expected sha |
 | `GET` | `/api/project-records` | Basic | List a Project Store directory |
 | `GET` | `/api/project-records/tree` | Basic | List the full Project Store record tree |
-| `POST` | `/api/project-records/import` | Basic | One-time, idempotent import of the old `projects/` and `decisions/` files from the Central Config Store; conflicts are reported, never overwritten |
-| `POST` | `/api/projects/{repo}/launch-integration` | Basic | Require an approved `project-feature-adoption` Decision and launch the Step-4 `$connect-project` sandbox via the Launch Coordinator |
+| `POST` | `/api/project-records/import` | Basic | One-time, idempotent import of the old `projects/`, `env/`, and `decisions/` files from the Central Config Store; conflicts are reported, never overwritten |
+| `POST` | `/api/projects/{repo}/launch-integration` | Basic | Require an approved `project-feature-adoption` Decision and launch the Step-6 `$adopt-project` sandbox via the Launch Coordinator |
 | `GET` | `/api/decisions` | Basic | List durable Decision records (`pending` first, filterable by `state`, `repo`, and `kind`) from the `decisions` table in `factory.db` |
 | `POST` | `/api/decisions` | Basic | Create a pending Decision record (`project-feature-adoption`, `absorption-proposal` with leak check, or other decision kinds) |
 | `GET` | `/api/decisions/{decision_id}` | Basic | Read one Decision record by ID including `sha256_valid` integrity check status |

@@ -9,7 +9,7 @@ The implementation is in `sandboxes/sandbox/config.py`, `sandboxes/sandbox/launc
 - Factory Backend CLI bootstrap collects root `.env`, dashboard credentials, provenance, and selected host fallbacks. Combined browser deployments bind an immutable configuration snapshot captured by Deployment Backend. Deployment Backend stores protected snapshots separately from its host SQLite metadata; only workers and recovery/backup tooling mount those files. Configuration refresh is an explicit CLI action; see [deployment operations](../guides/deployment-backend.md).
 - A child launch with a factory `.env` passes filtered entries through `modal.Secret.from_dict()`, excluding host-only backend keys (`CODEX_STATUS_SECRET`, `CLAUDE_STATUS_SECRET`, `FACTORY_BACKEND_LOCAL`, `FACTORY_STATE_DB_PATH`, `FACTORY_STATE_DIR`, `FACTORY_MAINTENANCE_TRACKING`, `SANDBOX_CONTROL_PLANE_URL`, `DASHBOARD_CONTAINER_NAME`, `DASHBOARD_COMPOSE_PROJECT`) via `sandboxes/sandbox/_launcher_secrets.py`.
 - Without a factory `.env`, the launcher forwards a selected set of host environment keys. This includes GitHub, Age, Modal, ingress, provider, dashboard, and scoped Resource Plane credentials; the Resource Plane admin token is delivered only to launches whose target repository's bare name is `software-factory`, and launches without a known target repository omit it. See [environment resolution](../reference/environment.md#resolution-and-propagation).
-- Repository secrets are fetched and decrypted from `config/env/` on the launch host, then sent to the sandbox as environment values and encoded file bundles.
+- Repository secrets are fetched and decrypted from the Project Store (`env/`) on the launch host, then sent to the sandbox as environment values and encoded file bundles.
 
 A standalone launch requires no GitHub credentials, but it can still receive configured factory secrets through the same injection path. Standalone mode does not guarantee an empty credential environment; it has no target repository, so it does not receive the scoped Resource Plane admin token.
 
@@ -49,11 +49,11 @@ Resumption injects launch configuration again and reuses existing files. Fresh i
 
 T3 Connect is a specific exception during resumption: before any snapshot startup script runs, Factory removes the copied T3 Connect identity and `cloud-*` secret records. A resumed sandbox must be linked separately with a fresh identity. This does not sanitize other credentials from the snapshot or revoke the original sandbox's registration. Account OAuth credentials are held only on the Factory Host; protect host-local `factory.db` backups as account credentials.
 
-## Repository environments in the Central Config Store (`config/env/`)
+## Repository environments in the Project Store (`env/`)
 
-The organization's private `config` repository holds SOPS-encrypted files under `env/<repo>/`, using Age recipients. `env/<repo>/env.map` maps vault filenames to workspace destinations, for example `web.env=apps/web/.env`. Legacy manifests inside application repositories and the older standalone `env-store` repo are retired; see [ADR 0057](../adr/0057-central-env-store-and-host-side-secret-injection.md), [ADR 0065](../adr/0065-retire-in-repo-env-map-and-standardize-ghclone-on-env-store.md), and [ADR 0093](../adr/0093-central-config-store-and-dashboard-scratchpad.md).
+The Factory Host's `factory.db` Project Store holds SOPS-encrypted files under `env/<repo>/`, using Age recipients. The Basic-Auth Project Record API serves the ciphertext; only the key holder can decrypt it. `env/<repo>/env.map` maps vault filenames to workspace destinations, for example `web.env=apps/web/.env`. Legacy manifests inside application repositories and the older standalone `env-store` repo are retired; see [ADR 0057](../adr/0057-central-env-store-and-host-side-secret-injection.md), [ADR 0065](../adr/0065-retire-in-repo-env-map-and-standardize-ghclone-on-env-store.md), and [ADR 0093](../adr/0093-central-config-store-and-dashboard-scratchpad.md).
 
-`push-repo-env` encrypts and pushes mapped files. `pull-repo-env` decrypts them into local destinations, and `ghclone` invokes the pull workflow after cloning. Default and other environment files use the Configuration Store Age key. Host-side decryption does not imply that `GH_TOKEN` and `AGE_PRIVATE_KEY` are excluded from child sandbox injection.
+`push-repo-env` encrypts and writes mapped files to the Project Store. `pull-repo-env` reads and decrypts them into local destinations, and `ghclone` invokes the pull workflow after cloning. Default and other environment files use the default Age key. Host-side decryption does not imply that `GH_TOKEN` and `AGE_PRIVATE_KEY` are excluded from child sandbox injection.
 
 ### Staging Credentials (`staging.env`)
 
@@ -69,4 +69,4 @@ The Repository Environment Cache is outside tracked Git content, but remains pla
 
 Infrastructure and Hosted App deployment use an explicit SSH private key on the deployment host. Keep the key in an ignored file such as `.secrets/resource_plane_ssh`, rather than embedding it in `.env`. Normal runtime database and storage clients use the Resources API, database Resource Roles, and bucket-scoped Storage Credentials.
 
-A file mapped into a target repository through `config/env/` will be materialized there. Do not map deployment SSH keys into ordinary application sandboxes if you want to maintain the host deployment boundary.
+A file mapped into a target repository through `env/` will be materialized there. Do not map deployment SSH keys into ordinary application sandboxes if you want to maintain the host deployment boundary.

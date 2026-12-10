@@ -78,6 +78,7 @@ class FakeGitHub:
 @pytest.fixture
 def github(monkeypatch):
     from pyrage.x25519 import Identity
+    from sandbox.config_store import CentralConfigStore
 
     fake = FakeGitHub()
     monkeypatch.setenv("STAGING_AGE_PRIVATE_KEY", str(Identity.generate()))
@@ -87,6 +88,36 @@ def github(monkeypatch):
     monkeypatch.setattr("sandbox.env_store_push.run_sops_encrypt", lambda src, dest, recipient, filename_override=None: dest.write_text(fake_encrypt(src.read_text())))
     monkeypatch.delenv("AGE_PRIVATE_KEY", raising=False)
     monkeypatch.delenv("SOPS_AGE_KEY", raising=False)
+
+    class GitHubBackedRecordStore:
+        """The Project Store seam backed by the fake contents API, so read and write tracking stays intact."""
+
+        def __init__(self):
+            self._store = CentralConfigStore(OWNER, "token")
+
+        def __getattr__(self, name):
+            return getattr(self._store, name)
+
+    monkeypatch.setattr(
+        "sandbox.projects._remote_store.open_project_record_store",
+        lambda: GitHubBackedRecordStore(),
+    )
+    import importlib
+
+    for module_name in (
+        "sandbox.projects._provision",
+        "sandbox.projects._provision_cli",
+        "sandbox.projects._cli",
+        "sandbox.projects._verify_cli",
+        "sandbox.projects._adopt_cli",
+        "sandbox.projects._operations",
+        "sandbox.projects._compare_cli",
+    ):
+        module = importlib.import_module(module_name)
+        if hasattr(module, "open_project_record_store"):
+            monkeypatch.setattr(
+                module, "open_project_record_store", lambda: GitHubBackedRecordStore()
+            )
     return fake
 
 

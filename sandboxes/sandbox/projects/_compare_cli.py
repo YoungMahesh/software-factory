@@ -11,7 +11,6 @@ from typing import Any
 
 import yaml
 
-from sandbox.config_store import CentralConfigStore
 from sandbox.projects._comparison import (
     ComparisonError,
     ComparisonInvalidError,
@@ -35,7 +34,7 @@ def add_compare_parser(commands: Any) -> None:
         description=(
             "A Comparison compares a project's own implementation of what the factory owns with the factory's "
             "(ADR 0142). The agent does the comparing and writes a report; these commands list the checklist, "
-            "validate and store the report in the Central Config Store at projects/<repo>/comparison.yml (never in "
+            "validate and store the report in the Project Store at projects/<repo>/comparison.yml (never in "
             "the project's repository), read it back, and record the operator's decision on a proposal."
         ),
     )
@@ -147,7 +146,7 @@ def run_compare(args: argparse.Namespace, credentials: Callable[[], tuple[str, s
             token=token,
             repo=repo,
             decisions=decisions,
-            config_store=CentralConfigStore(owner, token),
+            config_store=open_project_record_store(),
         )
     if command == "save":
         report = parse_report(load_report_file(args.report_file))

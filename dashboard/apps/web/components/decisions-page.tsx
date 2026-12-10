@@ -162,7 +162,7 @@ export function DecisionsView({
               footer={
                 item.repo && item.kind === "project-feature-adoption" && item.state === "approved" ? (
                   <div className="pt-2 border-t border-hairline flex flex-wrap items-center justify-between gap-2 text-xs">
-                    <span className="text-muted">Approved for {item.repo}. Continue provisioning or Step 4 on the project page.</span>
+                    <span className="text-muted">Approved for {item.repo}. Continue provisioning or Step 6 on the project page.</span>
                     <Link
                       href={`/projects?repo=${encodeURIComponent(item.repo)}`}
                       className="inline-flex items-center px-3 py-1.5 rounded-lg bg-primary text-on-primary font-semibold hover:bg-primary-active"

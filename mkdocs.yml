@@ -76,7 +76,7 @@ nav:
 - User Guides:
   - CLI Reference: guides/cli.md
   - Application Creation & Deployment: guides/applications.md
-  - Connecting Existing Projects: guides/connecting-projects.md
+  - Adopting Existing Projects: guides/connecting-projects.md
   - Factory Backend: guides/control-plane.md
   - Issue Verification Workspace: guides/issue-workspace.md
   - Deployment Backend: guides/deployment-backend.md
@@ -268,6 +268,8 @@ nav:
     - '0178: Staging Sign-up Is Open by Default': adr/0178-staging-sign-up-is-open-by-default.md
     - '0179: GitHub Workflows Run Only by Manual Dispatch': adr/0179-github-workflows-run-only-by-manual-dispatch.md
     - '0180: Factory Project Records Live in the Host Project Store': adr/0180-factory-project-records-live-in-the-host-project-store.md
+    - '0181: Project Adoption and Project Absorption Replace Connection and Absorption': adr/0181-project-adoption-and-project-absorption-replace-connection-and-absorption.md
+    - '0182: Project Environments Live in the Project Store': adr/0182-project-environments-live-in-the-project-store.md
 - Agent Guidelines:
   - Domain Documentation: agents/domain.md
   - Issue Tracker: agents/issue-tracker.md

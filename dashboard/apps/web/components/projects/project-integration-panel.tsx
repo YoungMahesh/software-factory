@@ -117,15 +117,15 @@ export function ProjectIntegrationPanel({
   return (
     <section className="rounded-2xl border border-hairline bg-surface-soft p-4 sm:p-5 space-y-4">
       <div>
-        <h3 className="text-sm font-semibold text-ink">Step 6 — Launch integration sandbox ($connect-project)</h3>
+        <h3 className="text-sm font-semibold text-ink">Step 6 — Launch integration sandbox ($adopt-project)</h3>
         <p className="text-xs text-muted">
-          Launches a VM Development Sandbox with the <code className="font-mono">$connect-project</code> skill to install the approved packages, sync payload files, write glue, run checks, and open a pull request.
+          Launches a VM Development Sandbox with the <code className="font-mono">$adopt-project</code> skill to install the approved packages, sync payload files, write glue, run checks, and open a pull request.
         </p>
       </div>
 
       {approvedDecisions.length === 0 ? (
         <div className="rounded-xl border border-hairline bg-canvas p-3.5 text-xs text-muted">
-          Approve a feature adoption decision above (or in <span className="font-semibold text-ink">Decisions</span>) to launch the Step-4 integration sandbox.
+          Approve a feature adoption decision above (or in <span className="font-semibold text-ink">Decisions</span>) to launch the Step-6 integration sandbox.
         </div>
       ) : (
         <div className="space-y-3">
@@ -206,7 +206,7 @@ export function ProjectIntegrationPanel({
               className="inline-flex items-center justify-center gap-1.5 px-4 py-2 rounded-lg bg-primary hover:bg-primary-active text-on-primary text-xs font-semibold disabled:opacity-45 disabled:cursor-not-allowed"
             >
               {launching ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Rocket className="w-3.5 h-3.5" />}
-              <span>{launching ? "Starting integration sandbox…" : "Launch Step-4 integration sandbox"}</span>
+              <span>{launching ? "Starting integration sandbox…" : "Launch Step-6 integration sandbox"}</span>
             </button>
           </div>
         </div>

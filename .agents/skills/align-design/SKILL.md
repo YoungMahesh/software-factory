@@ -69,6 +69,12 @@ Ask only decisions the user can resolve now; defer questions that depend on unan
 
 > **Q1 — Reuse the existing module?** I recommend extending its current interface because it already owns this responsibility. Shall we use that approach?
 
+Read the reply as follows:
+- "Yes" or "Qn, yes" accepts that recommendation exactly as worded. Record it as settled and carry it forward.
+- "Yes, but …" accepts it with the stated change applied. Apply the change and confirm the new wording in the next round.
+- Any other reply, such as a counter-proposal, a question, or a partial answer, leaves the question open.
+- A "yes" to a question that has no recommendation means ask which option the user means.
+
 Wait for the user's response before resolving those choices. Incorporate corrections, recheck affected facts and ADRs, and update the understanding and diagram in the next round. Silence, partial answers, and agreement with one recommendation do not confirm the entire design.
 
 ## Finish with explicit agreement

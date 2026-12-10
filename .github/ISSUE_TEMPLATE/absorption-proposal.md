@@ -1,12 +1,12 @@
 ---
-name: Absorption Proposal
-about: Propose that the factory absorb a better practice found in a connected project (ADR 0142)
+name: Project Absorption Proposal
+about: Propose that the factory adopt a better practice through Project Absorption found in a connected project (ADR 0142)
 title: "[ABSORB]: "
 labels: ["enhancement", "absorption-proposal", "needs-triage"]
 assignees: ""
 ---
 
-> **No project name, no project code, no secrets.** An Absorption Proposal is public and is written only in the
+> **No project name, no project code, no secrets.** A Project Absorption Proposal is public and is written only in the
 > factory's own terms: a generic scenario, in your own words. It names no connected project and no organization that
 > is not the factory's, quotes no line of a project's files and contains no credential. The factory's own tool checks
 > and files these proposals (`modal-sandbox projects compare check` and `file`, see ADR 0142), so only use this form

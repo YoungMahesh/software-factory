@@ -1,6 +1,6 @@
-# Connecting an Existing Project
+# Adopting an Existing Project
 
-Connect one existing GitHub repository explicitly with `modal-sandbox projects connect my-app`. The Project Feature Manifest, Comparison Reports, and Pending Decisions live in the Factory Host's Project Store (`factory.db`); project environments stay in the Central Config Store. The repository receives only application code and the Factory-Owned Code it adopts. Follow this guide from an operator-controlled machine, or use the Factory Dashboard's **Projects** page, which shows the same seven steps and publishes the method at the bottom of the page. For the agent sequence, see the shared [`connect-project` skill](https://github.com/YoungMahesh/software-factory/blob/main/sandboxes/shared/skills/connect-project/SKILL.md); it can now run the guided connection in a Development Sandbox and use the same Project API as the page.
+Adopt one existing GitHub repository explicitly with `modal-sandbox projects connect my-app`. The Project Feature Manifest, Comparison Reports, Pending Decisions, and project environments live in the Factory Host's Project Store (`factory.db`). The repository receives only application code and the Factory-Owned Code it adopts. Follow this guide from an operator-controlled machine, or use the Factory Dashboard's **Projects** page, which shows the same seven steps and publishes the method at the bottom of the page. The page also lists each project's `default.env` and `staging.env` variable names with masked values, read-only. For the agent sequence, see the shared [`adopt-project` skill](https://github.com/YoungMahesh/software-factory/blob/main/sandboxes/shared/skills/adopt-project/SKILL.md); it can now run the guided adoption in a Development Sandbox and use the same Project API as the page.
 
 ## Connect and detect
 
@@ -11,13 +11,13 @@ modal-sandbox projects connect my-app
 modal-sandbox projects detect my-app
 ```
 
-`connect` registers only `my-app`. `detect` reads its default branch and reports the services evidenced by imported client libraries, features already adopted, stale or behind entries, and unrecognized libraries. It makes no changes. Treat unknown libraries as a question for the operator. `database`, `auth`, and `object-storage` are detectable; `styling`, `mobile`, and `agent-skills` require operator choice. See the command details in the [CLI reference](cli.md#central-config-store-cli-utilities-configenv).
+`connect` registers only `my-app`. `detect` reads its default branch and reports the services evidenced by imported client libraries, features already adopted, stale or behind entries, and unrecognized libraries. It makes no changes. Treat unknown libraries as a question for the operator. `database`, `auth`, and `object-storage` are detectable; `styling`, `mobile`, and `agent-skills` require operator choice. See the command details in the [CLI reference](cli.md#project-store-cli-utilities-env).
 
-## Compare before replacing
+## Run the Implementation Comparison before replacing
 
-Adoption replaces a project's own implementation of a service with the factory's. Before you confirm the feature list, compare the two, so a practice in which the project is better can reach the factory ([ADR 0142](../adr/0142-the-factory-absorbs-better-practices-from-the-projects-it-connects.md)). Do this at a project's first Adoption of each feature and whenever you want to; `detect` never starts it. A Comparison never blocks an Adoption: whatever it finds, you continue to the next section. If replacing a service would be a clear step backwards, decline that feature and the project keeps its own implementation of it.
+Project Adoption replaces a project's own implementation of a service with the factory's. Before you confirm the feature list, compare the two, so a practice in which the project is better can reach the factory ([ADR 0142](../adr/0142-the-factory-absorbs-better-practices-from-the-projects-it-connects.md)). Do this at a project's first Project Adoption of each feature and whenever you want to; `detect` never starts it. An Implementation Comparison never blocks Project Adoption: whatever it finds, you continue to the next section. If replacing a service would be a clear step backwards, decline that feature and the project keeps its own implementation of it.
 
-Practices are re-implemented in the factory's own code and words, never copied. A Comparison covers what the factory owns, not the project's product logic. The report stays private in the Project Store (`projects/my-app/comparison.yml`); a proposal becomes a public issue on the factory repository only after the operator reviews the exact text.
+Practices are re-implemented in the factory's own code and words, never copied. An Implementation Comparison covers what the factory owns, not the project's product logic. The report stays private in the Project Store (`projects/my-app/comparison.yml`); a proposal becomes a public issue on the factory repository only after the operator reviews the exact text.
 
 **List the checklist and compare.** Open the factory's side in `app-template/` of the factory repository (a package area `web`, `db`, `auth`, `storage` or `styling` is `app-template/packages/<area>`; `template`, `payload`, `skills`, `docs` and `tooling` are the matching starter files) next to the project's own code:
 
@@ -25,7 +25,7 @@ Practices are re-implemented in the factory's own code and words, never copied. 
 modal-sandbox projects compare areas
 ```
 
-**Write and store the report.** Write one finding for each area that has a counterpart in the project, with a verdict (`same`, `factory-better`, `project-better` or `differs-equal`) and a short reason. A proposal comes only from a `project-better` or `differs-equal` area, names one criterion (`removes-dependency`, `safer-default`, `tests` or `contracts`), gives a generic scenario or test as evidence and says why every project gains. Write at most five. The [report format](https://github.com/YoungMahesh/software-factory/blob/main/sandboxes/shared/skills/connect-project/comparison-report.md) has a complete example, and the [CLI reference](cli.md#projects-compare) lists every field and limit. Keep the file outside the project's repository, then store and read it back:
+**Write and store the report.** Write one finding for each area that has a counterpart in the project, with a verdict (`same`, `factory-better`, `project-better` or `differs-equal`) and a short reason. A proposal comes only from a `project-better` or `differs-equal` area, names one criterion (`removes-dependency`, `safer-default`, `tests` or `contracts`), gives a generic scenario or test as evidence and says why every project gains. Write at most five. The [report format](https://github.com/YoungMahesh/software-factory/blob/main/sandboxes/shared/skills/adopt-project/comparison-report.md) has a complete example, and the [CLI reference](cli.md#projects-compare) lists every field and limit. Keep the file outside the project's repository, then store and read it back:
 
 ```bash
 modal-sandbox projects compare save my-app comparison-report.yml
@@ -47,7 +47,7 @@ modal-sandbox projects compare file my-app auth-revoke-sessions-on-password-chan
 modal-sandbox projects compare file my-app auth-revoke-sessions-on-password-change --confirm <sha256>
 ```
 
-To drop a proposal, record the decision instead. A declined proposal is remembered and is not proposed again by a later Comparison; a deferred one may be:
+To drop a proposal, record the decision instead. A declined proposal is remembered and is not proposed again by a later Implementation Comparison; a deferred one may be:
 
 ```bash
 modal-sandbox projects compare decide my-app auth-revoke-sessions-on-password-change declined
@@ -57,7 +57,7 @@ modal-sandbox projects compare decide my-app auth-revoke-sessions-on-password-ch
 
 ## Confirm and provision
 
-Show the detection report, the Comparison's verdicts, dependencies, and resource effects to the operator. Ask them to confirm the exact feature list before provisioning. A connection request alone does not approve features.
+Show the detection report, the Implementation Comparison's verdicts, dependencies, and resource effects to the operator. Ask them to confirm the exact feature list before provisioning. An adoption request alone does not approve features.
 
 After approval, hand the operator the exact command with the repository, confirmed resource-backed features, and any auth email substituted. Ask them to run it on the Factory Host or in a sandbox launched for the `software-factory` repository; a project sandbox does not receive the Resource Plane admin token. If you are already working in a `software-factory` sandbox, run it only at the operator's request. `auth` needs at least one allowed sign-up email and also requires `database`:
 
@@ -67,13 +67,13 @@ modal-sandbox projects provision my-app database object-storage
 modal-sandbox projects provision my-app database auth --signup-email owner@example.com
 ```
 
-Provisioning creates empty resources and stores Staging Credentials in the Central Config Store. It moves no existing data. The operator is responsible for planning and performing data movement. Staging Credentials stay out of Development Sandboxes. The guided skill may run `projects provision` from any Development Sandbox; the CLI sends it to the Factory Backend, where the Resource Plane admin token stays. `staging.env` uses the separate Staging Key (`staging_age_private_key` in Host Configuration, `STAGING_AGE_PRIVATE_KEY` in factory-repository sandboxes); the global Age recipient overrides do not apply. If an operator needs local staging data, they must explicitly pull `staging.env` to an operator-controlled machine that has the Staging Key:
+Resource Provisioning creates empty resources and stores Staging Credentials in the Project Store. It moves no existing data. The operator is responsible for planning and performing data movement. Staging Credentials stay out of Development Sandboxes. The guided skill may run `projects provision` from any Development Sandbox; the CLI sends it to the Factory Backend, where the Resource Plane admin token stays. `staging.env` uses the separate Staging Key (`staging_age_private_key` in Host Configuration, `STAGING_AGE_PRIVATE_KEY` in factory-repository sandboxes); the global Age recipient overrides do not apply. If an operator needs local staging data, they must explicitly pull `staging.env` to an operator-controlled machine that has the Staging Key:
 
 ```bash
 pull-repo-env -r my-app --name staging.env --dest /secure/operator-only/my-app-staging.env
 ```
 
-Treat that file as secret; keep it outside the repository and outside the sandbox. `projects verify` reads staging values itself from the Central Config Store. It may run in a sandbox launched for the factory repository, but not in a project sandbox. In guided mode, `projects preview` and `projects approve` record the operator's exact-text approval before provisioning.
+Treat that file as secret; keep it outside the repository and outside the sandbox. `projects verify` reads staging values itself from the Project Store. It may run in a sandbox launched for the factory repository, but not in a project sandbox. In guided mode, `projects preview` and `projects approve` record the operator's exact-text approval before provisioning.
 
 For a local database major-version change, the operator first dumps the old database with a compatible PostgreSQL client, retains the backup, starts the synced PostgreSQL 16 service, and restores the project's schemas and data into it. Run factory migrations before project migrations and check the restored application before retiring the old volume. Moving data into staging is a separate operator decision using the explicitly pulled credentials; review the destination and existing data before restoring. Adapting old authentication records to the factory schema also needs a project-specific migration plan. Local application services use local credentials, never the pulled staging file.
 
@@ -96,7 +96,7 @@ pnpm install
 modal-sandbox projects sync my-app --dir .
 ```
 
-With npm, use `npm install` instead. Commit the updated lockfile after changing dependencies; verification later installs from that committed lockfile. Before the first `sync`, move project-owned services out of `docker-compose.yml` (for example, object storage into `docker-compose.storage.yml`), because sync replaces that file with the factory payload. Update project scripts to pass both files, for example `-f docker-compose.yml -f docker-compose.storage.yml`. `sync` copies the installed packages' payload; do not edit those factory-owned files. Write project-owned glue from the skill's versioned reference templates ([1.0.0](https://github.com/YoungMahesh/software-factory/tree/main/sandboxes/shared/skills/connect-project/templates/1.0.0) for auth and styling, [1.1.0](https://github.com/YoungMahesh/software-factory/tree/main/sandboxes/shared/skills/connect-project/templates/1.1.0) for object storage, [1.2.0](https://github.com/YoungMahesh/software-factory/tree/main/sandboxes/shared/skills/connect-project/templates/1.2.0) for database, [1.1.1](https://github.com/YoungMahesh/software-factory/tree/main/sandboxes/shared/skills/connect-project/templates/1.1.1) for web) and confirm the contracts against the selected packages. The templates cover web health, styling, database, auth, and object storage. Merge service checks into `/api/health` and retain the project's domain logic while replacing only its own implementation of each approved service.
+With npm, use `npm install` instead. Commit the updated lockfile after changing dependencies; verification later installs from that committed lockfile. Before the first `sync`, move project-owned services out of `docker-compose.yml` (for example, object storage into `docker-compose.storage.yml`), because sync replaces that file with the factory payload. Update project scripts to pass both files, for example `-f docker-compose.yml -f docker-compose.storage.yml`. `sync` copies the installed packages' payload; do not edit those factory-owned files. Write project-owned glue from the skill's versioned reference templates ([1.0.0](https://github.com/YoungMahesh/software-factory/tree/main/sandboxes/shared/skills/adopt-project/templates/1.0.0) for auth and styling, [1.1.0](https://github.com/YoungMahesh/software-factory/tree/main/sandboxes/shared/skills/adopt-project/templates/1.1.0) for object storage, [1.2.0](https://github.com/YoungMahesh/software-factory/tree/main/sandboxes/shared/skills/adopt-project/templates/1.2.0) for database, [1.1.1](https://github.com/YoungMahesh/software-factory/tree/main/sandboxes/shared/skills/adopt-project/templates/1.1.1) for web) and confirm the contracts against the selected packages. The templates cover web health, styling, database, auth, and object storage. Merge service checks into `/api/health` and retain the project's domain logic while replacing only its own implementation of each approved service.
 
 If `sync` stops with a list of existing files, those files are the project's own (they differ from the factory's version and do not start with the "Factory-owned" header) and nothing was written. Move the project's own content, such as an extra compose service, into a file of its own and run `sync` again; pass `--overwrite <path>` for a file only when its content is to be replaced by the factory's version (see [`projects sync`](cli.md#projects-sync)).
 
@@ -118,4 +118,4 @@ Verification installs from the project's lockfile, runs typecheck and a producti
 
 `mobile` and `agent-skills` have no package and cannot be newly verified or recorded by this command. Leave them out of its feature list and report that limitation if they are requested; keep existing entries unchanged. This guide's verified adoption flow covers the five packaged features.
 
-The command reads Staging Credentials from the Central Config Store for deployment. Factory-repository sandboxes receive a launch marker from the same declared scope that delivers the Staging Key and Resource Plane admin token; project sandboxes do not. A sandbox resumed from an older Filesystem Snapshot retains the skills baked into that snapshot; start a sandbox with the current skill when it is needed.
+The command reads Staging Credentials from the Project Store for deployment. Factory-repository sandboxes receive a launch marker from the same declared scope that delivers the Staging Key and Resource Plane admin token; project sandboxes do not. A sandbox resumed from an older Filesystem Snapshot retains the skills baked into that snapshot; start a sandbox with the current skill when it is needed.

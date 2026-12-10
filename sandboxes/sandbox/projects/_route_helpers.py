@@ -117,6 +117,17 @@ class ComparisonView(BaseModel):
     proposals: list[ComparisonProposalView] = Field(default_factory=list)
 
 
+class ProjectEnvironmentVariableView(BaseModel):
+    name: str
+    masked_value: str
+
+
+class ProjectEnvironmentView(BaseModel):
+    name: str
+    variables: list[ProjectEnvironmentVariableView] = Field(default_factory=list)
+    error: str | None = None
+
+
 class ProjectDetailView(BaseModel):
     repo: str
     features: list[ProjectFeature]
@@ -125,6 +136,7 @@ class ProjectDetailView(BaseModel):
     integration_apps: list[dict[str, Any]] = Field(default_factory=list)
     provision_readiness: ProvisionReadinessView
     comparison: ComparisonView | None = None
+    environments: list[ProjectEnvironmentView] = Field(default_factory=list)
 
 
 class ConnectProjectPayload(BaseModel):
@@ -330,7 +342,7 @@ def http_for_project_error(exc: Exception, *, secret_values: tuple[str, ...] = (
     if isinstance(exc, ConfigStoreError):
         return HTTPException(
             status_code=status.HTTP_502_BAD_GATEWAY,
-            detail=f"Central Config Store request failed ({type(exc).__name__}).",
+            detail=f"Project Store request failed ({type(exc).__name__}).",
         )
     return HTTPException(
         status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,

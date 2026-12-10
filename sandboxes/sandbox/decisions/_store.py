@@ -315,7 +315,7 @@ class DecisionStore:
                 and (current.leak_check is None or not current.leak_check.passed)
             ):
                 raise DecisionStateError(
-                    f"Absorption proposal '{clean_id}' cannot be approved until the leak check passes."
+                    f"Project Absorption proposal '{clean_id}' cannot be approved until the leak check passes."
                 )
 
             merged_answer: dict[str, Any] = dict(answer_payload or {})

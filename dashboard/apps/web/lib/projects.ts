@@ -1,6 +1,6 @@
 import {
   AdoptionPreviewSchema,
-  ConnectProjectSkillSchema,
+  AdoptProjectSkillSchema,
   DecisionSchema,
   LaunchAcceptedResponseSchema,
   ProjectDetailSchema,
@@ -10,7 +10,7 @@ import {
   ProjectsSchema,
   ProjectWorkflowSchema,
   type AdoptionPreview,
-  type ConnectProjectSkill,
+  type AdoptProjectSkill,
   type Decision,
   type LaunchAcceptedResponse,
   type Project,
@@ -21,18 +21,18 @@ import {
 } from "@dashboard/types";
 import { extractApiError } from "@/lib/format";
 
-/** The declared connection workflow that the page and the skill both follow. */
+/** The declared Project Adoption Workflow that the page and the skill both follow. */
 export async function fetchProjectWorkflow(signal?: AbortSignal): Promise<ProjectWorkflow> {
   const response = await fetch("/api/projects/workflow", { cache: "no-store", signal });
   if (!response.ok) throw new Error((await extractApiError(response)).message);
   return ProjectWorkflowSchema.parse(await response.json());
 }
 
-/** The packaged `connect-project` skill, read-only, from the same file the sandboxes receive. */
-export async function fetchConnectProjectSkill(signal?: AbortSignal): Promise<ConnectProjectSkill> {
+/** The packaged `adopt-project` skill, read-only, from the same file the sandboxes receive. */
+export async function fetchAdoptProjectSkill(signal?: AbortSignal): Promise<AdoptProjectSkill> {
   const response = await fetch("/api/projects/skill", { cache: "no-store", signal });
   if (!response.ok) throw new Error((await extractApiError(response)).message);
-  return ConnectProjectSkillSchema.parse(await response.json());
+  return AdoptProjectSkillSchema.parse(await response.json());
 }
 
 export async function createAbsorptionProposalDecision(repo: string, proposalId: string): Promise<Decision> {
