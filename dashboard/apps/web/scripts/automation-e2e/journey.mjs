@@ -2,7 +2,7 @@
 import {mkdir} from "node:fs/promises";
 import path from "node:path";
 import {browser} from "../cdp-browser.mjs";
-import {MODEL, REASONING, SIGN_IN} from "./config.mjs";
+import {defaultSelection, SIGN_IN} from "./config.mjs";
 
 const REVIEW_TERMINAL = new Set(["ready", "failed", "needs_decision", "quota_blocked", "cancelled"]);
 const RUN_TERMINAL = new Set([
@@ -34,6 +34,7 @@ export async function runJourney({
   screenshotsDir,
   timeoutMs,
   api,
+  selection = defaultSelection(),
   onBrowser = async () => {},
   log = () => {},
 }) {
@@ -223,11 +224,11 @@ export async function runJourney({
     const canReview = await evaluate(`[...document.querySelectorAll('button')].some((item) => item.textContent.trim() === 'Review issue' || item.textContent.trim() === 'Verify again')`);
     if (!canReview) throw new JourneyError("The Review issue action is unavailable for this Issue");
 
-    log("Starting Review issue with OpenCode Go · DeepSeek V4.1 Flash · max");
+    log(`Starting Review issue with ${selection.model} · ${selection.thoughtLevel}`);
     await setSelect("Review Provider", "opencode");
     await setSelect("Review Sign-in", SIGN_IN);
-    await setSelect("Review model", MODEL);
-    await setSelect("Review reasoning", REASONING);
+    await setSelect("Review model", selection.model);
+    await setSelect("Review reasoning", selection.thoughtLevel);
     reviewSelection.provider = await selectValue("Review Provider");
     reviewSelection.sign_in = await selectValue("Review Sign-in");
     reviewSelection.model = await selectValue("Review model");
@@ -247,7 +248,7 @@ export async function runJourney({
     let session = await waitFor(
       async () => {
         const current = await activeSession();
-        return current && current.model?.model === MODEL && current.state !== "queued" ? current : null;
+        return current && current.model?.model === selection.model && current.state !== "queued" ? current : null;
       },
       "the Review issue session to be recorded",
       120_000,
@@ -311,12 +312,12 @@ export async function runJourney({
     );
     await setSelect("Orchestrator Provider", "opencode");
     await setSelect("Orchestrator Sign-in", SIGN_IN);
-    await setSelect("Orchestrator model", MODEL);
-    await setSelect("Orchestrator reasoning", REASONING);
+    await setSelect("Orchestrator model", selection.model);
+    await setSelect("Orchestrator reasoning", selection.thoughtLevel);
     await setSelect("Subagent Provider", "opencode");
     await setSelect("Subagent Sign-in", SIGN_IN);
-    await setSelect("Subagent model", MODEL);
-    await setSelect("Subagent reasoning", REASONING);
+    await setSelect("Subagent model", selection.model);
+    await setSelect("Subagent reasoning", selection.thoughtLevel);
     implementationSelection.orchestrator = {
       provider: await selectValue("Orchestrator Provider"),
       sign_in: await selectValue("Orchestrator Sign-in"),

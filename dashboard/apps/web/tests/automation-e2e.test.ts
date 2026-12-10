@@ -1,5 +1,5 @@
 import {describe, expect, it} from "vitest";
-import {MODEL, REASONING, parseOptions} from "../scripts/automation-e2e/config.mjs";
+import {MODEL, REASONING, defaultSelection, normalizeSelection, parseOptions} from "../scripts/automation-e2e/config.mjs";
 import {evaluateEvidence} from "../scripts/automation-e2e/evidence.mjs";
 
 const repo = "org/fixture";
@@ -59,6 +59,21 @@ function clone() {
 }
 
 describe("automation e2e options", () => {
+  it("provides and normalizes the default and backend-shaped selections", () => {
+    expect(defaultSelection()).toEqual({model: MODEL, thoughtLevel: REASONING});
+    expect(normalizeSelection({model: "opencode-go/other-model", thoughtLevel: "high"})).toEqual({model: "opencode-go/other-model", thoughtLevel: "high"});
+    expect(normalizeSelection({model: "opencode-go/other-model", thought_level: "high"})).toEqual({model: "opencode-go/other-model", thoughtLevel: "high"});
+  });
+
+  it("rejects missing, empty, and malformed selection values", () => {
+    for (const value of [undefined, {}, {model: "", thoughtLevel: "max"}, {model: "bad model", thoughtLevel: "max"}]) {
+      expect(() => normalizeSelection(value)).toThrow(/Selection model/);
+    }
+    for (const value of [{model: "model", thoughtLevel: ""}, {model: "model", thoughtLevel: "Max"}, {model: "model"}]) {
+      expect(() => normalizeSelection(value)).toThrow(/Selection thoughtLevel/);
+    }
+  });
+
   it("defaults the fixture repository to the configured GitHub organization", () => {
     const options = parseOptions([], {GH_ORG_NAME: "acme", PATH: "/bin"});
     expect(options.repo).toBe("acme/automation-e2e-fixture");
@@ -76,6 +91,11 @@ describe("automation e2e options", () => {
     expect(options.timeoutMinutes).toBe(12);
   });
 
+  it("accepts model and thought-level CLI overrides", () => {
+    const options = parseOptions(["--repo", "acme/fixture", "--model", "opencode-go/other-model", "--thought-level", "high"], {});
+    expect(options.selection).toEqual({model: "opencode-go/other-model", thoughtLevel: "high"});
+  });
+
   it("rejects malformed repository, issue, and timeout values", () => {
     expect(() => parseOptions(["--repo", "not-a-repo"], {})).toThrow(/owner\/name/);
     expect(() => parseOptions(["--issue", "0"], {})).toThrow(/positive number/);
@@ -87,6 +107,26 @@ describe("automation e2e options", () => {
 describe("automation e2e pass criteria", () => {
   it("accepts one completed live journey with one fixed pull request and comment", () => {
     expect(evaluateEvidence(clone())).toEqual({ok: true, failures: []});
+  });
+
+  it("checks the delegated child and run against the supplied selection", () => {
+    const value = clone();
+    const selected = {model: "opencode-go/other-model", thoughtLevel: "high"};
+    value.session.model.model = selected.model;
+    value.session.model.options.variant = selected.thoughtLevel;
+    value.run.orchestrator.model = selected.model;
+    value.run.orchestrator.options.variant = selected.thoughtLevel;
+    value.run.subagent.model = selected.model;
+    value.run.subagent.options.variant = selected.thoughtLevel;
+    value.run.orchestration.subtasks[0].model = selected.model;
+    value.subagentSelections[0].modelSelection.model = selected.model;
+    value.subagentSelections[0].modelSelection.options[0].value = selected.thoughtLevel;
+    expect(evaluateEvidence(value, selected)).toEqual({ok: true, failures: []});
+
+    value.run.orchestration.subtasks[0].model = MODEL;
+    const failed = evaluateEvidence(value, selected);
+    expect(failed.ok).toBe(false);
+    expect(failed.failures).toContain("No real T3 subagent completed with the selected model");
   });
 
   it("rejects a run without a completed delegated subagent", () => {

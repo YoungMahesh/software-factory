@@ -47,10 +47,11 @@ describe("automation E2E suite outcomes", () => {
   it("reports a missing live credential as an infrastructure error with a durable report", async () => {
     await withRoots(async (roots) => {
       const reporter = recordingReporter();
+      const selection = {model: "opencode-go/other-model", thoughtLevel: "high"};
       const result = await runAutomationSuite({
         repoRoot: roots.repoRoot,
         env: {PATH: process.env.PATH ?? "", NODE_ENV: "test"} as NodeJS.ProcessEnv,
-        options: options(roots),
+        options: options(roots, {selection}),
         reporter,
       });
       expect(result.outcome).toBe("error");
@@ -58,6 +59,7 @@ describe("automation E2E suite outcomes", () => {
       expect(result.report.failures).toEqual([
         expect.objectContaining({stage: "prepare-fixture", kind: "infrastructure", reason: expect.stringContaining("GH_TOKEN")}),
       ]);
+      expect(result.report.selection).toEqual({provider: "opencode", model: selection.model, thought_level: selection.thoughtLevel});
       expect(result.report.stages.find((stage: {id: string}) => stage.id === "prepare-fixture")).toMatchObject({status: "failed"});
       expect(result.report.stages.find((stage: {id: string}) => stage.id === "browser-journey")).toMatchObject({status: "skipped"});
       expect(result.report.cleanup.status).toBe("retained");
