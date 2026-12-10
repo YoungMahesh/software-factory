@@ -2,7 +2,8 @@ import {spawn} from "node:child_process";
 import {mkdir} from "node:fs/promises";
 import path from "node:path";
 
-const FFMPEG_ARGS = ["-f", "image2pipe", "-c:v", "mjpeg", "-framerate", "5", "-i", "pipe:0", "-vf", "pad=ceil(iw/2)*2:ceil(ih/2)*2", "-c:v", "libx264", "-pix_fmt", "yuv420p", "-movflags", "+faststart", "-y"];
+// Frames arrive when the browser paints, so timestamps come from the wall clock and the output is resampled to a steady 10 fps; a fixed input rate would stretch playback.
+const FFMPEG_ARGS = ["-use_wallclock_as_timestamps", "1", "-f", "image2pipe", "-c:v", "mjpeg", "-i", "pipe:0", "-vf", "fps=10,pad=ceil(iw/2)*2:ceil(ih/2)*2", "-c:v", "libx264", "-pix_fmt", "yuv420p", "-movflags", "+faststart", "-y"];
 
 export async function startScreencastRecording({session, outputPath, ffmpegPath = "ffmpeg", log = () => {}}) {
   let child;
