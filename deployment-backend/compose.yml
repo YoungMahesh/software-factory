@@ -5,6 +5,7 @@ services:
     restart: unless-stopped
     environment:
       FACTORY_DEPLOYMENT_DIR: /state
+      FACTORY_DEPLOYMENT_SNAPSHOT_DIR: /snapshots
       WEB_UI_USERNAME: ${WEB_UI_USERNAME:?set shared dashboard username}
       WEB_UI_PASSWORD: ${WEB_UI_PASSWORD:?set shared dashboard password}
       GH_ORG_NAME: ${GH_ORG_NAME:?set GH_ORG_NAME}
@@ -12,6 +13,7 @@ services:
       PORT: 8000
     volumes:
       - ./.data/state:/state
+      - ./.data/snapshots:/snapshots
     ports:
       - "127.0.0.1:18001:8000"
     networks:

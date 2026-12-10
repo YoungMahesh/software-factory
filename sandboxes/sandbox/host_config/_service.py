@@ -52,14 +52,14 @@ class HostConfig:
 
     def view_all(self) -> dict:
         return {
-            "settings": [self.view(key.name) for key in self.registry.settings()],
+            "settings": [self.view(key.name) for key in self.registry.settings() if not key.hidden],
             # A generated secret is the backend's own business: nothing in the dashboard shows, saves, or removes it.
-            "credentials": [self.view(key.name) for key in self.registry.credentials() if not key.generated],
+            "credentials": [self.view(key.name) for key in self.registry.credentials() if not key.generated and not key.hidden],
         }
 
     def _operator_key(self, name: str) -> Key:
         key = self.registry.get(name)
-        if key.generated:
+        if key.generated or key.managed:
             raise KeyError(name)
         return key
 

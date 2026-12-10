@@ -17,6 +17,10 @@ _SSH_KEY_TYPES = frozenset({
     "ssh-ed25519", "ssh-rsa", "ecdsa-sha2-nistp256", "ecdsa-sha2-nistp384", "ecdsa-sha2-nistp521",
     "sk-ssh-ed25519@openssh.com", "sk-ecdsa-sha2-nistp256@openssh.com",
 })
+_SSH_HOST = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._:-]*$")
+_SSH_USER = re.compile(r"^[A-Za-z_][A-Za-z0-9._-]{0,63}$")
+_PRIVATE_KEY_HEADER = re.compile(r"^-----BEGIN (?:OPENSSH|RSA|EC|DSA) PRIVATE KEY-----$", re.MULTILINE)
+_PRIVATE_KEY_FOOTER = re.compile(r"^-----END (?:OPENSSH|RSA|EC|DSA) PRIVATE KEY-----$", re.MULTILINE)
 
 
 def _single_line(value: str, label: str, limit: int) -> str:
@@ -88,6 +92,49 @@ def ssh_public_key(value: str) -> str:
     # The blob starts with a length-prefixed copy of the key type; a mismatch means a corrupted or foreign line.
     if len(blob) < 4 + len(prefix) or blob[:4] != len(prefix).to_bytes(4, "big") or blob[4:4 + len(prefix)] != prefix:
         raise Rejected(message)
+    return value
+
+
+def ssh_host(value: str) -> str:
+    """A host name or IP address that ssh-keyscan and ssh accept as one argument, never an option."""
+    value = _single_line(value, "an SSH host name or address", 255)
+    if not _SSH_HOST.match(value):
+        raise Rejected("Enter an SSH host name or IP address such as factory.example.com or 203.0.113.10.")
+    return value
+
+
+def ssh_user(value: str) -> str:
+    value = _single_line(value, "an SSH user", 64)
+    if not _SSH_USER.match(value):
+        raise Rejected("Enter an SSH user name such as root: letters, digits, dots, dashes, and underscores only.")
+    return value
+
+
+def ssh_port(value: str) -> str:
+    value = _single_line(value, "an SSH port", 5)
+    if not value.isdigit() or not 1 <= int(value) <= 65535:
+        raise Rejected("Enter an SSH port between 1 and 65535.")
+    return str(int(value))
+
+
+def ssh_private_key(value: str) -> str:
+    """One unencrypted OpenSSH or PEM private key, normalized to a trailing newline."""
+    text = value.replace("\r\n", "\n").strip() + "\n"
+    message = "Paste one unencrypted SSH private key, from the BEGIN line through the END line."
+    if len(text) > MAX_VALUE_LENGTH * 2:
+        raise Rejected("The SSH private key is too long.")
+    if "\x00" in text or not _PRIVATE_KEY_HEADER.search(text) or not _PRIVATE_KEY_FOOTER.search(text):
+        raise Rejected(message)
+    if "ENCRYPTED" in text.splitlines()[0] or "Proc-Type: 4,ENCRYPTED" in text:
+        raise Rejected("Use an unencrypted SSH private key: an encrypted key cannot be verified without its passphrase.")
+    return text
+
+
+def ssh_fingerprint(value: str) -> str:
+    """One OpenSSH SHA256 fingerprint as ``ssh-keyscan`` shows it (without a key type prefix)."""
+    value = _single_line(value, "a host key fingerprint", 128)
+    if not value.startswith("SHA256:") or any(char.isspace() for char in value):
+        raise Rejected("Confirm each host key by its SHA256: fingerprint.")
     return value
 
 

@@ -18,16 +18,18 @@ deployment-backend upgrade` for later pinned image upgrades. Upgrade checks
 refuse active jobs.
 
 The API receives only shared HTTP authentication, the non-secret `GH_ORG_NAME`
-(rendered into `.env` by bootstrap and upgrade, which refuse to run without it), and
-the SQLite state volume. It holds no GitHub credential: `GET /api/commits` serves the
-saved Commit Comparison from `.data/state/commit-comparison.json`, and only
-`POST /api/commits/refresh` calls GitHub's unauthenticated REST API for
-`${GH_ORG_NAME}/software-factory`, once for `main` and once per Deploy Kind.
-That file is disposable (a lost file costs one refresh), so it stays outside the
-deployment SQLite database and backups.
-Only workers receive the configuration snapshot volume, which contains the
-resolved existing SSH identity needed for deployment tasks. The API has no
-Docker socket, snapshot volume, or host-management credentials.
+(rendered into `.env` by bootstrap and upgrade, which refuse to run without it), the
+SQLite state volume, and the protected snapshot directory. It holds no GitHub
+credential: `GET /api/commits` serves the saved Commit Comparison from
+`.data/state/commit-comparison.json`, and only `POST /api/commits/refresh` calls
+GitHub's unauthenticated REST API for `${GH_ORG_NAME}/software-factory`, once for
+`main` and once per Deploy Kind. That file is disposable (a lost file costs one
+refresh), so it stays outside the deployment SQLite database and backups.
+Workers receive the configuration snapshots they execute. The API mounts the same
+snapshot directory so `POST /api/config/connection` can merge a Factory Host
+connection activated in Factory Settings into the active snapshot; it receives the
+SSH material only in that authenticated request and holds no Docker socket or other
+host-management credentials.
 
 ## Operations
 

@@ -31,6 +31,12 @@ _HOST_ONLY_EXCLUDED_KEYS: frozenset[str] = frozenset(
     }
 )
 
+_FACTORY_HOST_ONLY_KEYS: tuple[str, ...] = (
+    "RESOURCE_PLANE_SSH_HOST", "RESOURCE_PLANE_SSH_USER", "RESOURCE_PLANE_SSH_PORT",
+    "RESOURCE_PLANE_SSH_KEY", "RESOURCE_PLANE_SSH_PRIVATE_KEY", "FACTORY_HOST_KNOWN_HOSTS",
+    "DEPLOYMENT_HOST_SSH_HOST", "DEPLOYMENT_HOST_SSH_USER", "DEPLOYMENT_HOST_SSH_PORT", "DEPLOYMENT_HOST_SSH_KEY",
+)
+
 _SANDBOX_ENV_PASSTHROUGH_KEYS: tuple[str, ...] = (
     "GH_TOKEN",
     "GH_ORG_NAME",
@@ -80,10 +86,16 @@ def build_sandbox_secrets(
         }
     from sandbox.host_config import REGISTRY
     from sandbox.host_config._registry import launch_scope_allows
+    from sandbox.provenance import FACTORY_REPOSITORY_NAME
 
     for key in REGISTRY.keys:
         if key.launch_env and not launch_scope_allows(key, target_repository_name):
             filtered.pop(key.launch_env, None)
+    if target_repository_name != FACTORY_REPOSITORY_NAME:
+        # The Factory Host connection belongs to the factory's own repository: a project or standalone
+        # sandbox never inherits host-administration credentials from a stale .env (ADR 0185).
+        for variable in _FACTORY_HOST_ONLY_KEYS:
+            filtered.pop(variable, None)
     if host_config and os.environ.get("FACTORY_BACKEND_LOCAL") == "1":
         from sandbox.host_config import apply_to_secrets
 

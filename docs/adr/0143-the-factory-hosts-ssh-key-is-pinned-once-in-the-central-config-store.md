@@ -1,6 +1,6 @@
 # The Factory Host's SSH Key Is Pinned Once in the Central Config Store
 
-**Status**: Accepted (Builds on [ADR 0093](0093-central-config-store-and-dashboard-scratchpad.md) and [ADR 0134](0134-factory-state-lives-only-in-the-central-config-store.md); leaves [ADR 0041](0041-automatic-ssh-config-registration-for-sandboxes.md) unchanged). Part of issue #241.
+**Status**: Accepted (Builds on [ADR 0093](0093-central-config-store-and-dashboard-scratchpad.md) and [ADR 0134](0134-factory-state-lives-only-in-the-central-config-store.md); leaves [ADR 0041](0041-automatic-ssh-config-registration-for-sandboxes.md) unchanged; **amended by** [ADR 0185](0185-factory-host-connection-in-the-factory-dashboard.md) for a pin saved in the Dashboard connection). Part of issue #241.
 
 The factory's SSH commands to the Factory Host (`deploy-app`, `projects verify`, `infra deploy`, the admin-token sync, Host Ingress) went through `build_ssh_cmd`, which set no host-key option. A new sandbox has an empty `known_hosts`, so every command failed with `Host key verification failed`, and the failure hid its cause. Other code chose differently (`accept-new` in the headless deployment worker, `no` for throwaway Modal sandboxes), so there was no one policy.
 
@@ -28,3 +28,9 @@ The factory's SSH commands to the Factory Host (`deploy-app`, `projects verify`,
 - **A setting in `.env` holding the key.** Rejected: every new sandbox would need it copied by hand; the store is already how a sandbox gets the rest of the factory's shared state.
 - **Strict pinned checking in the headless workers now.** Rejected for this change: a worker that cannot read the store would stop every dashboard-driven deploy until its environment is changed, which could not be tested here; the snapshot-carried pin is the follow-up.
 - **Refreshing the pin from the store when ssh reports a changed key.** Rejected: it would turn a possible interception into a silent re-trust whenever the store could be reached.
+
+## Amendment: a pin saved in the Dashboard connection
+
+**Status**: Accepted. Amends decisions 1, 3, and 4 for the Factory Host connection in [ADR 0185](0185-factory-host-connection-in-the-factory-dashboard.md).
+
+An operator may now confirm the Factory Host's fingerprints under **Settings → Connections → Factory Host**. Activation stores the confirmed public keys in the connection and tests SSH against a temporary strict `known_hosts`. On a Factory Host, and in factory-repository sandboxes carrying `FACTORY_HOST_KNOWN_HOSTS`, that saved pin is authoritative: `ensure_known_hosts` replaces the local lines for the host, so activation is a deliberate re-trust. Outside a configured connection, the rule is unchanged: a local pin is used as it is, a changed key is never refreshed from the Central Config Store, and `modal-sandbox host pin` remains the CLI path. `doctor credentials` reports the saved-connection pin as pinned.

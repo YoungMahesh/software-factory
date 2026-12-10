@@ -17,6 +17,7 @@ export * from "./t3-connect";
 export * from "./antigravity";
 export * from "./opencode-sign-in";
 export * from "./host-config";
+export * from "./factory-host";
 export * from "./modal-profiles";
 export * from "./settings-transfer";
 export * from "./drive-backup";

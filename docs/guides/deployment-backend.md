@@ -24,13 +24,13 @@ The stack starts with job execution and submissions disabled. Bootstrap the othe
 modal-sandbox deployment resume
 ```
 
-The API joins the existing private Docker network as `deployment-backend-api:8000`, with an additional host-loopback listener at `127.0.0.1:18001`. Set `DEPLOYMENT_BACKEND_URL=http://deployment-backend-api:8000` in host-container callers. Shared Basic authentication protects the interface. The API and dashboard containers receive no deployment SSH credentials or configuration snapshot mount.
+The API joins the existing private Docker network as `deployment-backend-api:8000`, with an additional host-loopback listener at `127.0.0.1:18001`. Set `DEPLOYMENT_BACKEND_URL=http://deployment-backend-api:8000` in host-container callers. Shared Basic authentication protects the interface. The Dashboard receives no deployment SSH credentials or configuration snapshot mount. The API mounts the protected snapshot directory only so `POST /api/config/connection` can apply a Factory Host connection activated in Factory Settings; it receives the SSH material in that authenticated request and has no Docker socket.
 
 For local development, forward host loopback port `18001` through SSH and set the local dashboard's `DEPLOYMENT_BACKEND_URL` to `http://127.0.0.1:18001`. There is no public Deployment Backend hostname.
 
 ## Configuration snapshots
 
-Each queued job binds an immutable configuration identity. Snapshot files preserve the complete configuration, including arbitrary factory settings and resolved SSH key material. They live in a protected directory mounted into workers and operator tooling, independently of the SQLite metadata mounted into the API. Public job records contain references and recovery information rather than snapshot contents.
+Each queued job binds an immutable configuration identity. Snapshot files preserve the complete configuration, including arbitrary factory settings and resolved SSH key material. They live in a protected directory mounted into workers, the API (only to apply the active Factory Host connection), and operator tooling, independently of the SQLite metadata mounted into the API. Public job records contain references and recovery information rather than snapshot contents.
 
 Refresh configuration explicitly:
 
@@ -41,6 +41,8 @@ modal-sandbox deployment refresh-config --env-file .env
 Refreshing also copies the confirmed `factory-host/known_hosts` lines for `RESOURCE_PLANE_SSH_HOST` into the immutable snapshot, reading the local pin first or the Central Config Store when needed. If no pin is available, the command stops with guidance to run `modal-sandbox host pin`. Workers write the snapshot pin to a private `0600` `known_hosts` file for each job and require strict SSH verification; a changed key fails the job and is never refreshed automatically.
 
 Existing jobs retain their bound configuration. Editing another stack's `.env` does not silently replace a queued job's snapshot. Referenced snapshots remain available for deployment history, restoration, and explicit recovery.
+
+Activating a Factory Host connection under **Settings → Connections → Factory Host** merges its address, user, port, private key, and pinned host keys into the active snapshot through the private `POST /api/config/connection` endpoint. It does not touch jobs that already captured an older snapshot, so a running deployment keeps the configuration it started with while new jobs use the replacement. If Deployment Backend is unreachable or has no active configuration, the connection is still saved for sandbox and host use and the Dashboard reports that the deployment snapshot was not updated; run `modal-sandbox deployment refresh-config` after recovery.
 
 ## Deployment behavior
 

@@ -50,7 +50,7 @@ CREDENTIALS: tuple[Credential, ...] = (
         group=GROUPS[0],
         names=("RESOURCE_PLANE_SSH_HOST", "DEPLOYMENT_HOST_SSH_HOST"),
         purpose="Hostname or IP that `modal-sandbox infra`, `deploy-app` and `projects verify` SSH to.",
-        location="Factory-root `.env`; copied into the Deployment Backend's protected configuration snapshot.",
+        location="Factory-root `.env` for bootstrap; after activation, the Factory Host connection in Factory Settings. Copied into the Deployment Backend's protected configuration snapshot.",
         holders="Operator machine, Factory Host and factory-repository sandboxes. Never a project sandbox.",
         problem_when_missing=True,
     ),
@@ -58,7 +58,7 @@ CREDENTIALS: tuple[Credential, ...] = (
         group=GROUPS[0],
         names=("RESOURCE_PLANE_SSH_USER", "DEPLOYMENT_HOST_SSH_USER"),
         purpose="SSH user for Factory Host commands.",
-        location="Factory-root `.env`; defaults to `root`.",
+        location="Factory-root `.env` for bootstrap; after activation, the Factory Host connection in Factory Settings. Defaults to `root`.",
         holders="Operator machine, Factory Host and factory-repository sandboxes. Never a project sandbox.",
         default="root",
     ),
@@ -66,7 +66,7 @@ CREDENTIALS: tuple[Credential, ...] = (
         group=GROUPS[0],
         names=("RESOURCE_PLANE_SSH_PORT", "DEPLOYMENT_HOST_SSH_PORT"),
         purpose="SSH port for Factory Host commands.",
-        location="Factory-root `.env`; defaults to `22`.",
+        location="Factory-root `.env` for bootstrap; after activation, the Factory Host connection in Factory Settings. Defaults to `22`.",
         holders="Operator machine, Factory Host and factory-repository sandboxes. Never a project sandbox.",
         default="22",
     ),
@@ -79,17 +79,18 @@ CREDENTIALS: tuple[Credential, ...] = (
         ),
         purpose="Path to the Factory Host SSH private key; `RESOURCE_PLANE_SSH_PRIVATE_KEY` is the resolved key "
         "material a Deployment Backend worker reads.",
-        location="Factory-root `.env` for the path, normally `.secrets/resource_plane_ssh`; key material only in "
-        "the Deployment Backend's protected configuration snapshot.",
-        holders="Operator machine, Factory Host deployment workers and factory-repository sandboxes. Never a project sandbox.",
+        location="Factory-root `.env` for the bootstrap path, normally `.secrets/resource_plane_ssh`; after activation, "
+        "the write-only Factory Host connection in Factory Settings. Key material is also in the Deployment Backend's "
+        "protected configuration snapshot.",
+        holders="Operator machine, the Factory Backend, Factory Host deployment workers and factory-repository sandboxes. Never a project sandbox.",
         problem_when_missing=True,
     ),
     Credential(
         group=GROUPS[0],
         label="Factory Host SSH host key",
-        purpose="Public host key checked strictly on every SSH command; pin it once.",
-        location="Central Config Store at `factory-host/known_hosts`; copied to "
-        "`~/.config/software-factory/known_hosts`.",
+        purpose="Public host key checked strictly on every SSH command; pin it once on the CLI or confirm it when activating the Factory Host connection.",
+        location="Central Config Store at `factory-host/known_hosts`, or the Factory Host connection in Factory Settings; copied to "
+        "`~/.config/software-factory/known_hosts` and delivered to factory-repository sandboxes.",
         holders="Public key only; every machine and factory-repository sandbox that runs SSH commands to the Factory Host.",
         check="host-key",
     ),

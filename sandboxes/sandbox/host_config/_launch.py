@@ -83,4 +83,7 @@ def apply_to_secrets(filtered: dict[str, str], target_repository_name: str | Non
         derived = HostConfig().registry.get("resource_plane_domain").derived
         if derived and (domain := derived()):
             filtered["RESOURCE_PLANE_DOMAIN"] = domain
+    from ._factory_host import apply_launch_secrets
+
+    apply_launch_secrets(filtered, target_repository_name)
     drop_stale_aliases(filtered)

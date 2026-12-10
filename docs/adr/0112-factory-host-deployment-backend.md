@@ -1,6 +1,6 @@
 # Factory Host Deployment Backend
 
-**Status**: Accepted. Shared understanding confirmed, including implementation, required checks, backup/restore rehearsal, and verified live cutover. Amends the Deployment Backend hosting decisions in [ADR 0105](0105-combined-factory-backend-and-dashboard-deployment.md) and [ADR 0111](0111-factory-host-backend-and-sqlite-state.md).
+**Status**: Accepted. Shared understanding confirmed, including implementation, required checks, backup/restore rehearsal, and verified live cutover. Amends the Deployment Backend hosting decisions in [ADR 0105](0105-combined-factory-backend-and-dashboard-deployment.md) and [ADR 0111](0111-factory-host-backend-and-sqlite-state.md). **Amended by** [ADR 0185](0185-factory-host-connection-in-the-factory-dashboard.md): the Factory Backend may hold the Factory Host SSH connection to deliver it to factory-repository sandboxes and to merge it into the Deployment Backend's active snapshot; deployment workers keep independent snapshots and never depend on the Factory Backend during execution.
 
 Move the complete Deployment Backend from Modal to the Factory Host. The user selected this migration after investigation reproduced first-request timeouts between Deployment Dashboard and the Modal Deployment Backend. The observed timeouts motivate reconsidering deployment hosting; their precise cause has not been conclusively established.
 
@@ -54,3 +54,9 @@ Execution ownership belongs to the running controller. Do not treat an imported 
 7. Verify the documented SSH/provider-console recovery path and retire the old Modal Deployment Backend after successful handover and checks. Keep the verified backup and a recovery procedure that accounts for jobs executed since cutover.
 
 The user confirmed the completed design and authorized implementation and verified production cutover.
+
+## Amendment: Factory Host connection in the Dashboard
+
+[ADR 0185](0185-factory-host-connection-in-the-factory-dashboard.md) lets the Factory Backend hold the Factory Host's SSH address, user, port, private key, and confirmed host keys as one write-only Host Configuration connection. The reason is deliberate delivery: newly launched factory-repository sandboxes and new deployment jobs use the connection the operator verified in Settings, and project sandboxes receive none of it.
+
+The independence rule above still holds. Activation merges the SSH fields into the Deployment Backend's currently active immutable snapshot through its private API; existing jobs retain the snapshot they captured, and workers never call the Factory Backend while executing. A Factory Backend outage does not stop queued work. The API container now mounts the snapshot directory so it can apply that merge, while the public Deployment Dashboard still receives no host credentials.
