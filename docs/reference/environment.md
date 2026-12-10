@@ -143,6 +143,21 @@ These configure the Resources Dashboard, Resources API, and persistent services:
 
 Production `resource-plane/deploy.sh` generates `.env` on first use and preserves it thereafter. Local Next.js development resolves its environment in `resource-plane/apps/web/`, with generated credentials written to `.env.local` there. The existing `resource-plane/.env.example` is not a complete production credential template; use the deployment script for first production setup.
 
+## Testing Worker variables
+
+The Testing Worker reads these variables; the full table with defaults is in the [dashboard README](https://github.com/YoungMahesh/software-factory/blob/main/dashboard/README.md#testing-worker). Only the live suite receives the credentials, through an allowlist.
+
+| Variable | Required | Purpose |
+| --- | --- | --- |
+| `FACTORY_TESTING_BACKEND_URL` | Yes | Factory Backend URL. |
+| `WEB_UI_USERNAME`, `WEB_UI_PASSWORD` | Yes | Factory Backend Basic-Auth login. |
+| `FACTORY_TESTING_RUNNER_IMAGE` | Yes | Runner image identity reported on claim. |
+| `FACTORY_TESTING_STATE_DIR` | Yes | Temporary Test Run state. |
+| `FACTORY_TESTING_REPORTS_DIR` | Yes | Durable reports; the backend's `testing-reports` directory. |
+| `GH_TOKEN` or `GITHUB_TOKEN`, `GH_ORG_NAME`, `OPENCODE_GO_API_KEY` | For a live run | Live suite credentials. |
+| `FACTORY_AUTOMATION_BASE_IMAGE`, `CHROME_PATH`, `FFMPEG_PATH` | No | Runtime image and tool paths. |
+| `FACTORY_TESTING_POLL_SECONDS`, `FACTORY_TESTING_TIMEOUT_MINUTES`, `FACTORY_TESTING_WORKER_ID`, `FACTORY_TESTING_REPO_ROOT` | No | Polling, timeout, identity and checkout location. |
+
 ## Documentation publishing variables
 
 Both **Deployment Dashboard** (`POST /api/docs/deploy`) and `sandboxes/scripts/deploy-docs.sh` use `CLOUDFLARE_ACCOUNT_ID` and `CLOUDFLARE_API_TOKEN`, plus `APPS_BASE_DOMAIN` (`https://docs.<APPS_BASE_DOMAIN>`) and optional `CLOUDFLARE_PAGES_PROJECT` (default `modal-sandboxes-docs`) and `CLOUDFLARE_PAGES_BRANCH` (default `main`). See [documentation deployment](../guides/deploying-documentation.md).

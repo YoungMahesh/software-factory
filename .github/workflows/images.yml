@@ -56,6 +56,11 @@ jobs:
             dockerfile: sandboxes/Dockerfile
             target: t3-host
             build_args: ""
+          - name: testing-runner
+            context: .
+            dockerfile: sandboxes/testing-runner/Dockerfile
+            target: ""
+            build_args: FACTORY_REVISION=${{ inputs.commit }}
           - name: dashboard-web
             context: dashboard
             dockerfile: dashboard/Dockerfile

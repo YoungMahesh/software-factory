@@ -287,6 +287,18 @@ _Avoid_: `ready-for-agent` label, automatic implementation, unqualified approval
 **Awaiting Input**:
 The state of an Automation Run paused for an operator's answer, after which that run can continue.
 
+### Testing
+
+**Test Run**:
+One execution of one suite of a Testing Component, such as the live Issues journey of Automations, which records a browser video, screenshots and a persistent report. A Test Run is never an Automation Run or an Issue Verification Session, and it is executed by the Testing Worker. It is live when the suite uses real GitHub and model services.
+_Avoid_: E2E run, test job
+
+**Testing Component**:
+A factory component that the Testing section can test. Version 1 offers only Automations.
+
+**Testing Worker**:
+The process that claims one queued Test Run, starts its isolated Local Factory, and reports progress and artifacts back through the Factory Backend.
+
 ### Development sandboxes
 
 **Development Sandbox**:

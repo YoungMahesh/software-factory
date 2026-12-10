@@ -10,7 +10,8 @@
     "typecheck": "tsc --noEmit",
     "test": "vitest run",
     "verify:issue-workspace": "node scripts/verify-issue-workspace.mjs",
-    "verify:automation-e2e": "node scripts/verify-automation-e2e.mjs"
+    "verify:automation-e2e": "node scripts/verify-automation-e2e.mjs",
+    "testing-worker": "node scripts/test-run-worker/index.mjs"
   },
   "dependencies": {
     "@dashboard/types": "workspace:*",
