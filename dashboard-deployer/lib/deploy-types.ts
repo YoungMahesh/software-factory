@@ -154,6 +154,13 @@ export const ComparisonSchema = z.object({
 });
 export type Comparison = z.infer<typeof ComparisonSchema>;
 
+/** One Deploy Kind's side of the saved Commit Comparison. */
+export const CommitTargetSchema = z.object({
+  deployed: DeployedSideSchema.nullable().optional().default(null),
+  comparison: ComparisonSchema.nullable().optional().default(null),
+});
+export type CommitTarget = z.infer<typeof CommitTargetSchema>;
+
 /** The saved Commit Comparison served by Deployment Backend. Reading it never calls GitHub. */
 export const CommitComparisonSchema = z.object({
   repository: z.string().nullable().optional().default(null),
@@ -162,6 +169,8 @@ export const CommitComparisonSchema = z.object({
   last_attempt_at: z.string().nullable().optional().default(null),
   last_failure: LookupFailureSchema.nullable().optional().default(null),
   main: CommitDetailsSchema.nullable().optional().default(null),
+  targets: z.record(z.string(), CommitTargetSchema).optional().default({}),
+  /** Legacy dashboard-only mirror; older backends return it, and older dashboards still read it. */
   deployed: DeployedSideSchema.nullable().optional().default(null),
   comparison: ComparisonSchema.nullable().optional().default(null),
 });

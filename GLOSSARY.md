@@ -67,16 +67,24 @@ _Avoid_: Control Plane Provenance
 The factory source revision the running Factory Dashboard reports it was deployed from, however it was deployed, and whether that source contained local modifications. It can differ from the commit a Deployment Backend job pinned.
 _Avoid_: Deployed commit (unqualified), Dashboard version
 
+**Live Resources Commit**:
+The factory source revision the running Resources Dashboard reports it was deployed from, however it was deployed, and whether that source contained local modifications. It can differ from the commit a Deployment Backend job pinned.
+_Avoid_: Resources deploy commit, resource-plane version
+
+**Live Docs Commit**:
+The factory source revision the running Factory Docs site reports it was built from in its `deploy-info.json`. It can differ from the commit a Deployment Backend job pinned.
+_Avoid_: Docs version, published commit
+
 **Latest Main Commit**:
 The newest commit on the `main` branch of the factory source repository that a deployment would pin, as last retrieved from GitHub. It changes only when the operator refreshes it, so it can be behind the actual `main`.
 _Avoid_: Head commit, Latest release
 
 **Commits Behind Main**:
-The number of commits in the Latest Main Commit's history that the Live Dashboard Commit lacks, as of the last time the operator refreshed it. It is reported alongside any commits the Live Dashboard Commit has that `main` lacks.
+The number of commits in the Latest Main Commit's history that one Deploy Kind's live commit lacks, as of the last time the operator refreshed it. It is reported per Deploy Kind alongside any commits that live commit has that `main` lacks.
 _Avoid_: Version drift, Pull requests behind
 
 **Commit Comparison**:
-The saved result of an operator-requested GitHub lookup, covering the Live Dashboard Commit's details, the Latest Main Commit, and Commits Behind Main, with the time of its last successful lookup. It is never refreshed automatically, so it can describe a Live Dashboard Commit that is no longer running.
+The saved result of an operator-requested GitHub lookup, covering each Deploy Kind's live commit details, the Latest Main Commit, and Commits Behind Main, with the time of its last successful lookup. It is never refreshed automatically, so it can describe a live commit that is no longer running.
 _Avoid_: Commit cache, Version check
 
 **Factory Host**:
@@ -480,15 +488,12 @@ A successful Quota Ping for which the provider has not yet reported the five-hou
 Editor and agent settings supplied to Development Sandboxes, compiled from the Orchestration Spec.
 
 **Orchestration Spec**:
-The single operator-editable document, kept in Factory Settings, that declares how agents and subagents are chosen and instructed in Development Sandboxes and Automation Runs, together with the model catalogs, prompts, Writing Model, and Model Fallback defaults. It never holds a credential.
+The single operator-editable document, kept in Factory Settings, that declares the shared agent runtime configuration, model catalogs, prompts, Writing Model, and Model Fallback defaults. It never holds a credential, and it deliberately carries no factory-wide Subagent Model default.
 _Avoid_: Agent config file, Orchestration config
 
-**Subagent Role**:
-A named, provider-neutral entry in the Orchestration Spec that says which model and effort a delegated or in-harness subagent uses for one kind of work, and which alternatives follow when it is unavailable.
-_Avoid_: Agent profile, Agent type
-
-**Delegation Policy**:
-The rules in the Orchestration Spec for how a parent agent selects Subagent Roles (`default` vs. `lookup`) and applies `force_subagent_model`; `concurrency` and `isolation` fields are deferred until a runtime consumer reads them, while per-repo isolation rules stay in repository instructions such as `AGENTS.md`.
+**Subagent Model**:
+The model an Automation Run selects for its direct T3 children, alongside its Orchestrator Model. It governs that run only; Development Sandboxes and runs without an explicit selection let T3 children inherit the caller's model. It is not a factory-wide default.
+_Avoid_: Default subagent model, delegation default
 
 **Built-in Default**:
 The version-controlled starting content of the Orchestration Spec that ships with the factory. A section the operator has not saved follows it.

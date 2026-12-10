@@ -206,7 +206,7 @@ describe("dashboard-deployer", () => {
     expect(status.live_dashboard_reachable).toBe(true);
     expect(status.live_resources_commit).toBe("5566778899aabbcc");
     expect(status.live_resources_reachable).toBe(true);
-    expect(status.live_docs_commit).toBe("9988776");
+    expect(status.live_docs_commit).toBe("99887766554433221100");
     expect(status.live_docs_reachable).toBe(true);
     expect(status.latest_deploy?.deploy_id).toBe("dash-1");
     expect(status.latest_resources_deploy?.deploy_id).toBe("res-1");

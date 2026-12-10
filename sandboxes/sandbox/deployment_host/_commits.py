@@ -18,11 +18,14 @@ from pathlib import Path
 from typing import Literal, Mapping
 
 import httpx
-from pydantic import BaseModel
+from pydantic import BaseModel, Field
+
+from sandbox.deployments._kinds import DEPLOY_KINDS
 
 from ._sqlite import deployment_root
 
 GITHUB_API = "https://api.github.com"
+TARGET_NAMES = tuple(kind.name for kind in DEPLOY_KINDS)
 CACHE_FILE = "commit-comparison.json"
 ORG_RE = re.compile(r"[A-Za-z0-9_-]+")
 LIVE_LABEL_RE = re.compile(r"([0-9a-fA-F]{4,40})(\*?)")
@@ -68,6 +71,11 @@ class Comparison(BaseModel):
     ahead_of_main: int
 
 
+class CommitTarget(BaseModel):
+    deployed: DeployedSide | None = None
+    comparison: Comparison | None = None
+
+
 class CommitComparison(BaseModel):
     repository: str | None = None
     configured: bool = True
@@ -75,8 +83,26 @@ class CommitComparison(BaseModel):
     last_attempt_at: str | None = None
     last_failure: LookupFailure | None = None
     main: CommitDetails | None = None
+    targets: dict[str, CommitTarget] = Field(default_factory=dict)
+
+
+class CommitComparisonResponse(CommitComparison):
+    """API shape: per-kind targets plus the legacy dashboard-only mirror."""
+
     deployed: DeployedSide | None = None
     comparison: Comparison | None = None
+
+
+def _target_sides(sides: Mapping[str, CommitTarget] | None = None) -> dict[str, CommitTarget]:
+    return {name: (sides or {}).get(name) or CommitTarget() for name in TARGET_NAMES}
+
+
+def public_comparison(record: CommitComparison) -> CommitComparisonResponse:
+    dashboard = record.targets.get("dashboard") or CommitTarget()
+    payload = record.model_dump()
+    payload["deployed"] = dashboard.deployed
+    payload["comparison"] = dashboard.comparison
+    return CommitComparisonResponse.model_validate(payload)
 
 
 class _Failure(Exception):
@@ -151,7 +177,7 @@ def _details(data: dict) -> CommitDetails:
 def _lookup_deployed(client: httpx.Client, repo: str, live_commit: str | None, main_sha: str, now: str):
     label = (live_commit or "").strip()
     if not label:
-        failure = _Failure("no_live_commit", "The running Factory Dashboard did not report a commit.")
+        failure = _Failure("no_live_commit", "The deployment target did not report a commit.")
         return DeployedSide(failure=failure.model(now)), None
     parsed = LIVE_LABEL_RE.fullmatch(label)
     if not parsed:
@@ -195,7 +221,9 @@ class CommitComparisons:
             saved = CommitComparison.model_validate_json(self._path().read_text(encoding="utf-8"))
         except (OSError, ValueError):
             return None
-        return saved if saved.repository == repo else None
+        if saved.repository != repo or not saved.targets:
+            return None
+        return saved.model_copy(update={"targets": _target_sides(saved.targets)})
 
     def _save(self, record: CommitComparison) -> None:
         path = self._path()
@@ -213,10 +241,12 @@ class CommitComparisons:
     def current(self) -> CommitComparison:
         repo = _repository(self._environment())
         if repo is None:
-            return CommitComparison(configured=False)
-        return self._saved(repo) or CommitComparison(repository=repo)
+            return CommitComparison(configured=False, targets=_target_sides())
+        return self._saved(repo) or CommitComparison(repository=repo, targets=_target_sides())
 
-    def refresh(self, live_commit: str | None) -> CommitComparison:
+    def refresh(self, live_commits: Mapping[str, str | None] | str | None = None) -> CommitComparison:
+        if isinstance(live_commits, str) or live_commits is None:
+            live_commits = {"dashboard": live_commits}
         with self._guard:
             flight = self._flight
             leader = flight is None
@@ -225,7 +255,7 @@ class CommitComparisons:
         if not leader:
             return flight.result()
         try:
-            result = self._lookup(live_commit)
+            result = self._lookup(live_commits)
         except BaseException as exc:
             with self._guard:
                 self._flight = None
@@ -236,11 +266,12 @@ class CommitComparisons:
         flight.set_result(result)
         return result
 
-    def _lookup(self, live_commit: str | None) -> CommitComparison:
+    def _lookup(self, live_commits: Mapping[str, str | None]) -> CommitComparison:
         repo = _repository(self._environment())
         if repo is None:
             raise CommitLookupNotConfigured("GH_ORG_NAME is not configured for the Deployment Backend API.")
         now = _iso(_now())
+        previous = self._saved(repo)
         headers = {
             "Accept": "application/vnd.github+json", "X-GitHub-Api-Version": "2022-11-28",
             "User-Agent": "factory-deployment-backend",
@@ -248,14 +279,20 @@ class CommitComparisons:
         try:
             with httpx.Client(base_url=GITHUB_API, headers=headers, timeout=10.0, transport=self._transport) as client:
                 main = _details(_get_json(client, f"/repos/{repo}/commits/main", missing="repository_not_found"))
-                deployed, comparison = _lookup_deployed(client, repo, live_commit, main.sha, now)
+                targets = {}
+                for name in TARGET_NAMES:
+                    if name not in live_commits:
+                        targets[name] = previous.targets[name] if previous else CommitTarget()
+                        continue
+                    deployed, comparison = _lookup_deployed(client, repo, live_commits[name], main.sha, now)
+                    targets[name] = CommitTarget(deployed=deployed, comparison=comparison)
         except _Failure as failure:
-            base = self._saved(repo) or CommitComparison(repository=repo)
+            base = previous or CommitComparison(repository=repo, targets=_target_sides())
             record = base.model_copy(update={"last_attempt_at": now, "last_failure": failure.model(now)})
         else:
             record = CommitComparison(
                 repository=repo, last_success_at=now, last_attempt_at=now,
-                main=main, deployed=deployed, comparison=comparison,
+                main=main, targets=targets,
             )
         self._save(record)
         return record

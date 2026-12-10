@@ -236,11 +236,11 @@ export async function fetchLiveDocsInfo(
   return fetchLiveCommitProbe(
     docsTargetUrl ? `${docsTargetUrl}/deploy-info.json` : null,
     (data) => {
+      if (typeof data.commit === "string" && data.commit.trim()) {
+        return data.commit.trim();
+      }
       if (typeof data.commit_short === "string" && data.commit_short.trim()) {
         return data.commit_short.trim();
-      }
-      if (typeof data.commit === "string" && data.commit.trim()) {
-        return data.commit.trim().slice(0, 7);
       }
       return null;
     },
@@ -250,18 +250,30 @@ export async function fetchLiveDocsInfo(
 
 /**
  * The only path that makes Deployment Backend contact GitHub. The browser asks for a
- * refresh; the live dashboard commit is read here, not trusted from the client.
+ * refresh; the live deploy commits are read here, not trusted from the client.
  */
 export async function refreshCommitComparison(
   options: { fetchImpl?: typeof fetch; env?: NodeJS.ProcessEnv; signal?: AbortSignal } = {},
 ): Promise<Response> {
   loadWorkspaceEnv();
   const env = options.env ?? process.env;
+  const fetchImpl = options.fetchImpl ?? fetch;
   const baseDomain = normalizeBaseDomain(env.APPS_BASE_DOMAIN);
-  const live = await fetchLiveDashboardHealth(baseDomain ? `https://${baseDomain}` : null, options.fetchImpl ?? fetch);
+  const [dashboard, resources, docs] = await Promise.all([
+    fetchLiveDashboardHealth(baseDomain ? `https://${baseDomain}` : null, fetchImpl),
+    fetchLiveResourcesHealth(baseDomain ? `https://resources.${baseDomain}` : null, fetchImpl),
+    fetchLiveDocsInfo(baseDomain ? `https://docs.${baseDomain}` : null, fetchImpl),
+  ]);
   return proxyControlPlaneRequest("/api/commits/refresh", {
     method: "POST",
-    body: JSON.stringify({ live_commit: live.commit }),
+    body: JSON.stringify({
+      live_commit: dashboard.commit,
+      live_commits: {
+        dashboard: dashboard.commit,
+        resources: resources.commit,
+        docs: docs.commit,
+      },
+    }),
     fetchImpl: options.fetchImpl,
     env,
     signal: options.signal,
