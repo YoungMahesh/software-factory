@@ -34,6 +34,7 @@ export async function runJourney({
   screenshotsDir,
   timeoutMs,
   api,
+  onBrowser = async () => {},
   log = () => {},
 }) {
   let b = null;
@@ -156,6 +157,7 @@ export async function runJourney({
   try {
     await mkdir(screenshotsDir, {recursive: true, mode: 0o700});
     b = await browser(browserPath);
+    await onBrowser(b);
     await b.call("Network.enable");
     await b.call(
       "Network.setExtraHTTPHeaders",

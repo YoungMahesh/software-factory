@@ -30,6 +30,7 @@ export function parseOptions(argv, env = process.env) {
     issue: null,
     screenshots: null,
     dataDir: null,
+    reportDir: null,
     timeoutMinutes: DEFAULT_TIMEOUT_MINUTES,
     keepData: false,
     keepArtifacts: false,
@@ -51,6 +52,7 @@ export function parseOptions(argv, env = process.env) {
     else if (flag === "--repo") options.repo = valueAfter(argv, index++, flag);
     else if (flag === "--screenshots") options.screenshots = path.resolve(valueAfter(argv, index++, flag));
     else if (flag === "--data-dir") options.dataDir = path.resolve(valueAfter(argv, index++, flag));
+    else if (flag === "--report-dir") options.reportDir = path.resolve(valueAfter(argv, index++, flag));
     else if (flag === "--issue") {
       const raw = valueAfter(argv, index++, flag);
       if (!/^\d+$/.test(raw) || Number(raw) < 1) throw new OptionError("--issue must be a positive number");
@@ -80,6 +82,7 @@ export function parseOptions(argv, env = process.env) {
   if (!options.dataDir) {
     options.dataDir = path.join(os.tmpdir(), `factory-automation-e2e-${process.pid}-${Date.now()}`);
   }
+  if (!options.reportDir) options.reportDir = path.join(options.dataDir, "report");
   return options;
 }
 
@@ -98,6 +101,7 @@ Options:
   --issue <number>          Reuse an open Issue instead of creating one
   --screenshots <dir>       Keep desktop/mobile screenshots
   --data-dir <dir>          Keep factory state at this path (default: temporary)
+  --report-dir <dir>        Write the persistent test report and artifacts here
   --timeout-minutes <n>     Overall journey deadline (default: ${DEFAULT_TIMEOUT_MINUTES})
   --backend-port <port>     Backend port (default: a free port)
   --dashboard-port <port>   Dashboard port (default: a free port)
