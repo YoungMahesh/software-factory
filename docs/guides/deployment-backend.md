@@ -126,7 +126,7 @@ Private image pulls use the worker snapshot's `GHCR_TOKEN` (or `GH_TOKEN` when n
 
 ## Testing worker and recovery
 
-The `testing-worker` service in `dashboard/docker-compose.prod.yml` runs live Test Runs (ADR 0183). It uses the prepared `testing-runner` image, published by the manual **Container Images** workflow (`testing-runner`), and it receives only the variables listed in the [dashboard README](https://github.com/YoungMahesh/software-factory/blob/main/dashboard/README.md#testing-worker). Set `FACTORY_TESTING_HOST_STATE_DIR` to an absolute host path; the same path is mounted inside the container so automation runtime bind mounts resolve for the Docker daemon.
+The `testing-worker` service in `dashboard/docker-compose.prod.yml` runs live Test Runs (ADR 0183). It uses the prepared `testing-runner` image, published by the manual **Container Images** workflow (`testing-runner`), and it receives only the variables listed in the [dashboard README](https://github.com/YoungMahesh/software-factory/blob/main/dashboard/README.md#testing-worker). The service is opt-in and starts only with `docker compose --profile testing up -d testing-worker`, so a deployment without its variables is unaffected. `FACTORY_TESTING_HOST_STATE_DIR` defaults to `/var/lib/factory-testing`; the same absolute path is mounted inside the container so automation runtime bind mounts resolve for the Docker daemon.
 
 - **Docker access is root-equivalent.** The socket is mounted only into `testing-worker`, never into the Factory Backend or the dashboard.
 - **Reports** live in `.data/testing-reports` beside `factory.db`. Back them up with the data directory when they must survive a restore; `factory.db` backups do not include them.
