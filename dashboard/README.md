@@ -117,6 +117,40 @@ Tick issues to select them; the selection survives **Load more** and **Refresh**
 
 The template lives in **Factory Settings → Prompts → Work on Issues**, shared by every operator and every repository. `{{issues}}` becomes one `- #N Title — URL` line per issue (appended at the end when the placeholder is missing); issue bodies are left for the agent to read with `gh`. The default asks the agent to handle the issues in order, one commit each, skip unclear ones with a reason, and open one pull request with a `Closes #N` line per finished issue. **Reset to default** restores it, and an empty template cannot be saved. See [ADR 0123](../docs/adr/0123-scratchpad-issue-selection-and-work-on-issues-template.md).
 
+## Testing
+
+The **Testing** page runs a recorded live end-to-end suite of a factory component and keeps each report until an operator deletes it (ADR 0183). Version 1 offers one suite: **Automations · Live Issues**, the same journey as `pnpm --dir dashboard/apps/web verify:automation-e2e`.
+
+**The suite is live.** It uses the dedicated GitHub fixture repository, a verified OpenCode Go sign-in and model quota. The page says so beside the **Test** action. Fixture creation and reset stay explicit setup steps; a Test never resets the fixture.
+
+Readiness is shown before **Test** is enabled. Each unmet prerequisite names its owner: a provider sign-in, the GitHub token for the fixture, the fixture repository in the Repository Catalog, a Testing Worker that has claimed recently, and its runner image identity. Missing prerequisites never stop the rest of the dashboard.
+
+A Test Run moves through `queued`, `running` and one terminal state: `passed`, `failed` (behaviour), `error` (infrastructure), `cancelled`, `timed_out` or `interrupted`. Only one Test Run is active at a time, and repeated clicks cannot start a second run. Navigating away or reloading never stops a run; the page restores progress from the server. **Cancel** is available while a run is queued or running.
+
+Each report keeps its stages, failures with their kind, the tested revision and images, fixture, Issue, pull request and comment links, delegated-child and reload evidence, cleanup outcome, `report.json`, `logs/harness.log`, screenshots and `video.mp4`. The video is the automated browser's viewport, recorded as H.264 MP4. A run cannot pass without its recording. A run whose browser never started says why no video exists.
+
+### Testing Worker
+
+The Testing Worker claims one queued run at a time and runs it in isolated state: a temporary SQLite database, synthetic dashboard login, private workspaces and free ports, with the real automation Docker/T3 runtime. It passes the live suite only the credentials that suite needs, and it never receives the factory login beyond what it uses to reach the backend. Temporary state is removed after the report is written, including after failures.
+
+| Variable | Purpose |
+| --- | --- |
+| `FACTORY_TESTING_BACKEND_URL` | Factory Backend base URL the worker polls. |
+| `WEB_UI_USERNAME` / `WEB_UI_PASSWORD` | Factory Backend Basic-Auth login. |
+| `FACTORY_TESTING_RUNNER_IMAGE` | Identity of the runner image, reported on every claim. |
+| `FACTORY_TESTING_STATE_DIR` | Temporary Test Run state. On Docker hosts it must be the same absolute path inside and outside the container. |
+| `FACTORY_TESTING_REPORTS_DIR` | Durable reports. Must be the Factory Backend's `testing-reports` directory (`<state directory>/testing-reports`). |
+| `GH_TOKEN` (or `GITHUB_TOKEN`), `GH_ORG_NAME`, `OPENCODE_GO_API_KEY` | Live suite credentials, passed only to the suite. |
+| `FACTORY_AUTOMATION_BASE_IMAGE` | Automation base image the suite runs (default `factory-automation-runtime:local`). |
+| `CHROME_PATH`, `FFMPEG_PATH` | Chromium and ffmpeg executables (defaults `chromium` and `ffmpeg`). |
+| `FACTORY_TESTING_POLL_SECONDS`, `FACTORY_TESTING_TIMEOUT_MINUTES`, `FACTORY_TESTING_WORKER_ID` | Poll interval (default 5), overall timeout (default 45, 1 to 180) and worker identity. |
+
+Run it by hand with `pnpm --dir dashboard/apps/web testing-worker` after setting the variables. A Local Factory starts it automatically when `ffmpeg`, Chromium and a reachable Docker daemon are present; otherwise the Testing page says which tool is missing.
+
+**Lifecycle, cancellation and interruption.** The worker renews its lease every 15 seconds. **Cancel** on a running run sets a flag the worker sees on its next heartbeat; the suite stops its services, writes a `cancelled` report and cleans up. If the worker dies or loses its lease, the Factory Backend marks the run `interrupted` after the lease expires and clears its active slot. Interrupted runs are never resumed automatically, so a restart cannot launch duplicate live work. If the suite cannot be confirmed stopped within 90 seconds, the worker keeps its state, reports an infrastructure failure and exits so the service restarts clean.
+
+**Reports.** Reports live in `FACTORY_TESTING_REPORTS_DIR/<run id>/` and in the `test_runs` table of `factory.db`. Deleting a report from the Testing page removes its rows and only its own directory. Backups of `factory.db` do not include the report files; back up `testing-reports` with the data directory if reports must survive a restore.
+
 ## Local Development
 
 The simplest way to run the Factory Dashboard is the **Local Factory**: `pnpm run dev` from the monorepo root starts the Factory Backend and this dashboard together, generates a login, and keeps state in `~/.software-factory/` (`FACTORY_DATA_DIR` overrides it). It needs no `.env` and no manual backend. See [Local development](../readme.md#local-development).

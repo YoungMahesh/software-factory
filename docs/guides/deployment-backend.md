@@ -124,6 +124,16 @@ The new Factory Backend schedules Quota Refresher runs in process. A still-runni
 
 Private image pulls use the worker snapshot's `GHCR_TOKEN` (or `GH_TOKEN` when no separate registry token is configured). The dashboard deploy transfers it in a protected temporary `.ghcr.env`, which the host deploy script loads and deletes before starting Compose. Registry credentials are excluded from the application containers' `.env`.
 
+## Testing worker and recovery
+
+The `testing-worker` service in `dashboard/docker-compose.prod.yml` runs live Test Runs (ADR 0183). It uses the prepared `testing-runner` image, published by the manual **Container Images** workflow (`testing-runner`), and it receives only the variables listed in the [dashboard README](https://github.com/YoungMahesh/software-factory/blob/main/dashboard/README.md#testing-worker). Set `FACTORY_TESTING_HOST_STATE_DIR` to an absolute host path; the same path is mounted inside the container so automation runtime bind mounts resolve for the Docker daemon.
+
+- **Docker access is root-equivalent.** The socket is mounted only into `testing-worker`, never into the Factory Backend or the dashboard.
+- **Reports** live in `.data/testing-reports` beside `factory.db`. Back them up with the data directory when they must survive a restore; `factory.db` backups do not include them.
+- **Interrupted runs.** After a worker restart or crash the Factory Backend marks an unfinished run `interrupted` once its lease expires. The run keeps its report, if one was written, and the Testing page offers deletion. Nothing resumes automatically.
+- **Stale state.** The worker removes each run's temporary state when the run ends. If the host restarts mid-run, delete the leftover directories under `FACTORY_TESTING_HOST_STATE_DIR` after confirming that no Test Run is `running`, and remove any `software-factory.automation-run` containers they left behind.
+- **Verification.** A fresh Factory Host deployment is verified by starting one Test Run from the Testing page and checking its report and video. A deployed run is operator-run because it spends live GitHub and model quota.
+
 ## Migration from the legacy Modal controller
 
 The retired `sandbox-deployment-backend` App stores JSON jobs in `factory-deployment-state-v1` and configuration snapshots in named Modal Secrets. This is migration input, not the steady-state runtime. A record's Secret name alone is insufficient to preserve its configuration.
