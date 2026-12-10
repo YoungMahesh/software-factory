@@ -1,4 +1,5 @@
-import type { TestRun, TestStage, TestStatus, TestingAction, TestingPrerequisite, TestingSuite } from "./types";
+import type { WritingModelOption } from "@dashboard/types";
+import type { TestRun, TestStage, TestStatus, TestingAction, TestingPrerequisite, TestingSelection, TestingSuite } from "./types";
 import { TestingApiError } from "./api";
 
 export function isActiveStatus(status: TestStatus): boolean { return status === "queued" || status === "running"; }
@@ -11,6 +12,33 @@ export function canStartSuite(suite: TestingSuite): boolean {
 }
 export function prerequisiteAction(prerequisite: TestingPrerequisite): TestingAction | null {
   return prerequisite.action ?? null;
+}
+function readyOpenCodeOptions(options: WritingModelOption[]): WritingModelOption[] {
+  return options.filter((option) => option.provider === "opencode" && option.issues_ready);
+}
+function initialThoughtLevel(option: WritingModelOption): string {
+  const levels = option.thought_levels ?? [];
+  if (option.default_thought_level && levels.some((level) => level.id === option.default_thought_level)) return option.default_thought_level;
+  if (levels.some((level) => level.id === "max")) return "max";
+  return levels[0]?.id ?? "";
+}
+export function defaultSelection(options: WritingModelOption[]): TestingSelection | null {
+  const ready = readyOpenCodeOptions(options);
+  const chosen = ready.find((option) => option.model === "opencode-go/deepseek-v4.1-flash" && option.thought_levels?.some((level) => level.id === "max"))
+    ?? ready.find((option) => option.is_default)
+    ?? ready[0];
+  return chosen ? { provider: chosen.provider, model: chosen.model, thought_level: chosen.model === "opencode-go/deepseek-v4.1-flash" && chosen.thought_levels?.some((level) => level.id === "max") ? "max" : initialThoughtLevel(chosen) } : null;
+}
+export function selectionForModel(options: WritingModelOption[], model: string): TestingSelection | null {
+  const option = readyOpenCodeOptions(options).find((item) => item.model === model);
+  return option ? { provider: option.provider, model: option.model, thought_level: initialThoughtLevel(option) } : null;
+}
+export function selectionLabel(selection: TestingSelection | null | undefined, options: WritingModelOption[] = []): string {
+  if (!selection) return "Default (DeepSeek V4.1 Flash, Max)";
+  const option = options.find((item) => item.provider === selection.provider && item.model === selection.model);
+  const model = option?.label ?? selection.model;
+  const level = option?.thought_levels?.find((item) => item.id === selection.thought_level)?.label ?? selection.thought_level;
+  return `${model}${level ? ` · ${level}` : ""}`;
 }
 /** The active run named by a 409 response, when the backend supplied it. */
 export function activeRunFromError(error: unknown): TestRun | null {

@@ -4,7 +4,7 @@ import {existsSync} from "node:fs";
 import {mkdir, rm, stat, writeFile, copyFile} from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
-import {CHECK_COMMAND, MODEL, REASONING, SIGN_IN} from "./config.mjs";
+import {CHECK_COMMAND, defaultSelection, SIGN_IN} from "./config.mjs";
 import {apiClient, ensureLogsDirectory, freePort, startBackend, startDashboard, startWorker, stopProcess, waitFor, waitForHttp} from "./factory.mjs";
 import {githubClient, independentVerification, issueBody} from "./github.mjs";
 import {evaluateEvidence} from "./evidence.mjs";
@@ -30,11 +30,12 @@ export function outcomeFor({timedOut, aborted, evidenceFailed}) {
 
 /** @param {{repoRoot: string, env?: NodeJS.ProcessEnv, options: any, reporter: any, signal?: AbortSignal, log?: (message: string) => void}} args */
 export async function runAutomationSuite({repoRoot, env = process.env, options, reporter, signal, log = () => {}}) {
+  const selection = options.selection || defaultSelection();
   const started = Date.now();
   const dataDir = path.resolve(options.dataDir || path.join(os.tmpdir(), `factory-automation-e2e-${process.pid}-${Date.now()}`));
   const reportDir = path.resolve(options.reportDir || path.join(dataDir, "report"));
   const stages = STAGE_IDS.map((id) => ({id, label: id.replaceAll("-", " "), status: "pending", started_at: null, finished_at: null, message: ""}));
-  const report = {outcome: "running", repo: options.repo, component: "automations", suite: "live-issues", started_at: now(), finished_at: null, duration_ms: null, revision: null, runtime: {mode: "next-dev", dashboard: "next dev"}, stages, failures: [], fixture: null, issue: null, review: null, implementation: null, independent_verification: null, reload: null, recording: {status: "not_recorded", reason: "browser has not started"}, artifacts: [], cleanup: {status: "partial", items: []}, service_logs: {status: "not_archived", reason: "may contain runtime output that can include staged Provider credentials"}};
+  const report = {outcome: "running", repo: options.repo, component: "automations", suite: "live-issues", started_at: now(), finished_at: null, duration_ms: null, revision: null, runtime: {mode: "next-dev", dashboard: "next dev"}, selection: {provider: "opencode", model: selection.model, thought_level: selection.thoughtLevel}, stages, failures: [], fixture: null, issue: null, review: null, implementation: null, independent_verification: null, reload: null, recording: {status: "not_recorded", reason: "browser has not started"}, artifacts: [], cleanup: {status: "partial", items: []}, service_logs: {status: "not_archived", reason: "may contain runtime output that can include staged Provider credentials"}};
   let stageIndex = -1;
   let failure = null;
   let timedOut = false;
@@ -78,7 +79,7 @@ export async function runAutomationSuite({repoRoot, env = process.env, options, 
     const rev = spawnSync("git", ["rev-parse", "HEAD"], {cwd: repoRoot, encoding: "utf8"}); report.revision = rev.status === 0 ? rev.stdout.trim() : (env.FACTORY_REVISION || null);
     const token = env.GH_TOKEN || env.GITHUB_TOKEN;
     if (!token) throw new Error("GH_TOKEN or GITHUB_TOKEN is required for the live fixture repository.");
-    if (!env.OPENCODE_GO_API_KEY) throw new Error("OPENCODE_GO_API_KEY is required for live OpenCode Go inference.");
+    if (!env.OPENCODE_GO_API_KEY) throw new Error("The OpenCode Go sign-in is not available to this run. The Factory Backend supplies it to the Testing Worker; the CLI needs OPENCODE_GO_API_KEY.");
     if (!existsSync(path.join(repoRoot, ".venv", "bin", "python"))) throw new Error("The Python environment is missing. Run `pnpm run dev` once from the repository root.");
     if (!existsSync(path.join(repoRoot, "dashboard/apps/web/node_modules/next"))) throw new Error("Dashboard dependencies are missing. Run `pnpm install` from the repository root.");
     const baseImage = env.FACTORY_AUTOMATION_BASE_IMAGE || "factory-automation-runtime:local";
@@ -102,8 +103,8 @@ export async function runAutomationSuite({repoRoot, env = process.env, options, 
     backend = startBackend({repoRoot, port: backendPort, dataDir, env, auth, logsDir}); processes.push(backend); await waitForHttp(`${backendUrl}/health`, {timeoutMs: 180_000, watch: processes}); const api = apiClient(backendUrl, auth);
     const openCode = await api.post("/api/opencode-admin/check"); if (openCode?.sign_in?.status !== "signed_in") throw new Error(`OpenCode Go is not signed in (${openCode?.sign_in?.status || "unknown"}).`);
     const catalog = await api.post("/api/github/repos/refresh"); if (!(catalog.repos || []).some((row) => row.full_name?.toLowerCase() === options.repo.toLowerCase())) throw new Error(`${options.repo} is not in the Repository Catalog for ${catalog.org}.`);
-    const selection = {provider: "opencode", sign_in_id: SIGN_IN, model: MODEL, options: {variant: REASONING}};
-    await api.put("/api/automation-repository-settings", {repo: options.repo, branch: "main", dockerfile: "", required_tools: [{name: "python", command: ["python", "--version"], expected: "Python"}], required_checks: [CHECK_COMMAND], deadline_minutes: Math.max(30, options.timeoutMinutes), models: [selection], orchestrator: selection, subagent: selection});
+    const modelSelection = {provider: "opencode", sign_in_id: SIGN_IN, model: selection.model, options: {variant: selection.thoughtLevel}};
+    await api.put("/api/automation-repository-settings", {repo: options.repo, branch: "main", dockerfile: "", required_tools: [{name: "python", command: ["python", "--version"], expected: "Python"}], required_checks: [CHECK_COMMAND], deadline_minutes: Math.max(30, options.timeoutMinutes), models: [modelSelection], orchestrator: modelSelection, subagent: modelSelection});
     await api.post("/api/automation-repository-settings/check", {repo: options.repo}); worker = startWorker({repoRoot, dataDir, env, auth, logsDir}); processes.push(worker); await finish("start-services", "passed", "Backend and worker started");
     await begin("runtime-ready", "Waiting for repository runtime preflight");
     const ready = await waitFor(async () => { const current = await api.get(`/api/automation-repository-settings?repo=${encodeURIComponent(options.repo)}`); return current?.settings?.readiness?.ready ? current : null; }, "the repository runtime to build and pass preflight", {timeoutMs: 15 * 60_000, intervalMs: 2_000, watch: processes});
@@ -111,7 +112,7 @@ export async function runAutomationSuite({repoRoot, env = process.env, options, 
     await begin("local-factory-ready", "Starting dashboard");
     const dashboardPort = options.dashboardPort || await freePort(); const dashboardUrl = `http://127.0.0.1:${dashboardPort}`; dashboard = startDashboard({repoRoot, port: dashboardPort, backendPort, dataDir, env, auth, logsDir}); processes.push(dashboard); await waitForHttp(`${dashboardUrl}/api/health`, {timeoutMs: 240_000, watch: processes}); await finish("local-factory-ready", "passed", dashboardUrl);
     await begin("browser-journey", "Running Issues journey");
-    const journey = await runJourney({baseUrl: dashboardUrl, auth, repo: options.repo, issueNumber, issueTitle, browserPath: options.browser, screenshotsDir, timeoutMs: options.timeoutMinutes * 60_000, api, log: (m) => { void say(m); }, onBrowser: async (session) => { recording = await startScreencastRecording({session, outputPath: path.join(reportDir, "video.mp4"), ffmpegPath: options.ffmpeg || "ffmpeg", log}); }});
+    const journey = await runJourney({baseUrl: dashboardUrl, auth, repo: options.repo, issueNumber, issueTitle, browserPath: options.browser, screenshotsDir, timeoutMs: options.timeoutMinutes * 60_000, api, selection, log: (m) => { void say(m); }, onBrowser: async (session) => { recording = await startScreencastRecording({session, outputPath: path.join(reportDir, "video.mp4"), ffmpegPath: options.ffmpeg || "ffmpeg", log}); }});
     report.review = {model: journey.session.model, recommendation: journey.session.findings?.recommendation, rounds: journey.session.rounds?.length ?? 0, browser_selection: journey.reviewSelection};
     implementation = journey.implementation; report.implementation = {id: implementation.id, status: implementation.status, orchestrator: implementation.orchestrator, subagent: implementation.subagent, branch: implementation.branch, pr_url: implementation.pr_url, pr_number: prNumber(implementation.pr_url), comment_url: implementation.comment_url, verification: implementation.verification, browser_selection: journey.implementationSelection, subagent_threads: (implementation.orchestration?.subtasks || []).filter((x) => x.status === "done").map((x) => ({thread_id: x.thread_id, provider: x.provider, model: x.model}))};
     await finish("browser-journey", "passed", "Issue review and implementation journey completed");
@@ -120,7 +121,7 @@ export async function runAutomationSuite({repoRoot, env = process.env, options, 
     await begin("subagent-evidence", "Reading delegated-child evidence"); const selections = await readSubagentSelections({repoRoot, dataDir, runId: implementation.id}); report.implementation.t3_child_selections = selections.map((x) => ({providerInstanceId: x.providerInstanceId, modelSelection: x.modelSelection})); await finish("subagent-evidence", "passed", `${selections.length} child records`);
     await begin("publication-evidence", "Reading GitHub publication"); const comments = await github.listComments(options.repo, issueNumber); const pulls = await github.listOpenPulls(options.repo); const pull = await github.getPull(options.repo, prNumber(implementation.pr_url)); const files = await github.getPullFiles(options.repo, prNumber(implementation.pr_url)); await finish("publication-evidence", "passed", "Issue comment and pull request read");
     await begin("independent-check", "Verifying fixture and pull request contents"); const independent = await independentVerification(github, options.repo, pull.head.ref); report.independent_verification = {command: independent.command, base_exit: independent.baseExit, head_exit: independent.headExit}; const mainAfter = (await github.getRef(options.repo))?.object?.sha; report.fixture.main_after = mainAfter; await finish("independent-check", "passed", "Independent check completed");
-    await begin("reload-evidence", "Evaluating browser and publication evidence"); report.reload = journey.reload; const evidence = evaluateEvidence({repo: options.repo, issueNumber, mainShaBefore, mainShaAfter: mainAfter, session: journey.session, run: implementation, pullRequests: pulls, pullRequest: pull, pullRequestFiles: files, comments, subagentSelections: selections, independent, reload: journey.reload, requiredCheck: CHECK_COMMAND});
+    await begin("reload-evidence", "Evaluating browser and publication evidence"); report.reload = journey.reload; const evidence = evaluateEvidence({repo: options.repo, issueNumber, mainShaBefore, mainShaAfter: mainAfter, session: journey.session, run: implementation, pullRequests: pulls, pullRequest: pull, pullRequestFiles: files, comments, subagentSelections: selections, independent, reload: journey.reload, requiredCheck: CHECK_COMMAND}, selection);
     appendEvidenceFailures(report, evidence.failures, report.recording);
     await finish("reload-evidence", report.failures.length ? "failed" : "passed", report.failures.map((x) => x.reason).join("; ") || "All evidence criteria passed");
     for (const file of journey.screenshots) { const name = path.basename(file) === "issue-mobile.png" ? "screenshots/mobile.png" : (path.basename(file).includes("refreshed") ? "screenshots/desktop.png" : null); if (name) { const target = path.join(reportDir, name); await mkdir(path.dirname(target), {recursive: true}); await copyFile(file, target); await artifact(name, target); } }

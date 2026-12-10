@@ -5,8 +5,9 @@ import Image from "next/image";
 import { useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
 import { ConfirmDialog, type ConfirmOptions } from "@/components/confirm-dialog";
-import { deleteRun, getRun } from "@/lib/dashboard/testing/api";
-import { durationForRun, formatDuration, isActiveStatus, outcomeLabel, stageRows } from "@/lib/dashboard/testing/view-model";
+import { deleteRun, getRun, getWritingModelOptions } from "@/lib/dashboard/testing/api";
+import { durationForRun, formatDuration, isActiveStatus, outcomeLabel, selectionLabel, stageRows } from "@/lib/dashboard/testing/view-model";
+import type { WritingModelOption } from "@dashboard/types";
 import type { TestRun } from "@/lib/dashboard/testing/types";
 
 const button = "rounded-lg border border-hairline px-3 py-2 text-sm font-medium focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary";
@@ -19,10 +20,11 @@ function External({ href, children }: { href?: unknown; children: string }) { re
 export default function TestingRunDetail({ id }: { id: string }) {
   const router = useRouter();
   const [run, setRun] = useState<TestRun | null>(null);
+  const [writingOptions, setWritingOptions] = useState<WritingModelOption[]>([]);
   const [error, setError] = useState("");
   const [deleting, setDeleting] = useState(false);
   const [confirm, setConfirm] = useState<ConfirmOptions | null>(null);
-  useEffect(() => { let mounted = true; let timer: ReturnType<typeof setTimeout> | undefined; const load = async () => { try { const next = await getRun(id); if (!mounted) return; setRun(next); setError(""); if (isActiveStatus(next.status)) timer = setTimeout(load, 3000); } catch (e) { if (mounted) setError(e instanceof Error ? e.message : String(e)); } }; void load(); return () => { mounted = false; if (timer) clearTimeout(timer); }; }, [id]);
+  useEffect(() => { let mounted = true; let timer: ReturnType<typeof setTimeout> | undefined; void getWritingModelOptions().then((options) => { if (mounted) setWritingOptions(options); }).catch(() => undefined); const load = async () => { try { const next = await getRun(id); if (!mounted) return; setRun(next); setError(""); if (isActiveStatus(next.status)) timer = setTimeout(load, 3000); } catch (e) { if (mounted) setError(e instanceof Error ? e.message : String(e)); } }; void load(); return () => { mounted = false; if (timer) clearTimeout(timer); }; }, [id]);
   async function remove() { setDeleting(true); try { await deleteRun(id); router.push("/testing"); } catch (e) { setError(e instanceof Error ? e.message : String(e)); setDeleting(false); setConfirm(null); } }
   if (!run) return <main className="mx-auto max-w-6xl space-y-4 px-4 py-5 sm:px-6"><Link href="/testing" className="underline">Back to Testing</Link><p role={error ? "alert" : "status"}>{error || "Loading test report…"}</p></main>;
   const report = run.report;
@@ -39,7 +41,7 @@ export default function TestingRunDetail({ id }: { id: string }) {
   return <main className="mx-auto w-full max-w-6xl space-y-5 px-4 py-5 sm:px-6">
     <header className="flex flex-wrap items-start justify-between gap-3"><div><Link href="/testing" className="text-sm underline">← Testing</Link><h1 className="mt-2 text-2xl font-bold">{run.suite} report</h1><p className="text-sm text-muted">{outcomeLabel(run.status, report?.failures?.map((failure) => failure.kind))} · {run.id}</p></div>{!isActiveStatus(run.status) && <button className={button} disabled={deleting} onClick={() => setConfirm({ title: "Delete test report?", message: "This deletes the run history and its own saved artifacts.", confirmLabel: "Delete report", destructive: true })}>Delete</button>}</header>
     {error && <p role="alert" className="break-words text-sm text-error">{error}</p>}
-    <section className="rounded-xl border border-hairline bg-surface-soft p-4"><h2 className="mb-3 text-lg font-semibold">Run details</h2><dl className="grid min-w-0 gap-3 sm:grid-cols-2 lg:grid-cols-3"><Definition title="Started" value={date(report?.started_at ?? run.started_at ?? run.created_at)} /><Definition title="Finished" value={date(report?.finished_at ?? run.finished_at)} /><Definition title="Duration" value={durationForRun(run)} /><Definition title="Revision" value={report?.revision} /><Definition title="Runtime mode" value={runtime.mode} /><Definition title="Automation base image" value={runtime.automation_base_image_id} /><Definition title="Testing runner image" value={runtime.testing_runner_image_id} /></dl></section>
+    <section className="rounded-xl border border-hairline bg-surface-soft p-4"><h2 className="mb-3 text-lg font-semibold">Run details</h2><dl className="grid min-w-0 gap-3 sm:grid-cols-2 lg:grid-cols-3"><Definition title="Started" value={date(report?.started_at ?? run.started_at ?? run.created_at)} /><Definition title="Finished" value={date(report?.finished_at ?? run.finished_at)} /><Definition title="Duration" value={durationForRun(run)} /><Definition title="Model selection" value={selectionLabel(run.selection, writingOptions)} /><Definition title="Revision" value={report?.revision} /><Definition title="Runtime mode" value={runtime.mode} /><Definition title="Automation base image" value={runtime.automation_base_image_id} /><Definition title="Testing runner image" value={runtime.testing_runner_image_id} /></dl></section>
     <section className="space-y-3 rounded-xl border border-hairline bg-surface-soft p-4"><h2 className="text-lg font-semibold">Browser recording</h2>{has("video.mp4") ? <video className="w-full rounded-lg" controls preload="metadata" src={artifact(id, "video.mp4")} /> : <p className="text-sm">No video: {report?.recording?.status ?? "recording status unavailable"}{report?.recording?.reason ? ` — ${report.recording.reason}` : ""}</p>}
       <div className="grid min-w-0 gap-4 md:grid-cols-2">{(["screenshots/desktop.png", "screenshots/mobile.png"] as const).map((name) => has(name) && <figure key={name} className="min-w-0"><Image unoptimized width={1280} height={720} className="h-auto max-w-full rounded-lg border border-hairline" src={artifact(id, name)} alt={name.includes("desktop") ? "Desktop screenshot captured during the test run" : "Mobile screenshot captured during the test run"} /><figcaption className="mt-1 text-sm text-muted">{name}</figcaption></figure>)}</div>
     </section>

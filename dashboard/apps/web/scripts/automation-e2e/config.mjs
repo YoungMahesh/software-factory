@@ -9,6 +9,22 @@ export const CHECK_COMMAND = ["python", "-m", "unittest", "-q"];
 export const FIXTURE_BRANCH = "main";
 export const DEFAULT_TIMEOUT_MINUTES = 45;
 
+export function defaultSelection() {
+  return {model: MODEL, thoughtLevel: REASONING};
+}
+
+export function normalizeSelection(input) {
+  const model = input?.model;
+  const thoughtLevel = input?.thoughtLevel ?? input?.thought_level;
+  if (typeof model !== "string" || !model.trim() || !/^[\w.\/-]+$/.test(model)) {
+    throw new OptionError("Selection model must be a non-empty model id containing only letters, numbers, _, ., /, or -.");
+  }
+  if (typeof thoughtLevel !== "string" || !thoughtLevel.trim() || !/^[a-z]+$/.test(thoughtLevel)) {
+    throw new OptionError("Selection thoughtLevel must be a non-empty lowercase alphabetic id.");
+  }
+  return {model, thoughtLevel};
+}
+
 const REPO = /^[\w.-]+\/[\w.-]+$/;
 
 export class OptionError extends Error {}
@@ -38,6 +54,9 @@ export function parseOptions(argv, env = process.env) {
     resetFixture: false,
     backendPort: null,
     dashboardPort: null,
+    model: MODEL,
+    thoughtLevel: REASONING,
+    selection: defaultSelection(),
     help: false,
   };
   for (let index = 0; index < argv.length; index += 1) {
@@ -50,6 +69,8 @@ export function parseOptions(argv, env = process.env) {
     else if (flag === "--reset-fixture") options.resetFixture = true;
     else if (flag === "--browser") options.browser = valueAfter(argv, index++, flag);
     else if (flag === "--repo") options.repo = valueAfter(argv, index++, flag);
+    else if (flag === "--model") options.model = valueAfter(argv, index++, flag);
+    else if (flag === "--thought-level") options.thoughtLevel = valueAfter(argv, index++, flag);
     else if (flag === "--screenshots") options.screenshots = path.resolve(valueAfter(argv, index++, flag));
     else if (flag === "--data-dir") options.dataDir = path.resolve(valueAfter(argv, index++, flag));
     else if (flag === "--report-dir") options.reportDir = path.resolve(valueAfter(argv, index++, flag));
@@ -79,6 +100,7 @@ export function parseOptions(argv, env = process.env) {
     options.repo = `${org}/automation-e2e-fixture`;
   }
   if (!REPO.test(options.repo)) throw new OptionError("--repo must be owner/name");
+  options.selection = normalizeSelection({model: options.model, thoughtLevel: options.thoughtLevel});
   if (!options.dataDir) {
     options.dataDir = path.join(os.tmpdir(), `factory-automation-e2e-${process.pid}-${Date.now()}`);
   }
@@ -99,6 +121,8 @@ Options:
   --repo <owner/name>       Reusable fixture repository
                             (default: $GH_ORG_NAME/automation-e2e-fixture)
   --issue <number>          Reuse an open Issue instead of creating one
+  --model <id>              OpenCode model id (default: ${MODEL})
+  --thought-level <id>      Thought level (default: ${REASONING})
   --screenshots <dir>       Keep desktop/mobile screenshots
   --data-dir <dir>          Keep factory state at this path (default: temporary)
   --report-dir <dir>        Write the persistent test report and artifacts here

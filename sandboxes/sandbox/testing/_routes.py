@@ -1,7 +1,8 @@
 """Authenticated Test Run API."""
 from __future__ import annotations
 import re
-from typing import Any
+from typing import Any, Literal
+import os
 
 from fastapi import APIRouter, Depends, HTTPException
 from fastapi.responses import FileResponse, JSONResponse
@@ -19,10 +20,32 @@ class StrictModel(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
 
+DEFAULT_SELECTION = {"provider": "opencode", "model": "opencode-go/deepseek-v4.1-flash", "thought_level": "max"}
+
+
+class SelectionBody(StrictModel):
+    provider: Literal["opencode"] = "opencode"
+    model: str = Field(min_length=1, max_length=200)
+    thought_level: str = Field(min_length=1, max_length=32)
+
+
 class CreateBody(StrictModel):
     component: str
     suite: str
     client_request_id: str = Field(min_length=8, max_length=64, pattern=r"^[A-Za-z0-9_-]+$")
+    selection: SelectionBody | None = None
+
+
+def _validated_selection(factory, selection):
+    """The chosen model must be a ready OpenCode option of the writing-model catalog, at a level it offers."""
+    from sandbox.writing_model._catalog import writing_model_options
+    chosen = dict(selection or DEFAULT_SELECTION)
+    option = next((o for o in writing_model_options(os.environ, factory) if o.provider == "opencode" and o.model == chosen["model"]), None)
+    if option is None or not option.issues_ready:
+        raise HTTPException(422, f"Model {chosen['model']} is not a ready OpenCode option in the Writing Model catalog")
+    if chosen["thought_level"] not in {level.id for level in option.thought_levels}:
+        raise HTTPException(422, f"Thought level {chosen['thought_level']} is not offered for {chosen['model']}")
+    return chosen
 
 
 class ClaimBody(StrictModel):
@@ -79,7 +102,8 @@ def create_router(*, store=None, prerequisite_checks=None, artifact_store=None, 
         checks=[checker.check(key) for key in suite.prerequisites]
         unmet=[item for item in checks if item["status"]!="ready"]
         if unmet: raise HTTPException(412,{"missing":unmet})
-        result, disposition=run_store.create(body.component,body.suite,body.client_request_id)
+        selection=_validated_selection(factory, body.selection.model_dump() if body.selection else None)
+        result, disposition=run_store.create(body.component,body.suite,body.client_request_id,selection)
         if disposition=="conflict": raise HTTPException(409,{"active_run":result["conflict"]})
         return JSONResponse(result, status_code=200 if disposition=="existing" else 201)
 
@@ -114,7 +138,16 @@ def create_router(*, store=None, prerequisite_checks=None, artifact_store=None, 
     @router.post("/worker/claim")
     def claim(body: ClaimBody):
         run=run_store.claim(body.worker_id,body.lease_seconds,body.runner_image)
-        return run
+        if run is None:
+            return None
+        # The factory's saved OpenCode sign-in reaches only the claiming worker, for this lease. It is never stored on
+        # the run and never returned by the read routes.
+        secrets={}
+        if (run.get("selection") or {}).get("provider") == "opencode":
+            from sandbox.opencode import SignInService
+            key=SignInService(factory).export()
+            if key: secrets["OPENCODE_GO_API_KEY"]=key
+        return {**run, "runtime_secrets": secrets}
 
     @router.post("/runs/{run_id}/heartbeat")
     def heartbeat(run_id: str,body: HeartbeatBody):

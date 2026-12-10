@@ -3,10 +3,11 @@
 import Link from "next/link";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { ConfirmDialog, type ConfirmOptions } from "@/components/confirm-dialog";
-import { cancelRun, createRun, deleteRun, getComponents, getRun, getRuns } from "@/lib/dashboard/testing/api";
+import { cancelRun, createRun, deleteRun, getComponents, getRun, getRuns, getWritingModelOptions } from "@/lib/dashboard/testing/api";
 import {
   activeRunFromError,
   canStartSuite,
+  defaultSelection,
   durationForRun,
   isActiveStatus,
   missingPrerequisitesFromError,
@@ -14,8 +15,10 @@ import {
   prerequisiteAction,
   requestSettled,
   resolveStartRequestId,
+  selectionForModel,
 } from "@/lib/dashboard/testing/view-model";
-import type { TestRun, TestingComponent, TestingPrerequisite, TestingSuite } from "@/lib/dashboard/testing/types";
+import type { WritingModelOption } from "@dashboard/types";
+import type { TestRun, TestingComponent, TestingPrerequisite, TestingSelection, TestingSuite } from "@/lib/dashboard/testing/types";
 
 const card = "min-w-0 space-y-3 rounded-xl border border-hairline bg-surface-soft p-4";
 const button =
@@ -58,6 +61,8 @@ function PrerequisiteItem({ item }: { item: TestingPrerequisite }) {
 export default function TestingOverview() {
   const [components, setComponents] = useState<TestingComponent[]>([]);
   const [runs, setRuns] = useState<TestRun[]>([]);
+  const [writingOptions, setWritingOptions] = useState<WritingModelOption[]>([]);
+  const [selection, setSelection] = useState<TestingSelection | null>(null);
   const [error, setError] = useState("");
   const [pendingSuite, setPendingSuite] = useState<string | null>(null);
   const [busyRun, setBusyRun] = useState("");
@@ -78,6 +83,16 @@ export default function TestingOverview() {
         if (mounted) {
           setComponents(catalog);
           setRuns(history);
+        }
+      })
+      .catch((e: unknown) => {
+        if (mounted) setError(errorMessage(e));
+      });
+    void getWritingModelOptions()
+      .then((options) => {
+        if (mounted) {
+          setWritingOptions(options);
+          setSelection(defaultSelection(options));
         }
       })
       .catch((e: unknown) => {
@@ -125,7 +140,7 @@ export default function TestingOverview() {
     setPendingSuite(suite.id);
     setError("");
     try {
-      const run = await createRun({ component: component.id, suite: suite.id, client_request_id: requestId.current });
+      const run = await createRun({ component: component.id, suite: suite.id, client_request_id: requestId.current, ...(suite.live && selection ? { selection } : {}) });
       requestId.current = null;
       upsertRun(run);
       void refresh();
@@ -215,9 +230,12 @@ export default function TestingOverview() {
                       {component.label}: {suite.label}
                     </h2>
                     {suite.live && (
-                      <p className="inline-block rounded border border-warning/50 px-2 py-1 text-xs font-semibold">
-                        LIVE · uses the dedicated GitHub fixture repository and consumes GitHub and model quota.
-                      </p>
+                      <div className="flex min-w-0 flex-wrap items-center gap-2 text-xs">
+                        <p className="rounded border border-warning/50 px-2 py-1 font-semibold">
+                          LIVE · uses the dedicated GitHub fixture repository and consumes GitHub and model quota.
+                        </p>
+                        <p className="break-words text-muted">Uses the factory&apos;s saved OpenCode Go sign-in. Review and implementation both use this model.</p>
+                      </div>
                     )}
                   </div>
                   <button
@@ -229,6 +247,43 @@ export default function TestingOverview() {
                     {pendingSuite === suite.id ? "Starting…" : "Test"}
                   </button>
                 </div>
+                {suite.live && (
+                  <div className="grid min-w-0 grid-cols-1 gap-3 sm:grid-cols-2">
+                    <label className="block min-w-0 space-y-1.5">
+                      <span className="text-xs font-medium text-muted">Model</span>
+                      <select
+                        aria-label="Model"
+                        className="w-full min-w-0 rounded-lg border border-hairline bg-canvas px-3 py-2.5 text-base text-ink focus:border-primary focus:outline-none sm:text-sm"
+                        value={selection?.model ?? ""}
+                        disabled={!writingOptions.some((option) => option.provider === "opencode" && option.issues_ready)}
+                        onChange={(event) => setSelection(selectionForModel(writingOptions, event.target.value))}
+                      >
+                        {writingOptions.filter((option) => option.provider === "opencode" && option.issues_ready).map((option) => (
+                          <option key={option.id} value={option.model}>{option.label}</option>
+                        ))}
+                      </select>
+                    </label>
+                    <label className="block min-w-0 space-y-1.5">
+                      <span className="text-xs font-medium text-muted">Thinking Effort</span>
+                      <select
+                        aria-label="Thinking Effort"
+                        className="w-full min-w-0 rounded-lg border border-hairline bg-canvas px-3 py-2.5 text-base text-ink focus:border-primary focus:outline-none sm:text-sm disabled:opacity-60"
+                        value={selection?.thought_level ?? ""}
+                        disabled={!selection || !(writingOptions.find((option) => option.model === selection.model)?.thought_levels?.length)}
+                        onChange={(event) => setSelection((current) => current ? { ...current, thought_level: event.target.value } : current)}
+                      >
+                        {(writingOptions.find((option) => option.model === selection?.model)?.thought_levels ?? []).map((level) => (
+                          <option key={level.id} value={level.id}>{level.label}</option>
+                        ))}
+                      </select>
+                    </label>
+                    {!writingOptions.some((option) => option.provider === "opencode" && option.issues_ready) && (
+                      <p role="status" className="break-words text-sm text-muted sm:col-span-2">
+                        {writingOptions.find((option) => option.provider === "opencode")?.issues_detail || "No OpenCode model is ready for the live Issues suite."}
+                      </p>
+                    )}
+                  </div>
+                )}
                 {disabledReason && (
                   <p role="status" className="text-sm text-muted">
                     {disabledReason}

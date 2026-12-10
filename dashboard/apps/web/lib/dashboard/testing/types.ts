@@ -18,7 +18,9 @@ export interface TestRun {
   id: string; component: string; suite: string; status: TestStatus; stage?: string | null; stage_message?: string | null;
   stages: TestStage[]; report?: TestReport | null; artifacts: string[]; error?: string | null; created_at: string;
   started_at?: string | null; finished_at?: string | null; updated_at?: string | null; revision?: number;
+  selection?: TestingSelection | null;
 }
 export interface TestingComponentsResponse { components: TestingComponent[] }
 export interface TestingRunsResponse { runs: TestRun[] }
-export interface StartRunInput { component: string; suite: string; client_request_id: string }
+export interface TestingSelection { provider: string; model: string; thought_level: string }
+export interface StartRunInput { component: string; suite: string; client_request_id: string; selection?: TestingSelection }

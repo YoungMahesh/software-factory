@@ -57,10 +57,25 @@ describe("Testing Worker configuration", () => {
     expect(() => workerConfig({...baseEnv(), FACTORY_TESTING_TIMEOUT_MINUTES: "181"}, {repoRoot: "/x"})).toThrow(/between 1 and 180/);
   });
 
+  it("never inherits the OpenCode key from the host; only the claim supplies it", () => {
+    const suiteEnv = suiteEnvironment({...baseEnv(), OPENCODE_GO_API_KEY: "host-value-must-not-pass", GH_TOKEN: "synthetic"});
+    expect(suiteEnv).not.toHaveProperty("OPENCODE_GO_API_KEY");
+    expect(suiteEnv).toHaveProperty("GH_TOKEN", "synthetic");
+  });
+
+  it("passes the claim's run-scoped key and the chosen selection to the suite", async () => {
+    const {runEnvironment, suiteOptions} = await import("../scripts/test-run-worker/execute.mjs");
+    const claimed = {id: RUN_ID, selection: {provider: "opencode", model: "opencode-go/deepseek-v4.1-flash", thought_level: "high"}, runtime_secrets: {OPENCODE_GO_API_KEY: "claim-key"}};
+    expect(runEnvironment({env: {PATH: "/usr/bin"}, run: claimed})).toMatchObject({OPENCODE_GO_API_KEY: "claim-key"});
+    expect(runEnvironment({env: {PATH: "/usr/bin"}, run: {id: RUN_ID}})).not.toHaveProperty("OPENCODE_GO_API_KEY");
+    const options = suiteOptions({config: config(), run: claimed, env: {GH_ORG_NAME: "example"}});
+    expect(options.selection).toEqual({model: "opencode-go/deepseek-v4.1-flash", thoughtLevel: "high"});
+  });
+
   it("passes the suite only the allowlisted live credentials, never the factory login", () => {
-    const env = {...baseEnv(), GH_TOKEN: "synthetic-token", OPENCODE_GO_API_KEY: "synthetic-key", PATH: "/usr/bin", UNRELATED: "x"};
+    const env = {...baseEnv(), GH_TOKEN: "synthetic-token", PATH: "/usr/bin", UNRELATED: "x"};
     const suiteEnv = suiteEnvironment(env);
-    expect(suiteEnv).toMatchObject({GH_TOKEN: "synthetic-token", OPENCODE_GO_API_KEY: "synthetic-key", PATH: "/usr/bin"});
+    expect(suiteEnv).toMatchObject({GH_TOKEN: "synthetic-token", PATH: "/usr/bin"});
     expect(suiteEnv).not.toHaveProperty("WEB_UI_PASSWORD");
     expect(suiteEnv).not.toHaveProperty("FACTORY_TESTING_BACKEND_URL");
     expect(suiteEnv).not.toHaveProperty("UNRELATED");

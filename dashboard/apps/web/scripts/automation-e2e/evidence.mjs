@@ -1,17 +1,17 @@
 // Pass criteria for one live automation journey. Pure so the criteria can be tested.
-import {CHECK_COMMAND, MODEL, REASONING, SIGN_IN} from "./config.mjs";
+import {CHECK_COMMAND, defaultSelection, SIGN_IN} from "./config.mjs";
 
 function text(value) {
   return typeof value === "string" ? value.trim() : "";
 }
 
-function selectionIsExpected(selection) {
-  if (!selection || typeof selection !== "object") return false;
+function selectionIsExpected(value, expected) {
+  if (!value || typeof value !== "object") return false;
   return (
-    selection.provider === "opencode" &&
-    selection.sign_in_id === SIGN_IN &&
-    selection.model === MODEL &&
-    selection.options?.variant === REASONING
+    value.provider === "opencode" &&
+    value.sign_in_id === SIGN_IN &&
+    value.model === expected.model &&
+    value.options?.variant === expected.thoughtLevel
   );
 }
 
@@ -34,7 +34,7 @@ export function evaluateEvidence({
   independent,
   reload,
   requiredCheck = CHECK_COMMAND,
-}) {
+}, selection = defaultSelection()) {
   const failures = [];
   const require = (condition, message) => {
     if (!condition) failures.push(message);
@@ -50,8 +50,8 @@ export function evaluateEvidence({
   require(run?.status === "completed", `The implementation run is ${run?.status}, not completed`);
   require(run?.issue_authorized === true, "The implementation run is not marked as explicitly authorized");
   require(run?.source_session_id === session?.id, "The implementation run is not linked to the reviewed session");
-  require(selectionIsExpected(run?.orchestrator), "The orchestrator selection is not OpenCode Go · DeepSeek V4.1 Flash · max");
-  require(selectionIsExpected(run?.subagent), "The subagent selection is not OpenCode Go · DeepSeek V4.1 Flash · max");
+  require(selectionIsExpected(run?.orchestrator, selection), `The orchestrator selection is not ${selection.model} at ${selection.thoughtLevel}`);
+  require(selectionIsExpected(run?.subagent, selection), `The subagent selection is not ${selection.model} at ${selection.thoughtLevel}`);
 
   const checks = Array.isArray(run?.verification) ? run.verification : [];
   require(checks.length > 0, "The run recorded no required checks");
@@ -70,7 +70,7 @@ export function evaluateEvidence({
     (row) =>
       row.status === "done" &&
       row.provider === "opencode" &&
-      row.model === MODEL &&
+      row.model === selection.model &&
       text(row.thread_id),
   );
   require(completedChildren.length > 0, "No real T3 subagent completed with the selected model");
@@ -82,12 +82,12 @@ export function evaluateEvidence({
     (subagentSelections || []).some(
       (row) =>
         row.providerInstanceId === "opencode" &&
-        row.modelSelection?.model === MODEL &&
+        row.modelSelection?.model === selection.model &&
         (row.modelSelection?.options || []).some(
-          (option) => option.id === "variant" && option.value === REASONING,
+          (option) => option.id === "variant" && option.value === selection.thoughtLevel,
         ),
     ),
-    "A delegated T3 child did not record OpenCode Go · DeepSeek V4.1 Flash · max in T3 state",
+    `A delegated T3 child did not record ${selection.model} at ${selection.thoughtLevel} in T3 state`,
   );
 
   const branch = text(run?.branch);

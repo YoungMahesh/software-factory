@@ -121,7 +121,7 @@ The template lives in **Factory Settings → Prompts → Work on Issues**, share
 
 The **Testing** page runs a recorded live end-to-end suite of a factory component and keeps each report until an operator deletes it (ADR 0183). Version 1 offers one suite: **Automations · Live Issues**, the same journey as `pnpm --dir dashboard/apps/web verify:automation-e2e`.
 
-**The suite is live.** It uses the dedicated GitHub fixture repository, a verified OpenCode Go sign-in and model quota. The page says so beside the **Test** action. Fixture creation and reset stay explicit setup steps; a Test never resets the fixture.
+**The suite is live.** It uses the dedicated GitHub fixture repository, the factory's saved OpenCode Go sign-in and model quota. The page says so beside the **Test** action. The operator chooses the model with the same dropdown as the Writing Model; the default is OpenCode Go · DeepSeek V4.1 Flash at Max. The Testing Worker receives the saved sign-in only for the run it claims: it is never written to the run record, never returned by a read route, and never read from the host environment. Fixture creation and reset stay explicit setup steps; a Test never resets the fixture.
 
 Readiness is shown before **Test** is enabled. Each unmet prerequisite names its owner: a provider sign-in, the GitHub token for the fixture, the fixture repository in the Repository Catalog, a Testing Worker that has claimed recently, and its runner image identity. Missing prerequisites never stop the rest of the dashboard.
 
@@ -140,7 +140,7 @@ The Testing Worker claims one queued run at a time and runs it in isolated state
 | `FACTORY_TESTING_RUNNER_IMAGE` | Identity of the runner image, reported on every claim. |
 | `FACTORY_TESTING_STATE_DIR` | Temporary Test Run state. On Docker hosts it must be the same absolute path inside and outside the container. |
 | `FACTORY_TESTING_REPORTS_DIR` | Durable reports. Must be the Factory Backend's `testing-reports` directory (`<state directory>/testing-reports`). |
-| `GH_TOKEN` (or `GITHUB_TOKEN`), `GH_ORG_NAME`, `OPENCODE_GO_API_KEY` | Live suite credentials, passed only to the suite. |
+| `GH_TOKEN` (or `GITHUB_TOKEN`), `GH_ORG_NAME` | Live suite credentials for the fixture repository, passed only to the suite. |
 | `FACTORY_AUTOMATION_BASE_IMAGE` | Automation base image the suite runs (default `factory-automation-runtime:local`). |
 | `CHROME_PATH`, `FFMPEG_PATH` | Chromium and ffmpeg executables (defaults `chromium` and `ffmpeg`). |
 | `FACTORY_TESTING_POLL_SECONDS`, `FACTORY_TESTING_TIMEOUT_MINUTES`, `FACTORY_TESTING_WORKER_ID` | Poll interval (default 5), overall timeout (default 45, 1 to 180) and worker identity. |
