@@ -12,6 +12,7 @@ import {runJourney} from "./journey.mjs";
 import {readSubagentSelections} from "./t3-state.mjs";
 import {startScreencastRecording} from "./recording.mjs";
 
+const UNWIND_GRACE_MS = 90_000;
 const STAGE_IDS = ["prepare-fixture", "create-issue", "start-services", "runtime-ready", "local-factory-ready", "browser-journey", "subagent-evidence", "publication-evidence", "independent-check", "reload-evidence", "cleanup"];
 const now = () => new Date().toISOString();
 const prNumber = (url) => { const m = String(url || "").match(/\/pull\/(\d+)$/); if (!m) throw new Error(`No pull request number in ${url}`); return Number(m[1]); };
@@ -37,10 +38,13 @@ export async function runAutomationSuite({repoRoot, env = process.env, options, 
   let failure = null;
   let timedOut = false;
   let recording = null;
+  let unwound = true;
   let processes = [];
   let backend; let worker; let dashboard; let github; let issueNumber = options.issue; let issueUrl = null; let issueTitle = null; let implementation = null; let mainShaBefore = null;
   const logFile = path.join(reportDir, "logs", "harness.log");
-  const writeReport = async () => {
+  let finalized = false;
+  const writeReport = async (final = false) => {
+    if (finalized && !final) return;
     await mkdir(reportDir, {recursive: true, mode: 0o700});
     const file = path.join(reportDir, "report.json");
     let bytes = 0;
@@ -55,19 +59,20 @@ export async function runAutomationSuite({repoRoot, env = process.env, options, 
     report.artifacts.push({name: "report.json", bytes});
     await reporter.write(structuredClone(report));
     await reporter.artifact("report.json", file);
+    if (final) finalized = true;
   };
   const say = async (message) => { log(message); await mkdir(path.dirname(logFile), {recursive: true, mode: 0o700}); await writeFile(logFile, `[${now()}] ${message}\n`, {flag: "a"}); };
-  const begin = async (id, message = "") => { if (timedOut) throw failure; if (signal?.aborted) throw signal.reason || new Error("Run cancelled"); const row = stages.find((item) => item.id === id); row.status = "running"; row.started_at = now(); row.message = message; stageIndex = STAGE_IDS.indexOf(id); await reporter.stage(id, "running", message); await writeReport(); await say(`${id}: ${message}`); };
-  const finish = async (id, status, message = "") => { const row = stages.find((item) => item.id === id); row.status = status; row.finished_at = now(); row.message = message; await reporter.stage(id, status, message); await writeReport(); await say(`${id}: ${status}${message ? ` — ${message}` : ""}`); };
+  const begin = async (id, message = "") => { if (finalized) return; if (id !== "cleanup") { if (timedOut) throw failure; if (signal?.aborted) throw signal.reason || new Error("Run cancelled"); } const row = stages.find((item) => item.id === id); row.status = "running"; row.started_at = now(); row.message = message; stageIndex = STAGE_IDS.indexOf(id); await reporter.stage(id, "running", message); await writeReport(); await say(`${id}: ${message}`); };
+  const finish = async (id, status, message = "") => { if (finalized) return; const row = stages.find((item) => item.id === id); row.status = status; row.finished_at = now(); row.message = message; await reporter.stage(id, status, message); await writeReport(); await say(`${id}: ${status}${message ? ` — ${message}` : ""}`); };
   const addFailure = (stage, reason, kind) => report.failures.push({stage, reason, kind});
-  const artifact = async (name, source) => { await reporter.artifact(name, source); report.artifacts = report.artifacts.filter((a) => a.name !== name); report.artifacts.push({name, bytes: (await stat(source)).size}); await writeReport(); };
+  const artifact = async (name, source) => { if (finalized) return; await reporter.artifact(name, source); report.artifacts = report.artifacts.filter((a) => a.name !== name); report.artifacts.push({name, bytes: (await stat(source)).size}); await writeReport(); };
   let rejectInterrupt;
   const interruptPromise = new Promise((_, reject) => { rejectInterrupt = reject; });
   const onAbort = () => { failure = signal?.reason || new Error("Run cancelled"); rejectInterrupt(failure); };
   const timer = setTimeout(() => { timedOut = true; failure = new Error(`Suite exceeded ${options.timeoutMinutes} minutes`); rejectInterrupt(failure); }, options.timeoutMinutes * 60_000);
   signal?.addEventListener("abort", onAbort, {once: true});
   await writeReport();
-  try { await Promise.race([(async () => {
+  const inner = (async () => {
     if (signal?.aborted) throw signal.reason || new Error("Run cancelled");
     const rev = spawnSync("git", ["rev-parse", "HEAD"], {cwd: repoRoot, encoding: "utf8"}); report.revision = rev.status === 0 ? rev.stdout.trim() : null;
     const token = env.GH_TOKEN || env.GITHUB_TOKEN;
@@ -120,18 +125,38 @@ export async function runAutomationSuite({repoRoot, env = process.env, options, 
     for (const file of journey.screenshots) { const name = path.basename(file) === "issue-mobile.png" ? "screenshots/mobile.png" : (path.basename(file).includes("refreshed") ? "screenshots/desktop.png" : null); if (name) { const target = path.join(reportDir, name); await mkdir(path.dirname(target), {recursive: true}); await copyFile(file, target); await artifact(name, target); } }
     if (report.failures.length) { report.outcome = "failed"; throw new Error("Evidence assertions failed"); }
     report.outcome = "passed";
-  })(), interruptPromise]);
+  })();
+  inner.catch(() => {});
+  try {
+    await Promise.race([inner, interruptPromise]);
   } catch (error) {
     failure ||= error;
+    // A setup check that fails before the first stage starts is still attributed to that stage as a failure.
+    if (stageIndex < 0 && !signal?.aborted && !timedOut) {
+      stageIndex = 0;
+      stages[0].status = "running";
+      stages[0].started_at = now();
+    }
     const current = stages[stageIndex];
     if (current?.status === "running") await finish(current.id, "failed", error.message).catch(() => {});
     const reason = error.message || String(error);
     if (report.outcome !== "failed" && !report.failures.some((item) => item.reason === reason)) addFailure(current?.id || "prepare-fixture", reason, current?.id === "reload-evidence" ? "behavior" : "infrastructure");
     report.outcome = outcomeFor({timedOut, aborted: signal?.aborted, evidenceFailed: report.outcome === "failed"});
   } finally {
-    clearTimeout(timer); signal?.removeEventListener("abort", onAbort);
-    if (recording && !report.recording?.status?.match(/recorded|failed/)) report.recording = await recording.stop();
-    await stopProcess(dashboard).catch(() => {}); await stopProcess(worker).catch(() => {}); await stopProcess(backend).catch(() => {});
+    clearTimeout(timer);
+    signal?.removeEventListener("abort", onAbort);
+    // Stopping the services makes the in-flight waits fail fast; then wait, bounded, for the work to unwind.
+    await stopProcess(dashboard).catch(() => {});
+    await stopProcess(worker).catch(() => {});
+    await stopProcess(backend).catch(() => {});
+    unwound = await Promise.race([
+      inner.then(() => true, () => true),
+      new Promise((resolve) => setTimeout(() => resolve(false), UNWIND_GRACE_MS)),
+    ]);
+    if (!unwound) {
+      addFailure(stages[stageIndex]?.id || "prepare-fixture", `Suite work did not stop within ${UNWIND_GRACE_MS / 1000} seconds after its services were stopped`, "infrastructure");
+    }
+    if (recording) report.recording = await recording.stop();
     if (stageIndex < STAGE_IDS.indexOf("cleanup")) for (const row of stages.slice(stageIndex + 1, -1)) if (row.status === "pending") { row.status = "skipped"; row.finished_at = now(); row.message = "Stopped after an earlier failure"; await Promise.resolve(reporter.stage(row.id, "skipped", row.message)).catch(() => {}); }
     await begin("cleanup", "Stopping services and recording fixture cleanup").catch(() => {});
     if (report.outcome === "passed" && !options.keepArtifacts && github && issueNumber && implementation) {
@@ -140,13 +165,15 @@ export async function runAutomationSuite({repoRoot, env = process.env, options, 
       }
       report.cleanup.status = report.cleanup.items.every((x) => x.status === "completed") ? "completed" : "partial";
     } else { report.cleanup.status = "retained"; report.cleanup.items = [{name: "fixture", status: "retained", issue_url: issueUrl, pull_request_url: implementation?.pr_url || null}]; }
-    const keep = options.keepData || (report.outcome !== "passed" && options.keepData);
-    if (!keep) await rm(dataDir, {recursive: true, force: true, maxRetries: 3, retryDelay: 100}).catch(() => {});
+    // The CLI keeps failed state for inspection (as before); the worker opts out and always removes temp state.
+    // State is also kept when work might still be running, so nothing is deleted under a live process.
+    const keep = options.keepData || (unwound && options.retainStateOnFailure !== false && report.outcome !== "passed");
+    if (!keep && unwound) await rm(dataDir, {recursive: true, force: true, maxRetries: 3, retryDelay: 100}).catch(() => {});
     await finish("cleanup", report.cleanup.status === "completed" || report.cleanup.status === "retained" ? "passed" : "failed", report.cleanup.status).catch(() => {});
     report.finished_at = now(); report.duration_ms = Date.now() - started;
     report.artifacts = [];
     for (const name of ["video.mp4", "screenshots/desktop.png", "screenshots/mobile.png", "logs/harness.log"]) { const file = path.join(reportDir, name); try { report.artifacts.push({name, bytes: (await stat(file)).size}); } catch {} }
-    await writeReport().catch((err) => log(`Could not write final report: ${err.message}`));
+    await writeReport(true).catch((err) => log(`Could not write final report: ${err.message}`));
   }
-  return {outcome: report.outcome, report};
+  return {outcome: report.outcome, report, unwound};
 }

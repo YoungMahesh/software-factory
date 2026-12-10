@@ -55,7 +55,7 @@ PREREQUISITES = {
         {"label": "Testing runner image", "guidance": "Run the Testing Worker from the prepared testing runner image."},
     ),
 }
-COMPONENTS = (Component("automations", "Automations", (Suite("live-issues", "Live Issues", True, tuple(PREREQUISITES), ("prepare", "create_issue", "verify_issue", "cleanup"), ("video.mp4",)),)),)
+COMPONENTS = (Component("automations", "Automations", (Suite("live-issues", "Live Issues", True, tuple(PREREQUISITES), ("prepare-fixture", "create-issue", "start-services", "runtime-ready", "local-factory-ready", "browser-journey", "subagent-evidence", "publication-evidence", "independent-check", "reload-evidence"), ("video.mp4",)),)),)
 if set(COMPONENTS[0].suites[0].prerequisites) != set(PREREQUISITES):
     raise ValueError("Suite prerequisites must reference declared keys")
 
