@@ -50,8 +50,8 @@ export function evaluateEvidence({
   require(run?.status === "completed", `The implementation run is ${run?.status}, not completed`);
   require(run?.issue_authorized === true, "The implementation run is not marked as explicitly authorized");
   require(run?.source_session_id === session?.id, "The implementation run is not linked to the reviewed session");
-  require(selectionIsExpected(run?.orchestrator, selection), "The orchestrator selection is not OpenCode Go · DeepSeek V4.1 Flash · max");
-  require(selectionIsExpected(run?.subagent, selection), "The subagent selection is not OpenCode Go · DeepSeek V4.1 Flash · max");
+  require(selectionIsExpected(run?.orchestrator, selection), `The orchestrator selection is not ${selection.model} at ${selection.thoughtLevel}`);
+  require(selectionIsExpected(run?.subagent, selection), `The subagent selection is not ${selection.model} at ${selection.thoughtLevel}`);
 
   const checks = Array.isArray(run?.verification) ? run.verification : [];
   require(checks.length > 0, "The run recorded no required checks");
@@ -87,7 +87,7 @@ export function evaluateEvidence({
           (option) => option.id === "variant" && option.value === selection.thoughtLevel,
         ),
     ),
-    "A delegated T3 child did not record OpenCode Go · DeepSeek V4.1 Flash · max in T3 state",
+    `A delegated T3 child did not record ${selection.model} at ${selection.thoughtLevel} in T3 state`,
   );
 
   const branch = text(run?.branch);

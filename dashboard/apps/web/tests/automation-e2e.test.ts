@@ -139,7 +139,7 @@ describe("automation e2e pass criteria", () => {
     const value = clone();
     value.subagentSelections[0].modelSelection.options = [{id: "variant", value: "high"}];
     expect(evaluateEvidence(value).failures).toContain(
-      "A delegated T3 child did not record OpenCode Go · DeepSeek V4.1 Flash · max in T3 state",
+      "A delegated T3 child did not record opencode-go/deepseek-v4.1-flash at max in T3 state",
     );
   });
 
