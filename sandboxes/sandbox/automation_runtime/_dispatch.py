@@ -4,6 +4,25 @@ from ._outcome import RuntimeProtocolError
 from ._state import request_id
 
 
+def _stopped_reason(container) -> str | None:
+    """Why the container has stopped, or None while it runs or cannot be inspected."""
+    try:
+        inspected = container.command("inspect", "--format", "{{.State.Status}} {{.State.ExitCode}}", container.name, check=False)
+    except Exception:
+        return None
+    if inspected.returncode:
+        return None
+    status, _, code = (inspected.stdout or "").strip().partition(" ")
+    if status in {"", "created", "running", "restarting", "paused"}:
+        return None
+    try:
+        logs = container.command("logs", "--tail", "20", container.name, check=False)
+        tail = ((logs.stdout or "") + (logs.stderr or "")).strip()[-800:]
+    except Exception:
+        tail = ""
+    return f"the container {status} with exit code {code}" + (f": {tail}" if tail else "")
+
+
 def wait_t3_ready(container, check_fn, remaining_fn, sleep_fn) -> None:
     while True:
         check_fn()
@@ -11,6 +30,10 @@ def wait_t3_ready(container, check_fn, remaining_fn, sleep_fn) -> None:
             container.tool("orchestrator_capabilities")
             return
         except Exception:
+            # A container that has already stopped can never answer; fail now with its reason, not at the deadline.
+            stopped = _stopped_reason(container)
+            if stopped:
+                raise DockerError(f"The T3 runtime stopped before it became ready: {stopped}") from None
             if remaining_fn() <= 1:
                 raise DockerError("T3 runtime did not become ready before the run deadline") from None
             sleep_fn(min(1, remaining_fn()))
