@@ -1,3 +1,5 @@
+import {createServer} from "node:http";
+import type {AddressInfo} from "node:net";
 import {describe, expect, it} from "vitest";
 import {mkdtemp, readFile, rm} from "node:fs/promises";
 import os from "node:os";
@@ -84,5 +86,28 @@ describe("automation E2E suite outcomes", () => {
       expect(result.report.stages.every((stage: {status: string}) => stage.status !== "running")).toBe(true);
       await expect(readFile(path.join(roots.dataDir, "e2e-logs", "backend.log"), "utf8")).rejects.toThrow();
     });
+  });
+});
+
+describe("automation E2E dashboard warm-up", () => {
+  it("waits for a slow first compile and then accepts the run's login", async () => {
+    const {warmRoute} = await import("../scripts/automation-e2e/suite.mjs");
+    const seen: string[] = [];
+    const server = createServer((request, response) => {
+      seen.push(String(request.headers.authorization));
+      setTimeout(() => {
+        response.statusCode = request.headers.authorization === `Basic ${Buffer.from("runner:secret").toString("base64")}` ? 200 : 401;
+        response.end("ok");
+      }, 1500);
+    });
+    await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", () => resolve()));
+    const {port} = server.address() as AddressInfo;
+    try {
+      await expect(warmRoute(`http://127.0.0.1:${port}/automations`, {username: "runner", password: "secret"}, 10_000)).resolves.toBeUndefined();
+      await expect(warmRoute(`http://127.0.0.1:${port}/automations`, {username: "runner", password: "wrong"}, 10_000)).rejects.toThrow(/answered 401/);
+      expect(seen[0]).toBe(`Basic ${Buffer.from("runner:secret").toString("base64")}`);
+    } finally {
+      await new Promise<void>((resolve) => server.close(() => resolve()));
+    }
   });
 });
