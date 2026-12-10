@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
   canStartSuite,
+  defaultSelection,
   durationForRun,
   formatDuration,
   isActiveStatus,
@@ -8,9 +9,18 @@ import {
   pollDelayFor,
   prerequisiteAction,
   resolveStartRequestId,
+  selectionForModel,
+  selectionLabel,
   stageRows,
 } from "@/lib/dashboard/testing/view-model";
 import type { TestingPrerequisite, TestingSuite } from "@/lib/dashboard/testing/types";
+import type { WritingModelOption } from "@dashboard/types";
+
+const modelOption = (overrides: Partial<WritingModelOption> = {}): WritingModelOption => ({
+  id: "opencode-go/deepseek-v4.1-flash", provider: "opencode", model: "opencode-go/deepseek-v4.1-flash",
+  label: "OpenCode Go · DeepSeek V4.1 Flash 1017", is_default: false, thought_levels: [{ id: "max", label: "Max" }, { id: "high", label: "High" }],
+  default_thought_level: "high", issues_ready: true, issues_detail: "signed in", ...overrides,
+});
 
 const check = (status: TestingPrerequisite["status"]): TestingPrerequisite => ({ key: "testing_worker", status, detail: "worker status" });
 const suite = (can_start: boolean, prerequisites: TestingPrerequisite[] = [check("ready")]): TestingSuite => ({
@@ -22,6 +32,26 @@ const suite = (can_start: boolean, prerequisites: TestingPrerequisite[] = [check
 });
 
 describe("testing view model", () => {
+  it("prefers the ready DeepSeek Go model with Max, then the ready default, then the first ready OpenCode option", () => {
+    const deepseek = modelOption();
+    expect(defaultSelection([deepseek])).toEqual({ provider: "opencode", model: deepseek.model, thought_level: "max" });
+    const defaultOption = modelOption({ id: "go/other", model: "go/other", is_default: true });
+    const first = modelOption({ id: "go/first", model: "go/first" });
+    expect(defaultSelection([first, defaultOption])).toEqual({ provider: "opencode", model: "go/other", thought_level: "high" });
+    expect(defaultSelection([{ ...first, issues_ready: false }, { ...defaultOption, is_default: false }])).toEqual({ provider: "opencode", model: "go/other", thought_level: "high" });
+  });
+
+  it("resets thought level to the changed model's default", () => {
+    const other = modelOption({ id: "other", model: "other", default_thought_level: "high" });
+    expect(selectionForModel([other], "other")).toEqual({ provider: "opencode", model: "other", thought_level: "high" });
+  });
+
+  it("shows option and thought labels, with the legacy default label for null selection", () => {
+    const option = modelOption();
+    expect(selectionLabel({ provider: "opencode", model: option.model, thought_level: "max" }, [option])).toBe("OpenCode Go · DeepSeek V4.1 Flash 1017 · Max");
+    expect(selectionLabel(null)).toBe("Default (DeepSeek V4.1 Flash, Max)");
+  });
+
   it.each([
     ["passed", [], "Passed"],
     ["failed", [], "Failed (behaviour)"],

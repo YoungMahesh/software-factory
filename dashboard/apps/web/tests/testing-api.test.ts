@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { createRun, TestingApiError } from "@/lib/dashboard/testing/api";
+import { createRun, getWritingModelOptions, TestingApiError } from "@/lib/dashboard/testing/api";
 import { activeRunFromError, missingPrerequisitesFromError, requestSettled } from "@/lib/dashboard/testing/view-model";
 
 afterEach(() => vi.unstubAllGlobals());
@@ -10,7 +10,10 @@ const response = (status: number, body: unknown) => ({
   statusText: "Response",
   json: async () => body,
 });
-const input = { component: "automations", suite: "live-issues", client_request_id: "request-1" };
+const input = {
+  component: "automations", suite: "live-issues", client_request_id: "request-1",
+  selection: { provider: "opencode", model: "opencode-go/deepseek-v4.1-flash", thought_level: "max" },
+};
 
 describe("testing API createRun", () => {
   it("posts the contract body and returns the created run", async () => {
@@ -47,5 +50,15 @@ describe("testing API createRun", () => {
     const failure = await createRun(input).catch((error: unknown) => error);
     expect(failure).toMatchObject({ status: 0 });
     expect(requestSettled(failure)).toBe(false);
+  });
+});
+
+describe("testing API writing model options", () => {
+  it("reads and returns only the options list from Factory Settings", async () => {
+    const options = [{ provider: "opencode", model: "opencode-go/deepseek-v4.1-flash", label: "DeepSeek", issues_ready: true }];
+    const fetchMock = vi.fn().mockResolvedValue(response(200, { writing_model: "ignored", options }));
+    vi.stubGlobal("fetch", fetchMock);
+    await expect(getWritingModelOptions()).resolves.toEqual(options);
+    expect(fetchMock).toHaveBeenCalledWith("/api/settings", expect.objectContaining({ cache: "no-store" }));
   });
 });
