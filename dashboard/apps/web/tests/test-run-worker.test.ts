@@ -1,5 +1,5 @@
 import {afterEach, beforeEach, describe, expect, it} from "vitest";
-import {mkdir, mkdtemp, readFile, rm, stat, symlink, writeFile} from "node:fs/promises";
+import {mkdir, mkdtemp, rm, stat, symlink, writeFile} from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
 import {workerApi, WorkerApiError} from "../scripts/test-run-worker/api.mjs";
@@ -125,7 +125,8 @@ describe("Testing Worker artifacts", () => {
 });
 
 type Api = Parameters<typeof executeRun>[0]["api"];
-function fakeApi(overrides: Partial<Record<"heartbeat" | "finish", (...args: any[]) => Promise<any>>> = {}) {
+type Call = (id: string, body: unknown) => Promise<unknown>;
+function fakeApi(overrides: Partial<Record<"heartbeat" | "finish", Call>> = {}) {
   const calls: {heartbeat: unknown[]; finish: unknown[]} = {heartbeat: [], finish: []};
   const api = {
     heartbeat: overrides.heartbeat ?? (async (_id: string, body: unknown) => { calls.heartbeat.push(body); return {cancel_requested: false}; }),
@@ -137,15 +138,16 @@ function fakeApi(overrides: Partial<Record<"heartbeat" | "finish", (...args: any
 
 // A fake suite that writes its artifacts into the durable report directory it was given, as the real suite does.
 // The fake returns a partial report, as a test double may; the executor only reads outcome, unwound and failures.
-function fakeSuite(outcome: string, files: string[], {unwound = true, waitForAbort = false} = {}): any {
-  return async (args: any) => {
+type RunSuite = NonNullable<Parameters<typeof executeRun>[0]["runSuite"]>;
+function fakeSuite(outcome: string, files: string[], {unwound = true, waitForAbort = false} = {}): RunSuite {
+  return (async (args: unknown) => {
     const {options, signal} = args as {options: {reportDir: string}; signal: AbortSignal};
     await mkdir(options.reportDir, {recursive: true});
     for (const file of files) await writeFile(path.join(options.reportDir, file), "data");
     if (waitForAbort) await new Promise<void>((resolve) => signal.addEventListener("abort", () => resolve(), {once: true}));
     const finalOutcome = signal.aborted ? "cancelled" : outcome;
     return {outcome: finalOutcome, unwound, report: {outcome: finalOutcome, stages: [{id: "browser-journey", status: "passed"}], failures: []}};
-  };
+  }) as unknown as RunSuite;
 }
 
 describe("Testing Worker run execution", () => {
