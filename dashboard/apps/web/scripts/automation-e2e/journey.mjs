@@ -259,14 +259,22 @@ export async function runJourney({
         throw new JourneyError(`Review issue ended in ${session.state}: ${session.error || "no error detail"}`);
       }
       if (session.state !== "awaiting_answers") {
-        session = await waitFor(
-          async () => {
-            const current = await activeSession();
-            return current && (current.state === "ready" || current.state === "awaiting_answers" || REVIEW_TERMINAL.has(current.state)) ? current : null;
-          },
-          "the verification session to settle",
-          300_000,
-        );
+        // A reasoning review can outlast a fixed step budget, so the wait uses the run's remaining time. The last
+        // observed state is reported on timeout so the report says what the session was doing.
+        let lastState = session.state;
+        try {
+          session = await waitFor(
+            async () => {
+              const current = await activeSession();
+              if (current) lastState = current.state;
+              return current && (current.state === "ready" || current.state === "awaiting_answers" || REVIEW_TERMINAL.has(current.state)) ? current : null;
+            },
+            "the verification session to settle",
+            Math.max(1, remaining()),
+          );
+        } catch (error) {
+          throw new JourneyError(`${error.message}; the verification session was last ${lastState}`);
+        }
         continue;
       }
       const pending = session.rounds[session.rounds.length - 1];
