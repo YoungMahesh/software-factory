@@ -1,4 +1,4 @@
-"""The verified Factory Host connection saved in Factory Settings (ADR 0184).
+"""The verified Factory Host connection saved in Factory Settings (ADR 0185).
 
 One record holds the address, SSH user and port, the private key, and the public host keys the operator confirmed in
 the Dashboard. It is stored as a secret Host Configuration value, launched only into factory-repository sandboxes,

@@ -17,6 +17,14 @@ _HOST_ONLY_EXCLUDED_KEYS: frozenset[str] = frozenset(
         "FACTORY_STATE_DB_PATH",
         "FACTORY_STATE_DIR",
         "FACTORY_MAINTENANCE_TRACKING",
+        "FACTORY_INSTANCE_ROLE",
+        "FACTORY_STAGING_BACKGROUND_WORKERS",
+        "FACTORY_COMPOSE_FILE",
+        "FACTORY_COMPOSE_BUILD_FILE",
+        "FACTORY_ENABLE_TESTING_WORKER",
+        "STAGING_WEB_UI_USERNAME",
+        "STAGING_WEB_UI_PASSWORD",
+        "T3_HOST_STATE_DIR",
         "SANDBOX_CONTROL_PLANE_URL",
         "DASHBOARD_CONTAINER_NAME",
         "DASHBOARD_COMPOSE_PROJECT",
@@ -85,7 +93,7 @@ def build_sandbox_secrets(
             filtered.pop(key.launch_env, None)
     if target_repository_name != FACTORY_REPOSITORY_NAME:
         # The Factory Host connection belongs to the factory's own repository: a project or standalone
-        # sandbox never inherits host-administration credentials from a stale .env (ADR 0184).
+        # sandbox never inherits host-administration credentials from a stale .env (ADR 0185).
         for variable in _FACTORY_HOST_ONLY_KEYS:
             filtered.pop(variable, None)
     if host_config and os.environ.get("FACTORY_BACKEND_LOCAL") == "1":

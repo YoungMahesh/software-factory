@@ -24,7 +24,7 @@ async function request<T>(path: string, init: RequestInit, parse: (body: unknown
 }
 
 /**
- * Factory Settings → Connections → Factory Host (ADR 0184). The operator fetches the host's public key
+ * Factory Settings → Connections → Factory Host (ADR 0185). The operator fetches the host's public key
  * fingerprints without trusting them, compares one with the host, and only then verifies SSH and saves the
  * connection. A failed verification leaves the working connection untouched.
  */

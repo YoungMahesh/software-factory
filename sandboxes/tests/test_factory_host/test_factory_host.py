@@ -1,4 +1,4 @@
-"""The Factory Host connection: probe, verify, activate, scope, and delivery (ADR 0184)."""
+"""The Factory Host connection: probe, verify, activate, scope, and delivery (ADR 0185)."""
 
 import base64
 import json

@@ -175,7 +175,7 @@ REGISTRY = validate_registry(Registry((
     Key("resource_plane_admin_token", "Resource Plane admin token", type="resource-plane-token", secret=True, seed_env=("RESOURCE_PLANE_ADMIN_TOKEN",), launch_env="RESOURCE_PLANE_ADMIN_TOKEN", validate=connection_validators.admin_token, connection=True, launch_scope="factory-repository"),
     # An optional override; without one the Resource Plane is resources.<APPS_BASE_DOMAIN>, derived where it is used.
     Key("resource_plane_domain", "Resource Plane domain", type="resource-plane-domain", seed_env=("RESOURCE_PLANE_DOMAIN",), launch_env="RESOURCE_PLANE_DOMAIN", validate=validators.domain, derived=derived_resource_plane_domain, connection=True),
-    # The Factory Host connection (ADR 0184): one verified record holding host, user, port, private key, and pinned
+    # The Factory Host connection (ADR 0185): one verified record holding host, user, port, private key, and pinned
     # public keys. It has no generic field and is never imported from .env, because a complete, verified connection
     # includes key material that the environment only names by path.
     Key("factory_host_connection", "Factory Host connection", type="factory-host-connection", secret=True, hidden=True, managed=True, section="connections", launch_scope="factory-repository"),

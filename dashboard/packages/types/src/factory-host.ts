@@ -8,7 +8,7 @@ export const FactoryHostKeySchema = z.object({
 export type FactoryHostKey = z.infer<typeof FactoryHostKeySchema>;
 
 /**
- * The saved Factory Host connection (ADR 0184). It never carries the private key: only a masked hint when one is
+ * The saved Factory Host connection (ADR 0185). It never carries the private key: only a masked hint when one is
  * saved. `source` is `saved` for the Dashboard connection, `bootstrap` while the `.env` values are still in use.
  */
 export const FactoryHostViewSchema = z.object({

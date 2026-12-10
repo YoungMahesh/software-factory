@@ -1,4 +1,4 @@
-"""The Dashboard's Factory Host connection routes (ADR 0184): probe, verify, activate, and test."""
+"""The Dashboard's Factory Host connection routes (ADR 0185): probe, verify, activate, and test."""
 
 from typing import Any
 

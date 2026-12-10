@@ -150,7 +150,7 @@ def update_factory_host_connection(payload: ConnectionConfigRequest):
 
     Existing jobs keep their captured ``config_id``; jobs submitted later use the new active snapshot. This is how a
     connection activated in Factory Settings reaches deployment workers without making them depend on the Factory
-    Backend at execution time (ADR 0184).
+    Backend at execution time (ADR 0185).
     """
     from sandbox.bootstrap_config import deployment_values
     from sandbox.deployment_host._snapshots import SnapshotStore
