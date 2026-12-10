@@ -15,14 +15,23 @@ export function suiteOptions({config, run, env}) {
     ["--data-dir", path.join(stateDir, "data"), "--report-dir", runDirectory(config.reportsRoot, run.id), "--timeout-minutes", String(config.timeoutMinutes)],
     env,
   );
-  return {...options, ffmpeg: env.FFMPEG_PATH || "ffmpeg", keepData: false, keepArtifacts: false, retainStateOnFailure: false};
+  // The operator's chosen model and thought level (backend shape) become the suite's selection.
+  const selection = run.selection ? {model: run.selection.model, thoughtLevel: run.selection.thought_level} : undefined;
+  return {...options, ...(selection ? {selection} : {}), ffmpeg: env.FFMPEG_PATH || "ffmpeg", keepData: false, keepArtifacts: false, retainStateOnFailure: false};
+}
+
+/** The suite environment for one run: the allowlisted base plus the key the backend supplied for this claim only. */
+export function runEnvironment({env, run}) {
+  const key = run.runtime_secrets?.OPENCODE_GO_API_KEY;
+  return key ? {...env, OPENCODE_GO_API_KEY: key} : {...env};
 }
 
 /**
  * @returns {Promise<{outcome: string, unwound: boolean, finished: boolean}>}
  * finished is false when the lease was lost, so this worker must not report an outcome for the run.
  */
-export async function executeRun({run, config, api, env, repoRoot, shutdownSignal = undefined, log = () => {}, runSuite = defaultRunSuite, heartbeatSeconds = HEARTBEAT_SECONDS}) {
+export async function executeRun({run, config, api, env: baseEnv, repoRoot, shutdownSignal = undefined, log = () => {}, runSuite = defaultRunSuite, heartbeatSeconds = HEARTBEAT_SECONDS}) {
+  const env = runEnvironment({env: baseEnv, run});
   const controller = new AbortController();
   const stages = new Map();
   let current = {stage: null, message: ""};

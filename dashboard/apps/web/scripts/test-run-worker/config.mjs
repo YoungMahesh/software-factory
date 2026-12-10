@@ -18,7 +18,6 @@ const SUITE_ENVIRONMENT_NAMES = [
   "GITHUB_TOKEN",
   "GH_ORG_NAME",
   "GH_ORG",
-  "OPENCODE_GO_API_KEY",
   "FACTORY_AUTOMATION_BASE_IMAGE",
   "CHROME_PATH",
   "FFMPEG_PATH",
@@ -64,7 +63,10 @@ export function workerConfig(env, {repoRoot}) {
   };
 }
 
-/** Builds the only environment the live suite and its services inherit. Nothing else from the worker is passed. */
+/**
+ * Builds the environment the live suite and its services inherit. The OpenCode key is never read from here: the
+ * Factory Backend supplies it per claim (runtime_secrets), so it cannot be inherited from the host.
+ */
 export function suiteEnvironment(env) {
   const result = {};
   for (const name of SUITE_ENVIRONMENT_NAMES) {

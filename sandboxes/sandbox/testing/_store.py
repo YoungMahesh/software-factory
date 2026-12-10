@@ -28,7 +28,7 @@ class TestRunStore:
               status TEXT NOT NULL, active_slot INTEGER, client_request_id TEXT UNIQUE,
               cancel_requested INTEGER NOT NULL DEFAULT 0, worker_id TEXT,
               lease_expires_at REAL, stage TEXT, stage_message TEXT,
-              stages TEXT NOT NULL DEFAULT '[]', report TEXT, artifacts TEXT NOT NULL DEFAULT '[]',
+              stages TEXT NOT NULL DEFAULT '[]', report TEXT, artifacts TEXT NOT NULL DEFAULT '[]', selection TEXT,
               error TEXT, created_at TEXT NOT NULL, started_at TEXT, finished_at TEXT,
               updated_at TEXT NOT NULL, revision INTEGER NOT NULL DEFAULT 1);
             CREATE UNIQUE INDEX IF NOT EXISTS test_runs_active_slot ON test_runs(active_slot) WHERE active_slot IS NOT NULL;
@@ -41,7 +41,7 @@ class TestRunStore:
     def _view(row):
         if not row: return None
         result = dict(row)
-        for key in ("stages", "report", "artifacts"):
+        for key in ("stages", "report", "artifacts", "selection"):
             result[key] = json.loads(result[key]) if result[key] else None
         return result
 
@@ -49,7 +49,7 @@ class TestRunStore:
         stamp = now()
         conn.execute("UPDATE test_runs SET status='interrupted', active_slot=NULL, error=COALESCE(error,'Worker lease expired'), finished_at=?, updated_at=?, revision=revision+1 WHERE status='running' AND lease_expires_at < ?", (stamp, stamp, self.clock()))
 
-    def create(self, component, suite, request_id):
+    def create(self, component, suite, request_id, selection=None):
         with self.database.transaction() as conn:
             self._reconcile(conn)
             existing = conn.execute("SELECT * FROM test_runs WHERE client_request_id=?", (request_id,)).fetchone()
@@ -58,7 +58,7 @@ class TestRunStore:
             if active: return {"conflict": self._view(active)}, "conflict"
             run_id = "trun_" + secrets.token_hex(12)
             stamp = now()
-            conn.execute("INSERT INTO test_runs(id,component,suite,status,active_slot,client_request_id,created_at,updated_at) VALUES(?,?,?,'queued',1,?,?,?)", (run_id, component, suite, request_id, stamp, stamp))
+            conn.execute("INSERT INTO test_runs(id,component,suite,status,active_slot,client_request_id,selection,created_at,updated_at) VALUES(?,?,?,'queued',1,?,?,?,?)", (run_id, component, suite, request_id, json.dumps(selection) if selection else None, stamp, stamp))
             return self._view(conn.execute("SELECT * FROM test_runs WHERE id=?", (run_id,)).fetchone()), "created"
 
     def get(self, run_id):

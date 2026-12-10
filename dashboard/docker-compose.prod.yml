@@ -72,7 +72,6 @@ services:
       WEB_UI_PASSWORD: ${WEB_UI_PASSWORD:-}
       GH_TOKEN: ${GH_TOKEN:-}
       GH_ORG_NAME: ${GH_ORG_NAME:-}
-      OPENCODE_GO_API_KEY: ${OPENCODE_GO_API_KEY:-}
       FACTORY_REVISION: ${FACTORY_TESTING_REVISION:-unknown}
     volumes:
       # Reports are durable and shared with the Factory Backend; temporary state uses the same absolute path inside

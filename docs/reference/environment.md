@@ -154,7 +154,7 @@ The Testing Worker reads these variables; the full table with defaults is in the
 | `FACTORY_TESTING_RUNNER_IMAGE` | Yes | Runner image identity reported on claim. |
 | `FACTORY_TESTING_STATE_DIR` | Yes | Temporary Test Run state. |
 | `FACTORY_TESTING_REPORTS_DIR` | Yes | Durable reports; the backend's `testing-reports` directory. |
-| `GH_TOKEN` or `GITHUB_TOKEN`, `GH_ORG_NAME`, `OPENCODE_GO_API_KEY` | For a live run | Live suite credentials. |
+| `GH_TOKEN` or `GITHUB_TOKEN`, `GH_ORG_NAME` | For a live run | Live suite credentials for the fixture repository. The OpenCode Go key is the factory's saved sign-in, supplied per claim. |
 | `FACTORY_AUTOMATION_BASE_IMAGE`, `CHROME_PATH`, `FFMPEG_PATH` | No | Runtime image and tool paths. |
 | `FACTORY_TESTING_POLL_SECONDS`, `FACTORY_TESTING_TIMEOUT_MINUTES`, `FACTORY_TESTING_WORKER_ID`, `FACTORY_TESTING_REPO_ROOT` | No | Polling, timeout, identity and checkout location. |
 
