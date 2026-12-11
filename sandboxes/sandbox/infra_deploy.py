@@ -24,6 +24,7 @@ from sandbox._infra_helpers import (
     prepare_resource_plane_deploy_env,
 )
 from sandbox._remote_token import read_remote_admin_token
+from sandbox.factory_reservations._remote import run_reserved
 from sandbox.host_key import HostKeyError, explain_ssh_failure
 from sandbox.config import parse_env_file, resolve_factory_root, resolve_web_ui_credentials
 from sandbox.source_transfer import stream_source_archive
@@ -489,7 +490,7 @@ def main(argv: list[str] | None = None) -> int:
         deploy_kwargs["local_build"] = True
     if getattr(args, "commit", None):
         deploy_kwargs["commit"] = args.commit
-    return deploy_resource_plane(cfg, **deploy_kwargs)
+    return run_reserved("host", "Resource Plane deploy", lambda: deploy_resource_plane(cfg, **deploy_kwargs), config=cfg)
 
 
 if __name__ == "__main__":

@@ -11,6 +11,7 @@ from pydantic import BaseModel, Field
 from sandbox.dashboard_self_deploy import DashboardDeployRecord, DashboardDeployStatusResponse
 from sandbox.deployments._kinds import DEPLOY_KINDS
 from sandbox.docs_deploy import DocsDeployStatusResponse
+from sandbox.factory_reservations import ReservationConflict, ReservationLedger, deploy_kind_scope
 from sandbox.resources_deploy import ResourcesDeployStatusResponse
 from ._commits import (
     CommitComparisonResponse, CommitComparisons, CommitLookupNotConfigured, public_comparison,
@@ -84,6 +85,12 @@ def _enqueue(kind: str, payload: EnqueueRequest | None):
         raise HTTPException(503, "Deployment configuration has not been activated")
     if any(job.recovery_required for job in _store().list_jobs(kind) if job.status not in {"ready", "failed"}):
         raise HTTPException(409, "An interrupted deployment requires operator recovery")
+    scope = deploy_kind_scope(kind)
+    if scope is not None:
+        try:
+            ReservationLedger().check(scope=scope)
+        except ReservationConflict as exc:
+            raise HTTPException(409, str(exc)) from exc
     try:
         return _public_record(kind, _store().enqueue(kind, commit=commit))
     except (ValueError, RuntimeError) as exc:

@@ -16,6 +16,8 @@ from sandbox.apps._sqlite import resolve_state_paths
 from sandbox.age_passphrase import NotDecryptable, looks_encrypted
 from sandbox.apps._sqlite_io import is_encrypted_backup
 from sandbox.apps._store import FactoryStateStore
+from sandbox.factory_reservations import scope_for_factory_db
+from sandbox.factory_reservations._remote import run_reserved
 from sandbox.profiles import get_client_for_profile
 from sandbox.t3_usage import T3UsageStore
 
@@ -200,10 +202,21 @@ def _find_companion_usage_path(input_path: Path) -> Path | None:
     return None
 
 
+STATE_WRITE_COMMANDS = frozenset({"migrate", "import-decisions", "restore"})
+
+
 def main(argv: Sequence[str] | None = None) -> int:
     parser = build_parser()
     args = parser.parse_args(argv)
     db_path = _default_db_path(getattr(args, "db_path", None))
+    # Writing a Factory Host factory.db needs that factory's reservation (ADR 0188). A Local Factory database has none.
+    scope = scope_for_factory_db(db_path) if args.command in STATE_WRITE_COMMANDS else None
+    if scope is None:
+        return _run_command(args, parser, db_path)
+    return run_reserved(scope, f"Factory state {args.command}", lambda: _run_command(args, parser, db_path))
+
+
+def _run_command(args: argparse.Namespace, parser: argparse.ArgumentParser, db_path: Path) -> int:
     store = FactoryStateStore(db_path=db_path)
 
     if args.command == "import-decisions":

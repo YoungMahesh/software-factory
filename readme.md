@@ -138,7 +138,7 @@ In **Snapshots → Launch Sandbox**, the editable name starts with the recorded 
 
 ## Factory Backend
 
-Set shared `WEB_UI_USERNAME` and `WEB_UI_PASSWORD`, the Bootstrap Configuration, and `RESOURCE_PLANE_SSH_*` in root `.env`. Bootstrap **Deployment Backend** on the Factory Host from a clean, committed checkout with published GHCR images:
+Set shared `WEB_UI_USERNAME` and `WEB_UI_PASSWORD`, the Bootstrap Configuration, and `RESOURCE_PLANE_SSH_*` in root `.env`. Bootstrap **Deployment Backend** on the Factory Host from a clean, committed checkout with published GHCR images. On a fresh Factory Host this is the first step; the full order is in [Fresh Factory Host order](docs/guides/cli.md#fresh-factory-host-order):
 
 ```bash
 modal-sandbox infra deployment-backend bootstrap
@@ -213,6 +213,21 @@ modal-sandbox infra dashboard --staging --down
 ```
 
 The **Staging Factory** is a second, isolated Factory Backend, dashboard, and worker set on the same Factory Host. It has its own `factory.db`, state directories, Docker labels, and Caddy split route, so a candidate change can be exercised against the real host environment without touching the Live Factory at `https://<APPS_BASE_DOMAIN>`. Pass `--commit <sha>` to test prebuilt images, `--with-testing-worker` to include the dedicated Testing Worker, and `--down` to stop it. See [ADR 0184](docs/adr/0184-a-staging-factory-runs-beside-the-live-factory.md).
+
+Before changing a factory or the shared Factory Host, agents and operators reserve it. Guarded commands reserve for themselves, and a second holder is refused with the first holder's owner and purpose:
+
+```bash
+# Hold the Staging Factory for a verification session, then run commands under it
+modal-sandbox reservation acquire --scope staging --purpose "verify staging change"
+export FACTORY_RESERVATION_ID=<id> FACTORY_RESERVATION_TOKEN=<token>
+modal-sandbox infra dashboard --staging --local-build
+modal-sandbox reservation release
+
+# See what is held, including stale reservations that need an explicit takeover
+modal-sandbox reservation status
+```
+
+Live and Staging reservations can coexist; a Factory Host reservation (`--scope host`) conflicts with both. See [ADR 0188](docs/adr/0188-factory-reservations-serialize-live-staging-and-host-work.md) and the [CLI reference](docs/guides/cli.md#factory-reservations-modal-sandbox-reservation).
 
 `refresh-config` includes the confirmed Factory Host SSH pin from the local `known_hosts` copy or Central Config Store. Run `modal-sandbox host pin` first if it is missing; deployment jobs verify against that snapshot pin and fail without refreshing it if the host key changes. After a connection is activated under Settings → Connections → Factory Host, the Factory Backend updates the active snapshot automatically; `refresh-config` remains the explicit recovery path that reads `.env`.
 

@@ -10,6 +10,8 @@ import shlex
 import subprocess
 import sys
 
+from sandbox.factory_reservations import ReservationError
+from sandbox.factory_reservations._remote import report_refusal, reserve_scope
 from sandbox.infra_deploy import build_ssh_cmd, resolve_vps_ssh_config
 from sandbox.source_transfer import stream_source_archive
 from sandbox.deployments._ghcr import ensure_stack_images
@@ -17,6 +19,11 @@ from sandbox.config import parse_env_file, resolve_factory_root, resolve_web_ui_
 from sandbox.app_deploy._config import serialize_dotenv
 
 REMOTE_DIR = "/opt/deployment-backend"
+# Every host stack joins the external network dbhost-network, and compose does not create it. The backend install
+# runs first on a fresh host, so it creates the network when it is missing.
+NETWORK_PREFLIGHT = (
+    "docker network inspect dbhost-network >/dev/null 2>&1 || docker network create dbhost-network >/dev/null && "
+)
 
 
 def _registry_login(config, values):
@@ -95,8 +102,8 @@ def main(argv: list[str] | None = None) -> int:
         remote = (
             f"cd {shlex.quote(REMOTE_DIR)} && "
             "mkdir -p .data/state .data/snapshots && chmod 700 .data .data/state .data/snapshots && "
-            "docker network inspect dbhost-network >/dev/null && "
-            "umask 077 && cat > .env && chmod 600 .env && "
+            + NETWORK_PREFLIGHT
+            + "umask 077 && cat > .env && chmod 600 .env && "
         )
         if args.action == "upgrade":
             remote += ("docker compose --env-file .env -p deployment-backend -f compose.yml run --rm --no-deps "
@@ -110,9 +117,13 @@ def main(argv: list[str] | None = None) -> int:
             "docker compose --env-file .env -p deployment-backend -f compose.yml pull && "
             "docker compose --env-file .env -p deployment-backend -f compose.yml up -d --remove-orphans"
         )
-        subprocess.run(build_ssh_cmd(config, remote), input=initial_env.encode(), check=True)
+        # Every action of this command installs the stack that holds the ledger, so it may run before the ledger exists.
+        with reserve_scope("host", f"Deployment Backend {args.action}", config=config, allow_not_installed=True):
+            subprocess.run(build_ssh_cmd(config, remote), input=initial_env.encode(), check=True)
         print(f"Deployment Backend {args.action} finished at {REMOTE_DIR} using pinned images for {commit[:12]}.")
         return 0
+    except ReservationError as exc:
+        return report_refusal(exc)
     except (OSError, ValueError, RuntimeError, subprocess.CalledProcessError) as exc:
         print(f"Deployment Backend installation failed: {exc}", file=sys.stderr)
         return 1

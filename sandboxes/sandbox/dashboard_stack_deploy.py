@@ -29,6 +29,7 @@ from sandbox._dashboard_env import (
 from sandbox.app_deploy._caddy import remove_app_caddy_route
 from sandbox.app_deploy._config import serialize_dotenv
 from sandbox.deployments._ghcr import ghcr_registry_env
+from sandbox.caddy_deploy import caddy_preflight
 from sandbox.caddy_wildcard import (
     _write_remote_b64,
     resolve_apps_base_domain,
@@ -198,6 +199,11 @@ def deploy_vps_nextjs_stack(
     )
     root = factory_root or resolve_factory_root()
     env_map = dotenv if dotenv is not None else (parse_env_file(root / ".env") if (root / ".env").is_file() else {})
+
+    refusal = caddy_preflight(vps_config)
+    if refusal:
+        _emit(f"❌ {refusal}", err=True)
+        return 1
 
     try:
         resolved_base = resolve_apps_base_domain(None, dotenv=env_map)

@@ -40,6 +40,7 @@ def test_deploy_writes_the_pinned_image_and_wires_the_host_route():
         patch.dict(os.environ, {"APPS_BASE_DOMAIN": "apps.example"}),
         patch.object(t3_host_deploy, "check_ssh_connection", return_value=(True, "ok")),
         patch.object(t3_host_deploy, "check_remote_docker", return_value=(True, "ok")),
+        patch.object(t3_host_deploy, "caddy_preflight", return_value=None),
         patch.object(t3_host_deploy, "_sync_sources", return_value=True) as sync,
         patch.object(
             t3_host_deploy, "_write_remote_b64", return_value=(True, "ok")

@@ -14,6 +14,8 @@ from types import SimpleNamespace
 from sandbox.infra_deploy import build_ssh_cmd, resolve_vps_ssh_config
 from sandbox.config import parse_env_file, resolve_factory_root
 from sandbox.app_deploy._config import serialize_dotenv
+from sandbox.factory_reservations import deploy_kind_scope
+from sandbox.factory_reservations._remote import run_reserved
 from sandbox.host_key import HostKeyError, explain_ssh_failure
 from dotenv import dotenv_values
 
@@ -158,6 +160,16 @@ def _run(args: argparse.Namespace, remote_dir: str) -> int:
     return execute(command).returncode
 
 
+def _reservation_for(args: argparse.Namespace) -> tuple[str | None, str]:
+    """Restoring or importing replaces the Deployment Backend; recovery touches the factory its job deploys (ADR 0188)."""
+    if args.command in {"restore", "import"}:
+        return "host", f"Deployment Backend {args.command}"
+    if args.command == "recover":
+        scope = deploy_kind_scope(args.kind) if args.kind else "host"
+        return scope, f"Deployment recovery {args.kind} {args.job_id}"
+    return None, ""
+
+
 def main(argv: list[str] | None = None) -> int:
     args = _parser().parse_args(argv)
     try:
@@ -187,7 +199,8 @@ def main(argv: list[str] | None = None) -> int:
                                        key_path=ssh_key,
                                        private_key=env.get("RESOURCE_PLANE_SSH_PRIVATE_KEY"), dotenv=env)
         args.ssh_config = config
-        return _run(args, REMOTE_DIR)
+        scope, purpose = _reservation_for(args)
+        return run_reserved(scope, purpose, lambda: _run(args, REMOTE_DIR), config=config)
     except (HostKeyError, OSError, ValueError, subprocess.CalledProcessError) as exc:
         print(f"Deployment Backend command failed: {exc}", file=sys.stderr)
         return 1

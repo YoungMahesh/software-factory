@@ -35,6 +35,8 @@ from sandbox.caddy_wildcard import (
     resolve_wildcard_dashboard_upstream,
 )
 from sandbox.config import parse_env_file, resolve_factory_root
+from sandbox.factory_reservations import ReservationError
+from sandbox.factory_reservations._remote import report_refusal, reserve_scope, run_reserved
 from sandbox.host_ingress import apply_configuration, prepare_runtime
 from sandbox.infra_deploy import (
     VpsSshConfig,
@@ -98,6 +100,18 @@ def check_caddy_running(vps_config: VpsSshConfig, caddy_config: CaddyConfig | No
     if res.returncode == 0 and res.stdout.strip() == "running":
         return True, f"Caddy container '{cfg.container_name}' is running."
     return False, f"Caddy container '{cfg.container_name}' is not running or missing."
+
+
+CADDY_BOOTSTRAP_HINT = "Run 'modal-sandbox infra caddy --bootstrap --wildcard' first."
+
+
+def caddy_preflight(vps_config: VpsSshConfig, caddy_config: CaddyConfig | None = None) -> str | None:
+    """Returns why a stack that publishes its route through Host Ingress Proxy must not start, or None when Caddy runs.
+
+    Checked before the stack changes, so a refused deploy leaves no half-deployed stack behind.
+    """
+    running, msg = check_caddy_running(vps_config, caddy_config)
+    return None if running else f"{msg} {CADDY_BOOTSTRAP_HINT}"
 
 
 def check_ports_available(vps_config: VpsSshConfig, timeout: int = 15) -> tuple[bool, str]:
@@ -330,7 +344,12 @@ def main(argv: Sequence[str] | None = None) -> int:
     arg_list = list(sys.argv[1:] if argv is None else argv)
     if arg_list and arg_list[0] in ("backup", "restore"):
         from sandbox.caddy_store import run_caddy_store_subcommand
-        return run_caddy_store_subcommand(arg_list[0], arg_list[1:])
+        if arg_list[0] == "backup":
+            return run_caddy_store_subcommand(arg_list[0], arg_list[1:])
+        return run_reserved(
+            "host", "Host Ingress Proxy restore",
+            lambda: run_caddy_store_subcommand(arg_list[0], arg_list[1:]),
+        )
 
     args = build_caddy_parser().parse_args(arg_list)
     if args.email and not args.bootstrap:
@@ -388,15 +407,19 @@ def main(argv: Sequence[str] | None = None) -> int:
 
     target_desc = f"domain '{domain}'" if domain else ("wildcard" if setup_kwargs else "bootstrap only")
     print(f"🔒 Configuring Host Ingress Proxy (/opt/caddy) on {vps_config.user}@{vps_config.host} ({target_desc})...")
-    success, message = setup_reverse_proxy(
-        vps_config=vps_config,
-        domain=domain,
-        s3_domain=s3_domain,
-        bootstrap=args.bootstrap,
-        email=args.email,
-        caddy_config=caddy_cfg,
-        **setup_kwargs,
-    )
+    try:
+        with reserve_scope("host", "Host Ingress Proxy update", config=vps_config):
+            success, message = setup_reverse_proxy(
+                vps_config=vps_config,
+                domain=domain,
+                s3_domain=s3_domain,
+                bootstrap=args.bootstrap,
+                email=args.email,
+                caddy_config=caddy_cfg,
+                **setup_kwargs,
+            )
+    except ReservationError as exc:
+        return report_refusal(exc)
     if not success:
         print(f"❌ {message}", file=sys.stderr)
         return 1

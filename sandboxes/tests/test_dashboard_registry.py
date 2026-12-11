@@ -10,7 +10,8 @@ from sandbox.dashboard_deploy import deploy_dashboard
 from sandbox.infra_deploy import VpsSshConfig
 
 
-def test_dashboard_pull_uses_package_token_instead_of_api_token(tmp_path):
+@patch("sandbox.dashboard_stack_deploy.caddy_preflight", return_value=None)
+def test_dashboard_pull_uses_package_token_instead_of_api_token(_mock_caddy, tmp_path):
     root = Path(__file__).resolve().parents[2]
     dashboard = tmp_path / "dashboard"
     dashboard.mkdir()
