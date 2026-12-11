@@ -54,6 +54,12 @@ Resources Dashboard deployment preserves its `.env` and persistent data, verifie
 
 Deployment Backend and Deployment Dashboard upgrades use their own CLI commands. A normal job does not replace its own coordinator.
 
+### Factory reservations
+
+A `dashboard` job holds the **Live Factory** reservation, and a `resources` job holds the **Factory Host** reservation, while it runs ([ADR 0187](../adr/0187-factory-reservations-serialize-live-staging-and-host-work.md)). If an operator or agent session holds a conflicting reservation, submission returns `409` and names the holder. A job already in the queue waits until that reservation is released.
+
+A stale reservation, left by a crashed command or a lost session, blocks new work until it is taken over. Inspect it with `modal-sandbox reservation status`. After confirming the previous work has stopped, run `modal-sandbox reservation takeover <id> --purpose <text> --confirm-previous-work-stopped`. The ledger is `.data/state/factory-reservations.sqlite3`; it is separate from `deployment.sqlite3` and is not included in Deployment Backend backups. Until the Deployment Backend is installed there is no ledger. `infra deployment-backend bootstrap` creates it and runs with a warning, while other guarded commands are refused until it exists. Once it exists, an unreachable ledger stops them.
+
 ## Commit Comparison
 
 Deployment Dashboard compares each Deploy Kind's live commit — the **Live Dashboard Commit**, **Live Resources Commit**, and **Live Docs Commit** — with the **Latest Main Commit**. The API stores one saved result at `.data/state/commit-comparison.json`, written atomically and separate from the deployment SQLite database, so it is outside backup, export, and recovery guarantees and can be deleted safely. `GET /api/commits` returns it and never contacts GitHub. `POST /api/commits/refresh` takes the three live commits, calls GitHub's unauthenticated REST API for `${GH_ORG_NAME}/software-factory` (the head of `main` plus one compare call per Deploy Kind), and saves the result. It still accepts the older dashboard-only `live_commit` body and still returns that dashboard side at the top level for older dashboards. Overlapping refreshes share one lookup.

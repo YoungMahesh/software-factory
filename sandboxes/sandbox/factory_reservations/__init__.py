@@ -1,0 +1,43 @@
+"""Factory Reservations: one owner at a time for the Live Factory, the Staging Factory, or the Factory Host (ADR 0187).
+
+The scope table, ledger and command guard are imported here. Operator-machine transport (SSH to the Factory Host) is in
+`sandbox.factory_reservations._remote` and is imported where a deploy command needs it, so the operator that runs inside
+the Deployment Backend worker image stays light.
+"""
+
+from ._guard import BLOCKED_EXIT_STATUS, OWNER_ENV, RESERVATION_ID_ENV, RESERVATION_TOKEN_ENV, held, is_blocked
+from ._ledger import (
+    DEFAULT_TTL_SECONDS,
+    LEDGER_FILE,
+    ReservationConflict,
+    ReservationError,
+    ReservationLedger,
+    ReservationNotInstalled,
+    ReservationRefused,
+    ReservationUnavailable,
+    default_ledger_path,
+)
+from ._scopes import DEPLOY_KIND_SCOPES, SCOPES, covers, deploy_kind_scope, scope_for_factory_db
+
+__all__ = [
+    "BLOCKED_EXIT_STATUS",
+    "DEFAULT_TTL_SECONDS",
+    "DEPLOY_KIND_SCOPES",
+    "LEDGER_FILE",
+    "OWNER_ENV",
+    "RESERVATION_ID_ENV",
+    "RESERVATION_TOKEN_ENV",
+    "ReservationConflict",
+    "ReservationError",
+    "ReservationLedger",
+    "ReservationNotInstalled",
+    "ReservationRefused",
+    "ReservationUnavailable",
+    "SCOPES",
+    "covers",
+    "default_ledger_path",
+    "deploy_kind_scope",
+    "held",
+    "is_blocked",
+    "scope_for_factory_db",
+]

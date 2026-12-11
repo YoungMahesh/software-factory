@@ -598,6 +598,32 @@ modal-sandbox host migrate-staging-key --apply
 
 Keep the old Age key in Host Configuration throughout the rollback window. The migration has no rollback command; retiring the old key after that window is the operator's decision.
 
+## Factory Reservations (`modal-sandbox reservation`)
+
+A Factory Reservation holds the Live Factory, the Staging Factory, or the whole Factory Host while work changes it. The ledger lives in the Deployment Backend state volume on the Factory Host, so every operator machine and factory sandbox with Factory Host SSH access sees the same reservations. See [ADR 0187](../adr/0187-factory-reservations-serialize-live-staging-and-host-work.md).
+
+| Command | Purpose |
+| :--- | :--- |
+| `reservation status [--scope live\|staging\|host]` | List active and stale reservations with owner, purpose, and heartbeat age. Tokens are never shown. |
+| `reservation acquire --scope <scope> --purpose <text> [--owner <text>] [--ttl-minutes 30]` | Reserve a scope and print its id and token once. |
+| `reservation renew [<id>] [--ttl-minutes 30]` | Extend a session reservation's heartbeat. Reads `FACTORY_RESERVATION_ID` and `FACTORY_RESERVATION_TOKEN` when no id is given. |
+| `reservation release [<id>]` | End a session reservation when its work is finished. |
+| `reservation takeover <id> --purpose <text> --confirm-previous-work-stopped` | Replace a stale reservation after confirming its previous work has stopped. |
+
+Exit status 3 means another holder owns the scope; nothing ran. Exit status 1 means the Factory Host ledger did not answer, and the command did not run either. Exit status 2 is a usage error. A Factory Host where the Deployment Backend is not installed has no ledger yet. `infra deployment-backend bootstrap`, `deploy`, and `upgrade` create it and run with a warning. Every other guarded command is refused with exit status 1 until the backend is bootstrapped.
+
+The commands below reserve automatically for their own duration. A session reservation passed through `FACTORY_RESERVATION_ID` and `FACTORY_RESERVATION_TOKEN` is checked against the scope the command needs, so a staging session cannot run a live deploy.
+
+| Scope | Commands |
+| :--- | :--- |
+| `live` | `infra dashboard`; `state migrate`, `import-decisions`, and `restore` on the Live Factory database; Deployment Backend `dashboard` jobs; `deployment recover dashboard`. |
+| `staging` | `infra dashboard --staging` and `--staging --down`; `state` writes on the Staging database. |
+| `host` | `infra deploy`, `deployer`, `caddy` (including `caddy restore`), `deployment-backend`, and `t3-host`; `deployment restore` and `import`; Deployment Backend `resources` jobs; `deployment recover resources`. |
+
+Backups, status, logs, docs deployments, sandbox launches, and a Local Factory database take no reservation.
+
+Not yet guarded: Factory Backend web routes (settings import, Credentials Transfer apply, and host-ingress changes made from the dashboard), `deployment pause`, `resume`, and `refresh-config`. Dashboards do not yet show reservations.
+
 ## Resource Plane & VPS Infrastructure Deployment
 
 Running bare `modal-sandbox infra` prints help for its explicit subcommands (`deploy`, `dashboard`, `deployer`, `deployment-backend`, `t3-host`, and `caddy`). All `infra` subcommands read `RESOURCE_PLANE_SSH_HOST`, `RESOURCE_PLANE_SSH_USER`, `RESOURCE_PLANE_SSH_PORT`, and `RESOURCE_PLANE_SSH_KEY` from the root `.env` or environment and target canonical `/opt/*` VPS directories. By default, image-based deploys pull prebuilt `:sha-<commit>` GHCR images (building on demand via `.github/workflows/images.yml` when absent); pass `--local-build` to upload local sources and build Docker images directly on the VPS instead.

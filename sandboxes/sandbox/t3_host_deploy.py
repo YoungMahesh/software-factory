@@ -22,6 +22,7 @@ from sandbox.app_deploy._config import serialize_dotenv
 from sandbox.caddy_wildcard import _write_remote_b64, resolve_apps_base_domain
 from sandbox.config import parse_env_file, resolve_factory_root
 from sandbox.deployments._ghcr import resolve_or_build_stack_images
+from sandbox.factory_reservations._remote import run_reserved
 from sandbox.infra_deploy import (
     VpsSshConfig,
     build_ssh_cmd,
@@ -222,13 +223,18 @@ def main(argv: list[str] | None = None) -> int:
             key_path=args.key,
             dotenv=env,
         )
-        return deploy_t3_host(
-            config,
-            factory_root=root,
-            dotenv=dotenv,
-            base_domain=args.base_domain,
-            image=args.image,
-            commit=args.commit,
+        return run_reserved(
+            "host",
+            "Factory Host T3 Code Server deploy",
+            lambda: deploy_t3_host(
+                config,
+                factory_root=root,
+                dotenv=dotenv,
+                base_domain=args.base_domain,
+                image=args.image,
+                commit=args.commit,
+            ),
+            config=config,
         )
     except (ValueError, FileNotFoundError) as exc:
         _emit(f"❌ {exc}", err=True)

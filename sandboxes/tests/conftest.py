@@ -56,6 +56,23 @@ def pinned_factory_host(tmp_path_factory, monkeypatch):
 
 
 @pytest.fixture(autouse=True)
+def factory_reservation_ledger(tmp_path_factory, monkeypatch):
+    """Unit tests never reach the Factory Host reservation ledger. Each test gets a private local ledger (ADR 0187)."""
+    from sandbox.factory_reservations import LEDGER_FILE, ReservationLedger
+    from sandbox.factory_reservations import _cli, _remote
+
+    monkeypatch.delenv("FACTORY_RESERVATION_ID", raising=False)
+    monkeypatch.delenv("FACTORY_RESERVATION_TOKEN", raising=False)
+    # Not tmp_path: some tests list that directory, and the ledger must not appear there.
+    state = tmp_path_factory.mktemp("factory-reservations")
+    monkeypatch.setenv("FACTORY_DEPLOYMENT_DIR", str(state))
+    ledger = ReservationLedger(state / LEDGER_FILE)
+    monkeypatch.setattr(_remote, "resolve_transport", lambda config=None: ledger)
+    monkeypatch.setattr(_cli, "resolve_transport", lambda config=None: ledger)
+    return ledger
+
+
+@pytest.fixture(autouse=True)
 def mock_profile_claims():
     """Launches in unit tests claim no Profiles; pool behaviour is tested through the pool itself."""
     with (

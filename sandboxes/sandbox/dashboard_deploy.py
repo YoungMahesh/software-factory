@@ -30,6 +30,7 @@ from sandbox.dashboard_stack_deploy import (
     sync_dashboard_to_vps,
     sync_deployer_to_vps,
 )
+from sandbox.factory_reservations._remote import run_reserved
 from sandbox.infra_deploy import VpsSshConfig, resolve_vps_ssh_config
 from sandbox.staging_deploy import deploy_staging, teardown_staging, verify_staging_public
 
@@ -226,6 +227,9 @@ def _run_stack_cli(
     target: VpsWebStackTarget,
     runner: Callable[..., int],
     argv: list[str] | None = None,
+    *,
+    scope: str | None = None,
+    purpose: str = "",
 ) -> int:
     args = parser.parse_args(argv)
     root = resolve_factory_root()
@@ -240,7 +244,7 @@ def _run_stack_cli(
         kwargs["local_build"] = True
     if getattr(args, "commit", None):
         kwargs["dashboard_commit"] = args.commit
-    return runner(vps_cfg, **kwargs)
+    return run_reserved(scope, purpose, lambda: runner(vps_cfg, **kwargs), config=vps_cfg)
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -265,7 +269,10 @@ def main(argv: list[str] | None = None) -> int:
 
     if args.staging:
         if args.down:
-            return teardown_staging(vps_cfg, purge_data=args.purge_data)
+            return run_reserved(
+                "staging", "Staging Factory teardown",
+                lambda: teardown_staging(vps_cfg, purge_data=args.purge_data), config=vps_cfg,
+            )
         kwargs: dict[str, object] = {"factory_root": root, "dotenv": dotenv}
         if args.local_build:
             kwargs["local_build"] = True
@@ -273,19 +280,22 @@ def main(argv: list[str] | None = None) -> int:
             kwargs["dashboard_commit"] = args.commit
         if args.with_testing_worker:
             kwargs["with_testing_worker"] = True
-        return deploy_staging(vps_cfg, **kwargs)
+        return run_reserved("staging", "Staging Factory deploy", lambda: deploy_staging(vps_cfg, **kwargs), config=vps_cfg)
 
     kwargs = {"factory_root": root, "dotenv": dotenv}
     if args.local_build:
         kwargs["local_build"] = True
     if args.commit:
         kwargs["dashboard_commit"] = args.commit
-    return deploy_dashboard(vps_cfg, **kwargs)
+    return run_reserved("live", "Live Factory deploy", lambda: deploy_dashboard(vps_cfg, **kwargs), config=vps_cfg)
 
 
 def deployer_main(argv: list[str] | None = None) -> int:
     """CLI entrypoint for deploying the Deployment Dashboard to the VPS."""
-    return _run_stack_cli(build_deployer_deploy_parser(), DEPLOYER_TARGET, deploy_deployer, argv)
+    return _run_stack_cli(
+        build_deployer_deploy_parser(), DEPLOYER_TARGET, deploy_deployer, argv,
+        scope="host", purpose="Deployment Dashboard deploy",
+    )
 
 
 if __name__ == "__main__":

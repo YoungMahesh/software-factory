@@ -1,0 +1,278 @@
+"""Reaching the Factory Host ledger: the in-container operator, the SSH transport, and how a command reports refusal (ADR 0187)."""
+
+import io
+import json
+from pathlib import Path
+import subprocess
+
+import pytest
+
+from sandbox._infra_helpers import VpsSshConfig
+from sandbox.factory_reservations import (
+    LEDGER_FILE,
+    ReservationConflict,
+    ReservationLedger,
+    ReservationNotInstalled,
+    ReservationRefused,
+    ReservationUnavailable,
+)
+from sandbox.factory_reservations import _remote
+from sandbox.factory_reservations._operator import main as operator_main
+from sandbox.host_key import HostKeyError
+
+# Captured before the autouse fixture swaps in a local ledger, so these tests exercise the real resolver.
+ORIGINAL_RESOLVE_TRANSPORT = _remote.resolve_transport
+CONFIG = VpsSshConfig(host="factory-host.test", key_path=Path("/nonexistent/key"))
+
+
+def _runner(stdout: str | bytes, *, returncode: int = 0, stderr: bytes = b""):
+    calls = []
+
+    def run(command, **kwargs):
+        calls.append((command, kwargs))
+        out = stdout.encode("utf-8") if isinstance(stdout, str) else stdout
+        return subprocess.CompletedProcess(command, returncode, out, stderr)
+
+    return run, calls
+
+
+def _answer(payload: dict) -> str:
+    return json.dumps(payload) + "\n"
+
+
+def _operate(ledger, request: dict) -> dict:
+    stdout = io.StringIO()
+    operator_main(stdin=io.StringIO(json.dumps(request)), stdout=stdout, ledger=ledger)
+    return json.loads(stdout.getvalue())
+
+
+def test_the_operator_acquires_and_reports_the_token_as_one_json_line(tmp_path):
+    stdin = io.StringIO(json.dumps({"op": "acquire", "scope": "live", "owner": "a", "purpose": "p", "ttl_seconds": 600}))
+    stdout = io.StringIO()
+
+    status = operator_main(stdin=stdin, stdout=stdout, ledger=ReservationLedger(tmp_path / LEDGER_FILE))
+
+    payload = json.loads(stdout.getvalue())
+    assert status == 0
+    assert payload["ok"] is True
+    assert payload["result"]["state"] == "active"
+    assert payload["result"]["token"]
+
+
+def test_the_operator_reports_a_conflict_with_its_holders_as_data(tmp_path):
+    ledger = ReservationLedger(tmp_path / LEDGER_FILE)
+    ledger.acquire(scope="host", owner="maintainer", purpose="upgrade", ttl_seconds=600)
+
+    payload = _operate(ledger, {"op": "acquire", "scope": "live", "owner": "a", "purpose": "p", "ttl_seconds": 600})
+
+    assert payload["code"] == "conflict"
+    assert payload["holders"][0]["owner"] == "maintainer"
+
+
+@pytest.mark.parametrize(
+    "request_body",
+    [
+        {"op": "__init__"},
+        {"op": "status", "bogus": 1},
+        {"op": "release"},
+        ["not", "an", "object"],
+    ],
+)
+def test_the_operator_refuses_unknown_operations_and_malformed_requests(tmp_path, request_body):
+    stdin = io.StringIO(json.dumps(request_body))
+    stdout = io.StringIO()
+
+    operator_main(stdin=stdin, stdout=stdout, ledger=ReservationLedger(tmp_path / LEDGER_FILE))
+
+    payload = json.loads(stdout.getvalue())
+    assert payload["ok"] is False
+    assert payload["code"] == "invalid"
+
+
+def test_the_operator_refuses_input_that_is_not_json(tmp_path):
+    stdout = io.StringIO()
+
+    operator_main(stdin=io.StringIO("not json"), stdout=stdout, ledger=ReservationLedger(tmp_path / LEDGER_FILE))
+
+    assert json.loads(stdout.getvalue())["code"] == "invalid"
+
+
+def test_the_remote_ledger_sends_the_token_on_stdin_and_never_on_the_command_line():
+    run, calls = _runner(_answer({"ok": True, "result": {"state": "active"}}))
+
+    _remote.RemoteLedger(CONFIG, runner=run).renew(reservation_id="r1", token="secret-token-value", ttl_seconds=600)
+
+    command, kwargs = calls[0]
+    assert b"secret-token-value" in kwargs["input"]
+    assert not any("secret-token-value" in part for part in command)
+    assert any("sandbox.factory_reservations._operator" in part for part in command)
+    remote = next(part for part in command if "docker compose" in part)
+    assert "run -T --rm --no-deps --entrypoint python dashboard-worker" in remote
+    assert "/opt/deployment-backend/compose.yml" in remote
+
+
+def test_status_noise_before_the_json_answer_is_ignored():
+    run, _ = _runner("Pulling worker image...\nprogress 50%\n" + _answer({"ok": True, "result": {"reservations": []}}))
+
+    assert _remote.RemoteLedger(CONFIG, runner=run).status() == {"reservations": []}
+
+
+@pytest.mark.parametrize(
+    ("code", "error_class"),
+    [("conflict", ReservationConflict), ("refused", ReservationRefused), ("invalid", Exception)],
+)
+def test_a_refusal_from_the_factory_host_is_raised_with_its_holders(code, error_class):
+    holder = {"id": "r1", "owner": "agent-a"}
+    run, _ = _runner(_answer({"ok": False, "code": code, "error": "blocked", "holders": [holder]}))
+
+    with pytest.raises(error_class, match="blocked") as raised:
+        _remote.RemoteLedger(CONFIG, runner=run).check(scope="live")
+
+    if isinstance(raised.value, (ReservationConflict, ReservationRefused)):
+        assert raised.value.holders == [holder]
+
+
+def test_an_answer_that_never_arrives_is_unavailable_and_says_why():
+    run, _ = _runner("", returncode=255, stderr=b"Cannot connect to the Docker daemon")
+
+    with pytest.raises(ReservationUnavailable, match="Docker daemon"):
+        _remote.RemoteLedger(CONFIG, runner=run).status()
+
+
+def test_the_operator_command_stops_with_a_distinct_status_when_the_backend_is_not_installed():
+    command = _remote.operator_command()
+
+    assert command.startswith("test -f /opt/deployment-backend/compose.yml || {")
+    assert f"exit {_remote.NOT_INSTALLED_EXIT_STATUS}" in command
+
+
+def test_a_host_without_the_deployment_backend_reports_no_ledger_not_a_generic_failure():
+    run, _ = _runner("", returncode=_remote.NOT_INSTALLED_EXIT_STATUS, stderr=b"Deployment Backend is not installed")
+
+    with pytest.raises(ReservationNotInstalled, match="not installed") as raised:
+        _remote.RemoteLedger(CONFIG, runner=run).acquire(scope="live", owner="a", purpose="p", ttl_seconds=600)
+
+    assert isinstance(raised.value, ReservationUnavailable)
+
+
+def test_a_timed_out_answer_is_unavailable_not_a_free_scope():
+    def hang(command, **kwargs):
+        raise subprocess.TimeoutExpired(command, kwargs["timeout"])
+
+    with pytest.raises(ReservationUnavailable, match="did not answer"):
+        _remote.RemoteLedger(CONFIG, runner=hang).check(scope="live")
+
+
+def test_a_host_key_problem_is_unavailable_rather_than_an_unguarded_deploy(monkeypatch):
+    def refuse(*args, **kwargs):
+        raise HostKeyError("Factory Host key is not pinned")
+
+    monkeypatch.setattr(_remote, "build_ssh_cmd", refuse)
+
+    with pytest.raises(ReservationUnavailable, match="not pinned"):
+        _remote.RemoteLedger(CONFIG, runner=lambda *a, **k: None).status()
+
+
+def test_a_factory_host_with_a_local_state_directory_uses_the_ledger_file_directly(tmp_path, monkeypatch):
+    monkeypatch.setenv(_remote.HOST_STATE_ENV, str(tmp_path))
+
+    transport = ORIGINAL_RESOLVE_TRANSPORT()
+
+    assert isinstance(transport, ReservationLedger)
+    assert transport.path == tmp_path / LEDGER_FILE
+
+
+def test_an_operator_machine_reaches_the_ledger_over_ssh(monkeypatch, tmp_path):
+    monkeypatch.setenv(_remote.HOST_STATE_ENV, str(tmp_path / "absent"))
+
+    transport = ORIGINAL_RESOLVE_TRANSPORT(CONFIG)
+
+    assert isinstance(transport, _remote.RemoteLedger)
+
+
+def test_a_host_config_failure_is_unavailable(monkeypatch):
+    def missing(**_kwargs):
+        raise FileNotFoundError("no saved Factory Host connection")
+
+    monkeypatch.setattr("sandbox.infra_deploy.resolve_vps_ssh_config", missing)
+
+    with pytest.raises(ReservationUnavailable, match="no saved Factory Host connection"):
+        _remote.host_config(dotenv={})
+
+
+def test_run_reserved_runs_the_command_under_a_free_scope_and_returns_its_result(factory_reservation_ledger):
+    result = _remote.run_reserved("live", "Live Factory deploy", lambda: 0, config=None)
+
+    assert result == 0
+    assert factory_reservation_ledger.status() == []
+
+
+def test_run_reserved_refuses_and_reports_exit_status_three_when_another_holder_owns_the_scope(
+    factory_reservation_ledger, capsys
+):
+    factory_reservation_ledger.acquire(scope="live", owner="agent-a", purpose="verify", ttl_seconds=600)
+    ran = []
+
+    status = _remote.run_reserved("live", "Live Factory deploy", lambda: ran.append(True) or 0)
+
+    assert status == 3
+    assert ran == []
+    assert "agent-a" in capsys.readouterr().err
+
+
+def test_run_reserved_returns_one_when_the_ledger_cannot_be_reached(monkeypatch, capsys):
+    def unreachable(config=None):
+        raise ReservationUnavailable("The Factory Host reservation ledger did not answer.")
+
+    monkeypatch.setattr(_remote, "resolve_transport", unreachable)
+
+    assert _remote.run_reserved("staging", "Staging Factory deploy", lambda: 0) == 1
+    assert "did not answer" in capsys.readouterr().err
+
+
+def test_the_backend_install_runs_when_the_host_has_no_ledger_yet(monkeypatch, capsys):
+    run, _ = _runner("", returncode=_remote.NOT_INSTALLED_EXIT_STATUS, stderr=b"not installed")
+    monkeypatch.setattr(_remote, "resolve_transport", lambda config=None: _remote.RemoteLedger(CONFIG, runner=run))
+
+    status = _remote.run_reserved(
+        "host", "Deployment Backend bootstrap", lambda: 0, allow_not_installed=True,
+    )
+
+    assert status == 0
+    assert "Running without a Factory Reservation" in capsys.readouterr().err
+
+
+def test_a_host_without_the_backend_refuses_other_commands_with_exit_one_and_the_bootstrap_hint(monkeypatch, capsys):
+    run, _ = _runner("", returncode=_remote.NOT_INSTALLED_EXIT_STATUS, stderr=b"not installed")
+    monkeypatch.setattr(_remote, "resolve_transport", lambda config=None: _remote.RemoteLedger(CONFIG, runner=run))
+    ran = []
+
+    status = _remote.run_reserved("live", "Live Factory deploy", lambda: ran.append(True) or 0)
+
+    assert status == 1
+    assert ran == []
+    assert "infra deployment-backend bootstrap" in capsys.readouterr().err
+
+
+def test_run_reserved_without_a_scope_needs_no_ledger(monkeypatch):
+    monkeypatch.setattr(_remote, "resolve_transport", lambda config=None: pytest.fail("no ledger for docs work"))
+
+    assert _remote.run_reserved(None, "Docs publish", lambda: 7) == 7
+
+
+def test_a_session_reservation_for_the_wrong_scope_stops_the_command(factory_reservation_ledger, monkeypatch, capsys):
+    session = factory_reservation_ledger.acquire(scope="staging", owner="agent-a", purpose="verify", ttl_seconds=600)
+    monkeypatch.setenv("FACTORY_RESERVATION_ID", session["id"])
+    monkeypatch.setenv("FACTORY_RESERVATION_TOKEN", session["token"])
+
+    status = _remote.run_reserved("live", "Live Factory deploy", lambda: 0)
+
+    assert status == 3
+    assert "Staging Factory" in capsys.readouterr().err
+
+
+def test_report_refusal_distinguishes_a_blocked_scope_from_a_broken_ledger(capsys):
+    assert _remote.report_refusal(ReservationConflict("busy")) == 3
+    assert _remote.report_refusal(ReservationUnavailable("down")) == 1
+    assert "busy" in capsys.readouterr().err
+

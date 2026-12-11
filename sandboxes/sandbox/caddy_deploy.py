@@ -35,6 +35,8 @@ from sandbox.caddy_wildcard import (
     resolve_wildcard_dashboard_upstream,
 )
 from sandbox.config import parse_env_file, resolve_factory_root
+from sandbox.factory_reservations import ReservationError
+from sandbox.factory_reservations._remote import report_refusal, reserve_scope, run_reserved
 from sandbox.host_ingress import apply_configuration, prepare_runtime
 from sandbox.infra_deploy import (
     VpsSshConfig,
@@ -330,7 +332,12 @@ def main(argv: Sequence[str] | None = None) -> int:
     arg_list = list(sys.argv[1:] if argv is None else argv)
     if arg_list and arg_list[0] in ("backup", "restore"):
         from sandbox.caddy_store import run_caddy_store_subcommand
-        return run_caddy_store_subcommand(arg_list[0], arg_list[1:])
+        if arg_list[0] == "backup":
+            return run_caddy_store_subcommand(arg_list[0], arg_list[1:])
+        return run_reserved(
+            "host", "Host Ingress Proxy restore",
+            lambda: run_caddy_store_subcommand(arg_list[0], arg_list[1:]),
+        )
 
     args = build_caddy_parser().parse_args(arg_list)
     if args.email and not args.bootstrap:
@@ -388,15 +395,19 @@ def main(argv: Sequence[str] | None = None) -> int:
 
     target_desc = f"domain '{domain}'" if domain else ("wildcard" if setup_kwargs else "bootstrap only")
     print(f"🔒 Configuring Host Ingress Proxy (/opt/caddy) on {vps_config.user}@{vps_config.host} ({target_desc})...")
-    success, message = setup_reverse_proxy(
-        vps_config=vps_config,
-        domain=domain,
-        s3_domain=s3_domain,
-        bootstrap=args.bootstrap,
-        email=args.email,
-        caddy_config=caddy_cfg,
-        **setup_kwargs,
-    )
+    try:
+        with reserve_scope("host", "Host Ingress Proxy update", config=vps_config):
+            success, message = setup_reverse_proxy(
+                vps_config=vps_config,
+                domain=domain,
+                s3_domain=s3_domain,
+                bootstrap=args.bootstrap,
+                email=args.email,
+                caddy_config=caddy_cfg,
+                **setup_kwargs,
+            )
+    except ReservationError as exc:
+        return report_refusal(exc)
     if not success:
         print(f"❌ {message}", file=sys.stderr)
         return 1

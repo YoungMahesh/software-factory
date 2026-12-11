@@ -103,6 +103,10 @@ _Avoid_: staging dashboard, preview factory, staging environment (for this host-
 The Factory Dashboard and Factory Backend running on an operator's own machine, with saved settings and credentials kept in that operator's data directory. It launches Development Sandboxes on Modal like a Factory Host does, but hosts no Resources Dashboard, Deployment Dashboard, or Hosted Apps.
 _Avoid_: Dev server, local host, local mode
 
+**Factory Reservation**:
+A time-limited, token-protected claim on one part of the Factory Host: the Live Factory, the Staging Factory, or the whole Factory Host. An agent or operator holds it while it deploys, verifies, restores, or changes that part. Live and Staging reservations coexist; a Factory Host reservation conflicts with both. A reservation whose heartbeat has lapsed is **stale**: it still blocks other work until its previous work is confirmed stopped and it is taken over.
+_Avoid_: Lock (unqualified), Factory lock, Session lease, Deployment lock (for this coordination; a deployment lock serializes one target's remote commands)
+
 **Setup Checklist**:
 The list at the top of the Builder showing which Connections and settings are still missing and which Factory Dashboard features each one blocks. It never prevents the dashboard itself from loading.
 
