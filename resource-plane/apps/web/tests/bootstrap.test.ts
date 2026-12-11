@@ -7,6 +7,8 @@ import { execFileSync } from 'node:child_process'
 import pg from 'pg'
 import {
   isPortAvailable,
+  POSTGRES_CONTAINER_NAME,
+  SEAWEEDFS_CONTAINER_NAME,
   bootstrapContainers,
   waitForPostgresReady,
   waitForSeaweedFSReady,
@@ -105,6 +107,7 @@ test('Root CA & Server TLS Certificate Provisioning Seam', async (t) => {
   })
 
   await t.test('respects custom certificate paths provided via environment variables', async () => {
+    fs.mkdirSync(path.join(process.cwd(), '.scratch'), { recursive: true })
     const tempDir = fs.mkdtempSync(path.join(process.cwd(), '.scratch', 'custom-certs-test-'))
     const customCaPath = path.join(tempDir, 'custom-ca.crt')
     const customServerCertPath = path.join(tempDir, 'custom-server.crt')
@@ -166,7 +169,7 @@ test('Auto-Bootstrapper & System Database', async (t) => {
     assert.strictEqual(ports.seaweedfsS3Port, 8333)
 
     // Verify containers are running via docker inspect
-    const pgInspect = await inspectContainer('resources-postgres')
+    const pgInspect = await inspectContainer(POSTGRES_CONTAINER_NAME)
     assert.ok(pgInspect)
     assert.strictEqual(pgInspect?.State.Running, true)
 
@@ -196,7 +199,7 @@ test('Auto-Bootstrapper & System Database', async (t) => {
       'server.key must be mounted in PostgreSQL container',
     )
 
-    const swInspect = await inspectContainer('resources-seaweedfs')
+    const swInspect = await inspectContainer(SEAWEEDFS_CONTAINER_NAME)
     assert.ok(swInspect)
     assert.strictEqual(swInspect?.State.Running, true)
 
@@ -280,6 +283,7 @@ test('Auto-Bootstrapper & System Database', async (t) => {
   })
 
   await t.test('ensurePostgresHbaConfig preserves valid loopback rules and only rewrites insecure remote rules', async () => {
+    fs.mkdirSync(path.join(process.cwd(), '.scratch'), { recursive: true })
     const tempDir = fs.mkdtempSync(path.join(process.cwd(), '.scratch', 'hba-test-'))
     const hbaFile = path.join(tempDir, 'pg_hba.conf')
     try {
@@ -365,7 +369,7 @@ hostssl all   all   0.0.0.0/0      scram-sha-256
 
     // 3. Remote TCP connection check
     // Connect from an external container (simulating remote client IP across the network)
-    const pgInspect = await inspectContainer('resources-postgres')
+    const pgInspect = await inspectContainer(POSTGRES_CONTAINER_NAME)
     const bridgeIp = (pgInspect as any)?.NetworkSettings?.Networks?.bridge?.IPAddress
     if (bridgeIp) {
       // Remote unencrypted connection MUST be rejected
@@ -419,13 +423,13 @@ hostssl all   all   0.0.0.0/0      scram-sha-256
       process.env.HOST_BIND_IP = '0.0.0.0'
       // First boot with 0.0.0.0
       await bootstrapContainers()
-      const firstInspect = await inspectContainer('resources-postgres')
+      const firstInspect = await inspectContainer(POSTGRES_CONTAINER_NAME)
       assert.ok(firstInspect)
       const initialId = firstInspect.Id
 
       // Second boot with 0.0.0.0 - must not tear down or change container ID
       await bootstrapContainers()
-      const secondInspect = await inspectContainer('resources-postgres')
+      const secondInspect = await inspectContainer(POSTGRES_CONTAINER_NAME)
       assert.ok(secondInspect)
       assert.strictEqual(secondInspect.Id, initialId, 'Container ID must remain unchanged when HOST_BIND_IP is 0.0.0.0')
     } finally {

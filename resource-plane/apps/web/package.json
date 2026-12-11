@@ -8,7 +8,7 @@
     "start": "next start",
     "lint": "eslint",
     "typecheck": "tsc --noEmit",
-    "test": "tsx --test --test-force-exit --test-concurrency=1 tests/*.test.ts",
+    "test": "node scripts/run-isolated-tests.mjs",
     "db:generate": "drizzle-kit generate",
     "db:migrate": "drizzle-kit migrate",
     "mcp": "tsx mcp/stdio.ts"
