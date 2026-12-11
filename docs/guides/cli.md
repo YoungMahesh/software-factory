@@ -600,7 +600,7 @@ Keep the old Age key in Host Configuration throughout the rollback window. The m
 
 ## Factory Reservations (`modal-sandbox reservation`)
 
-A Factory Reservation holds the Live Factory, the Staging Factory, or the whole Factory Host while work changes it. The ledger lives in the Deployment Backend state volume on the Factory Host, so every operator machine and factory sandbox with Factory Host SSH access sees the same reservations. See [ADR 0187](../adr/0187-factory-reservations-serialize-live-staging-and-host-work.md).
+A Factory Reservation holds the Live Factory, the Staging Factory, or the whole Factory Host while work changes it. The ledger lives in the Deployment Backend state volume on the Factory Host, so every operator machine and factory sandbox with Factory Host SSH access sees the same reservations. See [ADR 0188](../adr/0188-factory-reservations-serialize-live-staging-and-host-work.md).
 
 | Command | Purpose |
 | :--- | :--- |

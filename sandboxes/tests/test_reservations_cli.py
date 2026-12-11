@@ -1,4 +1,4 @@
-"""`modal-sandbox reservation`: the operator's commands for holding, renewing, releasing and taking over (ADR 0187)."""
+"""`modal-sandbox reservation`: the operator's commands for holding, renewing, releasing and taking over (ADR 0188)."""
 
 import json
 

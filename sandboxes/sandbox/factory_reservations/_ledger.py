@@ -1,4 +1,4 @@
-"""SQLite ledger of Factory Reservations on the Factory Host (ADR 0187).
+"""SQLite ledger of Factory Reservations on the Factory Host (ADR 0188).
 
 Each reservation is one row. Acquisition, renewal, release and takeover run inside `BEGIN IMMEDIATE`, so two agents
 racing for the same scope are serialized by SQLite. Tokens are shown once and stored only as SHA-256 digests.

@@ -58,7 +58,7 @@ Deployment Backend and Deployment Dashboard upgrades use their own CLI commands.
 
 ### Factory reservations
 
-A `dashboard` job holds the **Live Factory** reservation, and a `resources` job holds the **Factory Host** reservation, while it runs ([ADR 0187](../adr/0187-factory-reservations-serialize-live-staging-and-host-work.md)). If an operator or agent session holds a conflicting reservation, submission returns `409` and names the holder. A job already in the queue waits until that reservation is released.
+A `dashboard` job holds the **Live Factory** reservation, and a `resources` job holds the **Factory Host** reservation, while it runs ([ADR 0188](../adr/0188-factory-reservations-serialize-live-staging-and-host-work.md)). If an operator or agent session holds a conflicting reservation, submission returns `409` and names the holder. A job already in the queue waits until that reservation is released.
 
 A stale reservation, left by a crashed command or a lost session, blocks new work until it is taken over. Inspect it with `modal-sandbox reservation status`. After confirming the previous work has stopped, run `modal-sandbox reservation takeover <id> --purpose <text> --confirm-previous-work-stopped`. The ledger is `.data/state/factory-reservations.sqlite3`; it is separate from `deployment.sqlite3` and is not included in Deployment Backend backups. Until the Deployment Backend is installed there is no ledger. `infra deployment-backend bootstrap` creates it and runs with a warning, while other guarded commands are refused until it exists. Once it exists, an unreachable ledger stops them.
 

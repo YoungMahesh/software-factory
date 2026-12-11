@@ -1,4 +1,4 @@
-# ADR 0187: Factory Reservations Serialize Live, Staging, and Factory Host Work
+# ADR 0188: Factory Reservations Serialize Live, Staging, and Factory Host Work
 
 **Status**: Accepted; implemented on 2026-12-11 for the command-line and Deployment Backend entry points listed under Decisions (builds on [ADR 0112](0112-factory-host-deployment-backend.md), [ADR 0151](0151-deploy-jobs-are-declared-by-kind.md), [ADR 0175](0175-factory-db-has-one-owner.md), and [ADR 0184](0184-a-staging-factory-runs-beside-the-live-factory.md); applies principles 8, 9, and 12 of `VISION.md`).
 

@@ -1,4 +1,4 @@
-"""`modal-sandbox reservation`: hold the Live Factory, Staging Factory, or Factory Host while work is in progress (ADR 0187).
+"""`modal-sandbox reservation`: hold the Live Factory, Staging Factory, or Factory Host while work is in progress (ADR 0188).
 
 Commands read the session reservation from FACTORY_RESERVATION_ID and FACTORY_RESERVATION_TOKEN. The token is printed
 only by `acquire` and `takeover`; keep it out of logs and shared transcripts.

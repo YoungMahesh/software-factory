@@ -1,4 +1,4 @@
-"""The commands and services that change a factory or the host check its reservation before they act (ADR 0187)."""
+"""The commands and services that change a factory or the host check its reservation before they act (ADR 0188)."""
 
 from types import SimpleNamespace
 from unittest.mock import patch

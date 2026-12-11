@@ -1,4 +1,4 @@
-"""The Factory Host reservation ledger against real SQLite files and an injected clock (ADR 0187)."""
+"""The Factory Host reservation ledger against real SQLite files and an injected clock (ADR 0188)."""
 
 from concurrent.futures import ThreadPoolExecutor
 import stat

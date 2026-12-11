@@ -311,6 +311,18 @@ A factory component that the Testing section can test. Version 1 offers only Aut
 **Testing Worker**:
 The process that claims one queued Test Run, starts its isolated Local Factory, and reports progress and artifacts back through the Factory Backend.
 
+**Execution Preflight**:
+The check a Test Run makes of its own prerequisites (tokens, sign-ins, Python environment, dependencies, ffmpeg, Chromium and the automation base image) before any live work, reporting every unmet prerequisite together.
+_Avoid_: readiness (for a single run's start)
+
+**Prepared Dashboard Build**:
+A production build of the Factory Dashboard named by a fingerprint of its inputs and reused by each Test Run whose inputs match. It holds no run state; every run still gets a new data directory, database and ports.
+_Avoid_: dashboard cache, dev server build
+
+**Developer Check**:
+One declared automated check of the repository, such as the sandbox Python suite or the Factory Dashboard build, run by `pnpm check`. Its result is passed, failed, incomplete (a declared prerequisite is missing or a test was skipped) or covered (another check in the same complete run already runs its tests).
+_Avoid_: CI job, test script
+
 ### Development sandboxes
 
 **Development Sandbox**:

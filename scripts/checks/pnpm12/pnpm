@@ -1,0 +1,6 @@
+#!/bin/sh
+# pnpm 12.25.1 for the App Template checks (ADR 0187). Only the App Template steps put this directory first on PATH,
+# so the sandbox suite's lockfile test keeps the pnpm that the operator has on PATH. The version switch is off so that
+# a packageManager field in the project does not select the repository's pnpm 10 instead.
+export npm_config_manage_package_manager_versions=false
+exec npx --yes pnpm@12.25.1 "$@"

@@ -1,4 +1,4 @@
-"""Reaching the Factory Host ledger: the in-container operator, the SSH transport, and how a command reports refusal (ADR 0187)."""
+"""Reaching the Factory Host ledger: the in-container operator, the SSH transport, and how a command reports refusal (ADR 0188)."""
 
 import io
 import json

@@ -1,4 +1,4 @@
-"""Factory Reservations: one owner at a time for the Live Factory, the Staging Factory, or the Factory Host (ADR 0187).
+"""Factory Reservations: one owner at a time for the Live Factory, the Staging Factory, or the Factory Host (ADR 0188).
 
 The scope table, ledger and command guard are imported here. Operator-machine transport (SSH to the Factory Host) is in
 `sandbox.factory_reservations._remote` and is imported where a deploy command needs it, so the operator that runs inside

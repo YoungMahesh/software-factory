@@ -15,7 +15,7 @@ LOG = logging.getLogger("deployment-worker")
 
 
 def _execute_under_reservation(database, kind: str, deploy_id: str) -> None:
-    """Runs the job while it holds its factory's reservation (ADR 0187). A reservation held elsewhere raises ReservationConflict."""
+    """Runs the job while it holds its factory's reservation (ADR 0188). A reservation held elsewhere raises ReservationConflict."""
     scope = deploy_kind_scope(kind)
     guard = nullcontext() if scope is None else held(
         ReservationLedger(), scope=scope, purpose=f"Deployment {kind} {deploy_id}", owner="deployment worker",

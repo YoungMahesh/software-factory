@@ -161,7 +161,7 @@ def _run(args: argparse.Namespace, remote_dir: str) -> int:
 
 
 def _reservation_for(args: argparse.Namespace) -> tuple[str | None, str]:
-    """Restoring or importing replaces the Deployment Backend; recovery touches the factory its job deploys (ADR 0187)."""
+    """Restoring or importing replaces the Deployment Backend; recovery touches the factory its job deploys (ADR 0188)."""
     if args.command in {"restore", "import"}:
         return "host", f"Deployment Backend {args.command}"
     if args.command == "recover":

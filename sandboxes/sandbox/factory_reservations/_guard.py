@@ -1,4 +1,4 @@
-"""Holds one Factory Reservation for the length of a command or job (ADR 0187).
+"""Holds one Factory Reservation for the length of a command or job (ADR 0188).
 
 A command either runs under a reservation its caller already holds (`FACTORY_RESERVATION_ID` and
 `FACTORY_RESERVATION_TOKEN`, from `modal-sandbox reservation acquire`), or acquires one for itself and heartbeats

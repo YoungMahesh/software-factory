@@ -57,7 +57,7 @@ def pinned_factory_host(tmp_path_factory, monkeypatch):
 
 @pytest.fixture(autouse=True)
 def factory_reservation_ledger(tmp_path_factory, monkeypatch):
-    """Unit tests never reach the Factory Host reservation ledger. Each test gets a private local ledger (ADR 0187)."""
+    """Unit tests never reach the Factory Host reservation ledger. Each test gets a private local ledger (ADR 0188)."""
     from sandbox.factory_reservations import LEDGER_FILE, ReservationLedger
     from sandbox.factory_reservations import _cli, _remote
 

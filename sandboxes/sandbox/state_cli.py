@@ -209,7 +209,7 @@ def main(argv: Sequence[str] | None = None) -> int:
     parser = build_parser()
     args = parser.parse_args(argv)
     db_path = _default_db_path(getattr(args, "db_path", None))
-    # Writing a Factory Host factory.db needs that factory's reservation (ADR 0187). A Local Factory database has none.
+    # Writing a Factory Host factory.db needs that factory's reservation (ADR 0188). A Local Factory database has none.
     scope = scope_for_factory_db(db_path) if args.command in STATE_WRITE_COMMANDS else None
     if scope is None:
         return _run_command(args, parser, db_path)

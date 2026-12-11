@@ -1,4 +1,4 @@
-"""Declared Factory Reservation scopes, their conflicts, and the scope each Deploy Kind needs (ADR 0187).
+"""Declared Factory Reservation scopes, their conflicts, and the scope each Deploy Kind needs (ADR 0188).
 
 The Live Factory and the Staging Factory are isolated stacks on one Factory Host, so their reservations may coexist.
 The Factory Host reservation is exclusive: it conflicts with both factories because host maintenance can disrupt either.

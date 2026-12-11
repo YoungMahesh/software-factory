@@ -227,7 +227,7 @@ modal-sandbox reservation release
 modal-sandbox reservation status
 ```
 
-Live and Staging reservations can coexist; a Factory Host reservation (`--scope host`) conflicts with both. See [ADR 0187](docs/adr/0187-factory-reservations-serialize-live-staging-and-host-work.md) and the [CLI reference](docs/guides/cli.md#factory-reservations-modal-sandbox-reservation).
+Live and Staging reservations can coexist; a Factory Host reservation (`--scope host`) conflicts with both. See [ADR 0188](docs/adr/0188-factory-reservations-serialize-live-staging-and-host-work.md) and the [CLI reference](docs/guides/cli.md#factory-reservations-modal-sandbox-reservation).
 
 `refresh-config` includes the confirmed Factory Host SSH pin from the local `known_hosts` copy or Central Config Store. Run `modal-sandbox host pin` first if it is missing; deployment jobs verify against that snapshot pin and fail without refreshing it if the host key changes. After a connection is activated under Settings → Connections → Factory Host, the Factory Backend updates the active snapshot automatically; `refresh-config` remains the explicit recovery path that reads `.env`.
 
@@ -322,19 +322,16 @@ For help choosing the right skill to create, adopt, run, modify, or deploy a Fac
 
 ## Verification and documentation
 
-Ensure `.venv` is activated (`source .venv/bin/activate`) and `pnpm install` has been run at the repository root:
+Ensure `.venv` is activated (`source .venv/bin/activate`) and `pnpm install` has been run at the repository root. Then run the developer checks from the repository root:
 
 ```bash
-pytest
-zensical build --strict
-zensical serve
-pnpm --dir dashboard test
-pnpm --dir dashboard typecheck
-pnpm --dir dashboard build
-pnpm --dir dashboard-deployer test
-pnpm --dir dashboard-deployer typecheck
-pnpm --dir dashboard-deployer build
+pnpm check                  # complete: every required automated check, each run once
+pnpm check dashboard        # focused: only the named subsystems (sandboxes, scripts, docs, dashboard, dashboard-deployer, resource-plane, app-template)
+pnpm check --list           # the declared checks, what covers them, and whether their prerequisites are present
+zensical serve              # documentation preview, run by hand
 ```
+
+`pnpm check` runs each declared check once ([ADR 0187](docs/adr/0187-developer-checks-and-prepared-test-run-builds.md); the declarations are in [`scripts/checks/registry.mjs`](scripts/checks/registry.mjs)). The complete run covers the sandbox Python suite, the Node tests of `scripts/`, the strict documentation build, the Factory Dashboard, Deployment Dashboard and Resource Plane tests, typechecks and builds, and the App Template packages and integration suite. The sandbox suite already runs the dev runner's Node tests and the documentation contracts, so those report `COVERED` in complete mode. A check is **incomplete**, not passed, when a declared prerequisite is missing (Docker, pnpm 12.25.1 for the App Template, the `.venv`, or installed dependencies) or when a test is skipped, because a skipped test is missing evidence. The exit status is 0 when every check passed, 1 when one failed and 2 when one is incomplete. Each check's output is kept in `.cache/checks/`.
 
 `pytest` runs the sandbox Python suite with four worker processes and work stealing (`pytest-xdist`, included in the `dev` extra). Use `pytest -n 0` for a serial run or debugging, and override the worker count with `-n 2` on smaller machines. For a focused module, use `pytest -n 0 sandboxes/tests/test_standards.py` to avoid worker startup overhead. Docker and native T3 integration checks still run when their tools are available; parallel execution does not exclude them.
 
@@ -342,7 +339,7 @@ The Device Sign-in browser workflow check starts an isolated local dashboard wit
 
 The Issue workspace browser workflow check uses the same isolated dashboard with synthetic Issues snapshot, Issue, review, and implementation responses to verify internal SVG-node navigation, keyboard focus, Back to Issues repository restoration, single-Issue refresh, Review issue start/findings/reload rendering, reviewed actions, implementation progress, and not-found/access-denied rendering: `pnpm --dir dashboard/apps/web verify:issue-workspace --browser /path/to/chromium`. Add `--screenshots /path/to/output` to retain desktop/mobile images. This is a manual check, not a CI job, and it does not contact GitHub.
 
-The live automation E2E check runs one real Issue journey through an isolated Local Factory: `pnpm --dir dashboard/apps/web verify:automation-e2e --browser /path/to/chromium`. It needs live GitHub access (`GH_TOKEN` or `GITHUB_TOKEN`), a verified OpenCode Go key (`OPENCODE_GO_API_KEY`), Docker, the automation base image, and a reusable fixture repository (default `$GH_ORG_NAME/automation-e2e-fixture`). The browser refreshes Issues, opens a unique test Issue, reviews it with OpenCode Go · DeepSeek V4.1 Flash `max`, answers any questions, and starts implementation with the same model for both roles. Passing requires one fixed pull request, one completion comment, the repository-owned check passing, a real T3 subagent recorded at the same model and `max` variant, and the completed publication surviving a reload. It provisions a temporary data directory and worker, and on success closes the test Issue and PR and deletes the branch; on failure it retains the Issue, PR, logs, and screenshots. Add `--screenshots /path/to/output` to retain images or `--keep-artifacts`/`--keep-data` to inspect a passing run. This is a manual live check, not CI, and it spends live inference and GitHub quota. The Factory Dashboard **Testing** page runs the same live Issues journey as a persistent Test Run with a recorded video, through the Testing Worker described in the [dashboard README](dashboard/README.md#testing-worker). Testing is live and consumes the same quota; see [ADR 0183](docs/adr/0183-test-runs-execute-on-a-dedicated-testing-worker.md).
+The live automation E2E check runs one real Issue journey through an isolated Local Factory: `pnpm --dir dashboard/apps/web verify:automation-e2e --browser /path/to/chromium`. It needs live GitHub access (`GH_TOKEN` or `GITHUB_TOKEN`), a verified OpenCode Go key (`OPENCODE_GO_API_KEY`), Docker, the automation base image, and a reusable fixture repository (default `$GH_ORG_NAME/automation-e2e-fixture`). The browser refreshes Issues, opens a unique test Issue, reviews it with OpenCode Go · DeepSeek V4.1 Flash `max`, answers any questions, and starts implementation with the same model for both roles. Passing requires one fixed pull request, one completion comment, the repository-owned check passing, a real T3 subagent recorded at the same model and `max` variant, and the completed publication surviving a reload. It provisions a temporary data directory and worker, and on success closes the test Issue and PR and deletes the branch; on failure it retains the Issue, PR, logs, and screenshots. Add `--screenshots /path/to/output` to retain images or `--keep-artifacts`/`--keep-data` to inspect a passing run. This is a manual live check, not CI, and it spends live inference and GitHub quota. The Factory Dashboard **Testing** page runs the same live Issues journey as a persistent Test Run with a recorded video, through the Testing Worker described in the [dashboard README](dashboard/README.md#testing-worker). Testing is live and consumes the same quota; see [ADR 0183](docs/adr/0183-test-runs-execute-on-a-dedicated-testing-worker.md). Before the journey starts, an execution preflight reports every missing prerequisite at once, and the dashboard runs as a prepared production build named by its inputs: an unchanged dashboard reuses that build, while every run keeps its own fresh state. The report's `preparation` says whether the build was reused, and its `timings` separate preflight, setup, execution and cleanup time ([ADR 0187](docs/adr/0187-developer-checks-and-prepared-test-run-builds.md)).
 
 Every fresh Development Sandbox runs the same shared repository bootstrap as Issue verification: `pnpm install` or `npm install` from the lockfile/package manifest, plus the `requirements.txt` install into `.venv` with `uv` when launched with `--modal`. For the factory repository those requirements include the documentation dependencies. Host verification always requests the Python part of that declaration explicitly. Host preparation stages use a disposable executable home directory for downloaded package-manager versions, while keeping `/tmp` non-executable. `--modal` still requires valid `MODAL_TOKENS`. Existing or resumed sandboxes can install the current requirements manually.
 

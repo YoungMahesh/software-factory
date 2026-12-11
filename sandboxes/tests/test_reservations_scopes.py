@@ -1,4 +1,4 @@
-"""Factory Reservation scopes: which work conflicts, which factory a state database belongs to (ADR 0187)."""
+"""Factory Reservation scopes: which work conflicts, which factory a state database belongs to (ADR 0188)."""
 
 import pytest
 

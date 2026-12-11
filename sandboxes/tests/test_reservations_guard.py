@@ -1,4 +1,4 @@
-"""The command guard holds a scope around one command, or honours a session reservation from the environment (ADR 0187)."""
+"""The command guard holds a scope around one command, or honours a session reservation from the environment (ADR 0188)."""
 
 import threading
 

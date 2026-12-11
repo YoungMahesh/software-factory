@@ -9,6 +9,7 @@
     "build": "pnpm -r run build",
     "test": "pnpm -r run test",
     "test:dev": "node --test scripts/dev/*.test.mjs",
+    "check": "node scripts/check.mjs",
     "lint": "pnpm -r run lint"
   },
   "devDependencies": {
