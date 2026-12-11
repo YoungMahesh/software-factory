@@ -37,3 +37,9 @@ Modal Volumes are scoped to a single Modal Workspace (`profile`). When an operat
 - Sandboxes launched under different Modal Profiles see the combined usage history at launch (or relaunch) and publish incremental usage to one host store.
 - Running sandboxes continue to reflect usage fetched at launch plus their own local session growth; live cross-sandbox mid-run tailing is not performed.
 - Operators import existing profile volumes with `modal-sandbox t3-usage import` and retain source Modal Volumes untouched until verification passes.
+
+## Amendment: testing launches count usage (2026-12-11)
+
+Decision 1's statement that `--testing` launches keep `ENABLE_T3_PERSISTENCE=0` and receive no usage credentials is superseded. A testing launch now syncs usage like any other launch, so the quota it consumes is counted in the store. The `t3_persistence` hook (`sandboxes/sandbox/launch_options/_hooks.py`) no longer exempts testing, and usage credentials are minted for every launch that has T3. A launch from a snapshot without T3 still syncs nothing, because it has no T3 usage to record; the launcher sets `ENABLE_T3_PERSISTENCE=0` for it. Testing sandboxes therefore write into the production store.
+
+**Known gap, not fixed here.** T3 Code 0.1.15 writes its scan cache as version 18, while the Factory Host store base is version 17. A delta is merged only when its version equals the base's (`_merged_storage` in `sandboxes/shared/t3_usage_layout.py`), so a 0.1.15 sandbox's delta is uploaded and counted in the store's status but is left out of the usage report. The base has to move to version 18 first (the pin-change runbook in [ADR 0156](0156-the-t3-code-persistent-storage-volume-keeps-usage-records-not-conversations.md) Consequences). Doing that is an operator decision.

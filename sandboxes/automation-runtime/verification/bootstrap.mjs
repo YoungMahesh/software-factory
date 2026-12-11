@@ -18,17 +18,17 @@ fs.writeFileSync(`${base}/userdata/settings.json`, JSON.stringify({
   defaultModelSelection: { instanceId: "codex", model: "factory-probe" },
   providerInstances: {
     ...disabled,
-    codex: { driver: "codex", enabled: true, config: config("/state/primary") },
-    claudeAgent: { driver: "claudeAgent", enabled: true, config: {
+    codex: { driver: "codex", enabled: true, usageAccess: "allowed", config: config("/state/primary") },
+    claudeAgent: { driver: "claudeAgent", enabled: true, usageAccess: "allowed", config: {
       binaryPath: "/opt/factory-verification/claude.mjs", homePath: "/state/claude",
     } },
     antigravity: { driver: "antigravity", enabled: true, config: {
       binaryPath: "/opt/factory-verification/agy", authMethod: "gemini-api-key",
       apiKey: "factory-offline-fixture-not-a-real-key",
     } },
-    holding: { driver: "codex", enabled: true, config: config("/state/holding"),
+    holding: { driver: "codex", enabled: true, usageAccess: "allowed", config: config("/state/holding"),
       environment: [{ name: "FACTORY_PROBE_MODE", value: "hold" }] },
-    successor: { driver: "codex", enabled: true, config: config("/state/successor"),
+    successor: { driver: "codex", enabled: true, usageAccess: "allowed", config: config("/state/successor"),
       environment: [{ name: "FACTORY_PROBE_MODE", value: "success" }] },
   },
 }));

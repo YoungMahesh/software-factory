@@ -46,3 +46,15 @@ The dashboard keeps its own copies of the flag lists in `dashboard/packages/type
 **Compatibility.** A fresh launch and a launch from a snapshot taken after this change run the new script with its `startup.d`, which are baked into the image together. A snapshot taken before it holds its own monolithic script, which needs no `startup.d` and runs unchanged, because nothing in the launcher copies a new `startup.sh` over a snapshot's.
 
 **Verification.** Re-inlining the stage files at the four call points reproduces the old 1,391-line script byte for byte (checked by the slice's split proof and again by the coordinator), every script passes `bash -n`, and the tests that read the script now read the main script plus its stages through one helper, with every assertion unchanged. On 2026-12-03 `sandboxes/scripts/test_live_sandbox.py` passed against the merged code twice: a standard sandbox with a snapshot capture and restore (the restored workspace was intact), and a VM sandbox with a running Docker daemon, with no sandbox left running. The T3 Code, XFCE, React Native, Modal tooling, browser, SOPS and Cloudflare Tunnel stage bodies were not run live: the script has no option that reaches them. They are byte-identical to the old blocks, and the existing tests that read them still pass.
+
+## Amendment: the T3 usage grant after the startup split (2026-12-11)
+
+T3 Code 0.1.15 scans a provider's transcripts only once its instance has `usageAccess`, and the Factory collects that usage ([ADR 0156](0156-the-t3-code-persistent-storage-volume-keeps-usage-records-not-conversations.md)). Each writer of T3 provider instances therefore sets `usageAccess` to `allowed` for `claudeAgent` and `codex`, unless the entry already says `denied`:
+
+- the startup stage `shared/startup.d/services/20-t3-server.sh`, which runs before the factory defaults;
+- `sandboxes/scripts/setup.sh`, after its Claude and Codex entries;
+- the automation runtime's `RuntimeCredentials._instance_config`, which grants every Claude and Codex instance it writes. Its settings are built fresh for each run and never read the operator's T3 Code choices, so it has no denial to keep.
+
+`opencode` and `antigravity` get no grant. `test_usage_access_writers.py` and `test_startup_usage_access.py` pin the three writers. The grant is a T3 Code settings rule, not a launch option, so it stays out of the registry.
+
+**Not decided here.** The rule is written in three places, which the registry principle (VISION principle 12) would count as one fact in two places. Consolidating it into one declared table is open.

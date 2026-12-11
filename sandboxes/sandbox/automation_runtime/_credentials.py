@@ -29,6 +29,7 @@ RUN_DEFAULT_FILES = {
     for path in (CODEX_PATH, CLAUDE_PATH, CLAUDE_SETTINGS_PATH, OPENCODE_PATH)
 }
 _OPENCODE_SIGN_IN_ID = "opencode"
+_USAGE_DRIVERS = ("claudeAgent", "codex")
 
 
 class OrchestrationSpecUnavailable(RuntimeError):
@@ -307,7 +308,11 @@ class RuntimeCredentials:
                     "binaryPath": "/usr/local/bin/opencode"}
         else:
             config["binaryPath"] = "/usr/local/bin/antigravity"
-        return {"driver": _T3_DRIVER[provider], "enabled": True, "config": config}
+        entry = {"driver": _T3_DRIVER[provider], "enabled": True, "config": config}
+        if _T3_DRIVER[provider] in _USAGE_DRIVERS:
+            # T3 Code scans transcripts only with usage access; the Factory collects that usage (ADR 0156).
+            entry["usageAccess"] = "allowed"
+        return entry
 
     def save(self):
         """Persist provider rotations from the quiescent container using safe files only."""
