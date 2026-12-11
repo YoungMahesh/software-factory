@@ -5,7 +5,7 @@ import { eq, sql } from "drizzle-orm";
 import pg from "pg";
 import { db } from "../db/index";
 import { databases, projects } from "../db/schema";
-import { ensureSystemReady, resolvePostgresPort } from "./bootstrap";
+import { ensureSystemReady, FALLBACK_POSTGRES_PORT, resolvePostgresPort } from "./bootstrap";
 import { getMasterDatabaseCredentials } from "./master-credentials";
 
 export interface DatabaseRecord {
@@ -46,7 +46,7 @@ export function formatDatabaseCredentials(
 			? Number.parseInt(process.env.PUBLIC_POSTGRES_PORT, 10)
 			: (process.env.POSTGRES_PORT && process.env.POSTGRES_PORT !== "5432"
 				? Number.parseInt(process.env.POSTGRES_PORT, 10)
-				: (port && port !== 5432 ? port : 54320));
+				: (port ? port : FALLBACK_POSTGRES_PORT));
 
 	const connectionString = `postgresql://${username}:${password}@${resolvedHost}:${resolvedPort}/${name}?sslmode=verify-full&sslrootcert=ca.crt`;
 	const envSnippet = `DATABASE_URL="${connectionString}"`;

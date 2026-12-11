@@ -70,20 +70,22 @@ Follow the [testing policy](testing.md#keep-tests-isolated-and-parallel-safe) fo
 
 ## 4. Testing Your Changes
 
-Read and follow [testing.md](testing.md) when designing, changing, or reviewing tests. It defines when coverage is useful, how to choose a test seam, and how to preserve security and integration checks while controlling runtime. Before submitting a Pull Request, run the automated test suite locally:
+Read and follow [testing.md](testing.md) when designing, changing, or reviewing tests. It defines when coverage is useful, how to choose a test seam, and how to preserve security and integration checks while controlling runtime. Before submitting a Pull Request, run the complete developer check locally ([ADR 0187](https://github.com/YoungMahesh/software-factory/blob/main/docs/adr/0187-developer-checks-and-prepared-test-run-builds.md)):
 
 ```bash
-# Run standards check and line budget ratchet:
+# Every required automated check, each run once (sandbox Python suite, Node tests, documentation build,
+# Factory Dashboard, Deployment Dashboard, Resource Plane, App Template):
+pnpm check
+
+# While you work, one subsystem, or the declared checks and their missing prerequisites:
+pnpm check dashboard
+pnpm check --list
+
+# Run standards check and line budget ratchet alone, serially:
 pytest -n 0 sandboxes/tests/test_standards.py
-
-# Run the complete sandbox Python suite (four parallel workers):
-pytest
-
-# Build and validate documentation:
-zensical build --strict
 ```
 
-`requirements.txt` includes `pytest-xdist`. The default work-stealing scheduler uses four workers; `pytest -n 0` runs serially for debugging, and `-n 2` lowers the worker count. Focused tests usually start faster with `-n 0`. Run the full suite before submitting, including the Docker and native T3 integration checks when those tools are installed.
+`requirements.txt` includes `pytest-xdist`. The sandbox suite inside `pnpm check` uses four parallel workers; `pytest -n 0` runs serially for debugging, and `-n 2` lowers the worker count. Focused tests usually start faster with `-n 0`. The complete check includes the Docker and native T3 integration checks when those tools are installed; a skipped test makes the check incomplete, not passed.
 
 The manually dispatched docs CI workflow installs the documentation extras and runs the site build and reference contract checks, so missing Zensical cannot silently skip the build there.
 

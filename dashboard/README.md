@@ -153,6 +153,14 @@ On a Factory Host the `testing-worker` service is opt-in: `docker compose --prof
 
 **Reports.** Reports live in `FACTORY_TESTING_REPORTS_DIR/<run id>/` and in the `test_runs` table of `factory.db`. Deleting a report from the Testing page removes its rows and only its own directory. Backups of `factory.db` do not include the report files; back up `testing-reports` with the data directory if reports must survive a restore.
 
+### Preflight, prepared builds and timings
+
+A Test Run checks its prerequisites before any live work starts (ADR 0187). The preflight reports every unmet prerequisite in one message: the GitHub token, the OpenCode Go sign-in, the Python environment, the dashboard dependencies, ffmpeg, Chromium, and the automation base image. A run whose prerequisites are unmet never creates an Issue.
+
+The live suite then serves the Factory Dashboard as a **prepared build**: a production build in `dashboard/apps/web/.next-prepared/<key>`, started with the same standalone server the Factory Host image runs. The key is a fingerprint of the dashboard's inputs (its files as the working tree has them, the root lockfile, the installed Next.js version, the Node version and every `NEXT_PUBLIC_` value), so an unchanged dashboard reuses its build and a changed one builds again and removes the old build. Ignored and generated files do not change the key. A failed build leaves nothing behind. The `next-env.d.ts` and `tsconfig.json` changes that `next build` makes for a custom build directory are reverted after each build. Each checkout builds one dashboard at a time: a build refuses to start while another live process holds its lock. Every run still gets a new data directory, database, ports and logs. Deleting `.next-prepared` is always safe; the next run rebuilds it.
+
+The report's `preparation` records whether the build was `reused` or `built`, with its key and duration. Its `timings` separate `preflight_ms` (including a build), `setup_ms` (the stages before the browser starts), `execution_ms` (the browser journey and its evidence) and `cleanup_ms`, so two runs can be compared stage by stage. The dashboard's `next dev` compile is no longer part of a Test Run.
+
 ## Local Development
 
 The simplest way to run the Factory Dashboard is the **Local Factory**: `pnpm run dev` from the monorepo root starts the Factory Backend and this dashboard together, generates a login, and keeps state in `~/.software-factory/` (`FACTORY_DATA_DIR` overrides it). It needs no `.env` and no manual backend. See [Local development](../readme.md#local-development).

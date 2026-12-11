@@ -18,10 +18,16 @@ import {
 	stopContainer,
 } from "./docker";
 
-export const POSTGRES_CONTAINER_NAME = "resources-postgres";
-export const SEAWEEDFS_CONTAINER_NAME = "resources-seaweedfs";
+// The containers are named by a prefix. An isolated test run (scripts/run-isolated-tests.mjs) sets
+// RESOURCE_PLANE_CONTAINER_PREFIX, so its containers never collide with a Resource Plane on the same machine.
+export const CONTAINER_PREFIX = process.env.RESOURCE_PLANE_CONTAINER_PREFIX || "resources";
+export const POSTGRES_CONTAINER_NAME = `${CONTAINER_PREFIX}-postgres`;
+export const SEAWEEDFS_CONTAINER_NAME = `${CONTAINER_PREFIX}-seaweedfs`;
 export const LEGACY_POSTGRES_CONTAINER_NAME = "neon-postgres";
 export const LEGACY_SEAWEEDFS_CONTAINER_NAME = "neon-seaweedfs";
+// Legacy containers (from before the rename) are removed only under the default prefix, so a run with another prefix
+// never removes a container it did not create.
+const LEGACY_CONTAINERS_ENABLED = CONTAINER_PREFIX === "resources";
 export const DEFAULT_POSTGRES_PORT = 5432;
 export const FALLBACK_POSTGRES_PORT = 54320;
 export const SEAWEEDFS_S3_PORT = 8333;
@@ -242,7 +248,7 @@ export async function bootstrapContainers(): Promise<{
 	// 1. PostgreSQL container
 	const pgPort = await resolvePostgresPort();
 	let pgInspect = await inspectContainer(POSTGRES_CONTAINER_NAME);
-	if (!pgInspect) {
+	if (!pgInspect && LEGACY_CONTAINERS_ENABLED) {
 		const legacyPg = await inspectContainer(LEGACY_POSTGRES_CONTAINER_NAME);
 		if (legacyPg) {
 			await stopContainer(LEGACY_POSTGRES_CONTAINER_NAME, 2).catch(() => {});
@@ -328,7 +334,7 @@ export async function bootstrapContainers(): Promise<{
 
 	// 2. SeaweedFS container
 	let swInspect = await inspectContainer(SEAWEEDFS_CONTAINER_NAME);
-	if (!swInspect) {
+	if (!swInspect && LEGACY_CONTAINERS_ENABLED) {
 		const legacySw = await inspectContainer(LEGACY_SEAWEEDFS_CONTAINER_NAME);
 		if (legacySw) {
 			await stopContainer(LEGACY_SEAWEEDFS_CONTAINER_NAME, 2).catch(() => {});

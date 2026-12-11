@@ -85,13 +85,19 @@ class TestCreateAppCliAndCloud(unittest.TestCase):
             "--skip-migrate",
         ]
         args = parser.parse_args(raw)
+        # Option resolution refuses --deploy without --github (the repository must be pushed before deployment).
         with patch("sys.stdin.isatty", return_value=False):
-            _, cloud = _resolve_options(args, raw)
-        self.assertTrue(cloud.deploy)
-        self.assertEqual(cloud.subdomain, "preview")
-        self.assertEqual(cloud.base_domain, "apps.example.com")
-        self.assertTrue(cloud.skip_migrate)
+            with self.assertRaisesRegex(ValueError, "requires --github"):
+                _resolve_options(args, raw)
 
+        # Wiring refuses the same combination, and the deploy step never runs.
+        cloud = CloudWiringOptions(
+            deploy=True,
+            github=False,
+            subdomain="preview",
+            base_domain="apps.example.com",
+            skip_migrate=True,
+        )
         project_dir = self.tmp_path / "my-live-app"
         project_dir.mkdir()
         (project_dir / ".env").write_text("NODE_ENV=development\n", encoding="utf-8")
