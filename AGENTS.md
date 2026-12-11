@@ -82,6 +82,10 @@ The Factory Host's SSH settings still use the `RESOURCE_PLANE_SSH_*` prefix: the
 
 Never copy a Factory Host credential into a project's sandbox, repository or deployed runtime. `modal-sandbox projects verify` may run on the operator machine, the Factory Host, or a sandbox launched for the factory repository; project sandboxes remain refused. Staged deploys run only from the operator machine or the Factory Host.
 
+## Factory Host setup order
+
+A fresh Factory Host is set up in one order: `infra deployment-backend bootstrap` first, because it creates the shared Docker network and the Factory Reservation ledger. Then `infra deploy`, `infra caddy --bootstrap --wildcard`, `infra dashboard`, `infra deployer`, and `infra t3-host`. Guarded host commands are refused until the backend is installed. The full order and what each step needs: [Fresh Factory Host order](docs/guides/cli.md#fresh-factory-host-order).
+
 ## Delegation
 
 All work on this repository runs in T3 Code threads. Delegated children inherit the caller's model unless the operator or task names one; there is no factory-wide subagent model default.

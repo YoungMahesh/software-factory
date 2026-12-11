@@ -19,6 +19,11 @@ from sandbox.config import parse_env_file, resolve_factory_root, resolve_web_ui_
 from sandbox.app_deploy._config import serialize_dotenv
 
 REMOTE_DIR = "/opt/deployment-backend"
+# Every host stack joins the external network dbhost-network, and compose does not create it. The backend install
+# runs first on a fresh host, so it creates the network when it is missing.
+NETWORK_PREFLIGHT = (
+    "docker network inspect dbhost-network >/dev/null 2>&1 || docker network create dbhost-network >/dev/null && "
+)
 
 
 def _registry_login(config, values):
@@ -97,8 +102,8 @@ def main(argv: list[str] | None = None) -> int:
         remote = (
             f"cd {shlex.quote(REMOTE_DIR)} && "
             "mkdir -p .data/state .data/snapshots && chmod 700 .data .data/state .data/snapshots && "
-            "docker network inspect dbhost-network >/dev/null && "
-            "umask 077 && cat > .env && chmod 600 .env && "
+            + NETWORK_PREFLIGHT
+            + "umask 077 && cat > .env && chmod 600 .env && "
         )
         if args.action == "upgrade":
             remote += ("docker compose --env-file .env -p deployment-backend -f compose.yml run --rm --no-deps "

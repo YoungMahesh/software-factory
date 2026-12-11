@@ -138,7 +138,7 @@ In **Snapshots → Launch Sandbox**, the editable name starts with the recorded 
 
 ## Factory Backend
 
-Set shared `WEB_UI_USERNAME` and `WEB_UI_PASSWORD`, the Bootstrap Configuration, and `RESOURCE_PLANE_SSH_*` in root `.env`. Bootstrap **Deployment Backend** on the Factory Host from a clean, committed checkout with published GHCR images:
+Set shared `WEB_UI_USERNAME` and `WEB_UI_PASSWORD`, the Bootstrap Configuration, and `RESOURCE_PLANE_SSH_*` in root `.env`. Bootstrap **Deployment Backend** on the Factory Host from a clean, committed checkout with published GHCR images. On a fresh Factory Host this is the first step; the full order is in [Fresh Factory Host order](docs/guides/cli.md#fresh-factory-host-order):
 
 ```bash
 modal-sandbox infra deployment-backend bootstrap

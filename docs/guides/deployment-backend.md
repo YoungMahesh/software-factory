@@ -12,6 +12,8 @@ Publish the `deployment-backend` images for that revision through `.github/workf
 
 For private GHCR images, set `GHCR_TOKEN` to a classic personal access token with `read:packages`; the GitHub API credential in `GH_TOKEN` may instead be a fine-grained token with repository and Actions permissions. An existing Factory Host registry credential can be reused. [GitHub's registry authentication documentation](https://docs.github.com/en/packages/working-with-a-github-packages-registry/working-with-the-container-registry) describes the supported token types.
 
+On a fresh Factory Host this is the first step. It creates the shared `dbhost-network` and the Factory Reservation ledger. The full order is in [Fresh Factory Host order](cli.md#fresh-factory-host-order).
+
 ```bash
 modal-sandbox infra deployment-backend bootstrap --commit <40-character-commit>
 modal-sandbox deployment refresh-config --env-file .env

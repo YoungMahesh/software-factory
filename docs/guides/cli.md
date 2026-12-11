@@ -624,6 +624,29 @@ Backups, status, logs, docs deployments, sandbox launches, and a Local Factory d
 
 Not yet guarded: Factory Backend web routes (settings import, Credentials Transfer apply, and host-ingress changes made from the dashboard), `deployment pause`, `resume`, and `refresh-config`. Dashboards do not yet show reservations.
 
+## Fresh Factory Host order
+
+Set up a clean VPS in this order. **Enforced** means the command refuses or fails without the earlier step. **Documented** means the docs require the step and the code does not check it.
+
+Before step 1, prepare the host and `.env`. No `infra` command installs these:
+
+- Docker Engine and Docker Compose V2 are installed and usable by `RESOURCE_PLANE_SSH_USER`. `infra` commands check for Docker and do not install it.
+- Root `.env` sets `RESOURCE_PLANE_SSH_HOST`, `RESOURCE_PLANE_SSH_USER`, `RESOURCE_PLANE_SSH_KEY`, `WEB_UI_USERNAME`, `WEB_UI_PASSWORD`, `GH_ORG_NAME`, `GH_TOKEN`, and `APPS_BASE_DOMAIN`. Step 3 also needs `CLOUDFLARE_DNS_API_TOKEN`.
+- The Factory Host key is pinned with `modal-sandbox host pin`, then confirmed with `modal-sandbox host pin --confirm SHA256:<fingerprint>`.
+
+Then, in order:
+
+1. `modal-sandbox infra deployment-backend bootstrap --commit <40-character-commit>` creates the shared Docker network `dbhost-network` when it is missing, then installs the Deployment Backend, which holds the Factory Reservation ledger. It runs first because every other host stack needs the network, and every later guarded command needs the ledger. Until it finishes, guarded host commands are refused with exit status 1 and told to run this step.
+2. `modal-sandbox infra deploy --check-only`, then `modal-sandbox infra deploy`, deploys the Resource Plane (PostgreSQL, SeaweedFS, and the Resources Dashboard). **Enforced:** refused until step 1 has installed the backend. `--check-only` runs without a reservation. Resources Dashboard deploys and `create-db`/`create-s3` need the Resource Plane `.env` that this step writes.
+3. `modal-sandbox infra caddy --bootstrap --wildcard` starts the Host Ingress Proxy at `/opt/caddy` on ports 80 and 443 with the wildcard certificate. **Enforced:** refused until step 1 has installed the backend. **Documented:** needs the network from step 1 and `CLOUDFLARE_DNS_API_TOKEN`. Steps 4 to 6 and hosted-app routes need Caddy running.
+4. `modal-sandbox infra dashboard` deploys Factory Backend and Factory Dashboard at the apex. **Enforced:** refused until step 1 has installed the backend, and its Caddy route step fails with "Caddy is not running" until step 3. `modal-sandbox infra dashboard --staging` adds the Staging Factory ([ADR 0184](../adr/0184-a-staging-factory-runs-beside-the-live-factory.md)) and also needs step 3.
+5. `modal-sandbox infra deployer` deploys the Deployment Dashboard at `deploy.<APPS_BASE_DOMAIN>`. **Documented:** needs the Deployment Backend from step 1 through `DEPLOYMENT_BACKEND_URL` ([deployment setup](deployment-backend.md)). **Enforced:** refused until step 1 has installed the backend, and its Caddy route step fails until step 3.
+6. `modal-sandbox infra t3-host` deploys the Factory Host T3 Code Server at `t3.<APPS_BASE_DOMAIN>`. **Enforced:** refused until step 1 has installed the backend, and its Caddy route step fails until step 3.
+
+Steps 4 to 6 do not depend on each other. Hosted apps (`deploy-app`, `create-app --deploy`) come after step 3, and databases and buckets (`create-db`, `create-s3`) come after step 2.
+
+Do not run `infra deploy` or `infra caddy` before step 1. On a host without the Deployment Backend they are refused, because the ledger they must reserve does not exist yet.
+
 ## Resource Plane & VPS Infrastructure Deployment
 
 Running bare `modal-sandbox infra` prints help for its explicit subcommands (`deploy`, `dashboard`, `deployer`, `deployment-backend`, `t3-host`, and `caddy`). All `infra` subcommands read `RESOURCE_PLANE_SSH_HOST`, `RESOURCE_PLANE_SSH_USER`, `RESOURCE_PLANE_SSH_PORT`, and `RESOURCE_PLANE_SSH_KEY` from the root `.env` or environment and target canonical `/opt/*` VPS directories. By default, image-based deploys pull prebuilt `:sha-<commit>` GHCR images (building on demand via `.github/workflows/images.yml` when absent); pass `--local-build` to upload local sources and build Docker images directly on the VPS instead.
@@ -706,7 +729,7 @@ modal-sandbox infra deployer --local-build
 
 ### `modal-sandbox infra deployment-backend`
 
-Installs or upgrades the independent private Deployment Backend stack at `/opt/deployment-backend`. Uses the existing `RESOURCE_PLANE_SSH_*` connection settings and shared `WEB_UI_*` authentication from root `.env`. API and worker images are pinned to one full source revision; application image builds continue in GitHub Actions. Bootstrap leaves execution disabled until configuration and any imported state have been verified.
+Installs or upgrades the independent private Deployment Backend stack at `/opt/deployment-backend`. Uses the existing `RESOURCE_PLANE_SSH_*` connection settings and shared `WEB_UI_*` authentication from root `.env`. API and worker images are pinned to one full source revision; application image builds continue in GitHub Actions. Bootstrap leaves execution disabled until configuration and any imported state have been verified. On a fresh Factory Host it also creates the shared `dbhost-network` when it is missing, so it is the first step of the [Fresh Factory Host order](#fresh-factory-host-order).
 
 ```bash
 modal-sandbox infra deployment-backend bootstrap --commit <40-character-commit>
