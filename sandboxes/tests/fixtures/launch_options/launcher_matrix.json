@@ -533,7 +533,8 @@
       "T3_PORT": "3775",
       "FLAGS_enforce_kernel_ipv6_support": "false",
       "T3_SSH_HOST": "box-00000000",
-      "ENABLE_T3_PERSISTENCE": "0"
+      "ENABLE_T3_PERSISTENCE": "1",
+      "ANTIGRAVITY_DATA_DIR": "/root/.t3-storage/conversations"
     },
     "encrypted_ports": [
       3775
@@ -557,7 +558,7 @@
       "t3_pair_url": null,
       "codex_profile": null,
       "claude_profile": null,
-      "t3_persist": false,
+      "t3_persist": true,
       "t3_connect": null,
       "xfce_port": null,
       "xfce_password": null,

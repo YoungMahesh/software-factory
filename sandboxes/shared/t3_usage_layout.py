@@ -155,6 +155,13 @@ def _merge_sources(caches: list[dict[str, Any]]) -> Any:
     return list_sources
 
 
+def _row_count(entry: Any) -> int:
+    """Usage rows an entry holds, so a fuller read of a transcript is not replaced by a thinner one."""
+    if not isinstance(entry, dict):
+        return 0
+    return sum(len(entry[field]) for field in ("r", "t") if isinstance(entry.get(field), list))
+
+
 def _merge(
     caches: list[dict[str, Any]], covered: Any = None, *, strict: bool = False
 ) -> dict[str, Any]:
@@ -168,7 +175,9 @@ def _merge(
         if isinstance(files, dict):
             for path, entry in files.items():
                 candidate = (entry, src_models, src_sessions)
-                winners[path] = candidate
+                previous = winners.get(path)
+                if previous is None or _row_count(entry) >= _row_count(previous[0]):
+                    winners[path] = candidate
                 if strict:
                     candidates.setdefault(path, []).append(candidate)
         if "version" in cache:

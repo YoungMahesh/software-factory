@@ -111,7 +111,7 @@ def mint_launch_usage_env(
     sandbox_name: str,
     emit_log: Callable[[str], None] | None = None,
 ) -> dict[str, str]:
-    """Issues writer-scoped T3 usage sync credentials for a non-testing sandbox launch."""
+    """Issues writer-scoped T3 usage sync credentials for one sandbox launch, testing launches included."""
     endpoint = _usable_endpoint(resolve_factory_endpoint(config) or "")
     if not endpoint:
         return {}

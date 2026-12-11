@@ -165,7 +165,7 @@ def test_apply_sets_plain_environment_ports_and_runs_hooks():
     assert effects.env["ENABLE_BROWSER"] == "1" and effects.env["ENABLE_CLOUDFLARE"] == "0"
     assert effects.encrypted_ports == [3775, 8081]  # T3 Code, then Metro
     assert effects.t3_persist is True and effects.memory_gb is None
-    assert apply_launch_options({**_values(), "testing": True}).t3_persist is False
+    assert apply_launch_options({**_values(), "testing": True}).t3_persist is True
 
 
 def test_an_unset_option_with_a_variable_leaves_it_out():

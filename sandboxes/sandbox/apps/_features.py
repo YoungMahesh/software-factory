@@ -80,7 +80,7 @@ class FeatureRequirements(BaseModel):
             xfce=bool(getattr(app, "xfce", False)),
             modal=bool(getattr(app, "modal", False)),
             sops=bool(getattr(app, "sops", False)),
-            t3_persist=not bool(getattr(app, "testing", False)),
+            t3_persist=True,
         )
 
 
@@ -138,6 +138,6 @@ def features_from_launch(
         xfce=bool(req.xfce),
         modal=bool(req.modal),
         sops=bool(req.sops),
-        t3_persist=bool(t3 and not req.testing),
+        t3_persist=t3,
         launch_config=launch_config,
     )

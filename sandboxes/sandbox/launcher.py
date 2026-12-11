@@ -324,7 +324,9 @@ class SandboxLauncher:
         env.update(effects.env)  # Launch Options: variables, tunnel ports and volumes come from the registry
         if "MODAL_PROFILE" not in env and os.environ.get("MODAL_PROFILE"): env["MODAL_PROFILE"] = os.environ["MODAL_PROFILE"]
         encrypted_ports, volumes, memory_gb = effects.encrypted_ports, effects.volumes, effects.memory_gb
-        t3_persist_enabled = effects.t3_persist
+        # A snapshot without T3 is launched as testing, but it has no T3 usage to sync, so persistence stays off.
+        t3_persist_enabled = effects.t3_persist and snapshot_t3 is not False
+        if snapshot_t3 is False: env["ENABLE_T3_PERSISTENCE"] = "0"
 
         feature_flags = [
             (not req.no_cloudflare, "Cloudflare Tunnel"), (req.full_clone, "Full Git Clone"),
