@@ -102,6 +102,18 @@ def check_caddy_running(vps_config: VpsSshConfig, caddy_config: CaddyConfig | No
     return False, f"Caddy container '{cfg.container_name}' is not running or missing."
 
 
+CADDY_BOOTSTRAP_HINT = "Run 'modal-sandbox infra caddy --bootstrap --wildcard' first."
+
+
+def caddy_preflight(vps_config: VpsSshConfig, caddy_config: CaddyConfig | None = None) -> str | None:
+    """Returns why a stack that publishes its route through Host Ingress Proxy must not start, or None when Caddy runs.
+
+    Checked before the stack changes, so a refused deploy leaves no half-deployed stack behind.
+    """
+    running, msg = check_caddy_running(vps_config, caddy_config)
+    return None if running else f"{msg} {CADDY_BOOTSTRAP_HINT}"
+
+
 def check_ports_available(vps_config: VpsSshConfig, timeout: int = 15) -> tuple[bool, str]:
     """Verifies that host ports 80 and 443 are free before bootstrapping Caddy."""
     probe_script = (

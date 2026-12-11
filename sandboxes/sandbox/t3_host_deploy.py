@@ -19,6 +19,7 @@ from typing import Callable
 
 from sandbox.app_deploy._caddy import ensure_app_caddy_route
 from sandbox.app_deploy._config import serialize_dotenv
+from sandbox.caddy_deploy import caddy_preflight
 from sandbox.caddy_wildcard import _write_remote_b64, resolve_apps_base_domain
 from sandbox.config import parse_env_file, resolve_factory_root
 from sandbox.deployments._ghcr import resolve_or_build_stack_images
@@ -124,6 +125,10 @@ def deploy_t3_host(
     docker_ok, docker_msg = check_remote_docker(config)
     if not docker_ok:
         log(f"❌ {docker_msg}", err=True)
+        return 1
+    caddy_refusal = caddy_preflight(vps_config)
+    if caddy_refusal:
+        log(f"❌ {caddy_refusal}", err=True)
         return 1
 
     resolved_image = _resolve_image(

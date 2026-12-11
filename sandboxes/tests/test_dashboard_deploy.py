@@ -108,8 +108,10 @@ class TestDashboardDeploy(unittest.TestCase):
     @patch("sandbox.staging_deploy.sync_dashboard_to_vps", return_value=True)
     @patch("sandbox.dashboard_stack_deploy.check_remote_docker", return_value=(True, "Docker ok"))
     @patch("sandbox.dashboard_stack_deploy.check_ssh_connection", return_value=True)
+    @patch("sandbox.dashboard_stack_deploy.caddy_preflight", return_value=None)
     def test_deploy_staging_is_isolated(
         self,
+        _mock_caddy,
         _mock_ssh,
         _mock_docker,
         mock_sync,
@@ -252,8 +254,10 @@ class TestDashboardDeploy(unittest.TestCase):
     @patch("sandbox.dashboard_deploy.sync_dashboard_to_vps", return_value=True)
     @patch("sandbox.dashboard_stack_deploy.check_remote_docker", return_value=(True, "Docker ok"))
     @patch("sandbox.dashboard_stack_deploy.check_ssh_connection", return_value=True)
+    @patch("sandbox.dashboard_stack_deploy.caddy_preflight", return_value=None)
     def test_deploy_dashboard_apex(
         self,
+        _mock_caddy,
         _mock_ssh,
         _mock_docker,
         mock_sync,
@@ -308,8 +312,10 @@ class TestDashboardDeploy(unittest.TestCase):
     @patch("sandbox.dashboard_deploy.sync_deployer_to_vps", return_value=True)
     @patch("sandbox.dashboard_stack_deploy.check_remote_docker", return_value=(True, "Docker ok"))
     @patch("sandbox.dashboard_stack_deploy.check_ssh_connection", return_value=True)
+    @patch("sandbox.dashboard_stack_deploy.caddy_preflight", return_value=None)
     def test_deploy_deployer_subdomain(
         self,
+        _mock_caddy,
         _mock_ssh,
         _mock_docker,
         mock_sync,
