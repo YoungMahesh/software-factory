@@ -93,14 +93,12 @@ class RemoteTokenShellTests(unittest.TestCase):
             self.assertIsNone(result.token)
 
     def test_unreadable_file_is_a_remote_error_with_exit_status(self):
-        (self.dir / ".env").write_text("ADMIN_TOKEN=x\n")
-        (self.dir / ".env").chmod(0)
-        try:
-            result = read_remote_admin_token(self.config, run=_local_sh)
-        finally:
-            (self.dir / ".env").chmod(0o600)
-        if result.status == FOUND:  # running as root ignores file modes
-            self.skipTest("file modes are not enforced for this user")
+        # The remote read fails with a non-zero status when the file cannot be read. File modes cannot produce that
+        # failure for root, which reads any file, so the failing read is supplied at the command's exit status.
+        def unreadable(cmd, **kwargs):
+            return subprocess.CompletedProcess(cmd, 1, stdout="", stderr="cat: .env: Permission denied")
+
+        result = read_remote_admin_token(self.config, run=unreadable)
         self.assertEqual(result.status, REMOTE_ERROR)
         self.assertIn("exit status", result.reason)
 

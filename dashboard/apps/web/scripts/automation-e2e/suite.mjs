@@ -1,6 +1,5 @@
 import {spawnSync} from "node:child_process";
 import {randomUUID} from "node:crypto";
-import {existsSync} from "node:fs";
 import {mkdir, rm, stat, writeFile, copyFile} from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
@@ -12,6 +11,9 @@ import {runJourney} from "./journey.mjs";
 import {readSubagentSelections} from "./t3-state.mjs";
 import {startScreencastRecording} from "./recording.mjs";
 import {removeAutomationContainersUnder} from "./containers.mjs";
+import {preflightProblems} from "./preflight.mjs";
+import {ensurePreparedDashboard} from "./prepared.mjs";
+import {reportTimings} from "./timings.mjs";
 
 const UNWIND_GRACE_MS = 90_000;
 
@@ -46,13 +48,14 @@ export async function runAutomationSuite({repoRoot, env = process.env, options, 
   const dataDir = path.resolve(options.dataDir || path.join(os.tmpdir(), `factory-automation-e2e-${process.pid}-${Date.now()}`));
   const reportDir = path.resolve(options.reportDir || path.join(dataDir, "report"));
   const stages = STAGE_IDS.map((id) => ({id, label: id.replaceAll("-", " "), status: "pending", started_at: null, finished_at: null, message: ""}));
-  const report = {outcome: "running", repo: options.repo, component: "automations", suite: "live-issues", started_at: now(), finished_at: null, duration_ms: null, revision: null, runtime: {mode: "next-dev", dashboard: "next dev"}, selection: {provider: "opencode", model: selection.model, thought_level: selection.thoughtLevel}, stages, failures: [], fixture: null, issue: null, review: null, implementation: null, independent_verification: null, reload: null, recording: {status: "not_recorded", reason: "browser has not started"}, artifacts: [], cleanup: {status: "partial", items: []}, service_logs: {status: "not_archived", reason: "may contain runtime output that can include staged Provider credentials"}};
+  const report = {outcome: "running", repo: options.repo, component: "automations", suite: "live-issues", started_at: now(), finished_at: null, duration_ms: null, revision: null, runtime: {mode: "prepared-build", dashboard: "Next.js standalone server of a prepared production build"}, preparation: null, timings: null, selection: {provider: "opencode", model: selection.model, thought_level: selection.thoughtLevel}, stages, failures: [], fixture: null, issue: null, review: null, implementation: null, independent_verification: null, reload: null, recording: {status: "not_recorded", reason: "browser has not started"}, artifacts: [], cleanup: {status: "partial", items: []}, service_logs: {status: "not_archived", reason: "may contain runtime output that can include staged Provider credentials"}};
   let stageIndex = -1;
   let failure = null;
   let timedOut = false;
   let recording = null;
   let unwound = true;
   let processes = [];
+  let preflightMs = 0;
   let backend; let worker; let dashboard; let github; let issueNumber = options.issue; let issueUrl = null; let issueTitle = null; let implementation = null; let mainShaBefore = null;
   const logFile = path.join(reportDir, "logs", "harness.log");
   let finalized = false;
@@ -88,18 +91,19 @@ export async function runAutomationSuite({repoRoot, env = process.env, options, 
   const inner = (async () => {
     if (signal?.aborted) throw signal.reason || new Error("Run cancelled");
     const rev = spawnSync("git", ["rev-parse", "HEAD"], {cwd: repoRoot, encoding: "utf8"}); report.revision = rev.status === 0 ? rev.stdout.trim() : (env.FACTORY_REVISION || null);
+    // Execution preflight (ADR 0187): every prerequisite is reported before the fixture or any Issue is touched.
+    const preflightStarted = Date.now();
+    const problems = preflightProblems({repoRoot, env, options});
+    if (problems.length) throw new Error(problems.join(" "));
     const token = env.GH_TOKEN || env.GITHUB_TOKEN;
-    if (!token) throw new Error("GH_TOKEN or GITHUB_TOKEN is required for the live fixture repository.");
-    if (!env.OPENCODE_GO_API_KEY) throw new Error("The OpenCode Go sign-in is not available to this run. The Factory Backend supplies it to the Testing Worker; the CLI needs OPENCODE_GO_API_KEY.");
-    if (!existsSync(path.join(repoRoot, ".venv", "bin", "python"))) throw new Error("The Python environment is missing. Run `pnpm run dev` once from the repository root.");
-    if (!existsSync(path.join(repoRoot, "dashboard/apps/web/node_modules/next"))) throw new Error("Dashboard dependencies are missing. Run `pnpm install` from the repository root.");
-    const baseImage = env.FACTORY_AUTOMATION_BASE_IMAGE || "factory-automation-runtime:local";
-    const image = spawnSync("docker", ["image", "inspect", "--format", "{{.Id}}", baseImage], {env, encoding: "utf8", timeout: 30_000});
-    if (image.status !== 0) throw new Error(`Docker image ${baseImage} is missing. Build it with docker build --target runtime -t factory-automation-runtime:local -f sandboxes/automation-runtime/Dockerfile .`);
     const auth = {username: "factory-e2e", password: randomUUID()};
     await mkdir(dataDir, {recursive: true, mode: 0o700});
     const logsDir = await ensureLogsDirectory(path.join(dataDir, "e2e-logs"));
     const screenshotsDir = options.screenshots || path.join(dataDir, "screenshots");
+    // Reuses the production build of these inputs when one exists; the run's own state below is always new.
+    const prepared = await ensurePreparedDashboard({repoRoot, env, signal, logPath: path.join(logsDir, "dashboard-build.log"), log: (message) => void say(message)});
+    preflightMs = Date.now() - preflightStarted;
+    report.preparation = {dashboard: {status: prepared.status, key: prepared.key, inputs: prepared.inputs, duration_ms: prepared.durationMs}};
     github = githubClient(token);
     await begin("prepare-fixture", `Preparing ${options.repo}`);
     const fixture = await github.ensureFixture(options.repo, {create: options.createFixture, reset: options.resetFixture}); mainShaBefore = fixture.mainSha;
@@ -121,7 +125,7 @@ export async function runAutomationSuite({repoRoot, env = process.env, options, 
     const ready = await waitFor(async () => { const current = await api.get(`/api/automation-repository-settings?repo=${encodeURIComponent(options.repo)}`); return current?.settings?.readiness?.ready ? current : null; }, "the repository runtime to build and pass preflight", {timeoutMs: 15 * 60_000, intervalMs: 2_000, watch: processes});
     await finish("runtime-ready", "passed", ready.settings.readiness.detail);
     await begin("local-factory-ready", "Starting dashboard");
-    const dashboardPort = options.dashboardPort || await freePort(); const dashboardUrl = `http://127.0.0.1:${dashboardPort}`; dashboard = startDashboard({repoRoot, port: dashboardPort, backendPort, dataDir, env, auth, logsDir}); processes.push(dashboard); await waitForHttp(`${dashboardUrl}/api/health`, {timeoutMs: 240_000, watch: processes}); await warmRoute(`${dashboardUrl}/automations?repo=${encodeURIComponent(options.repo)}`, auth); await warmRoute(`${dashboardUrl}/automations/issues/${issueNumber}?repo=${encodeURIComponent(options.repo)}`, auth); await finish("local-factory-ready", "passed", dashboardUrl);
+    const dashboardPort = options.dashboardPort || await freePort(); const dashboardUrl = `http://127.0.0.1:${dashboardPort}`; dashboard = startDashboard({port: dashboardPort, backendPort, dataDir, env, auth, logsDir, serverDir: prepared.serverDir}); processes.push(dashboard); await waitForHttp(`${dashboardUrl}/api/health`, {timeoutMs: 240_000, watch: processes}); await warmRoute(`${dashboardUrl}/automations?repo=${encodeURIComponent(options.repo)}`, auth); await warmRoute(`${dashboardUrl}/automations/issues/${issueNumber}?repo=${encodeURIComponent(options.repo)}`, auth); await finish("local-factory-ready", "passed", dashboardUrl);
     await begin("browser-journey", "Running Issues journey");
     const journey = await runJourney({baseUrl: dashboardUrl, auth, repo: options.repo, issueNumber, issueTitle, browserPath: options.browser, screenshotsDir, timeoutMs: options.timeoutMinutes * 60_000, api, selection, log: (m) => { void say(m); }, onBrowser: async (session) => { recording = await startScreencastRecording({session, outputPath: path.join(reportDir, "video.mp4"), ffmpegPath: options.ffmpeg || "ffmpeg", log}); return recording; }});
     report.review = {model: journey.session.model, recommendation: journey.session.findings?.recommendation, rounds: journey.session.rounds?.length ?? 0, browser_selection: journey.reviewSelection};
@@ -184,7 +188,7 @@ export async function runAutomationSuite({repoRoot, env = process.env, options, 
     const keep = options.keepData || (unwound && options.retainStateOnFailure !== false && report.outcome !== "passed");
     if (!keep && unwound) await rm(dataDir, {recursive: true, force: true, maxRetries: 3, retryDelay: 100}).catch(() => {});
     await finish("cleanup", report.cleanup.status === "completed" || report.cleanup.status === "retained" ? "passed" : "failed", report.cleanup.status).catch(() => {});
-    report.finished_at = now(); report.duration_ms = Date.now() - started;
+    report.finished_at = now(); report.duration_ms = Date.now() - started; report.timings = reportTimings({stages, preflightMs, totalMs: report.duration_ms});
     report.artifacts = [];
     for (const name of ["video.mp4", "screenshots/desktop.png", "screenshots/mobile.png", "logs/harness.log"]) { const file = path.join(reportDir, name); try { report.artifacts.push({name, bytes: (await stat(file)).size}); } catch {} }
     await writeReport(true).catch((err) => log(`Could not write final report: ${err.message}`));

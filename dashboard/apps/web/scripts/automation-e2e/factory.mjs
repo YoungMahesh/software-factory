@@ -162,18 +162,23 @@ export function startWorker({repoRoot, dataDir, env, auth, logsDir}) {
   });
 }
 
-export function startDashboard({repoRoot, port, backendPort, dataDir, env, auth, logsDir}) {
+/**
+ * Serves the Factory Dashboard from a prepared production build (ADR 0187): the standalone server the Factory Host image
+ * runs, so the run skips the `next dev` compile of each route. The server reads its build from its own directory.
+ */
+export function startDashboard({port, backendPort, dataDir, env, auth, logsDir, serverDir}) {
   const logPath = path.join(logsDir, "dashboard.log");
-  const next = path.join(repoRoot, "dashboard", "apps", "web", "node_modules", "next", "dist", "bin", "next");
   return logged({
     name: "Factory Dashboard",
     command: process.execPath,
-    args: [next, "dev", "--hostname", "127.0.0.1", "--port", String(port)],
-    cwd: path.join(repoRoot, "dashboard", "apps", "web"),
+    args: [path.join(serverDir, "server.js")],
+    cwd: serverDir,
     env: {
       ...env,
-      NODE_ENV: "development",
+      NODE_ENV: "production",
       NEXT_TELEMETRY_DISABLED: "1",
+      PORT: String(port),
+      HOSTNAME: "127.0.0.1",
       SANDBOX_CONTROL_PLANE_URL: `http://127.0.0.1:${backendPort}`,
       FACTORY_DATA_DIR: dataDir,
       WEB_UI_USERNAME: auth.username,

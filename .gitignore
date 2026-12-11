@@ -25,3 +25,7 @@ build/
 # Documentation build output
 site/
 .wrangler/
+
+# Developer check logs and prepared dashboard builds for Test Runs (ADR 0187)
+.cache/
+dashboard/apps/web/.next-prepared/
