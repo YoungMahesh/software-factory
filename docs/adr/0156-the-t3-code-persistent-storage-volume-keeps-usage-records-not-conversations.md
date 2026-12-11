@@ -59,6 +59,14 @@ Consequences of the amendment:
 - Totals still differ between modes, as they did: default mode counts the default-root entries, profile mode the profile-root entries.
 - The new module, `t3_usage_roots.py`, is staged in the Shared Base Image and reinstalled on snapshot launches like the other usage-sync files.
 
+## Amendment: a merged file keeps the fuller read (2026-12-11)
+
+Decision 2 says "the later read wins" when a path appears in more than one cache. That rule let a delta replace a base entry with fewer usage rows for the same transcript. A rehearsal of the v17 to v18 promotion on a copy of the Live store showed the loss: four transcripts would have dropped about 446 records of profile-mode usage.
+
+**Rule.** When two caches hold the same `files` path, the merge keeps the entry with more usage rows (`r` plus `t`). A tie keeps the later read, as before. The kept entry keeps its own model and session tables, so its row indices stay valid. The change lives in `_merge` in `sandboxes/shared/t3_usage_layout.py`, which hydrate, compaction and the report all use.
+
+**Check.** On the same copy, merging the pending v18 delta now raises profile-mode records from 24,408 to 24,476. Under the earlier later-wins rule the same merge lowers them to 23,962. Promotion to the Live store is not yet approved and is tracked in issue #505.
+
 ## Implementation record
 
 Implemented on 2026-12-04 in issue #354 and its slices, all merged: #357 (this ADR), #365 (S1, the conflict-free layout: per-sandbox deltas, per-sandbox OpenCode database, layout marker), #376 (S2, no transcripts or memory on a marker volume, and the throwaway-T3 verification harness), #378 (S3, slim Antigravity copies, age pruning, and the backup, build and verify tool), #379 (S3, the operator-approved cutover), #380 (S4, documentation and the pin-change runbook step), #383 (S6, snapshot launches reinstall the usage-sync tools), #384 (S5, canonical Sign-in roots in the cache) and #385 (S4, the legacy path removed).

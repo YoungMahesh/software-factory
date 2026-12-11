@@ -80,7 +80,7 @@ The Factory Host's SSH settings still use the `RESOURCE_PLANE_SSH_*` prefix: the
 | `CLOUDFLARE_TUNNEL_TOKEN` | Token for the preconfigured sandbox application tunnel. | Host Configuration key `tunnel_token`; an existing `.env` value seeds it once. | Operator machine, Factory Host and Development Sandboxes that start an application tunnel. |
 <!-- /generated:factory-host-credentials -->
 
-Never copy a Factory Host credential into a project's sandbox, repository or deployed runtime. `modal-sandbox projects verify` may run on the operator machine, the Factory Host, or a sandbox launched for the factory repository; project sandboxes remain refused. Staged deploys run only from the operator machine or the Factory Host.
+Never copy a Factory Host credential into a project's sandbox, repository or deployed runtime. `modal-sandbox projects verify` may run on the operator machine, the Factory Host, or a sandbox launched for the factory repository; project sandboxes remain refused. Staged deploys run only from the operator machine or the Factory Host. This rule covers Live deploys too. Exception (2026-12-11): the Live Factory dashboard was deployed for commit `aa07511a` from a factory-repository sandbox at the operator's direction; future Live deploys run from the operator machine or the Factory Host.
 
 ## Delegation
 
