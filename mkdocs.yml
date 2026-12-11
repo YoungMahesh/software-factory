@@ -74,6 +74,7 @@ nav:
   - Filesystem Snapshots: architecture/snapshots.md
   - Secrets & Security: architecture/secrets.md
 - User Guides:
+  - Factory Project Workflows: guides/project-workflows.md
   - CLI Reference: guides/cli.md
   - Application Creation & Deployment: guides/applications.md
   - Adopting Existing Projects: guides/connecting-projects.md
@@ -274,6 +275,7 @@ nav:
     - '0184: A Staging Factory Runs Beside the Live Factory on the Factory Host': adr/0184-a-staging-factory-runs-beside-the-live-factory.md
     - '0185: The Factory Host Connection Lives in the Factory Dashboard': adr/0185-factory-host-connection-in-the-factory-dashboard.md
     - '0186: Trusted Devices Reach the Factory Host and GitHub': adr/0186-trusted-devices-reach-the-factory-host-and-github.md
+    - '0187: Developer Checks and Prepared Test Run Builds': adr/0187-developer-checks-and-prepared-test-run-builds.md
 - Agent Guidelines:
   - Domain Documentation: agents/domain.md
   - Issue Tracker: agents/issue-tracker.md

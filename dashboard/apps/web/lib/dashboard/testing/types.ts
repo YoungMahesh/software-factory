@@ -16,6 +16,9 @@ export interface TestReport {
   implementation?: { pr_url?: string | null; comment_url?: string | null; subagent_threads?: Array<{ thread_id?: string; provider?: string; model?: string }>; [key: string]: unknown } | null;
   recording?: { status?: string; reason?: string | null; [key: string]: unknown }; artifacts?: string[];
   cleanup?: { status?: string; [key: string]: unknown }; service_logs?: unknown;
+  // How the dashboard was prepared (reused or built) and where the run's time went, in milliseconds (ADR 0187).
+  preparation?: { dashboard?: { status?: "reused" | "built"; key?: string; inputs?: number; duration_ms?: number } } | null;
+  timings?: { preflight_ms?: number; setup_ms?: number; execution_ms?: number; cleanup_ms?: number; total_ms?: number } | null;
 }
 export interface TestRun {
   id: string; component: string; suite: string; status: TestStatus; stage?: string | null; stage_message?: string | null;

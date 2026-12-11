@@ -37,7 +37,7 @@ Development data defaults to `resource-plane/apps/web/.data/`. PostgreSQL uses p
 
 The root `resource-plane/.env.example` is inherited application-template configuration, not a complete production credential file. Default `docker-compose.yml` defines only PostgreSQL and SeaweedFS; `docker compose up` alone does not launch the Resources Dashboard or perform its full bootstrap.
 
-Run Resource Plane tests from the monorepo root with `pnpm --dir resource-plane test`. For interrupted S3 creation or deletion, see [Object Storage recovery](../docs/guides/storage-recovery.md), including the dedicated recovery/concurrency verification commands.
+Run Resource Plane tests from the monorepo root with `pnpm --dir resource-plane test`. The run names its Docker containers with its own `rp-test-*` prefix, keeps its data in a temporary directory under `.data/test-runs/`, and removes its containers and that directory when it ends (`apps/web/scripts/run-isolated-tests.mjs`). A Resource Plane already running on the same machine, under the `resources-*` or `neon-*` container names, is not touched. For interrupted S3 creation or deletion, see [Object Storage recovery](../docs/guides/storage-recovery.md), including the dedicated recovery/concurrency verification commands.
 
 ## Production deployment
 

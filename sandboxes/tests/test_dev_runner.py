@@ -1,4 +1,7 @@
-"""Runs the Local Factory dev runner's Node unit tests (scripts/dev/*.test.mjs, ADR 0131) under pytest."""
+"""Runs the repository's script Node unit tests (scripts/*/*.test.mjs: the Local Factory dev runner, ADR 0131, and the developer check runner, ADR 0187) under pytest.
+
+The complete developer check relies on this file for those Node tests, so it must cover every scripts/<dir>/*.test.mjs file.
+"""
 
 from pathlib import Path
 import shutil
@@ -7,13 +10,14 @@ import unittest
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
 RUNNER_DIR = REPO_ROOT / "scripts" / "dev"
+SCRIPT_TEST_DIRS = sorted(path for path in (REPO_ROOT / "scripts").iterdir() if path.is_dir())
 
 
 class TestDevRunner(unittest.TestCase):
     @unittest.skipUnless(shutil.which("node"), "Node.js is needed to run the dev runner tests")
     def test_runner_unit_tests_pass(self):
-        tests = sorted(str(path) for path in RUNNER_DIR.glob("*.test.mjs"))
-        self.assertTrue(tests, "expected scripts/dev/*.test.mjs")
+        tests = sorted(str(path) for directory in SCRIPT_TEST_DIRS for path in directory.glob("*.test.mjs"))
+        self.assertTrue(tests, "expected scripts/*/*.test.mjs")
         result = subprocess.run(["node", "--test", *tests], cwd=REPO_ROOT, capture_output=True, text=True, timeout=300)
         self.assertEqual(result.returncode, 0, result.stdout[-4000:] + result.stderr[-2000:])
 

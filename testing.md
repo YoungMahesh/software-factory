@@ -68,7 +68,7 @@ Measure before optimizing. Use per-test timings to distinguish execution, fixtur
 ## Verify and report
 
 1. During development, run the smallest relevant group. For Python, `pytest -n 0 sandboxes/tests/test_standards.py` illustrates a focused serial run. For other subsystems, use their existing package scripts.
-2. Before finalizing, run the required complete checks. Root `pytest` covers the sandbox Python suite, not the JavaScript subsystems. Its worker defaults are configured in `pyproject.toml`; `-n 0` supports debugging and `-n 2` overrides the worker count. Run affected subsystem tests, typechecks, and builds as documented below.
+2. Before finalizing, run the required complete checks with `pnpm check` ([ADR 0187](https://github.com/YoungMahesh/software-factory/blob/main/docs/adr/0187-developer-checks-and-prepared-test-run-builds.md)); it runs each declared check once and reports a missing prerequisite or skipped test as incomplete. Root `pytest` covers the sandbox Python suite, not the JavaScript subsystems. Its worker defaults are configured in `pyproject.toml`; `-n 0` supports debugging and `-n 2` overrides the worker count. Run affected subsystem tests, typechecks, and builds as documented below.
 3. Report commands, pass/fail and skip counts, and any unavailable integration or live verification. Explain additions, removals, and changed test-double coverage. For performance changes, report comparable before/after timings and any change in which cases ran. Include the PR evidence required by `AGENTS.md`.
 
 Done when required checks pass, failures are resolved, skipped or unavailable checks are disclosed, cleanup is complete, and the change's claimed behavior is supported by the evidence.
