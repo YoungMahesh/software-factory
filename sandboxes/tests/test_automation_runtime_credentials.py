@@ -32,7 +32,7 @@ def test_stages_only_available_entries_and_preserves_selection(tmp_path):
     with RuntimeCredentials(_factory_store(store), task, "run-1", state, 300) as credentials:
         settings = json.loads((state / "t3/userdata/settings.json").read_text())
         assert settings["providerInstances"]["host-" + codex] == {
-            "driver": "codex", "enabled": True, "config": {"binaryPath": "/usr/local/bin/codex",
+            "driver": "codex", "enabled": True, "usageAccess": "allowed", "config": {"binaryPath": "/usr/local/bin/codex",
             "setupMode": "existing", "homePath": f"/state/profiles/{codex}"},
         }
         assert settings["providerInstances"]["opencode"]["enabled"] is False

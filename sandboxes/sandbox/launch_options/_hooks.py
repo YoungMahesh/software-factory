@@ -22,10 +22,7 @@ def vm_swap(values: Mapping[str, Any], effects: LaunchEffects) -> None:
 
 
 def t3_persistence(values: Mapping[str, Any], effects: LaunchEffects) -> None:
-    """Keep shared T3 history clean for throwaway test launches."""
-    if values.get("testing", False):
-        effects.env["ENABLE_T3_PERSISTENCE"] = "0"
-        return
+    """Every launch, testing included, syncs its T3 usage so the quota it consumes is counted (ADR 0169)."""
     effects.t3_persist = True
     effects.env["ENABLE_T3_PERSISTENCE"] = "1"
     effects.env["ANTIGRAVITY_DATA_DIR"] = f"{T3_STORAGE_MOUNT_PATH}/conversations"

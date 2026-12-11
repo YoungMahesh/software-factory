@@ -75,11 +75,12 @@ def test_normal_launch_gets_fixed_t3_environment_image_tunnel_and_host_usage_cre
     build_image.assert_called_once_with(modal_tooling=False, react_native=False, xfce=False)
 
 
-def test_testing_launch_skips_t3_history_mount_and_sync():
+def test_testing_launch_syncs_usage_with_host_creds_and_mounts_no_history():
     options, _ = _launch(testing=True, extra_dotenv="APPS_BASE_DOMAIN=factory.example\nT3_USAGE_SECRET=sec-123\n")
-    assert options["env"]["ENABLE_T3"] == "1"
-    assert options["env"]["ENABLE_T3_PERSISTENCE"] == "0"
+    env = options["env"]
+    assert env["ENABLE_T3"] == "1"
+    assert env["ENABLE_T3_PERSISTENCE"] == "1"
     assert T3_STORAGE_MOUNT_PATH not in options["volumes"]
-    assert "T3_USAGE_URL" not in options["env"]
-    assert "T3_USAGE_TOKEN" not in options["env"]
-    assert "T3_USAGE_WRITER_ID" not in options["env"]
+    assert env["T3_USAGE_URL"] == "https://factory.example/api/t3-usage"
+    assert env["T3_USAGE_TOKEN"]
+    assert env["T3_USAGE_WRITER_ID"].startswith(env["SANDBOX_NAME"])

@@ -28,23 +28,23 @@ def test_old_feature_records_with_removed_fields_still_load():
     assert "t3" in unmet(FeatureRequirements(), features)
 
 
-def test_requirements_derive_browser_and_testing_persistence():
+def test_requirements_derive_browser_and_usage_sync_for_testing_too():
     required = FeatureRequirements.for_app(SimpleNamespace())
     assert required.browser is True and required.t3_persist is True
     testing = FeatureRequirements.for_app(SimpleNamespace(testing=True))
-    assert testing.t3_persist is False
+    assert testing.t3_persist is True
 
 
-def test_builder_sandboxes_always_record_t3_and_browser():
+def test_builder_sandboxes_always_record_t3_browser_and_usage_sync():
     features = features_for_app(SimpleNamespace(testing=True))
     assert features.t3 and features.browser
-    assert not features.t3_persist
+    assert features.t3_persist
 
 
 def test_features_from_launch_use_response_snapshot_presence_and_testing_rule():
     normal = features_from_launch(LaunchRequest(name="n"), _response(), origin="cli")
     assert normal.t3 and normal.browser and normal.t3_persist
     testing = features_from_launch(LaunchRequest(name="n", testing=True), _response(), origin="cli")
-    assert testing.t3 and testing.browser and not testing.t3_persist
+    assert testing.t3 and testing.browser and testing.t3_persist
     absent = features_from_launch(LaunchRequest(name="n", from_snapshot="old"), _response(has_t3=False), origin="snapshot")
     assert not absent.t3 and absent.t3_url is None
