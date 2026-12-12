@@ -46,9 +46,20 @@ def operator_command() -> str:
     compose = f"{DEPLOYMENT_BACKEND_DIR}/compose.yml"
     env_file = f"{DEPLOYMENT_BACKEND_DIR}/.env"
     missing = f"{{ echo 'Deployment Backend is not installed' >&2; exit {NOT_INSTALLED_EXIT_STATUS}; }}"
+    ledger = Path(DEFAULT_HOST_STATE_DIR) / LEDGER_FILE
+    # A backend installed before Factory Reservations lacks the operator module. Treat it like a host without a
+    # ledger, so the Deployment Backend upgrade that installs the module may run with allow_not_installed.
+    legacy = (
+        f"test -f {shlex.quote(str(ledger))} || "
+        f"docker compose --env-file {shlex.quote(env_file)} -p deployment-backend -f {shlex.quote(compose)} "
+        "run -T --rm --no-deps --entrypoint python dashboard-worker -c 'import sandbox.factory_reservations' "
+        f">/dev/null 2>&1 || {{ echo 'Deployment Backend predates Factory Reservations' >&2; "
+        f"exit {NOT_INSTALLED_EXIT_STATUS}; }}; "
+    )
     return (
         f"test -f {shlex.quote(compose)} || {missing}; "
-        f"docker compose --env-file {shlex.quote(env_file)} -p deployment-backend -f {shlex.quote(compose)} "
+        + legacy
+        + f"docker compose --env-file {shlex.quote(env_file)} -p deployment-backend -f {shlex.quote(compose)} "
         "run -T --rm --no-deps --entrypoint python dashboard-worker -m sandbox.factory_reservations._operator"
     )
 
