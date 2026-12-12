@@ -1,5 +1,7 @@
 from __future__ import annotations
 
+import json
+import re
 from unittest.mock import patch
 
 import pytest
@@ -36,10 +38,12 @@ class FakeClient:
     def run(self, origin, identity, session, command, **kwargs):
         self.commands.append(command)
         if "__SF_OPENSHELL_CREATE_BEGIN__" in command:
+            match = re.search(r"openshell sandbox create --name (\S+)", command)
+            name = match.group(1) if match else "box-1234"
             return {"output": (
                 "build log\n__SF_OPENSHELL_CREATE_BEGIN__\n"
-                '{"name":"box-1234","service_urls":{"":"https://sandbox.example"}}\n'
-                "__SF_OPENSHELL_CREATE_END__\n"
+                + json.dumps({"name": name, "service_urls": {"": "https://sandbox.example"}})
+                + "\n__SF_OPENSHELL_CREATE_END__\n"
             )}
         return {"output": (
             "__SF_OPENSHELL_PAIR_BEGIN__\n"
@@ -48,8 +52,8 @@ class FakeClient:
         )}
 
 
-def _request(**kwargs) -> LaunchRequest:
-    return LaunchRequest(backend="openshell", backend_device="device-1", name="box", **kwargs)
+def _request(name="box", **kwargs) -> LaunchRequest:
+    return LaunchRequest(backend="openshell", backend_device="device-1", name=name, **kwargs)
 
 
 def test_launch_builds_the_manifest_image_and_returns_the_t3_pairing_url():
@@ -79,6 +83,27 @@ def test_launch_builds_the_manifest_image_and_returns_the_t3_pairing_url():
     assert "--env" in create
     assert "WORKSTATION_KIND=openshell-sandbox" in create
     assert "openshell sandbox delete" not in create
+
+
+def test_sandbox_name_is_a_dns1123_label_within_openshells_limit():
+    store = FakeStore(_device())
+    client = FakeClient()
+    with (
+        patch("sandbox.openshell._launch._state.read", return_value=DeviceState(devices=[_device()])),
+        patch("sandbox.openshell._launch._bundle.public_origin", return_value="https://factory.example"),
+        patch("sandbox.openshell._launch.build_context", return_value=b"context"),
+        patch("sandbox.openshell._launch.manifest_digest", return_value="abc123"),
+        patch("sandbox.openshell._launch._tokens.issue", return_value="build-token"),
+        patch("sandbox.openshell._launch._tailnet.verified_origin", return_value=None),
+    ):
+        running = launch(_request(name="OpenShell_Smoke"), store=store, client=client)
+
+    create = next(command for command in client.commands if "openshell sandbox create" in command)
+    name = re.search(r"openshell sandbox create --name (\S+)", create).group(1)
+    assert len(name) <= 19
+    assert re.fullmatch(r"[a-z0-9](?:[a-z0-9-]*[a-z0-9])?", name)
+    assert running.response.app_name == "OpenShell_Smoke"
+    assert running.response.sandbox_name == name
 
 
 def test_launch_refuses_a_device_without_openshell_readiness():

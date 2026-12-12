@@ -21,6 +21,10 @@ from . import _tokens
 from ._image import DEFAULT_LAYERS, build_context, image_tag
 
 T3_PORT = 3775
+# OpenShell rejects a sandbox name longer than 19 characters or outside the
+# DNS-1123 label shape ("name exceeds maximum length (25 > 19)").
+_SANDBOX_NAME_LIMIT = 19
+_SANDBOX_NAME_SUFFIX = 6
 _CREATE_BEGIN = "__SF_OPENSHELL_CREATE_BEGIN__"
 _CREATE_END = "__SF_OPENSHELL_CREATE_END__"
 _PAIR_BEGIN = "__SF_OPENSHELL_PAIR_BEGIN__"
@@ -97,6 +101,14 @@ def _layers(req: LaunchRequest) -> tuple[str, ...]:
     return tuple(dict.fromkeys(layers))
 
 
+def _sandbox_name(base: str) -> str:
+    """A DNS-1123 label no longer than OpenShell's sandbox-name limit."""
+    stem = re.sub(r"[^a-z0-9]+", "-", (base or "").strip().lower()).strip("-") or "sandbox"
+    room = _SANDBOX_NAME_LIMIT - _SANDBOX_NAME_SUFFIX - 1
+    stem = stem[:room].rstrip("-") or "sandbox"
+    return f"{stem}-{uuid4().hex[:_SANDBOX_NAME_SUFFIX]}"
+
+
 def launch(req: LaunchRequest, *, store, client=None, log_cb=None) -> OpenShellRunning:
     """Build the manifest image on the device, then create and pair a T3 sandbox."""
     if req.from_snapshot:
@@ -109,7 +121,7 @@ def launch(req: LaunchRequest, *, store, client=None, log_cb=None) -> OpenShellR
     repository = (req.repo or "").strip().rstrip("/") or None
     base = (req.name or (repository.rsplit("/", 1)[-1] if repository else "") or "sandbox").strip()
     base = re.sub(r"[^A-Za-z0-9_-]+", "-", base).strip("-") or "sandbox"
-    name = f"{base}-{uuid4().hex[:8]}"
+    name = _sandbox_name(base)
     image = image_tag(manifest_digest(), _layers(req))
     context = workstation_context(req, device, name, repository)
     markdown = context.markdown()
