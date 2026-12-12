@@ -9,7 +9,7 @@ from uuid import uuid4
 
 from shared.image import T3_VERSION
 
-from . import _bundle, _commands, _host_access, _state, _tailnet
+from . import _bundle, _commands, _host_access, _state, _tailnet, _tailscale_service
 from ._models import DeviceRecord, DeviceState, TrustedDeviceError, now_iso, public_device
 
 _INSTALL_TTL_SECONDS = 15 * 60
@@ -125,9 +125,12 @@ def list_devices(store) -> dict:
     }
 
 
-def probe(store, pairing_url: str, *, client=None) -> dict:
+def probe(store, pairing_url: str, *, tailscale_device_id: str | None = None, client=None) -> dict:
     if not isinstance(pairing_url, str) or len(pairing_url.strip()) > 4096:
         raise TrustedDeviceError("Paste the Pairing URL shown by T3 Code on the device.", 422)
+    linked = None
+    if tailscale_device_id:
+        linked = _tailscale_service.link_probe(store, pairing_url.strip(), tailscale_device_id)
     tailnet = _tailnet.verified_origin(_tailnet.pairing_origin(pairing_url))
     try:
         result = (client or _client()).probe(pairing_url.strip(), tailnet_origin=tailnet)
@@ -168,7 +171,7 @@ def probe(store, pairing_url: str, *, client=None) -> dict:
     now = now_iso()
     row = DeviceRecord(
         id=uuid4().hex,
-        name=(device.get("hostname") or environment.get("label") or "T3 device")[:120],
+        name=(device.get("hostname") or (linked or {}).get("name") or environment.get("label") or "T3 device")[:120],
         environment_id=str(environment.get("environmentId") or ""),
         origin=origin.rstrip("/"),
         platform=_safe_platform(environment, device),
@@ -180,6 +183,7 @@ def probe(store, pairing_url: str, *, client=None) -> dict:
         },
         identity=identity,
         session=session,
+        tailscale=linked or {},
         access={"organization": available(store).get("organization")},
         created_at=now,
         updated_at=now,
@@ -308,6 +312,11 @@ def test(store, device_id: str, *, client=None) -> dict:
     access = available(store)
     failed = [label for key, label in (("factory_host", "Factory Host SSH"), ("github", "GitHub")) if values.get(key) != "ok"]
     detail = "Factory Host and GitHub access answered." if not failed else f"Check failed: {', '.join(failed)}."
+    row = _record(_state.read(store), device_id)
+    try:
+        connection = _tailscale_service.check_connection(store, row)
+    except Exception:  # noqa: BLE001 - command access is the test's result; a path measurement must not hide it
+        connection = None
 
     def update(target: DeviceRecord) -> None:
         installed = dict(target.access)
@@ -316,6 +325,7 @@ def test(store, device_id: str, *, client=None) -> dict:
             if installed.get(key) is not None:
                 target.access[key] = installed[key]
         target.device = _commands.device_with_openshell(target.device, values)
+        target.connection = connection
         target.last_checked_at = now_iso()
         target.status = "error" if failed else "ready"
         target.error = None if not failed else detail

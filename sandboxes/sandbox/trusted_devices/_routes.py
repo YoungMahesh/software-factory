@@ -9,7 +9,7 @@ from fastapi import APIRouter, Depends, HTTPException, Request, Response
 from fastapi.responses import PlainTextResponse
 from pydantic import BaseModel
 
-from . import _bundle, _service, _state
+from . import _bundle, _service, _state, _tailscale_service
 
 _NO_STORE = {"Cache-Control": "no-store"}
 
@@ -26,6 +26,18 @@ device_router = APIRouter(prefix="/api/device-access", tags=["trusted-devices"])
 
 class ProbeBody(BaseModel):
     pairing_url: str = ""
+    tailscale_device_id: str | None = None
+
+
+class TailscaleBody(BaseModel):
+    client_id: str = ""
+    client_secret: str = ""
+    tailnet: str = "-"
+
+
+class TailscaleHostBody(BaseModel):
+    auth_key: str = ""
+    hostname: str = ""
 
 
 def _fail(exc: _service.TrustedDeviceError) -> HTTPException:
@@ -56,7 +68,42 @@ def list_trusted_devices():
 
 @management_router.post("/probe")
 def probe_trusted_device(body: ProbeBody):
-    return _call(_service.probe, _store(), body.pairing_url)
+    return _call(_service.probe, _store(), body.pairing_url, tailscale_device_id=body.tailscale_device_id)
+
+
+@management_router.get("/tailscale")
+def tailscale_connection():
+    return _call(_tailscale_service.view, _store())
+
+
+@management_router.post("/tailscale")
+def save_tailscale_connection(body: TailscaleBody):
+    return _call(_tailscale_service.save, _store(), body.client_id, body.client_secret, body.tailnet)
+
+
+@management_router.delete("/tailscale")
+def remove_tailscale_connection():
+    return _call(_tailscale_service.remove, _store())
+
+
+@management_router.post("/tailscale/host/check")
+def check_tailscale_host():
+    return _call(_tailscale_service.check_host, _store())
+
+
+@management_router.post("/tailscale/host/install")
+def install_tailscale_host():
+    return _call(_tailscale_service.install_host, _store())
+
+
+@management_router.post("/tailscale/host/join")
+def join_tailscale_host(body: TailscaleHostBody):
+    return _call(_tailscale_service.join_host, _store(), body.auth_key, body.hostname)
+
+
+@management_router.post("/tailscale/scan")
+def scan_tailscale_devices():
+    return _call(_tailscale_service.scan, _store())
 
 
 @management_router.post("/{device_id}/install")

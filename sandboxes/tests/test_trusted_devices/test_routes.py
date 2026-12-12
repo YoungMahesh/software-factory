@@ -40,6 +40,19 @@ def test_management_routes_require_basic_auth(app, factory):
         assert response.json()["available"]["public_origin"] == "https://factory.example.com"
 
 
+def test_tailscale_routes_are_authenticated_and_return_no_secret(app):
+    with TestClient(app) as http:
+        assert http.get("/api/trusted-devices/tailscale").status_code == 401
+        response = http.get("/api/trusted-devices/tailscale", auth=BASIC)
+        assert response.status_code == 200
+        assert response.json()["configured"] is False
+        assert response.json()["client_secret_hint"] is None
+        assert "tskey-" not in response.text
+        refused = http.post("/api/trusted-devices/tailscale/scan", auth=BASIC)
+        assert refused.status_code == 409
+        assert "Connect Tailscale" in refused.text
+
+
 def test_probe_route_returns_a_pending_device(app, client, factory, monkeypatch):
     monkeypatch.setattr(_service, "_client", lambda: client)
     with TestClient(app) as http:

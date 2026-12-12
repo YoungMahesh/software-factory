@@ -17,7 +17,21 @@ COMMENT_PREFIX = "software-factory-device:"
 _KEY_TIMEOUT = 20
 
 
-def _run(connection: _factory_host.Connection, command: str, *, timeout: int = _KEY_TIMEOUT) -> str:
+def run(command: str, *, timeout: int = _KEY_TIMEOUT, stdin: str | None = None) -> str:
+    """Run one command on the Factory Host over the saved, verified connection."""
+    connection = _factory_host.load()
+    if connection is None:
+        raise Rejected("Save and verify the Factory Host connection in Connections before using the Factory Host.")
+    return _run(connection, command, timeout=timeout, stdin=stdin)
+
+
+def _run(
+    connection: _factory_host.Connection,
+    command: str,
+    *,
+    timeout: int = _KEY_TIMEOUT,
+    stdin: str | None = None,
+) -> str:
     """Run one strict SSH command with the saved connection and its confirmed host keys."""
     from .._infra_helpers import VpsSshConfig, build_ssh_cmd
 
@@ -41,11 +55,13 @@ def _run(connection: _factory_host.Connection, command: str, *, timeout: int = _
                 "BatchMode=yes",
                 "IdentitiesOnly=yes",
                 "PasswordAuthentication=no",
-                f"ConnectTimeout={timeout}",
+                f"ConnectTimeout={min(timeout, 20)}",
             ),
         )
         try:
-            result = subprocess.run(argv, capture_output=True, text=True, timeout=timeout + 10, check=False)
+            result = subprocess.run(
+                argv, capture_output=True, text=True, timeout=timeout + 10, check=False, input=stdin,
+            )
         except FileNotFoundError:
             raise Unavailable("The SSH client is not installed on the Factory Host.") from None
         except subprocess.TimeoutExpired:

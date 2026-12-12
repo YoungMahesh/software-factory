@@ -30,6 +30,8 @@ class DeviceRecord(BaseModel):
     device: dict[str, Any] = Field(default_factory=dict)
     identity: dict[str, Any] = Field(default_factory=dict)
     session: dict[str, Any] | None = None
+    tailscale: dict[str, Any] = Field(default_factory=dict)
+    connection: dict[str, Any] | None = None
     install_token_hash: str | None = None
     install_token_expires_at: float = 0
     install_certificate: str | None = None
@@ -92,6 +94,12 @@ def public_device(row: DeviceRecord) -> dict[str, Any]:
         "status": row.status,
         "access_state": row.access_state,
         "error": row.error,
+        "tailscale": {
+            "device_id": row.tailscale.get("device_id"),
+            "name": row.tailscale.get("name"),
+            "addresses": list(row.tailscale.get("addresses") or []),
+        } if row.tailscale else None,
+        "connection": row.connection,
         "access": {
             "factory_host": bool(row.access.get("factory_host")),
             "github": bool(row.access.get("github")),
