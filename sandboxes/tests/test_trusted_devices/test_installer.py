@@ -167,6 +167,12 @@ def test_install_status_and_remove_round_trip(tmp_path):
     assert "installed=yes" in status.stdout
     assert "__SF_DEVICE_OK__ status" in status.stdout
 
+    agent_text = agent.read_text()
+    assert "run_status()" in agent_text
+    # Replace a harmless comment inside the installed copy so we can observe refresh overwriting it from the server.
+    agent.write_text(agent_text.replace("# Software Factory trusted-device installer", "# Stale trusted-device installer"))
+    agent.chmod(0o755)
+
     refreshed = subprocess.run(
         [str(agent), "refresh"],
         env={**os.environ, "HOME": str(home), "PATH": f"{bin_dir}:{os.environ['PATH']}"},
@@ -175,6 +181,7 @@ def test_install_status_and_remove_round_trip(tmp_path):
     assert refreshed.returncode == 0, refreshed.stdout + refreshed.stderr
     assert "__SF_DEVICE_REFRESHED__ refreshed" in refreshed.stdout
     assert (config / "github_token").read_text().strip() == "ghp_rotated_token"
+    assert "# Software Factory trusted-device installer" in agent.read_text()
     assert any(path == "/api/device-access/bundle" for path, _ in requests)
 
     removed = subprocess.run(

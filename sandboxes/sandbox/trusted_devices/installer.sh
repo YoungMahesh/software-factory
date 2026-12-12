@@ -443,6 +443,15 @@ refresh_mode() {
 	}
 	openssl smime -decrypt -binary -inform PEM -in "$TMP_DIR/bundle" -inkey "$ENCRYPTION_KEY" \
 		-out "$TMP_DIR/bundle.env" 2>/dev/null || fail "The refreshed bundle could not be decrypted."
+	agent_tmp="$TMP_DIR/software-factory-device"
+	agent_code="$(curl -sS --max-time 30 -o "$agent_tmp" -w '%{http_code}' \
+		-H "Authorization: Bearer $CLIENT_TOKEN" \
+		"$BACKEND/api/device-access/installer.sh?device=$DEVICE_ID" 2>/dev/null || printf '000')"
+	if [ "$agent_code" = "200" ] && grep -q 'run_status()' "$agent_tmp" 2>/dev/null; then
+		mkdir -p "$AGENT_DIR"
+		cp "$agent_tmp" "$AGENT"
+		chmod 755 "$AGENT"
+	fi
 	apply_bundle "$TMP_DIR/bundle.env"
 	printf '\n__SF_DEVICE_REFRESHED__ refreshed\n'
 	run_status || true
