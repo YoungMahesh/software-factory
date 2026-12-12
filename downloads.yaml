@@ -1,0 +1,213 @@
+# External download registry.
+#
+# This file is the single list of image and archive sources the factory may use.
+# Before a large download, run:
+#
+#   python sandboxes/scripts/check_downloads.py --id <id>
+#
+# A slow or broken source is reported to the operator; never replace it with an
+# untrusted mirror or proxy. See docs/agents/downloads.md.
+
+version: 1
+
+policy:
+  rule: >-
+    Use only an official release/registry host listed here or a Factory Host
+    cache. Never use an untrusted mirror or proxy such as gh-proxy.com.
+  allowed_hosts:
+    - github.com
+    - release-assets.githubusercontent.com
+    - objects.githubusercontent.com
+    - raw.githubusercontent.com
+    - quay.io
+    - ghcr.io
+    - registry-1.docker.io
+    - auth.docker.io
+    - production.cloudflare.docker.com
+    - docker.io
+    - nvcr.io
+    - registry.npmjs.org
+    - pypi.org
+    - files.pythonhosted.org
+    - storage.googleapis.com
+    - cdn.playwright.dev
+    - archive.ubuntu.com
+    - security.ubuntu.com
+    - deb.nodesource.com
+    - astral.sh
+    - opencode.ai
+  forbidden_hosts:
+    - gh-proxy.com
+    - ghproxy.com
+    - ghproxy.net
+    - gh-proxy.net
+    - mirror.ghproxy.com
+    - github.moeyy.xyz
+    - hub.fastgit.org
+    - fastgit.org
+
+defaults:
+  timeout_seconds: 10
+  sample_seconds: 5
+  sample_bytes: 1048576
+  min_bytes_per_second: 500000
+
+resources:
+  - id: t3-runtime
+    kind: archive
+    name: T3 Code 0.1.15 Linux x64 runtime
+    url: https://github.com/pingdotgg/t3code/releases/download/v0.1.15/t3-0.1.15-linux-x64.tar.gz
+    sha256: ea80913cdfb6c823614cac110dc86b32dc7a9fb3369cedacea029ef08414e7a4
+    size_bytes: 180023944
+    used_by: [sandbox-image, openshell-image]
+    parallel_ranges: 8
+    notes: >-
+      The single slow source for the OpenShell image build. Prefer a Factory
+      Host cache when one exists; otherwise use parallel range requests against
+      this official URL and verify the checksum.
+
+  - id: openshell-cli
+    kind: archive
+    name: OpenShell CLI 0.1.12 Linux x64
+    url: https://github.com/ai-openshell/openshell/releases/download/v0.1.12/openshell-x86_64-unknown-linux-musl.tar.gz
+    sha256: c7a405a031cd2900d04a6489980a01653b6adac003b821dba0d5cc0e46240b5d
+    size_bytes: 11423004
+    used_by: [trusted-device]
+    parallel_ranges: 8
+    notes: The CLI is not present in the gateway image; download it from this official release.
+
+  - id: openshell-gateway-image
+    kind: image
+    name: OpenShell gateway 0.1.12
+    ref: quay.io/ai-openshell/gateway:0.1.12
+    digest: sha256:c171c95261db6e0d9e245057f21b70896ac9c435d2bc383415914ee72fab3a8c
+    used_by: [trusted-device]
+    notes: >-
+      Preferred source. The image contains openshell-gateway and the Docker
+      driver; Quay is substantially faster than the GitHub release archives.
+
+  - id: openshell-gateway-archive
+    kind: archive
+    name: OpenShell gateway 0.1.12 archive
+    url: https://github.com/ai-openshell/openshell/releases/download/v0.1.12/openshell-gateway-x86_64-unknown-linux-gnu.tar.gz
+    sha256: 7bc66d05fce1f374f5d1b3a03b85ffb3feeb89a90c3caec60fed597b7577b6b5
+    size_bytes: 47907761
+    used_by: [trusted-device]
+    alternatives: [openshell-gateway-image]
+    notes: Fallback only; the official image already contains this binary.
+
+  - id: openshell-driver-docker
+    kind: archive
+    name: OpenShell Docker driver 0.1.12
+    url: https://github.com/ai-openshell/openshell/releases/download/v0.1.12/openshell-driver-docker-x86_64-unknown-linux-gnu.tar.gz
+    sha256: ac78851c1913aebde0fa952266f8cdd77515b67941ed3abaa165e81fd4733efc
+    size_bytes: 7590230
+    used_by: [trusted-device]
+    alternatives: [openshell-gateway-image]
+    notes: Fallback only; the official image already contains this binary.
+
+  - id: openshell-sandbox-image
+    kind: image
+    name: OpenShell sandbox runtime
+    ref: quay.io/ai-openshell/sandbox:latest
+    used_by: [openshell-gateway]
+    notes: Sandbox runtime image used by the Docker driver.
+
+  - id: openshell-supervisor-image
+    kind: image
+    name: OpenShell supervisor
+    ref: quay.io/ai-openshell/supervisor:latest
+    used_by: [openshell-gateway]
+    notes: Supervisor image used by the Docker driver.
+
+  - id: openshell-sandbox-archive
+    kind: archive
+    name: OpenShell sandbox runtime archive 0.1.12
+    url: https://github.com/ai-openshell/openshell/releases/download/v0.1.12/openshell-sandbox-x86_64-unknown-linux-musl.tar.gz
+    sha256: 7e6c96f67a13edbbc6f2c7e15ba449301e8279757e22c9c0bc8c94735d3a994e
+    size_bytes: 4838806
+    used_by: [trusted-device]
+    alternatives: [openshell-sandbox-image, openshell-supervisor-image]
+    notes: Fallback only.
+
+  - id: antigravity-cli
+    kind: archive
+    name: Antigravity CLI 1.5.29 Linux x64
+    url: https://storage.googleapis.com/antigravity-public/antigravity-cli/1.5.29-4984632496750592/linux-x64/cli_linux_x64.tar.gz
+    sha512: c1a8daa2fba8a7e03d2281c524bf48ff8f76d83d8f91b8dda24d9638b913eed3c98a83bc7b2d3e46ca285ce908bc363ac0d04332a37b53ffa24bab989f892c26
+    used_by: [sandbox-image, openshell-image]
+    notes: Large Google Storage download; usually fast.
+
+  - id: base-ubuntu
+    kind: image
+    name: Ubuntu 24.04 base
+    ref: ubuntu:24.04
+    used_by: [openshell-image]
+
+  - id: base-python
+    kind: image
+    name: Python 3.12 slim base
+    ref: python:3.12-slim
+    used_by: [factory-backend, automation-worker]
+
+  - id: base-node
+    kind: image
+    name: Node 24 bookworm slim base
+    ref: node:24-bookworm-slim
+    used_by: [sandbox-image]
+
+  - id: base-node-alpine
+    kind: image
+    name: Node 20 alpine base
+    ref: node:20-alpine
+    used_by: [dashboard-web]
+
+  - id: base-debian
+    kind: image
+    name: Debian bookworm slim base
+    ref: debian:bookworm-slim
+    used_by: [automation-runtime, t3-host]
+
+  - id: base-nvcr
+    kind: image
+    name: NVIDIA Ubuntu 24.04 base
+    ref: nvcr.io/nvidia/base/ubuntu:24.04
+    used_by: [openshell-gateway]
+
+registries:
+  - id: github-releases
+    host: github.com
+    used_by: [sandbox-image, openshell-image, trusted-device]
+  - id: quay
+    host: quay.io
+    used_by: [trusted-device]
+  - id: ghcr
+    host: ghcr.io
+    used_by: [factory-stacks, projects]
+  - id: docker-hub
+    host: registry-1.docker.io
+    used_by: [sandbox-image, factory-stacks]
+  - id: npm
+    host: registry.npmjs.org
+    used_by: [dashboard, sandbox-tools]
+  - id: pypi
+    host: pypi.org
+    used_by: [sandbox-tools]
+  - id: ubuntu
+    host: archive.ubuntu.com
+    used_by: [sandbox-image, openshell-image]
+  - id: nodesource
+    host: deb.nodesource.com
+    used_by: [sandbox-image]
+  - id: playwright
+    host: cdn.playwright.dev
+    used_by: [sandbox-image, openshell-image]
+  - id: google-storage
+    host: storage.googleapis.com
+    used_by: [sandbox-image, openshell-image]
+  - id: astral
+    host: astral.sh
+    used_by: [sandbox-image]
+  - id: opencode
+    host: opencode.ai
+    used_by: [sandbox-image, openshell-image]
