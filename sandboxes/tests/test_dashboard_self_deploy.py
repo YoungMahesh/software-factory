@@ -46,6 +46,9 @@ class Runtime:
         self.events.append(("ensure_images", commit))
         return {}
 
+    def reclaim_host_storage(self, commit):
+        self.events.append(("reclaim", commit))
+
     def version(self):
         return {"commit": OLD}
 
@@ -97,6 +100,8 @@ def test_backend_first_same_commit_and_durable_logs(store):
     assert runtime.events.index(("verify", NEW)) < runtime.events.index(("dashboard", NEW))
     assert ("backend", "preserve-me") in runtime.events
     assert runtime.events.index(("ensure_images", NEW)) < runtime.events.index(("verify", NEW))
+    assert runtime.events.index(("ensure_images", NEW)) < runtime.events.index(("reclaim", NEW))
+    assert runtime.events.index(("reclaim", NEW)) < runtime.events.index(("verify", NEW))
     assert runtime.events.index(("verify", NEW)) < runtime.events.index(("dashboard", NEW))
     assert result.previous_config_secret == "old-value"
     assert result.commit == NEW
@@ -129,6 +134,7 @@ def test_dashboard_failure_and_retry_never_redeploy_backend(store):
     result, runtime = run(store, retry)
     assert result.status == "ready"
     assert ("verify", NEW) in runtime.events
+    assert ("reclaim", NEW) in runtime.events
     assert not any(event[0] in ("backend", "stop") for event in runtime.events)
 
 
@@ -165,6 +171,21 @@ def test_drain_timeout_preserves_old_backend_and_reports_blockers(store):
     result = execute(record.deploy_id, store, runtime_factory=lambda log: runtime,
                      clock=lambda: next(ticks), sleep=lambda seconds: None)
     assert result.status == "failed" and "Launch Request 123" in result.error
+    assert not any(event[0] == "stop" for event in runtime.events)
+    assert store.admission_status()["owner"] is None
+
+
+def test_low_host_disk_fails_before_maintenance_starts(store):
+    class FullHostRuntime(Runtime):
+        def reclaim_host_storage(self, commit):
+            self.events.append(("reclaim", commit))
+            raise RuntimeError("Factory Host has only 2.5 GiB free after pruning unused deployment images.")
+
+    record = job(store)
+    runtime = FullHostRuntime(lambda message: None)
+    result = execute(record.deploy_id, store, runtime_factory=lambda log: runtime)
+
+    assert result.status == "failed" and "2.5 GiB free" in result.error
     assert not any(event[0] == "stop" for event in runtime.events)
     assert store.admission_status()["owner"] is None
 
@@ -217,7 +238,8 @@ def test_pipeline_forwards_maintenance_lifecycle_to_host_runtime(store):
     runtime = MaintenanceRuntime(lambda msg: store.jobs("dashboard").update(record.deploy_id, append_logs=[msg]))
     result = execute(record.deploy_id, store, runtime_factory=lambda _log: runtime)
     assert result.status == "ready"
-    assert runtime.events.index(("ensure_images", NEW)) < runtime.events.index(("close_maintenance", result.deploy_id))
+    assert runtime.events.index(("ensure_images", NEW)) < runtime.events.index(("reclaim", NEW))
+    assert runtime.events.index(("reclaim", NEW)) < runtime.events.index(("close_maintenance", result.deploy_id))
     assert runtime.events.index(("close_maintenance", result.deploy_id)) < runtime.events.index(("stop",))
     assert runtime.events.index(("verify", NEW)) < runtime.events.index(("open_maintenance", result.deploy_id))
     assert runtime.events.index(("open_maintenance", result.deploy_id)) < runtime.events.index(("dashboard", NEW))

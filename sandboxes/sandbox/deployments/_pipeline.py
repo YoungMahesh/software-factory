@@ -37,6 +37,14 @@ def _open_gates(store, runtime, deploy_id: str) -> None:
         raise errs[0]
 
 
+def _reclaim_host_storage(runtime, commit: str, update) -> None:
+    """Free old image tags before maintenance or a dashboard-only retry can pull."""
+    if not hasattr(runtime, "reclaim_host_storage"):
+        return
+    update(status="building", current_label="Reclaiming Factory Host disk space")
+    runtime.reclaim_host_storage(commit)
+
+
 def execute(deploy_id, store, *, runtime_factory=DeploymentRuntime, clock=time.monotonic, sleep=time.sleep):
     owner = uuid.uuid4().hex
     if not store.jobs("dashboard").claim(deploy_id, owner):
@@ -64,6 +72,7 @@ def execute(deploy_id, store, *, runtime_factory=DeploymentRuntime, clock=time.m
             if record.dashboard_only:
                 runtime.verify_backend(record.commit)
                 runtime.use_verified_configuration(record.config_secret)
+                _reclaim_host_storage(runtime, record.commit, update)
             else:
                 old_values = runtime.previous_configuration()
                 previous = runtime.version()
@@ -83,6 +92,7 @@ def execute(deploy_id, store, *, runtime_factory=DeploymentRuntime, clock=time.m
                 if hasattr(runtime, "ensure_images"):
                     update(status="building", current_label=f"Preparing GHCR images ({record.commit_short})")
                     runtime.ensure_images(record.commit)
+                _reclaim_host_storage(runtime, record.commit, update)
                 update(status="draining", current_label="Waiting for backend operations to finish (up to 15 minutes)")
                 _close_gates(store, runtime, deploy_id)
                 closed = True
