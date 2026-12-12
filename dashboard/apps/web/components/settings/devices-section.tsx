@@ -3,10 +3,12 @@
 import { useState, type FormEvent } from "react";
 import { Check, Loader2, MonitorSmartphone, RefreshCw, ShieldAlert, ShieldCheck, X } from "lucide-react";
 import type { TrustedDevice } from "@dashboard/types";
+import { useTailscale } from "@/hooks/use-tailscale";
 import { useTrustedDevices } from "@/hooks/use-trusted-devices";
 import { formatDate } from "@/lib/format";
 import { primaryButton, quietButton } from "./connection-fields";
 import { SettingsSection } from "./section-nav";
+import { TailscaleCard } from "./tailscale-card";
 
 const STATUS_LABEL: Record<TrustedDevice["status"], string> = {
   pending: "Waiting for confirmation",
@@ -64,6 +66,11 @@ function DeviceCard({
             {device.platform.os ?? "unknown OS"} · {device.platform.arch ?? "unknown arch"}
             {device.platform.server_version ? ` · T3 Code ${device.platform.server_version}` : ""}
           </p>
+          {device.tailscale && (
+            <p className="text-xs text-muted break-all">
+              Tailscale · {device.tailscale.name ?? device.name} · {device.tailscale.addresses.join(", ") || "no address"}
+            </p>
+          )}
           <p role="status" className={`mt-1 text-sm font-medium ${statusTone}`}>{STATUS_LABEL[device.status]}</p>
           {device.last_checked_at && <p className="text-xs text-muted">Last checked {formatDate(device.last_checked_at)}</p>}
         </div>
@@ -93,6 +100,24 @@ function DeviceCard({
           granted={Boolean(device.workstation?.openshell?.ready)}
         />
       </ul>
+
+      {device.tailscale && !device.connection && (
+        <p className="text-xs text-muted">Test access also measures the Factory Backend&apos;s T3 path to this device.</p>
+      )}
+
+      {device.connection && (
+        <p className="text-xs text-muted" data-device-connection={device.connection.route}>
+          {device.connection.reachable ? (
+            <>
+              T3 answered over {device.connection.route === "direct" ? "a direct path" : device.connection.route === "relay" ? `a relay${device.connection.relay ? ` (${device.connection.relay})` : ""}` : "the Factory Host's path"}
+              {device.connection.latency_ms !== null ? ` · ${device.connection.latency_ms} ms` : ""}
+              {device.connection.t3_version ? ` · T3 Code ${device.connection.t3_version}` : ""}
+            </>
+          ) : (
+            <>Connection check failed{device.connection.error ? `: ${device.connection.error}` : "."}</>
+          )}
+        </p>
+      )}
 
       {device.error && (
         <p role="alert" className="rounded-lg border border-error/40 bg-error/5 p-3 text-sm text-error break-words" data-device-error={device.status}>
@@ -167,8 +192,10 @@ export function DevicesSection() {
   const state = useTrustedDevices();
   const [pairingUrl, setPairingUrl] = useState("");
   const [removal, setRemoval] = useState<string | null>(null);
+  const tailscale = useTailscale();
   const available = state.available;
   const blocked = !available?.factory_host || !available?.github || !available?.public_origin;
+  const allDevices = [...(state.pending ? [state.pending.device] : []), ...state.devices];
 
   function submit(event: FormEvent) {
     event.preventDefault();
@@ -183,12 +210,20 @@ export function DevicesSection() {
       groupLabel="Integrations"
       description="Give a computer that runs T3 Code the same Factory Host SSH and GitHub access as a software-factory Development Sandbox. Factory installs only what you confirm, and removal deletes that installed configuration."
     >
+      <TailscaleCard
+        state={tailscale}
+        devices={allDevices}
+        probing={state.probing}
+        onProbe={(url, deviceId) => state.probe(url, deviceId)}
+      />
+
       <section id="settings-trusted-devices-add" className="rounded-xl border border-hairline bg-surface-soft p-4 sm:p-5 space-y-4 scroll-mt-4">
         <div>
-          <h4 className="text-base font-semibold text-ink">Add a device</h4>
+          <h4 className="text-base font-semibold text-ink">Add a device manually</h4>
           <p className="text-xs sm:text-sm text-muted">
             On the device, open T3 Code and create a Pairing URL (24-hour, single use). Paste it here. Factory connects
             through T3, identifies the device, and checks its tools and T3 Code version before anything is installed.
+            When you choose a scanned Tailscale device above, Factory first checks that this URL names that device.
           </p>
         </div>
 
@@ -242,6 +277,12 @@ export function DevicesSection() {
                 {state.pending.device.platform.os ?? "unknown OS"} · {state.pending.device.platform.arch ?? "unknown arch"}
                 {state.pending.device.platform.server_version ? ` · T3 Code ${state.pending.device.platform.server_version}` : ""}
               </p>
+              {state.pending.device.tailscale && (
+                <p className="text-xs text-muted break-all">
+                  Tailscale · {state.pending.device.tailscale.name ?? state.pending.device.name} ·{" "}
+                  {state.pending.device.tailscale.addresses.join(", ") || "no address"}
+                </p>
+              )}
             </div>
             <div>
               <p className="text-sm font-medium text-ink">This device will receive:</p>

@@ -20,8 +20,11 @@ async function request<T>(path: string, schema: { parse(value: unknown): T }, in
 
 export const trustedDevicesApi = {
   list: (signal?: AbortSignal): Promise<TrustedDevicesResponse> => request("", TrustedDevicesResponseSchema, { signal }),
-  probe: (pairingUrl: string): Promise<TrustedDeviceProbe> =>
-    request("/probe", TrustedDeviceProbeSchema, json("POST", { pairing_url: pairingUrl })),
+  probe: (pairingUrl: string, tailscaleDeviceId?: string): Promise<TrustedDeviceProbe> =>
+    request("/probe", TrustedDeviceProbeSchema, json("POST", {
+      pairing_url: pairingUrl,
+      ...(tailscaleDeviceId ? { tailscale_device_id: tailscaleDeviceId } : {}),
+    })),
   install: (id: string): Promise<TrustedDevice> => request(`/${encodeURIComponent(id)}/install`, TrustedDeviceSchema, { method: "POST" }),
   test: (id: string): Promise<TrustedDevice> => request(`/${encodeURIComponent(id)}/test`, TrustedDeviceSchema, { method: "POST" }),
   refresh: (id: string): Promise<TrustedDevice> => request(`/${encodeURIComponent(id)}/refresh`, TrustedDeviceSchema, { method: "POST" }),

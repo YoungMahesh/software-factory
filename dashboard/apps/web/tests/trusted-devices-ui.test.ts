@@ -1,8 +1,9 @@
 import { createElement } from "react";
-import { describe, expect, it, vi } from "vitest";
+import { beforeEach, describe, expect, it, vi } from "vitest";
 
 const mock = vi.hoisted(() => ({
   state: {} as Record<string, unknown>,
+  tailscale: {} as Record<string, unknown>,
 }));
 
 vi.mock("next/navigation", () => ({
@@ -12,6 +13,10 @@ vi.mock("next/navigation", () => ({
 
 vi.mock("@/hooks/use-trusted-devices", () => ({
   useTrustedDevices: () => mock.state,
+}));
+
+vi.mock("@/hooks/use-tailscale", () => ({
+  useTailscale: () => mock.tailscale,
 }));
 
 import SettingsPage from "@/app/settings/page";
@@ -63,6 +68,27 @@ function state(overrides: Record<string, unknown> = {}) {
     ...overrides,
   };
 }
+
+function tailscaleState(overrides: Record<string, unknown> = {}) {
+  return {
+    status: null,
+    scanResult: null,
+    loading: false,
+    busy: null,
+    error: null,
+    save: vi.fn(),
+    remove: vi.fn(),
+    checkHost: vi.fn(),
+    installHost: vi.fn(),
+    joinHost: vi.fn(),
+    scan: vi.fn(),
+    ...overrides,
+  };
+}
+
+beforeEach(() => {
+  mock.tailscale = tailscaleState();
+});
 
 function render() {
   return renderWithDashboard(

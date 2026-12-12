@@ -196,6 +196,12 @@ export const SETTINGS_SECTIONS: readonly SettingsSectionMeta[] = [
     description: "Computers that run T3 Code and have operator-approved Factory Host SSH and GitHub access installed by Factory.",
     entries: [
       {
+        id: "settings-tailscale",
+        label: "Tailscale network",
+        description: "Join the Factory Host to your tailnet, scan devices, and start a scanned device's Connect.",
+        keywords: ["tailscale", "tailnet", "network", "scan", "device", "connect", "oauth"],
+      },
+      {
         id: "settings-trusted-devices-add",
         label: "Add a device",
         description: "Connect with a T3 Pairing URL, confirm the device, and install Factory Host and GitHub access.",
@@ -355,6 +361,7 @@ const HASH_TO_SECTION: Record<string, SettingsSectionId> = {
   "settings-issue-improvement": "prompts",
   "settings-host-defaults": "host-defaults",
   "settings-connections": "connections",
+  "settings-tailscale": "devices",
   "settings-trusted-devices": "devices",
   "settings-trusted-devices-add": "devices",
   "settings-providers": "providers",

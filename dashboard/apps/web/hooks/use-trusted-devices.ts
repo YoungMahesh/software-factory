@@ -67,20 +67,22 @@ export function useTrustedDevices(api: TrustedDevicesApi = trustedDevicesApi) {
     });
   }, []);
 
-  const probe = useCallback(async (pairingUrl: string) => {
-    if (probing) return;
+  const probe = useCallback(async (pairingUrl: string, tailscaleDeviceId?: string) => {
+    if (probing) return false;
     setProbing(true);
     revision.current++;
     setError(null);
     try {
-      const result = await api.probe(pairingUrl.trim());
+      const result = await api.probe(pairingUrl.trim(), tailscaleDeviceId);
       if (live.current) {
         setPending(result);
         setAvailable(result.available);
         setDevices((current) => [result.device, ...current.filter((item) => item.id !== result.device.id)]);
       }
+      return true;
     } catch (cause) {
       if (live.current) setError(cause instanceof Error ? cause.message : "The device could not be reached.");
+      return false;
     } finally {
       revision.current++;
       if (live.current) setProbing(false);

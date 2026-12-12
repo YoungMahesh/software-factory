@@ -439,8 +439,14 @@ The OpenCode coding-agent integration available through T3 Code in a Development
 An access link authorizing a browser or desktop app to connect to a Development Sandbox's or the Factory Host's T3 Code Server. A Pairing URL is created only when the operator asks for one, and each is single-use with a 24-hour lifetime (ADR 0168).
 
 **Trusted Device**:
-An operator-approved computer running its own T3 Code Server that has Factory-installed Factory Host SSH and GitHub access. It is added by pasting a Pairing URL in **Factory Settings → Devices**, receives only the access the operator confirms, and can be tested, refreshed, or cleaned up from the dashboard. A Linux x86_64 Trusted Device with Docker and the OpenShell CLI can host OpenShell Sandboxes. It is not a Device Sign-in.
+An operator-approved computer running its own T3 Code Server that has Factory-installed Factory Host SSH and GitHub access. It is added in **Factory Settings → Devices**, either by scanning the operator's tailnet and connecting a device or by pasting a Pairing URL, receives only the access the operator confirms, and can be tested, refreshed, or cleaned up from the dashboard. A Linux x86_64 Trusted Device with Docker and the OpenShell CLI can host OpenShell Sandboxes. It is not a Device Sign-in.
 _Avoid_: Paired device, managed device, T3 device
+
+**Tailscale Connection**:
+The saved read-only Tailscale OAuth client (`devices:core:read`) and the Factory Host's own Tailscale node state, shown in **Factory Settings → Devices**. The OAuth secret is write-only in the Dashboard; removing the connection stops scans but leaves the Factory Host joined to its tailnet (ADR 0191).
+
+**Tailnet Scan**:
+A read-only listing of the operator's Tailscale devices in **Factory Settings → Devices**, with each device's address, last-seen time, and whether the Factory Host sees a direct or relayed path. Listing or selecting a device grants no access; Connect still requires that device's T3 Pairing URL and an explicit install confirmation (ADR 0191).
 
 **Factory Host T3 Code Server**:
 The persistent T3 Code Server on the Factory Host, used for host administration and reached at `t3.<APPS_BASE_DOMAIN>`. It is separate from Development Sandboxes and Automation Runs and shares its state directory with the Factory Backend (ADR 0168).
