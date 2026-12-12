@@ -24,6 +24,7 @@ from sandbox.dashboard_deploy import (
     find_deployer_source_dir,
     teardown_staging,
 )
+from sandbox._dashboard_env import sync_backend_sources_to_vps
 from sandbox.caddy_wildcard import render_dashboard_split_route
 from sandbox.infra_deploy import VpsSshConfig
 from sandbox.main import main as sandbox_main
@@ -85,6 +86,19 @@ class TestDashboardDeploy(unittest.TestCase):
         self.assertEqual(DEPLOYER_TARGET.container_name, "dashboard-deployer-web")
         self.assertEqual(DEPLOYER_TARGET.compose_project, "dashboard-deployer")
         self.assertEqual(DEPLOYER_TARGET.upstream, "dashboard-deployer-web:3000")
+
+    @patch("sandbox._dashboard_env.build_ssh_cmd", return_value=["ssh"])
+    @patch("sandbox._dashboard_env.stream_source_archive")
+    def test_local_build_uploads_every_backend_build_input(self, mock_stream, _mock_ssh):
+        root = self.tmp_path / "factory"
+        root.mkdir()
+        for name in ("pyproject.toml", "GLOSSARY.md"):
+            (root / name).write_text("", encoding="utf-8")
+        for name in ("sandboxes", "scripts", "app-template"):
+            (root / name).mkdir()
+        self.assertTrue(sync_backend_sources_to_vps(self.vps_config, root))
+        tar_command = mock_stream.call_args.args[0]
+        self.assertIn("scripts", tar_command)
 
     @patch("sandbox.dashboard_stack_deploy.subprocess.run")
     @patch("sandbox.dashboard_stack_deploy.remove_app_caddy_route", return_value=(True, "Removed"))
