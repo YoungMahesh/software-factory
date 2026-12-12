@@ -32,16 +32,19 @@ def _device(*, docker=True, openshell=True, arch="x86_64") -> DeviceRecord:
 
 
 class FakeClient:
-    def __init__(self):
+    def __init__(self, *, progress: bool = False):
         self.commands: list[str] = []
+        self.progress = progress
 
     def run(self, origin, identity, session, command, **kwargs):
         self.commands.append(command)
         if "__SF_OPENSHELL_CREATE_BEGIN__" in command:
             match = re.search(r"openshell sandbox create --name (\S+)", command)
             name = match.group(1) if match else "box-1234"
+            progress = "Provisioning sandbox (structured output on stdout)...\n" if self.progress else ""
             return {"output": (
                 "build log\n__SF_OPENSHELL_CREATE_BEGIN__\n"
+                + progress
                 + json.dumps({"name": name, "service_urls": {"": "https://sandbox.example"}})
                 + "\n__SF_OPENSHELL_CREATE_END__\n"
             )}
@@ -104,6 +107,21 @@ def test_sandbox_name_is_a_dns1123_label_within_openshells_limit():
     assert re.fullmatch(r"[a-z0-9](?:[a-z0-9-]*[a-z0-9])?", name)
     assert running.response.app_name == "OpenShell_Smoke"
     assert running.response.sandbox_name == name
+
+
+def test_launch_parses_create_json_when_the_cli_writes_progress_to_stderr():
+    client = FakeClient(progress=True)
+    with (
+        patch("sandbox.openshell._launch._state.read", return_value=DeviceState(devices=[_device()])),
+        patch("sandbox.openshell._launch._bundle.public_origin", return_value="https://factory.example"),
+        patch("sandbox.openshell._launch.build_context", return_value=b"context"),
+        patch("sandbox.openshell._launch.manifest_digest", return_value="abc123"),
+        patch("sandbox.openshell._launch._tokens.issue", return_value="build-token"),
+        patch("sandbox.openshell._launch._tailnet.verified_origin", return_value=None),
+    ):
+        running = launch(_request(), store=FakeStore(_device()), client=client)
+
+    assert running.response.sandbox_name.startswith("box-")
 
 
 def test_launch_refuses_a_device_without_openshell_readiness():

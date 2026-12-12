@@ -357,10 +357,27 @@ def _json_between(output: str, begin: str, end: str, error: str) -> dict:
     finish = output.rfind(end)
     if start < 0 or finish <= start:
         raise OpenShellError(error + " " + (output.strip()[-400:] or ""))
+    body = output[start + len(begin):finish].strip()
     try:
-        value = json.loads(output[start + len(begin):finish].strip())
+        value = json.loads(body)
     except ValueError:
-        raise OpenShellError(error) from None
+        # The CLI writes provisioning progress to stderr, which a terminal
+        # merges with the JSON on stdout. Ignore surrounding progress lines and
+        # parse the first JSON object in the marked region.
+        decoder = json.JSONDecoder()
+        value = None
+        for index, character in enumerate(body):
+            if character not in "[{":
+                continue
+            try:
+                candidate, _ = decoder.raw_decode(body[index:])
+            except ValueError:
+                continue
+            if isinstance(candidate, dict):
+                value = candidate
+                break
+        if value is None:
+            raise OpenShellError(error) from None
     if not isinstance(value, dict):
         raise OpenShellError(error)
     return value
