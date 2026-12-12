@@ -74,6 +74,8 @@ def test_launch_builds_the_manifest_image_and_returns_the_t3_pairing_url():
     assert "docker build" in create
     assert "--expose 3775" in create
     assert "--policy" in create and "openshell-policy.yaml" in create
+    assert "t3-0.1.15-linux-x64.tar.gz" in create
+    assert "COPY t3.tar.gz /tmp/t3.tar.gz" in create
     assert "--env" in create
     assert "WORKSTATION_KIND=openshell-sandbox" in create
     assert "openshell sandbox delete" not in create

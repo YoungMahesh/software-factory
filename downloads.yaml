@@ -64,7 +64,10 @@ resources:
     notes: >-
       The single slow source for the OpenShell image build. Prefer a Factory
       Host cache when one exists; otherwise use parallel range requests against
-      this official URL and verify the checksum.
+      this official URL and verify the checksum. Stage the verified archive at
+      ~/.cache/software-factory/t3-0.1.15-linux-x64.tar.gz and the OpenShell
+      launcher will put it into the Docker build context instead of downloading
+      it again.
 
   - id: openshell-cli
     kind: archive
