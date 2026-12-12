@@ -8,8 +8,13 @@ from unittest.mock import patch
 import pytest
 
 from sandbox.core import LaunchRequest, validate_launch_request
+from sandbox.openshell._image import DEFAULT_LAYERS, published_tag
 from sandbox.openshell._launch import OpenShellError, launch, terminate
+from sandbox.openshell._registry import RegistryError
 from sandbox.trusted_devices._models import DeviceRecord, DeviceState
+
+DIGEST = "sha256:" + "a" * 64
+REPOSITORY = "ghcr.io/example-owner/software-factory-openshell"
 
 
 class FakeStore:
@@ -60,15 +65,13 @@ def _request(name="box", **kwargs) -> LaunchRequest:
     return LaunchRequest(backend="openshell", backend_device="device-1", name=name, **kwargs)
 
 
-def test_launch_builds_the_manifest_image_and_returns_the_t3_pairing_url():
+def test_launch_pulls_the_published_digest_and_returns_the_t3_pairing_url(monkeypatch):
+    monkeypatch.setenv("GHCR_OWNER", "Example-Owner")
     store = FakeStore(_device())
     client = FakeClient()
     with (
         patch("sandbox.openshell._launch._state.read", return_value=DeviceState(devices=[_device()])),
-        patch("sandbox.openshell._launch._bundle.public_origin", return_value="https://factory.example"),
-        patch("sandbox.openshell._launch.build_context", return_value=b"context"),
-        patch("sandbox.openshell._launch.manifest_digest", return_value="abc123"),
-        patch("sandbox.openshell._launch._tokens.issue", return_value="build-token"),
+        patch("sandbox.openshell._launch.published_digest", return_value=DIGEST) as lookup,
         patch("sandbox.openshell._launch._tailnet.verified_origin", return_value=None),
     ):
         running = launch(_request(repo="sFactory0/software-factory"), store=store, client=client)
@@ -78,27 +81,30 @@ def test_launch_builds_the_manifest_image_and_returns_the_t3_pairing_url():
     assert running.response.sandbox_id.startswith("openshell-device-1-")
     assert running.response.t3_url == "https://sandbox.example"
     assert running.response.t3_pair_url.endswith("#token=pair-token")
+    lookup.assert_called_once()
+    assert lookup.call_args.args[0] == REPOSITORY
+    assert lookup.call_args.args[1] == published_tag(layers=DEFAULT_LAYERS)
     create = next(command for command in client.commands if "openshell sandbox create" in command)
-    assert "docker build" in create
+    assert f"docker pull {REPOSITORY}@{DIGEST}" in create
+    assert f"docker tag {REPOSITORY}@{DIGEST} software-factory-openshell:{'a' * 64}" in create
+    assert "--from software-factory-openshell:" + "a" * 64 in create
+    assert "docker build" not in create
+    assert "t3-0.1.15-linux-x64.tar.gz" not in create
     assert "--expose 3775" in create
     assert "--policy" in create and "openshell-policy.yaml" in create
-    assert "t3-0.1.15-linux-x64.tar.gz" in create
-    assert "COPY t3.tar.gz /tmp/t3.tar.gz" in create
     assert "openshell forward service --target-port 3775" in create
     assert "--env" in create
     assert "WORKSTATION_KIND=openshell-sandbox" in create
     assert "openshell sandbox delete" not in create
 
 
-def test_sandbox_name_is_a_dns1123_label_within_openshells_limit():
+def test_sandbox_name_is_a_dns1123_label_within_openshells_limit(monkeypatch):
+    monkeypatch.setenv("GHCR_OWNER", "Example-Owner")
     store = FakeStore(_device())
     client = FakeClient()
     with (
         patch("sandbox.openshell._launch._state.read", return_value=DeviceState(devices=[_device()])),
-        patch("sandbox.openshell._launch._bundle.public_origin", return_value="https://factory.example"),
-        patch("sandbox.openshell._launch.build_context", return_value=b"context"),
-        patch("sandbox.openshell._launch.manifest_digest", return_value="abc123"),
-        patch("sandbox.openshell._launch._tokens.issue", return_value="build-token"),
+        patch("sandbox.openshell._launch.published_digest", return_value=DIGEST),
         patch("sandbox.openshell._launch._tailnet.verified_origin", return_value=None),
     ):
         running = launch(_request(name="OpenShell_Smoke"), store=store, client=client)
@@ -111,14 +117,12 @@ def test_sandbox_name_is_a_dns1123_label_within_openshells_limit():
     assert running.response.sandbox_name == name
 
 
-def test_launch_parses_create_json_when_the_cli_writes_progress_to_stderr():
+def test_launch_parses_create_json_when_the_cli_writes_progress_to_stderr(monkeypatch):
+    monkeypatch.setenv("GHCR_OWNER", "Example-Owner")
     client = FakeClient(progress=True)
     with (
         patch("sandbox.openshell._launch._state.read", return_value=DeviceState(devices=[_device()])),
-        patch("sandbox.openshell._launch._bundle.public_origin", return_value="https://factory.example"),
-        patch("sandbox.openshell._launch.build_context", return_value=b"context"),
-        patch("sandbox.openshell._launch.manifest_digest", return_value="abc123"),
-        patch("sandbox.openshell._launch._tokens.issue", return_value="build-token"),
+        patch("sandbox.openshell._launch.published_digest", return_value=DIGEST),
         patch("sandbox.openshell._launch._tailnet.verified_origin", return_value=None),
     ):
         running = launch(_request(), store=FakeStore(_device()), client=client)
@@ -145,6 +149,34 @@ def test_terminate_stops_the_recorded_forward_and_deletes_the_sandbox():
     assert "openshell forward stop 18001 box-1234" in commands
     assert "openshell-forwards/box-1234.pid" in commands
     assert "openshell sandbox delete box-1234" in commands
+
+
+def test_launch_refuses_an_unpublished_image_and_never_creates_a_sandbox(monkeypatch):
+    monkeypatch.setenv("GHCR_OWNER", "Example-Owner")
+    client = FakeClient()
+    with (
+        patch("sandbox.openshell._launch._state.read", return_value=DeviceState(devices=[_device()])),
+        patch("sandbox.openshell._launch.published_digest", return_value=None),
+    ):
+        with pytest.raises(OpenShellError, match="not published on GHCR") as caught:
+            launch(_request(), store=FakeStore(_device()), client=client)
+
+    assert "A launch never builds it" in str(caught.value)
+    assert client.commands == []
+
+
+def test_launch_reports_a_registry_fault_as_unchecked_not_as_missing(monkeypatch):
+    monkeypatch.setenv("GHCR_OWNER", "Example-Owner")
+    client = FakeClient()
+    with (
+        patch("sandbox.openshell._launch._state.read", return_value=DeviceState(devices=[_device()])),
+        patch("sandbox.openshell._launch.published_digest", side_effect=RegistryError("GHCR answered HTTP 503")),
+    ):
+        with pytest.raises(OpenShellError, match="could not be checked on GHCR") as caught:
+            launch(_request(), store=FakeStore(_device()), client=client)
+
+    assert "not published" not in str(caught.value)
+    assert client.commands == []
 
 
 def test_launch_refuses_a_device_without_openshell_readiness():

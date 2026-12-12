@@ -49,12 +49,12 @@ the published SHA-256 must be checked.
 A Factory Host download cache is also a trusted source. When one is available,
 add it to `downloads.yaml` and verify the same published checksum.
 
-The OpenShell launcher can use a pre-staged T3 runtime archive. If the official
-archive is staged at `~/.cache/software-factory/t3-<version>-linux-x64.tar.gz`
-and its SHA-256 matches `downloads.yaml`, the launcher copies it into the image
-build context and replaces the slow GitHub download step. This is the preferred
-workaround when the checker reports `t3-runtime` as slow; stage it with the
-official URL and parallel range requests, never a mirror.
+The OpenShell environment image is built in GitHub Actions by the OpenShell
+Environment Image workflow, which downloads the T3 runtime archive from its
+official URL and verifies the checksum (ADR 0192). A Trusted Device pulls the
+published image and downloads nothing. When the checker reports `t3-runtime` as
+slow, run that workflow when GitHub is fast, or for a local build use parallel
+range requests against the official URL, never a mirror.
 
 ## Adding a resource
 

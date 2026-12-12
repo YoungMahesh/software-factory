@@ -10,15 +10,15 @@ import shlex
 from typing import Any
 from uuid import uuid4
 
-from shared.image import T3_SHA256, T3_TAR_URL, manifest_digest
+from shared.image import manifest_digest
 
 from sandbox.core import LaunchRequest, LaunchResponse
-from sandbox.trusted_devices import _bundle, _state, _tailnet
+from sandbox.trusted_devices import _state, _tailnet
 from sandbox.trusted_devices._models import DeviceRecord, public_device
 from sandbox.workstation import WorkstationContext
 
-from . import _tokens
-from ._image import DEFAULT_LAYERS, build_context, image_tag
+from ._image import DEFAULT_LAYERS, local_image_tag, policy_text, published_repository, published_tag
+from ._registry import RegistryError, published_digest
 
 T3_PORT = 3775
 # OpenShell rejects a sandbox name longer than 19 characters or outside the
@@ -109,31 +109,49 @@ def _sandbox_name(base: str) -> str:
     return f"{stem}-{uuid4().hex[:_SANDBOX_NAME_SUFFIX]}"
 
 
+def _owner() -> str:
+    from sandbox.deployments._ghcr import resolve_ghcr_coordinates
+
+    return resolve_ghcr_coordinates()[0]
+
+
+def _published_digest(repository: str, tag: str) -> str:
+    """The digest of the published environment image. A launch refuses rather than building it (ADR 0192)."""
+    try:
+        digest = published_digest(repository, tag)
+    except RegistryError as exc:
+        raise OpenShellError(f"The OpenShell environment image could not be checked on GHCR. {exc} Retry shortly.") from None
+    if digest is None:
+        raise OpenShellError(
+            "The OpenShell environment image for this Factory revision is not published on GHCR. "
+            "Run the OpenShell Environment Image workflow for this revision, make its package public, then retry. "
+            f"A launch never builds it ({repository}:{tag})."
+        )
+    return digest
+
+
 def launch(req: LaunchRequest, *, store, client=None, log_cb=None) -> OpenShellRunning:
-    """Build the manifest image on the device, then create and pair a T3 sandbox."""
+    """Pull the published environment image on the device, then create and pair a T3 sandbox. Never builds."""
     if req.from_snapshot:
         raise OpenShellError("OpenShell does not support filesystem snapshots in the initial scope.")
     device = _device(store, req.backend_device or "")
-    origin = _bundle.public_origin()
-    if not origin:
-        raise OpenShellError("The Factory needs a public HTTPS address before it can build an OpenShell image on a device.")
-    token = _tokens.issue(build_context(layers=_layers(req)))
+    layers = _layers(req)
+    image_repository = published_repository(_owner())
+    if log_cb:
+        log_cb("Checking the published OpenShell environment image...")
+    digest = _published_digest(image_repository, published_tag(layers=layers))
     repository = (req.repo or "").strip().rstrip("/") or None
     base = (req.name or (repository.rsplit("/", 1)[-1] if repository else "") or "sandbox").strip()
     base = re.sub(r"[^A-Za-z0-9_-]+", "-", base).strip("-") or "sandbox"
     name = _sandbox_name(base)
-    image = image_tag(manifest_digest(), _layers(req))
     context = workstation_context(req, device, name, repository)
     markdown = context.markdown()
-    if log_cb:
-        log_cb("Preparing the OpenShell image from the shared Image Manifest...")
     command = _launch_command(
         device_id=device.id,
-        token=token,
-        origin=origin,
+        image_ref=f"{image_repository}@{digest}",
+        local_image=local_image_tag(digest),
+        policy=policy_text(),
         name=name,
-        image=image,
-        layers=_layers(req),
         context=context,
         markdown=markdown,
         req=req,
@@ -248,11 +266,10 @@ def _client():
 def _launch_command(
     *,
     device_id: str,
-    token: str,
-    origin: str,
+    image_ref: str,
+    local_image: str,
+    policy: str,
     name: str,
-    image: str,
-    layers: tuple[str, ...],
     context: WorkstationContext,
     markdown: str,
     req: LaunchRequest,
@@ -280,30 +297,27 @@ def _launch_command(
     labels = f"--label factory=software-factory --label device={device_id}"
     if repository:
         labels += f" --label repository={shlex.quote(repository)}"
+    policy_b64 = base64.b64encode(policy.encode("utf-8")).decode("ascii")
     return f"""set -euo pipefail
 . "$HOME/.config/software-factory/device.env"
 tmp="$(mktemp -d)"
 trap 'rm -rf "$tmp"' EXIT
-curl -fsSL -H "Authorization: Bearer {token}" '{origin.rstrip('/')}/api/device-access/openshell-image?id={token}' -o "$tmp/context.tar.gz"
-mkdir -p "$tmp/context"
-tar -xzf "$tmp/context.tar.gz" -C "$tmp/context"
-t3_cache="$HOME/.cache/software-factory/{T3_TAR_URL.rsplit('/', 1)[-1]}"
-if [ -r "$t3_cache" ] && echo '{T3_SHA256}  '"$t3_cache" | sha256sum -c - >/dev/null 2>&1; then
-  cp "$t3_cache" "$tmp/context/t3.tar.gz"
-  sed -i 's#^RUN set -eux; curl -fsSL .*{T3_TAR_URL.rsplit('/', 1)[-1]}.*$#COPY t3.tar.gz /tmp/t3.tar.gz#' "$tmp/context/Dockerfile"
-fi
-if ! docker build --label software-factory.manifest={manifest_digest()} -t {shlex.quote(image)} "$tmp/context" >"$tmp/build.log" 2>&1; then
-  tail -100 "$tmp/build.log" || true
-  exit 1
+printf '%s' {shlex.quote(policy_b64)} | base64 -d >"$tmp/openshell-policy.yaml"
+if ! docker image inspect {shlex.quote(local_image)} >/dev/null 2>&1; then
+  if ! docker pull {shlex.quote(image_ref)} >"$tmp/pull.log" 2>&1; then
+    tail -100 "$tmp/pull.log" || true
+    exit 1
+  fi
+  docker tag {shlex.quote(image_ref)} {shlex.quote(local_image)}
 fi
 if [ -r "$HOME/.config/software-factory/github_token" ]; then
   export GH_TOKEN="$(cat "$HOME/.config/software-factory/github_token")"
 fi
 printf '%s\\n' {_CREATE_BEGIN!r}
-create_json="$(openshell sandbox create --name {shlex.quote(name)} --from {shlex.quote(image)} --detach --policy "$tmp/context/factory/shared/openshell-policy.yaml" {env_args} {labels} --expose {T3_PORT} --output json -- /sandbox/.startup/openshell-startup.sh)"
+create_json="$(openshell sandbox create --name {shlex.quote(name)} --from {shlex.quote(local_image)} --detach --policy "$tmp/openshell-policy.yaml" {env_args} {labels} --expose {T3_PORT} --output json -- /sandbox/.startup/openshell-startup.sh)"
 printf '%s\\n' "$create_json"
 printf '%s\\n' {_CREATE_END!r}
-url="$(printf '%s' "$create_json" | grep -oE 'https?://[^"]+' | head -n 1)"
+url="$(printf '%s' "$create_json" | grep -oE 'https?://[^"]+' | head -n 1 || true)"
 case "$url" in
   *localhost*|*127.0.0.1*)
     ip="$(tailscale ip -4 2>/dev/null | head -n 1 || true)"
