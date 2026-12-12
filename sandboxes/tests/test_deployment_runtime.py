@@ -1,5 +1,6 @@
 """Deployment adapter contracts tested without contacting Modal or SSHing to a real VPS."""
 
+import os
 import subprocess
 from types import SimpleNamespace
 from unittest.mock import Mock, patch
@@ -8,6 +9,12 @@ import pytest
 
 from sandbox.dashboard_deploy import find_dashboard_source_dir
 from sandbox.deployments._configuration import encode_configuration, write_snapshot
+from sandbox.deployments._host_storage import (
+    MIN_FREE_BYTES,
+    factory_image_cleanup_script,
+    keep_image_refs,
+    parse_cleanup_output,
+)
 from sandbox.deployments._runtime import DeploymentRuntime
 from sandbox.deployments._source import _git
 from sandbox.host_key import HostKeyError
@@ -83,6 +90,120 @@ def test_maintenance_http_calls_hit_factory_host_internal_endpoints():
         assert mock_get.call_args.args[0] == "https://apps.example.com/api/internal/maintenance/status"
         runtime.open_maintenance("d1")
         assert mock_post.call_args_list[1].args[0] == "https://apps.example.com/api/internal/maintenance/open"
+
+
+def test_factory_image_cleanup_removes_only_unused_sha_tags_and_keeps_targets(tmp_path):
+    fake_bin = tmp_path / "bin"
+    fake_bin.mkdir()
+    removed = tmp_path / "removed"
+    fake_docker = fake_bin / "docker"
+    fake_docker.write_text(
+        "#!/usr/bin/env python3\n"
+        "import os, sys\n"
+        "args = sys.argv[1:]\n"
+        "if args[:2] == ['ps', '-aq']:\n"
+        " print('live'); print('staging'); sys.exit(0)\n"
+        "if args[:2] == ['inspect', '--format']:\n"
+        " print('sha256:live' if args[-1] == 'live' else 'sha256:staging'); sys.exit(0)\n"
+        "if args[:3] == ['image', 'ls', '--no-trunc']:\n"
+        " for line in [\n"
+        "   'ghcr.io/acme/software-factory-factory-backend:sha-old sha256:old',\n"
+        "   'ghcr.io/acme/software-factory-factory-backend:sha-target sha256:target',\n"
+        "   'ghcr.io/acme/software-factory-factory-backend:sha-live sha256:live',\n"
+        "   'ghcr.io/acme/software-factory-dashboard-web:latest sha256:latest',\n"
+        "   'ghcr.io/acme/software-factory-automation-worker:local sha256:staging',\n"
+        "   'ghcr.io/acme/software-factory-testing-runner:sha-old sha256:testing',\n"
+        "   'ghcr.io/acme/software-factory-automation-worker:sha-cannot-remove sha256:cannot',\n"
+        "   'ghcr.io/acme/software-factory-deployment-backend-api:sha-other sha256:other',\n"
+        "   'ghcr.io/acme/unrelated-app:sha-other sha256:unrelated',\n"
+        " ]: print(line)\n"
+        " sys.exit(0)\n"
+        "if args[:2] == ['image', 'rm']:\n"
+        " open(os.environ['REMOVED_IMAGES'], 'a').write(args[2] + '\\n')\n"
+        " sys.exit(1 if args[2].endswith('cannot-remove') else 0)\n"
+        "if args[:2] == ['image', 'prune']:\n"
+        " sys.exit(0)\n"
+        "if args[:1] == ['info']:\n"
+        " print('/'); sys.exit(0)\n"
+        "sys.exit(2)\n",
+        encoding="utf-8",
+    )
+    fake_docker.chmod(0o755)
+
+    target = "ghcr.io/acme/software-factory-factory-backend:sha-target"
+    script = factory_image_cleanup_script([target])
+    env = {**os.environ, "PATH": f"{fake_bin}:{os.environ['PATH']}", "REMOVED_IMAGES": str(removed)}
+    result = subprocess.run(["sh", "-c", script], env=env, capture_output=True, text=True, check=False)
+
+    assert result.returncode == 0
+    assert set(removed.read_text(encoding="utf-8").splitlines()) == {
+        "ghcr.io/acme/software-factory-factory-backend:sha-old",
+        "ghcr.io/acme/software-factory-testing-runner:sha-old",
+        "ghcr.io/acme/software-factory-automation-worker:sha-cannot-remove",
+    }
+    assert parse_cleanup_output(result.stdout)[0] == 2
+    free_bytes = parse_cleanup_output(result.stdout)[1]
+    assert free_bytes is not None and free_bytes > 0
+
+
+def test_keep_image_refs_includes_the_target_and_the_deployed_automation_runtime():
+    refs = keep_image_refs(
+        COMMIT,
+        {"GH_ORG_NAME": "Acme", "GHCR_REPO": "software-factory"},
+        {"FACTORY_AUTOMATION_BASE_IMAGE": "ghcr.io/acme/software-factory-automation-runtime:sha-old"},
+    )
+
+    assert f"ghcr.io/acme/software-factory-factory-backend:sha-{COMMIT}" in refs
+    assert "ghcr.io/acme/software-factory-automation-runtime:sha-old" in refs
+    assert not any("t3-host" in ref for ref in refs)
+
+
+def test_reclaim_host_storage_logs_reclaimed_tags_and_checks_free_space():
+    runtime = object.__new__(DeploymentRuntime)
+    runtime.values = {"GH_ORG_NAME": "Acme", "GHCR_REPO": "software-factory"}
+    runtime._previous_values = {
+        "FACTORY_AUTOMATION_BASE_IMAGE": "ghcr.io/acme/software-factory-automation-runtime:sha-old",
+    }
+    runtime.log = Mock()
+    runtime._vps_config = Mock(return_value=SimpleNamespace(host="factory-host.test"))
+    runtime._run_ssh = Mock(return_value=subprocess.CompletedProcess(
+        [], 0, f"REMOVED=7\nFREE_BYTES={MIN_FREE_BYTES + 1}\n", ""
+    ))
+
+    runtime.reclaim_host_storage(COMMIT)
+
+    script = runtime._run_ssh.call_args.args[1]
+    assert "docker image rm" in script
+    assert f"ghcr.io/acme/software-factory-factory-backend:sha-{COMMIT}" in script
+    assert "ghcr.io/acme/software-factory-automation-runtime:sha-old" in script
+    runtime.log.assert_any_call("✓ Removed 7 unused Factory stack image tag(s) from the Factory Host.")
+
+
+def test_reclaim_host_storage_refuses_to_start_when_free_space_remains_low():
+    runtime = object.__new__(DeploymentRuntime)
+    runtime.values = {"GH_ORG_NAME": "Acme", "GHCR_REPO": "software-factory"}
+    runtime.log = Mock()
+    runtime._vps_config = Mock(return_value=SimpleNamespace(host="factory-host.test"))
+    runtime._run_ssh = Mock(return_value=subprocess.CompletedProcess(
+        [], 0, f"REMOVED=0\nFREE_BYTES={MIN_FREE_BYTES - 1}\n", ""
+    ))
+
+    with pytest.raises(RuntimeError, match="only .* GiB free"):
+        runtime.reclaim_host_storage(COMMIT)
+
+
+def test_reclaim_host_storage_warns_when_cleanup_itself_fails():
+    runtime = object.__new__(DeploymentRuntime)
+    runtime.values = {"GH_ORG_NAME": "Acme", "GHCR_REPO": "software-factory"}
+    runtime.log = Mock()
+    runtime._vps_config = Mock(return_value=SimpleNamespace(host="factory-host.test"))
+    runtime._run_ssh = Mock(return_value=subprocess.CompletedProcess([], 1, "", "docker unavailable"))
+
+    runtime.reclaim_host_storage(COMMIT)
+
+    runtime.log.assert_called_once_with(
+        "Warning: could not prune unused Factory stack images: docker unavailable"
+    )
 
 
 def test_deploy_backend_and_stop_backend_preserve_data_and_use_ghcr_sha(tmp_path):

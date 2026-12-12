@@ -34,6 +34,7 @@ from sandbox.host_key import HostKeyError, explain_ssh_failure
 from sandbox.infra_deploy import VpsSshConfig, build_ssh_cmd, resolve_vps_ssh_config
 from ._configuration import configuration, snapshot_id, write_snapshot, load_snapshot
 from ._ghcr import build_stack_images, ensure_stack_images, ghcr_registry_env
+from ._host_storage import MIN_FREE_BYTES, factory_image_cleanup_script, keep_image_refs, parse_cleanup_output
 from ._source import checkout, validate_commit
 from ._usage_canary import verify_public_usage
 
@@ -133,6 +134,34 @@ class DeploymentRuntime:
         )
         self._image_vars[commit] = imgs
         return imgs
+
+    def reclaim_host_storage(self, commit: str) -> None:
+        """Remove this stack's unused image tags and refuse a pull that cannot fit.
+
+        Runs before maintenance closes so a full disk fails the job while the previous backend and
+        dashboard are still serving. Images referenced by any container, the pinned release, and
+        ``latest``/``local`` tags are never removed.
+        """
+        keep_refs = keep_image_refs(commit, self.values, getattr(self, "_previous_values", None))
+        with tempfile.TemporaryDirectory(prefix="factory-storage-") as tmp:
+            cfg = self._vps_config(Path(tmp) / "vps-key")
+            res = self._run_ssh(cfg, factory_image_cleanup_script(keep_refs), timeout=180)
+        if res.returncode != 0:
+            self.log(f"Warning: could not prune unused Factory stack images: {res.stderr.strip() or res.stdout.strip()}")
+            return
+        removed, free_bytes = parse_cleanup_output(res.stdout)
+        if removed:
+            self.log(f"✓ Removed {removed} unused Factory stack image tag(s) from the Factory Host.")
+        if free_bytes is None:
+            self.log("Warning: could not read the Factory Host's free disk space after pruning images.")
+            return
+        free_gib = free_bytes / 1024**3
+        if free_bytes < MIN_FREE_BYTES:
+            raise RuntimeError(
+                f"Factory Host has only {free_gib:.1f} GiB free after pruning unused deployment images. "
+                "Free disk space on the Factory Host before deploying."
+            )
+        self.log(f"✓ Factory Host has {free_gib:.1f} GiB free for image pulls.")
 
     def close_maintenance(self, owner: str) -> dict[str, str]:
         resp = httpx.post(
