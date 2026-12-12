@@ -28,6 +28,8 @@ USAGE_GRANT = (
     "\n"
 )
 POST_SPLIT_DELTAS = [
+    # The Antigravity CLI pin moved to 1.5.29 after the split; the stage file reports the version.
+    ('"version": "1.5.15",', '"version": "1.5.29",'),
     ('factory_defaults_path = "/run/factory/t3-defaults.json"\n',
      USAGE_GRANT + 'factory_defaults_path = "/run/factory/t3-defaults.json"\n'),
 ]

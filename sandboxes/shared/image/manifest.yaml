@@ -21,10 +21,10 @@ versions:
   t3_sha256: "ea80913cdfb6c823614cac110dc86b32dc7a9fb3369cedacea029ef08414e7a4"
   codex_version: "0.171.0"
   claude_code_version: "2.1.332"
-  antigravity_version: "1.5.15"
-  antigravity_build: "5514532022517760"
-  antigravity_sha512: "af3f0be58b8475940d79f9abea19e762ecc3d265ea9f56cff8dd805e27ba299b44a305a79504a7ffe6ebdfa29a294c56edc4caed1875990bfaf2fef1508ec8b0"
-  antigravity_bytes: 273879752
+  antigravity_version: "1.5.29"
+  antigravity_build: "4984632496750592"
+  antigravity_sha512: "c1a8daa2fba8a7e03d2281c524bf48ff8f76d83d8f91b8dda24d9638b913eed3c98a83bc7b2d3e46ca285ce908bc363ac0d04332a37b53ffa24bab989f892c26"
+  antigravity_bytes: 338625512  # size of the extracted `antigravity` executable, not the downloaded archive
 
 base:
   image:

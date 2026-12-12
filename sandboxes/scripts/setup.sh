@@ -319,7 +319,7 @@ for instance_id, display_name, slug, refresh_token, is_primary, account_client_i
             ],
             "enabled": True,
             "installed": True,
-            "version": "1.5.15",
+            "version": "1.5.29",
             "status": "ready",
             "auth": {
                 "status": "authenticated",

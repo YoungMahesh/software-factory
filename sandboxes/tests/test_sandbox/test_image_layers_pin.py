@@ -4,7 +4,8 @@ Modal caches an image layer by its command text and the order of the layers befo
 keep their text AND their order for each combination of modal_tooling, react_native and xfce. T3 and browser
 layers are unconditional and therefore appear in every recording.
 `fixtures/sandbox_image/layers.json` was recorded from `build_sandbox_image` as it was before the layers were
-declared in the Launch Option registry. The recorder stands in for the base image and logs every call made on it."""
+declared in the Launch Option registry. The recorder stands in for the base image and logs every call made on it. A pin bump changes that text, so the fixture
+is re-recorded with it (the Antigravity 1.5.29 bump is the latest)."""
 
 from __future__ import annotations
 

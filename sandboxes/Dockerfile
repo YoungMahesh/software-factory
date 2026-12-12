@@ -37,8 +37,8 @@ RUN curl -fsSL https://opencode.ai/v2/install | bash \
 
 # Provider CLIs for in-process quota refresh and profile login verification
 RUN npm install -g @openai/codex@0.171.0 @anthropic-ai/claude-code@2.1.332 \
-    && curl -fsSL https://storage.googleapis.com/antigravity-public/antigravity-cli/1.5.15-5514532022517760/linux-x64/cli_linux_x64.tar.gz -o /tmp/antigravity.tar.gz \
-    && echo "af3f0be58b8475940d79f9abea19e762ecc3d265ea9f56cff8dd805e27ba299b44a305a79504a7ffe6ebdfa29a294c56edc4caed1875990bfaf2fef1508ec8b0  /tmp/antigravity.tar.gz" | sha512sum -c - \
+    && curl -fsSL https://storage.googleapis.com/antigravity-public/antigravity-cli/1.5.29-4984632496750592/linux-x64/cli_linux_x64.tar.gz -o /tmp/antigravity.tar.gz \
+    && echo "c1a8daa2fba8a7e03d2281c524bf48ff8f76d83d8f91b8dda24d9638b913eed3c98a83bc7b2d3e46ca285ce908bc363ac0d04332a37b53ffa24bab989f892c26  /tmp/antigravity.tar.gz" | sha512sum -c - \
     && tar -xzf /tmp/antigravity.tar.gz -C /usr/local/bin \
     && chmod 0755 /usr/local/bin/antigravity \
     && rm -f /tmp/antigravity.tar.gz

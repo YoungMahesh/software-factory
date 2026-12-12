@@ -12,7 +12,7 @@ When ``T3_ANTIGRAVITY_VERSION`` changes, re-read the client from the new CLI art
 fails until ``ANTIGRAVITY_CLIENT_CLI_VERSION`` matches the pin.
 """
 
-ANTIGRAVITY_CLIENT_CLI_VERSION = "1.5.15"
+ANTIGRAVITY_CLIENT_CLI_VERSION = "1.5.29"
 
 _ID_FRAGMENTS = (
     "1071006060591-",

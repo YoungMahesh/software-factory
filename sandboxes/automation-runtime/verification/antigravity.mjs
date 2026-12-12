@@ -3,7 +3,7 @@
 import fs from "node:fs";
 import readline from "node:readline";
 if (process.argv.includes("--version") || process.argv.includes("version")) {
-  console.log("Antigravity CLI 1.5.15"); process.exit(0);
+  console.log("Antigravity CLI 1.5.29"); process.exit(0);
 }
 const emit = (value) => process.stdout.write(JSON.stringify({ jsonrpc: "2.0", ...value }) + "\n");
 const sessionId = "factory-antigravity-verification";
@@ -20,7 +20,7 @@ for await (const line of readline.createInterface({ input: process.stdin })) {
   if (id === undefined) continue;
   let result = {};
   if (method === "initialize") result = {
-    protocolVersion: 1, agentInfo: { name: "factory-offline", version: "1.5.15" },
+    protocolVersion: 1, agentInfo: { name: "factory-offline", version: "1.5.29" },
     agentCapabilities: { loadSession: true, promptCapabilities: { embeddedContext: true },
       mcpCapabilities: { http: true } },
     authMethods: [{ id: "gemini-api-key", name: "Offline fixture" }],

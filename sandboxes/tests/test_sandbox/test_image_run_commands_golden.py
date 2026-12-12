@@ -37,7 +37,7 @@ GOLDEN_BASE_RUN_COMMANDS = [
 
 ANTIGRAVITY_DIR = (
     "/root/.t3/tools/antigravity-acp/linux-x64/versions/"
-    "af3f0be58b8475940d79f9abea19e762ecc3d265ea9f56cff8dd805e27ba299b"
+    "c1a8daa2fba8a7e03d2281c524bf48ff8f76d83d8f91b8dda24d9638b913eed3"
 )
 
 # The `run_commands` each feature flag adds, in the order build_sandbox_image applies them.
@@ -79,11 +79,11 @@ GOLDEN_FEATURE_RUN_COMMANDS = {
         # T3_PATCH_SCRIPT is pinned by digest below; it lives in shared/t3_patches.py.
         "<T3_PATCH_SCRIPT>",
         f"mkdir -p {ANTIGRAVITY_DIR}",
-        "curl -fsSL https://storage.googleapis.com/antigravity-public/antigravity-cli/1.5.15-5514532022517760/linux-x64/cli_linux_x64.tar.gz "
+        "curl -fsSL https://storage.googleapis.com/antigravity-public/antigravity-cli/1.5.29-4984632496750592/linux-x64/cli_linux_x64.tar.gz "
         f"| tar -xz -C {ANTIGRAVITY_DIR}",
         f"chmod 0755 {ANTIGRAVITY_DIR}/antigravity",
-        f"echo '{{\"releaseId\":\"af3f0be58b8475940d79f9abea19e762ecc3d265ea9f56cff8dd805e27ba299b\",\"version\":\"1.5.15\",\"executable\":{{\"name\":\"antigravity\",\"bytes\":273879752}}}}' > {ANTIGRAVITY_DIR}/.install-complete.json",
-        "echo '{\"releaseId\":\"af3f0be58b8475940d79f9abea19e762ecc3d265ea9f56cff8dd805e27ba299b\"}' > /root/.t3/tools/antigravity-acp/linux-x64/active.json",
+        f"echo '{{\"releaseId\":\"c1a8daa2fba8a7e03d2281c524bf48ff8f76d83d8f91b8dda24d9638b913eed3\",\"version\":\"1.5.29\",\"executable\":{{\"name\":\"antigravity\",\"bytes\":338625512}}}}' > {ANTIGRAVITY_DIR}/.install-complete.json",
+        "echo '{\"releaseId\":\"c1a8daa2fba8a7e03d2281c524bf48ff8f76d83d8f91b8dda24d9638b913eed3\"}' > /root/.t3/tools/antigravity-acp/linux-x64/active.json",
         "/opt/t3/t3 browser setup",
     ],
     "xfce": [
