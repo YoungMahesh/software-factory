@@ -9,6 +9,8 @@ set -euo pipefail
 export HOME="${HOME:-/sandbox}"
 export PATH="/sandbox/.opencode/bin:/usr/local/bin:/usr/local/sbin:/usr/bin:/usr/sbin:/bin:/sbin:$PATH"
 export IS_SANDBOX="${IS_SANDBOX:-1}"
+# OpenShell's non-root container cannot load an AppArmor profile, so let T3's browser run without Chrome's sandbox.
+export T3CODE_SERVER_BROWSER_SANDBOX="${T3CODE_SERVER_BROWSER_SANDBOX:-0}"
 
 log() { printf 'factory: %s\n' "$*" >&2; }
 

@@ -69,7 +69,11 @@ def _layer_blocks(enabled: Iterable[str]) -> tuple[list[str], list[str], list[st
         if layer.apt:
             packages = " ".join(layer.apt)
             lines.append(_run(f"apt-get update; apt-get install -y --no-install-recommends {packages}; rm -rf /var/lib/apt/lists/*"))
-        commands = render_steps(layer.install, VERSION_CONTEXT)
+        commands = list(render_steps(layer.install, VERSION_CONTEXT))
+        if layer.id == "t3_runtime":
+            # OpenShell runs as an unprivileged container user without host AppArmor control. T3's browser setup
+            # writes and loads an AppArmor profile; the startup script disables Chrome's sandbox instead.
+            commands = [command for command in commands if command != "/opt/t3/t3 browser setup"]
         lines.extend(_run(command) for command in commands)
         for staged in layer.files:
             source = Path(staged.source)
