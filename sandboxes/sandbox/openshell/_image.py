@@ -100,6 +100,9 @@ def dockerfile(*, layers: Iterable[str] = DEFAULT_LAYERS) -> str:
     skills = manifest.base.skills
     home_copy = (
         f"useradd --no-create-home --home-dir /sandbox --shell /bin/bash --uid {SANDBOX_UID} --non-unique sandbox || true; "
+        # The Docker driver inherits the image user's supplementary groups. T3's
+        # node-pty needs the tty group to open the devpts slave devices.
+        "usermod -aG tty ubuntu; "
         "mkdir -p /sandbox; cp -a /root/. /sandbox/; "
         "sed -i 's#/root/#/sandbox/#g' /sandbox/.gitconfig 2>/dev/null || true; "
         "mkdir -p /sandbox/.gemini/config; ln -sfn /sandbox/.agents/skills /sandbox/.gemini/config/skills; "

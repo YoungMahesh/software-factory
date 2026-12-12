@@ -8,7 +8,7 @@ version: 1
 filesystem_policy:
   include_workdir: true
   read_only: [/usr, /lib, /bin, /etc, /opt, /var/log, /proc]
-  read_write: [/tmp, /dev/shm]
+  read_write: [/tmp, /dev/shm, /dev/pts, /dev/ptmx]
 
 process:
   run_as_user: "1000"
