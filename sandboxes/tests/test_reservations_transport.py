@@ -151,6 +151,7 @@ def test_the_operator_command_treats_a_backend_that_predates_reservations_as_not
 
     assert "factory-reservations.sqlite3" in command
     assert "import sandbox.factory_reservations" in command
+    assert "</dev/null" in command
     assert "Deployment Backend predates Factory Reservations" in command
 
 

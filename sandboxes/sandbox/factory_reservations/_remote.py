@@ -53,7 +53,7 @@ def operator_command() -> str:
         f"test -f {shlex.quote(str(ledger))} || "
         f"docker compose --env-file {shlex.quote(env_file)} -p deployment-backend -f {shlex.quote(compose)} "
         "run -T --rm --no-deps --entrypoint python dashboard-worker -c 'import sandbox.factory_reservations' "
-        f">/dev/null 2>&1 || {{ echo 'Deployment Backend predates Factory Reservations' >&2; "
+        f"</dev/null >/dev/null 2>&1 || {{ echo 'Deployment Backend predates Factory Reservations' >&2; "
         f"exit {NOT_INSTALLED_EXIT_STATUS}; }}; "
     )
     return (
