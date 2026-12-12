@@ -76,7 +76,19 @@ def agent_status_command() -> str:
 
 
 def agent_refresh_command() -> str:
-    return f"{AGENT} refresh"
+    return (
+        'cfg="${XDG_CONFIG_HOME:-$HOME/.config}/software-factory/device.env"; '
+        'if [ -r "$cfg" ]; then '
+        '. "$cfg"; '
+        'tmp="$(mktemp)"; '
+        'if curl -fsSL --max-time 30 -H "Authorization: Bearer $CLIENT_TOKEN" '
+        '"${BACKEND%/}/api/device-access/installer.sh?device=$DEVICE_ID" -o "$tmp" 2>/dev/null '
+        '&& grep -q "run_status()" "$tmp" 2>/dev/null; then '
+        'mkdir -p "$HOME/.local/bin" && mv "$tmp" "$HOME/.local/bin/software-factory-device" && chmod 755 "$HOME/.local/bin/software-factory-device"; '
+        'else rm -f "$tmp"; fi; '
+        'fi; '
+        f"{AGENT} refresh"
+    )
 
 
 def agent_remove_command() -> str:

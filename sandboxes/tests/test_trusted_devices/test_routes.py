@@ -75,6 +75,24 @@ def test_installer_route_requires_the_bound_token(app, store, probe_device):
         assert "software-factory-device" in response.text
         assert response.headers["cache-control"] == "no-store"
 
+        client_token = "device-client-token"
+        row.client_token_hash = hashlib.sha256(client_token.encode()).hexdigest()
+        row.access_state = "installed"
+        _state.modify(store, lambda state: _replace(state, row))
+        refreshed = http.get(
+            f"/api/device-access/installer.sh?device={probe_device}",
+            headers={"Authorization": f"Bearer {client_token}"},
+        )
+        assert refreshed.status_code == 200
+        assert "software-factory-device" in refreshed.text
+
+        row.access_state = "removing"
+        _state.modify(store, lambda state: _replace(state, row))
+        assert http.get(
+            f"/api/device-access/installer.sh?device={probe_device}",
+            headers={"Authorization": f"Bearer {client_token}"},
+        ).status_code == 401
+
 
 def test_openshell_image_route_serves_one_short_lived_build_context(app):
     from sandbox.openshell import _tokens

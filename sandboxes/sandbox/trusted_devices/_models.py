@@ -53,14 +53,17 @@ class DeviceState(BaseModel):
     revision: int = 0
 
 
+_X86_64_ARCHES = {"x86_64", "x64", "amd64"}
+
+
 def public_device(row: DeviceRecord) -> dict[str, Any]:
     """Everything the Dashboard may see; no pairing credential, session, certificate, or token hash."""
     tools = row.device.get("tools") if isinstance(row.device.get("tools"), dict) else {}
-    arch = row.platform.get("arch") or row.device.get("arch")
-    os_name = row.platform.get("os") or row.device.get("os")
+    arch = row.device.get("arch") or row.platform.get("arch")
+    os_name = row.device.get("os") or row.platform.get("os")
     openshell_ready = bool(
         str(os_name or "").casefold() == "linux"
-        and str(arch or "").casefold() == "x86_64"
+        and str(arch or "").casefold() in _X86_64_ARCHES
         and tools.get("dockerRunning")
         and tools.get("openshell")
         and tools.get("landlock", True)
@@ -105,10 +108,10 @@ def public_device(row: DeviceRecord) -> dict[str, Any]:
 
 
 def _openshell_reason(row: DeviceRecord, arch: str | None, tools: dict) -> str:
-    os_name = row.platform.get("os") or row.device.get("os")
+    os_name = row.device.get("os") or row.platform.get("os")
     if str(os_name or "").casefold() != "linux":
         return "OpenShell requires a Linux Trusted Device."
-    if str(arch or "").casefold() != "x86_64":
+    if str(arch or "").casefold() not in _X86_64_ARCHES:
         return "OpenShell requires a Linux x86_64 Trusted Device."
     if not tools.get("docker"):
         return "Install Docker on the Trusted Device."

@@ -71,6 +71,7 @@ pnpm run dev
 - **Login**: a random Basic Auth pair is generated on first run and reused afterwards. Set `WEB_UI_USERNAME` and `WEB_UI_PASSWORD` to use your own.
 - **Ports**: `FACTORY_BACKEND_PORT` and `FACTORY_DASHBOARD_PORT` pin the ports. The backend binds to loopback only.
 - **Tools**: *required* are Python 3.11+, Node, and `git`. `codex` and `claude-code` are pinned workspace dev dependencies installed by `pnpm install`, and `sops` is downloaded into the data directory with a checksum. `antigravity` (Linux x64 only) and `opencode` are detected; when missing, the report says how to install them and their features stay gated.
+- **External downloads**: [`downloads.yaml`](downloads.yaml) is the registry of official image and archive sources. Before a large download, run `python sandboxes/scripts/check_downloads.py --id <id>`; a slow or broken source is reported to the operator rather than replaced with an untrusted mirror. See [`docs/agents/downloads.md`](docs/agents/downloads.md).
 - **Platforms**: Linux x64, macOS, and WSL2. Native Windows is not supported.
 - **Limits**: the in-sandbox `codexprofile` and `claudeprofile` status commands need a public HTTPS backend URL, so a Local Factory reports that pool status needs a public endpoint. Deploying a Factory Host from the dashboard is not available locally.
 

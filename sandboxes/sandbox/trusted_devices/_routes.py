@@ -113,9 +113,11 @@ def installer(request: Request, device: str = ""):
         row = _service._record(_state.read(_store()), device)
     except _service.TrustedDeviceError as exc:
         raise _fail(exc) from None
-    if not _bundle.matches(token, row.install_token_hash):
+    install_match = _bundle.matches(token, row.install_token_hash)
+    client_match = _bundle.matches(token, row.client_token_hash) and row.access_state != "removing"
+    if not install_match and not client_match:
         raise HTTPException(401, "The install link is invalid or expired.", headers=_NO_STORE)
-    if _service.time.time() > row.install_token_expires_at:
+    if install_match and not client_match and _service.time.time() > row.install_token_expires_at:
         raise HTTPException(401, "The install link expired.", headers=_NO_STORE)
     return PlainTextResponse(_bundle.installer_script(), headers=_NO_STORE)
 

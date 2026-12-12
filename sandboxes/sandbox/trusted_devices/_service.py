@@ -244,6 +244,7 @@ def install(store, device_id: str, *, client=None) -> dict:
             target.status = "ready" if verified else "error"
             target.error = None if verified else detail
             target.access = _commands.access_from(values, access)
+            target.device = _commands.device_with_openshell(target.device, values)
             target.last_checked_at = now_iso()
             target.last_action = {"action": "install", "status": "succeeded" if verified else "partial", "detail": detail, "at": now_iso()}
             target.install_token_hash = None

@@ -48,6 +48,11 @@ def test_probe_reports_openshell_readiness_from_platform_and_tools(store, client
     readiness = result["device"]["workstation"]["openshell"]
     assert readiness == {"ready": True, "docker": True, "docker_running": True, "cli": True, "landlock": True, "reason": None}
 
+    client.probe_result["environment"]["platform"]["arch"] = "x64"
+    client.probe_result["device"].pop("arch", None)
+    result = _service.probe(store, "https://studio.example.com/pair#token=once", client=client)
+    assert result["device"]["workstation"]["openshell"]["ready"] is True
+
     client.probe_result["device"]["tools"]["dockerRunning"] = False
     result = _service.probe(store, "https://studio.example.com/pair#token=once", client=client)
     readiness = result["device"]["workstation"]["openshell"]

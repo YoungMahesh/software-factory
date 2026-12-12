@@ -146,6 +146,15 @@ def test_the_operator_command_stops_with_a_distinct_status_when_the_backend_is_n
     assert f"exit {_remote.NOT_INSTALLED_EXIT_STATUS}" in command
 
 
+def test_the_operator_command_treats_a_backend_that_predates_reservations_as_not_installed():
+    command = _remote.operator_command()
+
+    assert "factory-reservations.sqlite3" in command
+    assert "import sandbox.factory_reservations" in command
+    assert "</dev/null" in command
+    assert "Deployment Backend predates Factory Reservations" in command
+
+
 def test_a_host_without_the_deployment_backend_reports_no_ledger_not_a_generic_failure():
     run, _ = _runner("", returncode=_remote.NOT_INSTALLED_EXIT_STATUS, stderr=b"Deployment Backend is not installed")
 

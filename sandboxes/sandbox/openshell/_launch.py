@@ -10,7 +10,7 @@ import shlex
 from typing import Any
 from uuid import uuid4
 
-from shared.image import manifest_digest
+from shared.image import T3_SHA256, T3_TAR_URL, manifest_digest
 
 from sandbox.core import LaunchRequest, LaunchResponse
 from sandbox.trusted_devices import _bundle, _state, _tailnet
@@ -259,6 +259,11 @@ trap 'rm -rf "$tmp"' EXIT
 curl -fsSL -H "Authorization: Bearer {token}" '{origin.rstrip('/')}/api/device-access/openshell-image?id={token}' -o "$tmp/context.tar.gz"
 mkdir -p "$tmp/context"
 tar -xzf "$tmp/context.tar.gz" -C "$tmp/context"
+t3_cache="$HOME/.cache/software-factory/{T3_TAR_URL.rsplit('/', 1)[-1]}"
+if [ -r "$t3_cache" ] && echo '{T3_SHA256}  '"$t3_cache" | sha256sum -c - >/dev/null 2>&1; then
+  cp "$t3_cache" "$tmp/context/t3.tar.gz"
+  sed -i 's#^RUN set -eux; curl -fsSL .*{T3_TAR_URL.rsplit('/', 1)[-1]}.*$#COPY t3.tar.gz /tmp/t3.tar.gz#' "$tmp/context/Dockerfile"
+fi
 if ! docker build --label software-factory.manifest={manifest_digest()} -t {shlex.quote(image)} "$tmp/context" >"$tmp/build.log" 2>&1; then
   tail -100 "$tmp/build.log" || true
   exit 1
