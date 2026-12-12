@@ -21,6 +21,10 @@ from . import _tokens
 from ._image import DEFAULT_LAYERS, build_context, image_tag
 
 T3_PORT = 3775
+# OpenShell rejects a sandbox name longer than 19 characters or outside the
+# DNS-1123 label shape ("name exceeds maximum length (25 > 19)").
+_SANDBOX_NAME_LIMIT = 19
+_SANDBOX_NAME_SUFFIX = 6
 _CREATE_BEGIN = "__SF_OPENSHELL_CREATE_BEGIN__"
 _CREATE_END = "__SF_OPENSHELL_CREATE_END__"
 _PAIR_BEGIN = "__SF_OPENSHELL_PAIR_BEGIN__"
@@ -97,6 +101,14 @@ def _layers(req: LaunchRequest) -> tuple[str, ...]:
     return tuple(dict.fromkeys(layers))
 
 
+def _sandbox_name(base: str) -> str:
+    """A DNS-1123 label no longer than OpenShell's sandbox-name limit."""
+    stem = re.sub(r"[^a-z0-9]+", "-", (base or "").strip().lower()).strip("-") or "sandbox"
+    room = _SANDBOX_NAME_LIMIT - _SANDBOX_NAME_SUFFIX - 1
+    stem = stem[:room].rstrip("-") or "sandbox"
+    return f"{stem}-{uuid4().hex[:_SANDBOX_NAME_SUFFIX]}"
+
+
 def launch(req: LaunchRequest, *, store, client=None, log_cb=None) -> OpenShellRunning:
     """Build the manifest image on the device, then create and pair a T3 sandbox."""
     if req.from_snapshot:
@@ -109,7 +121,7 @@ def launch(req: LaunchRequest, *, store, client=None, log_cb=None) -> OpenShellR
     repository = (req.repo or "").strip().rstrip("/") or None
     base = (req.name or (repository.rsplit("/", 1)[-1] if repository else "") or "sandbox").strip()
     base = re.sub(r"[^A-Za-z0-9_-]+", "-", base).strip("-") or "sandbox"
-    name = f"{base}-{uuid4().hex[:8]}"
+    name = _sandbox_name(base)
     image = image_tag(manifest_digest(), _layers(req))
     context = workstation_context(req, device, name, repository)
     markdown = context.markdown()
@@ -178,6 +190,21 @@ def launch(req: LaunchRequest, *, store, client=None, log_cb=None) -> OpenShellR
     return OpenShellRunning(response=response, device=device)
 
 
+def _stop_forward_command(name: str) -> str:
+    """Kill the background `openshell forward service` recorded for a sandbox."""
+    pid_file = "$HOME/.cache/software-factory/openshell-forwards/" + shlex.quote(name) + ".pid"
+    return (
+        f"pid_file={pid_file}; "
+        'if [ -r "$pid_file" ]; then '
+        'pid="$(cat "$pid_file")"; '
+        'if [ -n "$pid" ] && tr "\\0" " " <"/proc/$pid/cmdline" 2>/dev/null | grep -q "openshell forward service"; then '
+        'kill "$pid" 2>/dev/null || true; '
+        'fi; '
+        'rm -f "$pid_file"; '
+        'fi'
+    )
+
+
 def terminate(record, *, store, client=None) -> dict[str, Any]:
     """Delete one OpenShell sandbox on the device named by its Sandbox Features record."""
     device_ref = getattr(record, "device_id", None) or ""
@@ -188,6 +215,7 @@ def terminate(record, *, store, client=None) -> dict[str, Any]:
     port = getattr(record, "device_port", None)
     if port:
         _run(device, f"openshell forward stop {int(port)} {shlex.quote(name)} 2>&1 || true", client=client, timeout=60)
+    _run(device, _stop_forward_command(name), client=client, timeout=60)
     output = _run(device, f"openshell sandbox delete {shlex.quote(name)} 2>&1 || true", client=client, timeout=180)
     if "error" in output.casefold() and name in output:
         raise OpenShellError(output.strip()[-400:] or "OpenShell did not confirm deletion.")
@@ -275,18 +303,23 @@ printf '%s\\n' {_CREATE_BEGIN!r}
 create_json="$(openshell sandbox create --name {shlex.quote(name)} --from {shlex.quote(image)} --detach --policy "$tmp/context/factory/shared/openshell-policy.yaml" {env_args} {labels} --expose {T3_PORT} --output json -- /sandbox/.startup/openshell-startup.sh)"
 printf '%s\\n' "$create_json"
 printf '%s\\n' {_CREATE_END!r}
-url="$(printf '%s' "$create_json" | grep -oE '"url"[[:space:]]*:[[:space:]]*"[^"]+"' | head -n 1 | sed -E 's/.*"([^"]+)"$/\\1/')"
+url="$(printf '%s' "$create_json" | grep -oE 'https?://[^"]+' | head -n 1)"
 case "$url" in
   *localhost*|*127.0.0.1*)
     ip="$(tailscale ip -4 2>/dev/null | head -n 1 || true)"
     if [ -z "$ip" ]; then ip="$(hostname -I 2>/dev/null | awk '{{print $1}}')"; fi
     if [ -n "$ip" ]; then
       port=$((18000 + ($$ % 1000)))
-      nohup openshell forward start "$ip:$port" {shlex.quote(name)} >"$tmp/forward.log" 2>&1 &
-      sleep 2
-      if grep -q 'http' "$tmp/forward.log" 2>/dev/null; then
-        printf '%s\\n' "{_FORWARD} $port http://$ip:$port"
-      fi
+      mkdir -p "$HOME/.cache/software-factory/openshell-forwards"
+      nohup openshell forward service --target-port {T3_PORT} --local "$ip:$port" {shlex.quote(name)} >"$tmp/forward.log" 2>&1 &
+      printf '%s\\n' "$!" >"$HOME/.cache/software-factory/openshell-forwards/{name}.pid"
+      for _ in $(seq 1 30); do
+        if curl -fsS --max-time 2 "http://$ip:$port/.well-known/t3/environment" >/dev/null 2>&1; then
+          printf '%s\\n' "{_FORWARD} $port http://$ip:$port"
+          break
+        fi
+        sleep 1
+      done
     fi
     ;;
 esac
@@ -345,10 +378,27 @@ def _json_between(output: str, begin: str, end: str, error: str) -> dict:
     finish = output.rfind(end)
     if start < 0 or finish <= start:
         raise OpenShellError(error + " " + (output.strip()[-400:] or ""))
+    body = output[start + len(begin):finish].strip()
     try:
-        value = json.loads(output[start + len(begin):finish].strip())
+        value = json.loads(body)
     except ValueError:
-        raise OpenShellError(error) from None
+        # The CLI writes provisioning progress to stderr, which a terminal
+        # merges with the JSON on stdout. Ignore surrounding progress lines and
+        # parse the first JSON object in the marked region.
+        decoder = json.JSONDecoder()
+        value = None
+        for index, character in enumerate(body):
+            if character not in "[{":
+                continue
+            try:
+                candidate, _ = decoder.raw_decode(body[index:])
+            except ValueError:
+                continue
+            if isinstance(candidate, dict):
+                value = candidate
+                break
+        if value is None:
+            raise OpenShellError(error) from None
     if not isinstance(value, dict):
         raise OpenShellError(error)
     return value
