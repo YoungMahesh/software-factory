@@ -372,6 +372,10 @@ The factory-maintained starting filesystem shared by Standard Sandboxes and VM S
 The YAML file `sandboxes/shared/image/manifest.yaml` that declares the Shared Base Image's pinned versions, apt packages, environment, install steps, staged tools and optional layers. A typed loader validates it and small interpreters compile it into the Modal image calls and the OpenShell OCI build (ADR 0162, ADR 0189).
 _Avoid_: Dockerfile, image config
 
+**OpenShell Environment Image**:
+The OCI image built from the Image Manifest for an OpenShell Sandbox, published to GHCR by manual dispatch and pulled by digest on a Trusted Device. Its tag is named by a fingerprint over the generated Dockerfile and every file it copies, so a changed build input selects a new image and a launch never builds one (ADR 0192).
+_Avoid_: Sandbox image, device build, build context
+
 **Sandbox Virtualenv**:
 The `.venv` at a Development Sandbox's checkout root, installed from `requirements.txt` when Modal tooling is enabled. It is the environment commands fall back to when no Worktree Virtualenv resolves (ADR 0174).
 _Avoid_: Main venv, shared venv
