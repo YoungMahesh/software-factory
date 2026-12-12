@@ -190,6 +190,21 @@ def launch(req: LaunchRequest, *, store, client=None, log_cb=None) -> OpenShellR
     return OpenShellRunning(response=response, device=device)
 
 
+def _stop_forward_command(name: str) -> str:
+    """Kill the background `openshell forward service` recorded for a sandbox."""
+    pid_file = "$HOME/.cache/software-factory/openshell-forwards/" + shlex.quote(name) + ".pid"
+    return (
+        f"pid_file={pid_file}; "
+        'if [ -r "$pid_file" ]; then '
+        'pid="$(cat "$pid_file")"; '
+        'if [ -n "$pid" ] && tr "\\0" " " <"/proc/$pid/cmdline" 2>/dev/null | grep -q "openshell forward service"; then '
+        'kill "$pid" 2>/dev/null || true; '
+        'fi; '
+        'rm -f "$pid_file"; '
+        'fi'
+    )
+
+
 def terminate(record, *, store, client=None) -> dict[str, Any]:
     """Delete one OpenShell sandbox on the device named by its Sandbox Features record."""
     device_ref = getattr(record, "device_id", None) or ""
@@ -200,6 +215,7 @@ def terminate(record, *, store, client=None) -> dict[str, Any]:
     port = getattr(record, "device_port", None)
     if port:
         _run(device, f"openshell forward stop {int(port)} {shlex.quote(name)} 2>&1 || true", client=client, timeout=60)
+    _run(device, _stop_forward_command(name), client=client, timeout=60)
     output = _run(device, f"openshell sandbox delete {shlex.quote(name)} 2>&1 || true", client=client, timeout=180)
     if "error" in output.casefold() and name in output:
         raise OpenShellError(output.strip()[-400:] or "OpenShell did not confirm deletion.")
@@ -287,18 +303,23 @@ printf '%s\\n' {_CREATE_BEGIN!r}
 create_json="$(openshell sandbox create --name {shlex.quote(name)} --from {shlex.quote(image)} --detach --policy "$tmp/context/factory/shared/openshell-policy.yaml" {env_args} {labels} --expose {T3_PORT} --output json -- /sandbox/.startup/openshell-startup.sh)"
 printf '%s\\n' "$create_json"
 printf '%s\\n' {_CREATE_END!r}
-url="$(printf '%s' "$create_json" | grep -oE '"url"[[:space:]]*:[[:space:]]*"[^"]+"' | head -n 1 | sed -E 's/.*"([^"]+)"$/\\1/')"
+url="$(printf '%s' "$create_json" | grep -oE 'https?://[^"]+' | head -n 1)"
 case "$url" in
   *localhost*|*127.0.0.1*)
     ip="$(tailscale ip -4 2>/dev/null | head -n 1 || true)"
     if [ -z "$ip" ]; then ip="$(hostname -I 2>/dev/null | awk '{{print $1}}')"; fi
     if [ -n "$ip" ]; then
       port=$((18000 + ($$ % 1000)))
-      nohup openshell forward start "$ip:$port" {shlex.quote(name)} >"$tmp/forward.log" 2>&1 &
-      sleep 2
-      if grep -q 'http' "$tmp/forward.log" 2>/dev/null; then
-        printf '%s\\n' "{_FORWARD} $port http://$ip:$port"
-      fi
+      mkdir -p "$HOME/.cache/software-factory/openshell-forwards"
+      nohup openshell forward service --target-port {T3_PORT} --local "$ip:$port" {shlex.quote(name)} >"$tmp/forward.log" 2>&1 &
+      printf '%s\\n' "$!" >"$HOME/.cache/software-factory/openshell-forwards/{name}.pid"
+      for _ in $(seq 1 30); do
+        if curl -fsS --max-time 2 "http://$ip:$port/.well-known/t3/environment" >/dev/null 2>&1; then
+          printf '%s\\n' "{_FORWARD} $port http://$ip:$port"
+          break
+        fi
+        sleep 1
+      done
     fi
     ;;
 esac

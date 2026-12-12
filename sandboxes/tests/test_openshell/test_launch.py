@@ -2,12 +2,13 @@ from __future__ import annotations
 
 import json
 import re
+from types import SimpleNamespace
 from unittest.mock import patch
 
 import pytest
 
 from sandbox.core import LaunchRequest, validate_launch_request
-from sandbox.openshell._launch import OpenShellError, launch
+from sandbox.openshell._launch import OpenShellError, launch, terminate
 from sandbox.trusted_devices._models import DeviceRecord, DeviceState
 
 
@@ -83,6 +84,7 @@ def test_launch_builds_the_manifest_image_and_returns_the_t3_pairing_url():
     assert "--policy" in create and "openshell-policy.yaml" in create
     assert "t3-0.1.15-linux-x64.tar.gz" in create
     assert "COPY t3.tar.gz /tmp/t3.tar.gz" in create
+    assert "openshell forward service --target-port 3775" in create
     assert "--env" in create
     assert "WORKSTATION_KIND=openshell-sandbox" in create
     assert "openshell sandbox delete" not in create
@@ -122,6 +124,27 @@ def test_launch_parses_create_json_when_the_cli_writes_progress_to_stderr():
         running = launch(_request(), store=FakeStore(_device()), client=client)
 
     assert running.response.sandbox_name.startswith("box-")
+
+
+def test_terminate_stops_the_recorded_forward_and_deletes_the_sandbox():
+    record = SimpleNamespace(
+        sandbox_id="openshell-device-1-box-1234",
+        sandbox_name="box-1234",
+        device_id="device-1",
+        device_port=18001,
+    )
+    client = FakeClient()
+    with (
+        patch("sandbox.openshell._launch._state.read", return_value=DeviceState(devices=[_device()])),
+        patch("sandbox.openshell._launch._tailnet.verified_origin", return_value=None),
+    ):
+        result = terminate(record, store=FakeStore(_device()), client=client)
+
+    assert result == {"sandbox_id": "openshell-device-1-box-1234", "terminated": True}
+    commands = "\n".join(client.commands)
+    assert "openshell forward stop 18001 box-1234" in commands
+    assert "openshell-forwards/box-1234.pid" in commands
+    assert "openshell sandbox delete box-1234" in commands
 
 
 def test_launch_refuses_a_device_without_openshell_readiness():
